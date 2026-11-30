@@ -67,12 +67,7 @@ fn lincoln_park_imports() {
         description(&got, "32"),
         [None, Some("5.2"), Some("5.2"), Some("10.2"), None, None]
     );
-    assert_eq!(
-        got.notes,
-        vec![ImportNote::GapsNotSupported {
-            course: "Short".to_owned()
-        },]
-    );
+    assert!(got.notes.is_empty(), "{:?}", got.notes);
 }
 
 #[test]
@@ -209,4 +204,44 @@ fn empty_start_description_is_no_description() {
         .unwrap();
     assert!(start.description().unwrap().is_empty());
     let _ = special(&got, start.id());
+}
+
+#[test]
+fn lincoln_park_circle_and_leg_gap_are_imported() {
+    use freemapper_courseplan_model::{CircleGap, LegGap};
+    // The file holds the angles counter-clockwise (y up); the model holds them on the map (y down), rounded to
+    // hundredths. The leg gap is `start` 70.4939 and `length` 15.66552, rounded to thousandths.
+    let got = import("lincoln-park.ppen");
+    let short = course(&got, "Short");
+    let ccs = course_controls(short);
+    assert_eq!(
+        ccs[0].circle_gaps,
+        vec![CircleGap {
+            start: 29.88,
+            end: 135.58
+        }]
+    );
+    assert_eq!(
+        ccs[1].circle_gaps,
+        vec![CircleGap {
+            start: 272.23,
+            end: 392.69
+        }]
+    );
+    assert_eq!(
+        ccs[1].leg_gaps,
+        vec![LegGap {
+            from: 70.494,
+            to: 86.159
+        }]
+    );
+    assert!(ccs[0].leg_gaps.is_empty());
+    assert_eq!(
+        short.finish_circle_gaps,
+        vec![CircleGap {
+            start: 128.97,
+            end: 233.52
+        }]
+    );
+    assert!(short.start_leg_gaps.is_empty());
 }

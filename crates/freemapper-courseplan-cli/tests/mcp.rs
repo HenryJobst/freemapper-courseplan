@@ -1545,9 +1545,17 @@ fn import_ppen_takes_over_the_event_and_returns_counts_and_notes() {
     let map = dir.path().join("park.omap");
     std::fs::write(&map, PARK_MAP).unwrap();
     let ppen = dir.path().join("park.ppen");
-    std::fs::copy(
+    let fixture = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/ppen/lincoln-park.ppen"),
+    )
+    .unwrap();
+    // A secondary title is left out and noted.
+    std::fs::write(
         &ppen,
+        fixture.replace(
+            "<name>Short</name>",
+            "<name>Short</name><secondary-title>Second</secondary-title>",
+        ),
     )
     .unwrap();
     let project = dir.path().join("park.courseplan.toml");
@@ -1564,7 +1572,7 @@ fn import_ppen_takes_over_the_event_and_returns_counts_and_notes() {
         notes.iter().any(|n| n
             .as_str()
             .unwrap()
-            .contains("course Short has circle or leg gaps")),
+            .contains("course Short: the secondary title")),
         "{done}"
     );
     let before = std::fs::read_to_string(&project).unwrap();

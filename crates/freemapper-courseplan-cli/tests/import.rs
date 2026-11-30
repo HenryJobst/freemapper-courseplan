@@ -66,6 +66,16 @@ fn plain() -> tempfile::TempDir {
     setup(|s| s)
 }
 
+/// The park event with a secondary title on its course, which the import leaves out and notes.
+fn with_note() -> tempfile::TempDir {
+    setup(|s| {
+        s.replace(
+            "<name>Short</name>",
+            "<name>Short</name><secondary-title>Second</secondary-title>",
+        )
+    })
+}
+
 fn project(dir: &Path) -> PathBuf {
     dir.join("park.courseplan.toml")
 }
@@ -104,18 +114,18 @@ fn init_ppen_writes_controls_courses_and_the_link() {
 
 #[test]
 fn notes_come_in_the_language_of_the_user() {
-    let dir = plain();
+    let dir = with_note();
     let out = run(
         dir.path(),
         "en",
         &["init", "park.omap", "--ppen", "park.ppen"],
     );
     assert!(
-        stdout(&out).contains("note: course Short has circle or leg gaps"),
+        stdout(&out).contains("note: course Short: the secondary title \"Second\" is not kept"),
         "{}",
         stdout(&out)
     );
-    let dir = plain();
+    let dir = with_note();
     let out = run(
         dir.path(),
         "de",
@@ -127,7 +137,7 @@ fn notes_come_in_the_language_of_the_user() {
         "{shown}"
     );
     assert!(
-        shown.contains("Hinweis: Bahn Short hat Lücken in Kreisen oder Strecken"),
+        shown.contains("Hinweis: Bahn Short: der zweite Titel „Second“ wird nicht übernommen"),
         "{shown}"
     );
 }

@@ -462,9 +462,14 @@ impl Localize for ImportNote {
                     ("why", v(word(lang, "word-import-why", why))),
                 ],
             ),
-            ImportNote::GapsNotSupported { course } => {
-                t("import-ppen-note-gaps", &[("course", v(course))])
-            }
+            ImportNote::LegGapsAcrossMapExchange { course, control } => t(
+                "import-ppen-note-leg-gaps-exchange",
+                &[("course", v(course)), ("control", v(control))],
+            ),
+            ImportNote::GapsLimited { course, limit } => t(
+                "import-ppen-note-gaps-limited",
+                &[("course", v(course)), ("limit", v(limit))],
+            ),
             ImportNote::UnmappedSymbol {
                 control,
                 column,
@@ -2132,8 +2137,18 @@ mod tests {
                 vec!["KURS7"],
             ),
             (
-                ImportNote::GapsNotSupported { course: s("KURS7") },
-                vec!["KURS7"],
+                ImportNote::LegGapsAcrossMapExchange {
+                    course: s("KURS7"),
+                    control: s("XCHG1"),
+                },
+                vec!["KURS7", "XCHG1"],
+            ),
+            (
+                ImportNote::GapsLimited {
+                    course: s("KURS7"),
+                    limit: 64,
+                },
+                vec!["KURS7", "64"],
             ),
             (
                 ImportNote::UnmappedSymbol {
