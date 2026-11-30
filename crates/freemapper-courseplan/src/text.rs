@@ -1364,6 +1364,11 @@ mod tests {
             "start_y",
             "finish_x",
             "finish_y",
+            "dir",
+            "exit",
+            "scales",
+            "needed",
+            "found",
         ]
         .iter()
         .map(|n| (*n, v("sample")))
