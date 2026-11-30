@@ -6,6 +6,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+## [0.19.0] - 2026-11-30
+
 ### Hinzugefügt
 
 - Der Text in Spalte F einer Postenbeschreibung und die Beschreibungen an Start und Ziel gehören jetzt zum Projekt. Der Import aus Purple Pen übernimmt sie, der Export schreibt sie, `sync` gleicht sie ab (Schlüssel `control/<code>/column-text`, `special/<id>/column/<c>` und `special/<id>/column-text`). Setzen lassen sie sich mit `control describe --f-text TEXT` (`--clear-f-text` löscht), mit `special describe`, mit den MCP-Werkzeugen `describe_control` (`f_text`, leerer Text löscht) und `describe_special` (neu, 57 Werkzeuge) und im Editor. Der Text hat höchstens 200 Zeichen; eine Querungsstelle und ein Ziel haben keinen. Ein Start nimmt alle sechs Spalten, ein Ziel nur Spalte C mit den IOF-2024-Ids 16.3, 16.1 und 16.2. Die Hinweise zu beidem beim Import entfallen (Entscheidung 0107).

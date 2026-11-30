@@ -6,6 +6,8 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-11-30
+
 ### Added
 
 - The text in column F of a control description and the descriptions of start and finish are now part of the project. The Purple Pen import takes them over, the export writes them, and `sync` merges them (keys `control/<code>/column-text`, `special/<id>/column/<c>` and `special/<id>/column-text`). You set them with `control describe --f-text TEXT` (`--clear-f-text` removes it), with `special describe`, with the MCP tools `describe_control` (`f_text`, an empty text clears it) and `describe_special` (new, 57 tools), and in the editor. The text has at most 200 characters; a crossing point and a finish have none. A start takes all six columns, a finish only column C with the IOF 2024 ids 16.3, 16.1 and 16.2. The import notes for both are gone (ADR 0107).
