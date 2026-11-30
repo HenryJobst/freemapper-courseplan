@@ -1801,7 +1801,7 @@ print-done = { $count ->
 }
 print-pdf-line = { $path }
 print-skipped = left out { $course }: { $kind } courses are not printed
-mcp-tool-print-courses = Print the courses of the event as PDF through the installed freemapper-print, version 0.15.0 or newer, which stays optional. Takes project and, optionally, course, to print only that course. courseplan writes <name>.print/event.ppen next to the project file, runs freemapper-print init once and freemapper-print export every time, and replaces only the PDFs of the same names in <name>.print/out/; the layout lives in <name>.print/freemapper-print.toml, which belongs to freemapper-print and the person and is never overwritten. Returns pdfs, the files written by this run, exit, notes, the text of freemapper-print, skipped, the score, team and relay courses left out each with course and kind, and warnings. A freemapper-print that ends with exit 1 or 2 gives an error result that names the PDFs written before it and its text. Takes seconds to minutes.
+mcp-tool-print-courses = Print the courses of the event as PDF through the installed freemapper-print, version 0.15.0 or newer, which stays optional. Takes project and, optionally, course, to print only that course, open (true opens the folder with the PDFs when some were written), and reset_layout with yes (both true moves freemapper-print.toml aside as freemapper-print.toml.old and builds the layout anew; set them only when the person asked for it). courseplan writes <name>.print/event.ppen next to the project file, runs freemapper-print init once and freemapper-print export every time, and replaces only the PDFs of the same names in <name>.print/out/; the layout lives in <name>.print/freemapper-print.toml, which belongs to freemapper-print and the person and is never overwritten. Returns pdfs, the files written by this run, exit, notes, the text of freemapper-print, skipped, the score, team and relay courses left out each with course and kind, and warnings. A freemapper-print that ends with exit 1 or 2 gives an error result that names the PDFs written before it and its text. Takes seconds to minutes.
 mcp-param-print-courses-course = The one course to print; without it all individual courses are printed
 print-editor-no-address = freemapper-print edit did not report an address within 10 seconds, so the layout editor was not opened
 editor-print-busy = A print run is still going; wait until it is done
@@ -1819,3 +1819,6 @@ editor-print-close = Close
 editor-print-layout-starting = The layout editor of freemapper-print is starting ...
 editor-print-layout-open = The layout editor is running. If no tab opened, use this address:
 editor-key-print = Print the courses as PDF
+mcp-param-print-courses-open = true opens the folder with the PDFs when some were written
+mcp-param-print-courses-reset-layout = true moves freemapper-print.toml aside as freemapper-print.toml.old and builds the layout anew; needs yes, and only when the person asked for it
+mcp-param-print-courses-yes = true confirms reset_layout

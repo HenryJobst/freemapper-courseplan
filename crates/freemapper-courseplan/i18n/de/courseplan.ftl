@@ -1796,7 +1796,7 @@ print-done = { $count ->
 }
 print-pdf-line = { $path }
 print-skipped = ausgelassen { $course }: { $kind }-Bahnen werden nicht gedruckt
-mcp-tool-print-courses = Die Bahnen des Ereignisses über das installierte freemapper-print (Version 0.15.0 oder neuer, bleibt optional) als PDF drucken. Nimmt project und optional course, um nur diese Bahn zu drucken. courseplan schreibt <name>.print/event.ppen neben die Projektdatei, ruft freemapper-print init einmal und freemapper-print export jedes Mal auf und ersetzt in <name>.print/out/ nur die PDFs gleichen Namens; das Layout steht in <name>.print/freemapper-print.toml, die freemapper-print und der Person gehört und nie überschrieben wird. Liefert pdfs, die Dateien dieses Laufs, exit, notes, den Text von freemapper-print, skipped, die ausgelassenen Score-, Team- und Staffelbahnen mit course und kind, und warnings. Endet freemapper-print mit Exit 1 oder 2, gibt es ein Fehlerergebnis, das die zuvor geschriebenen PDFs und seinen Text nennt. Dauert Sekunden bis Minuten.
+mcp-tool-print-courses = Die Bahnen des Ereignisses über das installierte freemapper-print (Version 0.15.0 oder neuer, bleibt optional) als PDF drucken. Nimmt project und optional course, um nur diese Bahn zu drucken, open (true öffnet den Ordner mit den PDFs, wenn welche geschrieben wurden) und reset_layout mit yes (beide true legen freemapper-print.toml als freemapper-print.toml.old beiseite und bauen das Layout neu auf; nur setzen, wenn die Person es verlangt hat). courseplan schreibt <name>.print/event.ppen neben die Projektdatei, ruft freemapper-print init einmal und freemapper-print export jedes Mal auf und ersetzt in <name>.print/out/ nur die PDFs gleichen Namens; das Layout steht in <name>.print/freemapper-print.toml, die freemapper-print und der Person gehört und nie überschrieben wird. Liefert pdfs, die Dateien dieses Laufs, exit, notes, den Text von freemapper-print, skipped, die ausgelassenen Score-, Team- und Staffelbahnen mit course und kind, und warnings. Endet freemapper-print mit Exit 1 oder 2, gibt es ein Fehlerergebnis, das die zuvor geschriebenen PDFs und seinen Text nennt. Dauert Sekunden bis Minuten.
 mcp-param-print-courses-course = Die eine Bahn, die gedruckt werden soll; ohne Angabe werden alle Einzelbahnen gedruckt
 print-editor-no-address = freemapper-print edit hat innerhalb von 10 Sekunden keine Adresse gemeldet, deshalb wurde der Layout-Editor nicht geöffnet
 editor-print-busy = Ein Druck läuft noch; warte, bis er fertig ist
@@ -1814,3 +1814,6 @@ editor-print-close = Schließen
 editor-print-layout-starting = Der Layout-Editor von freemapper-print startet ...
 editor-print-layout-open = Der Layout-Editor läuft. Falls sich kein Tab geöffnet hat, nutze diese Adresse:
 editor-key-print = Die Bahnen als PDF drucken
+mcp-param-print-courses-open = true öffnet den Ordner mit den PDFs, wenn welche geschrieben wurden
+mcp-param-print-courses-reset-layout = true legt freemapper-print.toml als freemapper-print.toml.old beiseite und baut das Layout neu auf; braucht yes und nur auf Wunsch der Person
+mcp-param-print-courses-yes = true bestätigt reset_layout

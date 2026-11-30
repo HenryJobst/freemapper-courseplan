@@ -1937,6 +1937,41 @@ mod print {
     }
 
     #[test]
+    fn print_courses_reset_layout_needs_yes_and_then_moves_the_toml() {
+        let (_tmp, project, bin, mut session) = printing(&StubScript::default());
+        let first = session.ok("print_courses", json!({ "project": project }));
+        assert!(
+            first["out_dir"]
+                .as_str()
+                .unwrap()
+                .ends_with("event.print/out"),
+            "{first}"
+        );
+        let toml = project
+            .parent()
+            .unwrap()
+            .join("event.print/freemapper-print.toml");
+        std::fs::write(&toml, "# mine\n").unwrap();
+        let (error, text) = session.call(
+            "print_courses",
+            json!({ "project": project, "reset_layout": true }),
+        );
+        assert!(error && text.contains("--yes"), "{text}");
+        assert_eq!(std::fs::read_to_string(&toml).unwrap(), "# mine\n");
+        session.ok(
+            "print_courses",
+            json!({ "project": project, "reset_layout": true, "yes": true }),
+        );
+        let old = std::fs::read_to_string(toml.with_extension("toml.old")).unwrap();
+        assert_eq!(old, "# mine\n");
+        let inits = super::print_stub::calls(&bin)
+            .iter()
+            .filter(|c| c[0] == "init")
+            .count();
+        assert_eq!(inits, 2);
+    }
+
+    #[test]
     fn print_courses_does_not_quote_a_broken_project() {
         let (_tmp, project, _bin, mut session) = printing(&StubScript::default());
         std::fs::write(&project, "format = 1\nSECRETVALUE = [\n").unwrap();

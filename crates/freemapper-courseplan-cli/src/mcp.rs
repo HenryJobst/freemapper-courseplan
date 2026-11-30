@@ -2052,10 +2052,13 @@ impl CoursePlanServer {
             course: req.course.map(|n| n.0),
             program,
             lang: self.lang.clone(),
-            reset_layout: false,
-            yes: false,
+            reset_layout: req.reset_layout.unwrap_or(false),
+            yes: req.yes.unwrap_or(false),
         })
         .map_err(worded)?;
+        if req.open.unwrap_or(false) && !report.pdfs.is_empty() {
+            crate::print_cmd::open_folder(&report.print_dir.join("out"));
+        }
         let mut notes = report.stdout.clone();
         if !report.stderr.trim().is_empty() {
             notes.push('\n');
@@ -2083,6 +2086,7 @@ impl CoursePlanServer {
             .collect();
         Ok(json!({
             "pdfs": pdfs,
+            "out_dir": report.print_dir.join("out").display().to_string(),
             "exit": report.exit,
             "notes": notes.trim(),
             "skipped": skipped,

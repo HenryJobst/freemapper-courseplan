@@ -148,3 +148,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0102](0102-findings-on-running-tests-and-mutation-tests.md) | Findings on running tests and mutation tests | Accepted | 2026-11-20 |
 | [0103](0103-issues-of-users-are-labelled.md) | Issues of users are labelled | Accepted | 2026-11-22 |
 | [0104](0104-printing-calls-freemapper-print.md) | Printing calls freemapper-print | Accepted | 2026-11-30 |
+| [0105](0105-end-to-end-tests-in-a-real-browser.md) | End-to-end tests of the editor run in a real browser | Accepted | 2026-11-30 |

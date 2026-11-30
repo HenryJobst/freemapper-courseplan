@@ -130,6 +130,9 @@ pub(super) struct ProjectOnly {
 pub(super) struct PrintCourses {
     pub(super) project: String,
     pub(super) course: Option<Name>,
+    pub(super) open: Option<bool>,
+    pub(super) reset_layout: Option<bool>,
+    pub(super) yes: Option<bool>,
 }
 
 #[derive(Deserialize, JsonSchema)]

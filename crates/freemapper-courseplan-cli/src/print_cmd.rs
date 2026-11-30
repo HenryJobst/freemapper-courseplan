@@ -100,7 +100,7 @@ pub(crate) fn print(
 }
 
 /// Opens `folder` with the system's file manager; a failure is not worth an error.
-fn open_folder(folder: &Path) {
+pub(crate) fn open_folder(folder: &Path) {
     let program = if cfg!(target_os = "macos") {
         "open"
     } else if cfg!(windows) {

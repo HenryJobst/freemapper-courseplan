@@ -33,7 +33,8 @@ https://github.com/HenryJobst/freemapper) and freemapper-print (`../freemapper-p
   pins, ADR index, changelog pair) and `scripts/check.sh doc coverage msrv complexity hack mutants` the ones that build;
   `sbom` compares `docs/sbom.cdx.json` and `sbom --fix` rewrites it; `architecture` fails when the model, library or CLI crate depends against the layer order
   ; `tests` and `budget` keep `docs/tests.json` (test count, test budget) true (ADR 0098, 0099, 0100, 0101, 0102). CI runs the tests with
-  `cargo nextest run --workspace` and `cargo test --doc`.
+  `cargo nextest run --workspace` and `cargo test --doc`. `FREEMAPPER_PRINT=/path/to/freemapper-print scripts/e2e.sh` runs
+  the browser tests of the editor in `tests/e2e/` (Node, playwright-core, a real freemapper-print; not in CI, ADR 0105).
 - Work on without asking for confirmation as long as the next step is clear *(user, 2026-11-08)*: the next
   plan from the approved design, its execution, merges and releases. Ask only for decisions that are the
   user's to make.

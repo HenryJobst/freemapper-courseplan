@@ -323,7 +323,7 @@ whole number.
 | `set_rule_profile` | `base`, `overlays?` | Sets the rule profile and overlays. |
 | `set_event_details` | `date?`, `organizer?`, `no_date?`, `no_organizer?` | Date as `YYYY-MM-DD` and organizer text of the event; give at least one, and never `date` with `no_date` or `organizer` with `no_organizer`. `event_info` returns both. |
 | `set_start_window` | `minutes?`, `no_start_window?` | Start window in minutes, or removes it. |
-| `print_courses` | `course?` | Prints the courses as PDF through the installed freemapper-print (0.15.0 or newer). Returns `pdfs`, `exit`, `notes`, `skipped`, `warnings`; an exit of print other than 0 is an error result that names the PDFs written before. Replaces only PDFs of the same names in `<name>.print/out/`. |
+| `print_courses` | `course?`, `open?`, `reset_layout?`, `yes?` | Prints the courses as PDF through the installed freemapper-print (0.15.0 or newer). Returns `pdfs`, `exit`, `notes`, `skipped`, `warnings`; an exit of print other than 0 is an error result that names the PDFs written before. Replaces only PDFs of the same names in `<name>.print/out/`. `reset_layout` with `yes` moves the layout file aside, only on the person's word. There is no `print_bin`: the tool uses the program the person set up, so an assistant cannot make it run another program. |
 | `export_iof_xml` | `path` | Writes IOF XML 3.0 CourseData (`.xml`). |
 | `export_score_csv`, `export_score_sheet` | `course`, `path` | CSV (`.csv`) or evaluation sheet (`.md`) of a score course. |
 | `export_ppen` | `path`, `new?` | Writes or patches a Purple Pen event (`.ppen`) and links the project to it. |
@@ -447,7 +447,8 @@ This section is for coding agents in a clone of the repository, not for using th
 
 - Build and check: `cargo build --release --locked`, `cargo fmt --all --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace --locked`. The toolchain is
-  pinned in `rust-toolchain.toml`.
+  pinned in `rust-toolchain.toml`. `scripts/e2e.sh` runs the browser tests of the editor (`tests/e2e/`, needs a freemapper-print in
+  `FREEMAPPER_PRINT`; ADR 0105).
 - The housekeeping gates: `scripts/check.sh` runs licence line, spelling, links, history, dependencies, action
   pins, ADR index and changelog pair; `scripts/check.sh doc coverage msrv` builds the workspace and checks
   rustdoc, line coverage and the MSRV. `scripts/check.sh sbom` compares `docs/sbom.cdx.json` (`sbom --fix`
