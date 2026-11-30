@@ -1207,6 +1207,7 @@ editor-status-special-courses = Bahnen des Sonderobjekts geändert.
 editor-symbols-bad-request = Die Spalte muss ein Buchstabe von C bis H sein.
 editor-desc-heading = Postenbeschreibung
 editor-desc-hint = Pfeiltasten bewegen, Enter wählt ein Symbol, Ziffern und Punkt springen zu einer Nummer.
+editor-description-f-text = Text für Spalte F
 editor-desc-none = Kein Symbol
 editor-desc-loading = Symbole werden geladen.
 editor-desc-failed = Die Symbole konnten nicht geladen werden.

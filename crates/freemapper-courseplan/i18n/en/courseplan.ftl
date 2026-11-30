@@ -1212,6 +1212,7 @@ editor-status-special-courses = Courses of the special object changed.
 editor-symbols-bad-request = The column must be one letter from C to H.
 editor-desc-heading = Control description
 editor-desc-hint = Arrow keys move, Enter picks a symbol, digits and dots jump to a number.
+editor-description-f-text = Text for column F
 editor-desc-none = No symbol
 editor-desc-loading = Loading symbols.
 editor-desc-failed = The symbols could not be loaded.
