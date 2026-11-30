@@ -598,6 +598,7 @@ export-ppen-note-symbol-without-id = Posten { $control }, Spalte { $column }: Sy
 export-ppen-note-symbol-not-in-standard = Posten { $control }, Spalte { $column }: Symbol { $id } gehört nicht zum Beschreibungsstandard { $standard } der Datei, es wird ausgelassen
 export-ppen-note-symbol-wrong-column = Posten { $control }, Spalte { $column }: Purple Pen bietet das Symbol { $id } in dieser Spalte nicht an, es wird ausgelassen
 export-ppen-note-symbol-variant-chosen = Posten { $control }, Spalte { $column }: Purple Pen kennt für { $id } mehrere Symbole; in die Datei kommt { $written }
+export-ppen-note-column-text-dropped = Posten { $control }: Purple Pen hat für den Text in Spalte F bei einer Querungsstelle oder einem Ziel kein Feld, der Text wird ausgelassen
 export-ppen-note-code-not-stored = der Code „{ $code }“ hat Leerzeichen am Rand; beim erneuten Einlesen fallen sie weg, und der Posten kommt mit einem anderen Code zurück
 export-ppen-note-flagging-implied = Bahn { $course }, Strecke { $from } nach { $to }: Purple Pen flaggt diese Strecke von selbst, obwohl das Projekt sie nicht abgeflaggt hat
 export-ppen-note-partial-flagging-dropped = Bahn { $course }, Strecke { $from } nach { $to }: die Knickpunkte haben sich geändert und die Flaggung beginnt oder endet nicht mehr an einem Knickpunkt, daher entfällt die Teilflaggung

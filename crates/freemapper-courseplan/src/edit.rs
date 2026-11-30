@@ -625,7 +625,7 @@ pub fn describe_special(
     })
 }
 
-/// The new description with its text of column F trimmed (empty becomes `None`), after the checks of
+/// The new description with a changed text of column F trimmed (empty becomes `None`), after the checks of
 /// [`check_f_text`] and [`check_symbols`].
 fn check_description(
     name: &ControlCode,
@@ -634,7 +634,11 @@ fn check_description(
     kind: ControlKind,
     finish: bool,
 ) -> Result<ControlDescription, EditError> {
-    new.f_text = check_f_text(name, kind, new.f_text.take())?;
+    // A text that is as stored passes unchecked, so an imported or hand-edited text that breaks the rules
+    // does not block a change of the symbols.
+    if new.f_text != old.f_text {
+        new.f_text = check_f_text(name, kind, new.f_text.take())?;
+    }
     check_symbols(old, &new, kind, finish)?;
     Ok(new)
 }

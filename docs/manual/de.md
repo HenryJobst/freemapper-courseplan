@@ -537,11 +537,11 @@ freemapper-courseplan control describe projekt.courseplan.toml 31 --clear-f-text
 Das Assistenten-Werkzeug `describe_control` nimmt dafür `f_text`; ein leerer Text löscht ihn.
 
 **Start und Ziel.** Wähle einen Start oder ein Ziel: Seine Eigenschaften zeigen dieselbe Beschreibungsfläche. Ein Start
-nimmt alle sechs Spalten wie ein Posten. Ein Ziel nimmt nur Spalte C, mit den Symbolen 14.3, 14.1 und 14.2.
+nimmt alle sechs Spalten wie ein Posten. Ein Ziel nimmt nur Spalte C, mit den Symbolen 16.3, 16.1 und 16.2 (IOF-2024-Ids; Purple Pen schreibt sie als 14.3, 14.1 und 14.2).
 
 ```sh
 freemapper-courseplan special describe projekt.courseplan.toml S1 --d 1.1 --f-text "Zaun"
-freemapper-courseplan special describe projekt.courseplan.toml F1 --c 14.3
+freemapper-courseplan special describe projekt.courseplan.toml F1 --c 16.3
 freemapper-courseplan special describe projekt.courseplan.toml S1 --clear
 ```
 

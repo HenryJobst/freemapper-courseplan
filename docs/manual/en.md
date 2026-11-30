@@ -548,11 +548,11 @@ freemapper-courseplan control describe project.courseplan.toml 31 --clear-f-text
 The assistant tool `describe_control` takes `f_text` for the same; an empty string clears it.
 
 **Start and finish.** Select a start or a finish: its properties show the same description panel. A start takes all six
-columns like a control. A finish takes only column C, with the symbols 14.3, 14.1 and 14.2.
+columns like a control. A finish takes only column C, with the symbols 16.3, 16.1 and 16.2 (IOF 2024 ids; Purple Pen writes them as 14.3, 14.1 and 14.2).
 
 ```sh
 freemapper-courseplan special describe project.courseplan.toml S1 --d 1.1 --f-text "fence"
-freemapper-courseplan special describe project.courseplan.toml F1 --c 14.3
+freemapper-courseplan special describe project.courseplan.toml F1 --c 16.3
 freemapper-courseplan special describe project.courseplan.toml S1 --clear
 ```
 

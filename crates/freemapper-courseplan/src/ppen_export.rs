@@ -121,6 +121,8 @@ pub enum ExportNote {
         id: String,
         written: String,
     },
+    /// The text of column F on a crossing point or a finish, which Purple Pen has no field for: it is left out.
+    ColumnTextDropped { control: String },
     /// A normal control whose code a re-import would not give back: one with blanks at an end, which the
     /// reader trims. Starts, finishes and crossing points get no note, although Purple Pen stores
     /// no code for them and the import names them `STA1`, `FIN1`, `CROSS1` … in file order.
@@ -346,6 +348,7 @@ pub fn export_ppen_as(
                 ExportNote::SymbolWithoutPpenId { control, .. }
                 | ExportNote::SymbolNotInStandard { control, .. }
                 | ExportNote::SymbolWrongColumn { control, .. }
+                | ExportNote::ColumnTextDropped { control }
                 | ExportNote::SymbolVariantChosen { control, .. } => name(control),
                 ExportNote::FlaggingImplied { from, to, .. }
                 | ExportNote::PartialFlaggingDropped { from, to, .. } => {
@@ -758,9 +761,13 @@ fn description(
             .into_iter()
             .map(|n| export_note(code, standard, n)),
     );
-    let column_f_text = (kind != ControlKind::CrossingPoint)
-        .then(|| d.f_text.clone())
-        .flatten();
+    let keeps_text = kind != ControlKind::CrossingPoint && !finish;
+    if !keeps_text && d.f_text.is_some() {
+        notes.push(ExportNote::ColumnTextDropped {
+            control: code.to_owned(),
+        });
+    }
+    let column_f_text = keeps_text.then(|| d.f_text.clone()).flatten();
     (columns.iter().any(Option::is_some) || column_f_text.is_some()).then(|| Description {
         columns,
         standard: standard.to_owned(),

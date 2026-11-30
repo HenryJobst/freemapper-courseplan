@@ -597,6 +597,10 @@ impl Localize for ExportNote {
                     ("written", v(written)),
                 ],
             ),
+            ExportNote::ColumnTextDropped { control } => t(
+                "export-ppen-note-column-text-dropped",
+                &[("control", v(control))],
+            ),
             ExportNote::CodeNotStored { code } => {
                 t("export-ppen-note-code-not-stored", &[("code", v(code))])
             }
@@ -2245,6 +2249,12 @@ mod tests {
                     id: s("SYM1.2"),
                 },
                 vec!["CTL44", "SYM1.2"],
+            ),
+            (
+                ExportNote::ColumnTextDropped {
+                    control: s("CTL44"),
+                },
+                vec!["CTL44"],
             ),
             (
                 ExportNote::SymbolVariantChosen {

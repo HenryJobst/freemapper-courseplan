@@ -19,7 +19,7 @@ freemapper-core reads and writes both since v0.29.1. Its writer limits a finish 
   characters and no control characters. A crossing point and a finish take no text.
 - `SpecialObject::Start` and `SpecialObject::Finish` get a `description`. It has a serde default and is left out of the
   project file while it is empty. A start takes all six columns like a normal control. A finish takes column C with the
-  symbols 14.3, 14.1 and 14.2 only.
+  IOF 2024 symbols 16.3, 16.1 and 16.2 only (Purple Pen writes them as 14.3, 14.1 and 14.2).
 - One library function checks both cases (`describe_special` shares its checks with `describe_control`), so the rules are
   the same on every surface.
 - Surfaces: the CLI has `control describe --f-text TEXT` and `--clear-f-text`, and `special describe`. The MCP tool

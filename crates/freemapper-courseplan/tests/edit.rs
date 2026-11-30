@@ -2243,3 +2243,57 @@ fn describe_special_checks_symbols_and_the_finish_column() {
     describe_special(&mut e, "F1", ok.clone()).unwrap();
     assert_eq!(e.specials[1].description(), Some(&ok));
 }
+
+#[test]
+fn unchanged_invalid_f_text_does_not_block_other_changes_of_a_control() {
+    for stored in ["x".repeat(201), "a\u{7}b".to_owned()] {
+        let mut e = event();
+        e.controls[0].description.f_text = Some(stored.clone());
+        let mut d = e.controls[0].description.clone();
+        d.d = Some("5.2".to_owned());
+        describe_control(&mut e, &code("31"), d).unwrap();
+        assert_eq!(e.controls[0].description.d.as_deref(), Some("5.2"));
+        assert_eq!(e.controls[0].description.f_text.as_ref(), Some(&stored));
+        // A changed invalid text is still refused.
+        let mut d = e.controls[0].description.clone();
+        d.f_text = Some(format!("{stored}y"));
+        let before = e.clone();
+        assert!(matches!(
+            describe_control(&mut e, &code("31"), d),
+            Err(EditError::BadColumnText { .. })
+        ));
+        assert_eq!(e, before);
+    }
+}
+
+#[test]
+fn unchanged_invalid_f_text_does_not_block_other_changes_of_a_special() {
+    let mut e = event();
+    let stored = "x".repeat(201);
+    if let SpecialObject::Start { description, .. } = &mut e.specials[0] {
+        description.f_text = Some(stored.clone());
+    }
+    let mut d = e.specials[0].description().unwrap().clone();
+    d.d = Some("5.2".to_owned());
+    describe_special(&mut e, "S1", d).unwrap();
+    let got = e.specials[0].description().unwrap();
+    assert_eq!(got.d.as_deref(), Some("5.2"));
+    assert_eq!(got.f_text.as_ref(), Some(&stored));
+    // A finish with a stored text (hand-edited file) can still change its symbol, and keeps the text.
+    if let SpecialObject::Finish { description, .. } = &mut e.specials[1] {
+        description.f_text = Some("lost".to_owned());
+    }
+    let mut d = e.specials[1].description().unwrap().clone();
+    d.c = Some("16.1".to_owned());
+    describe_special(&mut e, "F1", d).unwrap();
+    let got = e.specials[1].description().unwrap();
+    assert_eq!(got.c.as_deref(), Some("16.1"));
+    assert_eq!(got.f_text.as_deref(), Some("lost"));
+    // A changed text on a finish is still refused.
+    let mut d = got.clone();
+    d.f_text = Some("other".to_owned());
+    assert!(matches!(
+        describe_special(&mut e, "F1", d),
+        Err(EditError::BadColumnText { .. })
+    ));
+}

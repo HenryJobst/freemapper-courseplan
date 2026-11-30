@@ -604,6 +604,7 @@ export-ppen-note-symbol-without-id = control { $control }, column { $column }: s
 export-ppen-note-symbol-not-in-standard = control { $control }, column { $column }: symbol { $id } is not in the file's { $standard } description standard and is left out
 export-ppen-note-symbol-wrong-column = control { $control }, column { $column }: Purple Pen does not offer symbol { $id } in this column, so it is left out
 export-ppen-note-symbol-variant-chosen = control { $control }, column { $column }: Purple Pen has several symbols for { $id }; the file gets { $written }
+export-ppen-note-column-text-dropped = control { $control }: Purple Pen has no field for the text of column F on a crossing point or a finish, so the text is left out
 export-ppen-note-code-not-stored = the code "{ $code }" has blanks at an end, and reading the event again drops them, so the control comes back under another code
 export-ppen-note-flagging-implied = course { $course }, leg { $from } to { $to }: Purple Pen flags this leg by itself, although the project does not mark it
 export-ppen-note-partial-flagging-dropped = course { $course }, leg { $from } to { $to }: the bends changed and the flagging no longer starts or stops at a bend, so the partial flagging is dropped
