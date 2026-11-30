@@ -127,6 +127,13 @@ pub(super) struct ProjectOnly {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(super) struct PrintCourses {
+    pub(super) project: String,
+    pub(super) course: Option<Name>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(super) struct ExportIofXml {
     pub(super) project: String,
     pub(super) path: String,

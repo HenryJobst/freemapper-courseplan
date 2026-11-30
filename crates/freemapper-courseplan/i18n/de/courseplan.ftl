@@ -1796,3 +1796,5 @@ print-done = { $count ->
 }
 print-pdf-line = { $path }
 print-skipped = ausgelassen { $course }: { $kind }-Bahnen werden nicht gedruckt
+mcp-tool-print-courses = Die Bahnen des Ereignisses über das installierte freemapper-print (Version 0.15.0 oder neuer, bleibt optional) als PDF drucken. Nimmt project und optional course, um nur diese Bahn zu drucken. courseplan schreibt <name>.print/event.ppen neben die Projektdatei, ruft freemapper-print init einmal und freemapper-print export jedes Mal auf und ersetzt in <name>.print/out/ nur die PDFs gleichen Namens; das Layout steht in <name>.print/freemapper-print.toml, die freemapper-print und der Person gehört und nie überschrieben wird. Liefert pdfs, die Dateien dieses Laufs, exit, notes, den Text von freemapper-print, skipped, die ausgelassenen Score-, Team- und Staffelbahnen mit course und kind, und warnings. Endet freemapper-print mit Exit 1 oder 2, gibt es ein Fehlerergebnis, das die zuvor geschriebenen PDFs und seinen Text nennt. Dauert Sekunden bis Minuten.
+mcp-param-print-courses-course = Die eine Bahn, die gedruckt werden soll; ohne Angabe werden alle Einzelbahnen gedruckt

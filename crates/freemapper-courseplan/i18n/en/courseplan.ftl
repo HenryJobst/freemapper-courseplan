@@ -1801,3 +1801,5 @@ print-done = { $count ->
 }
 print-pdf-line = { $path }
 print-skipped = left out { $course }: { $kind } courses are not printed
+mcp-tool-print-courses = Print the courses of the event as PDF through the installed freemapper-print, version 0.15.0 or newer, which stays optional. Takes project and, optionally, course, to print only that course. courseplan writes <name>.print/event.ppen next to the project file, runs freemapper-print init once and freemapper-print export every time, and replaces only the PDFs of the same names in <name>.print/out/; the layout lives in <name>.print/freemapper-print.toml, which belongs to freemapper-print and the person and is never overwritten. Returns pdfs, the files written by this run, exit, notes, the text of freemapper-print, skipped, the score, team and relay courses left out each with course and kind, and warnings. A freemapper-print that ends with exit 1 or 2 gives an error result that names the PDFs written before it and its text. Takes seconds to minutes.
+mcp-param-print-courses-course = The one course to print; without it all individual courses are printed

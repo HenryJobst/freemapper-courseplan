@@ -1183,6 +1183,15 @@ impl CoursePlanServer {
         reply(self.check_op(req))
     }
 
+    #[tool(description = "Print the courses as PDF through freemapper-print")]
+    async fn print_courses(
+        &self,
+        Parameters(req): Parameters<PrintCourses>,
+    ) -> Result<CallToolResult, McpError> {
+        let server = self.clone();
+        blocking(self.lang.clone(), move || server.print_courses_op(req)).await
+    }
+
     #[tool(description = "Export the courses as IOF XML 3.0")]
     async fn export_iof_xml(
         &self,
@@ -2025,6 +2034,55 @@ impl CoursePlanServer {
         }
     }
 
+    /// Prints through the installed freemapper-print. A run that print ends with exit 1 or 2 is an
+    /// error result, but it names the PDFs that were written before and print's own text.
+    fn print_courses_op(&self, req: PrintCourses) -> Answer {
+        let project = resolve_project(&self.lang, &req.project)?;
+        let program =
+            crate::print::locate::find_program(None).map_err(|e| e.message(&self.lang))?;
+        let report = crate::print::run(&crate::print::PrintOptions {
+            project,
+            course: req.course.map(|n| n.0),
+            program,
+            lang: self.lang.clone(),
+            reset_layout: false,
+            yes: false,
+        })
+        .map_err(|e| e.message(&self.lang))?;
+        let mut notes = report.stdout.clone();
+        if !report.stderr.trim().is_empty() {
+            notes.push('\n');
+            notes.push_str(&report.stderr);
+        }
+        let pdfs: Vec<String> = report
+            .pdfs
+            .iter()
+            .map(|p| p.display().to_string())
+            .collect();
+        if report.exit != 0 {
+            let failed = text(
+                &self.lang,
+                "print-failed",
+                &[("exit", FluentValue::from(i64::from(report.exit)))],
+            );
+            return Err(format!("{failed}\n{}\n{}", notes.trim(), pdfs.join("\n"))
+                .trim()
+                .to_owned());
+        }
+        let skipped: Vec<Value> = report
+            .skipped
+            .iter()
+            .map(|(course, kind)| json!({ "course": course, "kind": kind }))
+            .collect();
+        Ok(json!({
+            "pdfs": pdfs,
+            "exit": report.exit,
+            "notes": notes.trim(),
+            "skipped": skipped,
+            "warnings": report.warnings,
+        }))
+    }
+
     fn export_iof_xml_op(&self, req: ExportIofXml) -> Answer {
         {
             let project = resolve_project(&self.lang, &req.project)?;
@@ -2315,6 +2373,7 @@ pub(crate) const EDITOR_EXCLUDED: &[&str] = &[
     "check_update",
     "install_update",
     "init_event",
+    "print_courses",
     "export_iof_xml",
     "export_score_csv",
     "export_score_sheet",
@@ -2976,7 +3035,7 @@ mod tests {
         for lang in available() {
             let server = CoursePlanServer::new(lang.clone());
             let tools = server.tool_router.list_all();
-            assert_eq!(tools.len(), 55);
+            assert_eq!(tools.len(), 56);
             let mut seen = 0;
             for tool in &tools {
                 let id = format!("mcp-tool-{}", tool.name.replace('_', "-"));

@@ -8,7 +8,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use serde_json::{Value, json};
 
-const TOOLS: [&str; 55] = [
+const TOOLS: [&str; 56] = [
     "event_info",
     "list_controls",
     "list_courses",
@@ -50,6 +50,7 @@ const TOOLS: [&str; 55] = [
     "map_extent",
     "init_event",
     "check",
+    "print_courses",
     "export_iof_xml",
     "export_score_csv",
     "export_score_sheet",
@@ -84,8 +85,13 @@ impl Session {
     }
 
     fn spawn(args: &[&str], lang: &str) -> Self {
+        Self::spawn_env(args, lang, &[])
+    }
+
+    fn spawn_env(args: &[&str], lang: &str, envs: &[(&str, &Path)]) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_freemapper-courseplan"))
             .args(args)
+            .envs(envs.iter().copied())
             .env("FREEMAPPER_LANG", lang)
             .env_remove("LC_ALL")
             .env_remove("LC_MESSAGES")
@@ -1854,4 +1860,97 @@ fn set_control_code_tool() {
         json!({ "project": project, "from": "B", "to": "Lang" }),
     );
     assert!(error && text.contains("Lang"), "{text}");
+}
+
+#[cfg(unix)]
+#[path = "support/print_stub.rs"]
+mod print_stub;
+
+#[cfg(unix)]
+mod print {
+    use super::print_stub::{self, StubScript};
+    use super::*;
+
+    /// The Luebeck example project and a stub print, with `FREEMAPPER_PRINT` set for the server.
+    fn printing(script: &StubScript) -> (tempfile::TempDir, PathBuf, PathBuf, Session) {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("event");
+        let bin = tmp.path().join("bin");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(&bin).unwrap();
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        std::fs::copy(
+            root.join("tests/fixtures/maps/luebeck.omap"),
+            dir.join("luebeck.omap"),
+        )
+        .unwrap();
+        let text = std::fs::read_to_string(
+            root.join("tests/fixtures/luebeck-sprint/luebeck-sprint.courseplan.toml"),
+        )
+        .unwrap()
+        .replace("../maps/luebeck.omap", "luebeck.omap");
+        let project = dir.join("event.courseplan.toml");
+        std::fs::write(&project, text).unwrap();
+        let stub = print_stub::write(&bin, script);
+        let session = Session::spawn_env(&["mcp"], "en", &[("FREEMAPPER_PRINT", &stub)]);
+        (tmp, project, bin, session)
+    }
+
+    #[test]
+    fn print_courses_returns_pdfs_and_notes() {
+        let (_tmp, project, _bin, mut session) = printing(&StubScript::default());
+        let done = session.ok("print_courses", json!({ "project": project }));
+        assert_eq!(done["exit"], 0, "{done}");
+        assert_eq!(done["notes"], "stub export done", "{done}");
+        let pdfs = done["pdfs"].as_array().unwrap();
+        assert_eq!(pdfs.len(), 1, "{done}");
+        assert!(
+            pdfs[0].as_str().unwrap().ends_with("event.print/out/A.pdf"),
+            "{done}"
+        );
+        assert_eq!(done["skipped"], json!([]), "{done}");
+    }
+
+    #[test]
+    fn print_courses_error_when_print_missing() {
+        let (_tmp, project, bin, mut session) = printing(&StubScript::default());
+        std::fs::remove_file(bin.join("freemapper-print")).unwrap();
+        let (error, text) = session.call("print_courses", json!({ "project": project }));
+        assert!(error);
+        assert!(text.contains("freemapper-print"), "{text}");
+        assert!(!text.contains('\n'), "{text}");
+    }
+
+    #[test]
+    fn print_courses_exit_1_is_an_error_result_with_pdfs_listed() {
+        let script = StubScript {
+            export_exit: 1,
+            ..StubScript::default()
+        };
+        let (_tmp, project, _bin, mut session) = printing(&script);
+        let (error, text) = session.call("print_courses", json!({ "project": project }));
+        assert!(error);
+        assert!(
+            text.contains("exit code 1") && text.contains("A.pdf"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn print_courses_replaces_only_pdfs_of_the_run() {
+        let (_tmp, project, _bin, mut session) = printing(&StubScript::default());
+        let out = project.parent().unwrap().join("event.print/out");
+        std::fs::create_dir_all(&out).unwrap();
+        let stale = out.join("stale.pdf");
+        std::fs::write(&stale, "old").unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&stale)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600))
+            .unwrap();
+        let done = session.ok("print_courses", json!({ "project": project }));
+        assert_eq!(done["pdfs"].as_array().unwrap().len(), 1, "{done}");
+        assert!(stale.exists());
+    }
 }
