@@ -215,6 +215,50 @@ struct Ctx<'a> {
 }
 
 impl<'a> Ctx<'a> {
+    /// Takes over one field of a control from Purple Pen.
+    fn set_control_field(&mut self, id: usize, field: ControlField, theirs: &Option<FieldValue>) {
+        let Some(ci) = self.ctl[id].as_deref().and_then(|n| self.control_idx(n)) else {
+            return;
+        };
+        let c = &mut self.ev.controls[ci];
+        match (field, theirs) {
+            (ControlField::Kind, Some(FieldValue::Kind(k))) => c.kind = *k,
+            (ControlField::Position, Some(FieldValue::Point(x, y))) => {
+                c.map_mm = MapPoint {
+                    x: mm(*x),
+                    y: mm(*y),
+                };
+            }
+            (ControlField::Column(l), Some(FieldValue::Column(text))) => {
+                set_column(&mut c.description, l, text);
+            }
+            (ControlField::ColumnText, Some(FieldValue::Column(text))) => {
+                c.description.f_text.clone_from(text);
+            }
+            _ => {}
+        }
+    }
+
+    /// Takes over one description field of a start or finish from Purple Pen.
+    fn set_special_column(&mut self, id: usize, field: ControlField, text: &Option<String>) {
+        let Some(name) = self.sp.get(id).cloned().flatten() else {
+            return;
+        };
+        let d = self
+            .ev
+            .specials
+            .iter_mut()
+            .find(|s| s.id() == name)
+            .and_then(SpecialObject::description_mut);
+        if let Some(d) = d {
+            match field {
+                ControlField::Column(l) => set_column(d, l, text),
+                ControlField::ColumnText => d.f_text.clone_from(text),
+                _ => {}
+            }
+        }
+    }
+
     fn new(project: &Event, v: &'a Views, m: &'a Matching) -> Self {
         let names = super::view::project_names(project, &v.ours, &v.ours_ids);
         let by_triple = |triples: &[super::matching::Triple], names: &[Option<String>]| {
@@ -908,45 +952,9 @@ pub fn apply(
             continue;
         }
         match (o.key, &o.theirs) {
-            (FieldKey::Control(id, field), theirs) => {
-                let Some(ci) = cx.ctl[id].as_deref().and_then(|n| cx.control_idx(n)) else {
-                    continue;
-                };
-                let c = &mut cx.ev.controls[ci];
-                match (field, theirs) {
-                    (ControlField::Kind, Some(FieldValue::Kind(k))) => c.kind = *k,
-                    (ControlField::Position, Some(FieldValue::Point(x, y))) => {
-                        c.map_mm = MapPoint {
-                            x: mm(*x),
-                            y: mm(*y),
-                        };
-                    }
-                    (ControlField::Column(l), Some(FieldValue::Column(text))) => {
-                        set_column(&mut c.description, l, text);
-                    }
-                    (ControlField::ColumnText, Some(FieldValue::Column(text))) => {
-                        c.description.f_text.clone_from(text);
-                    }
-                    _ => {}
-                }
-            }
+            (FieldKey::Control(id, field), theirs) => cx.set_control_field(id, field, theirs),
             (FieldKey::SpecialColumn(id, field), Some(FieldValue::Column(text))) => {
-                let Some(name) = cx.sp.get(id).cloned().flatten() else {
-                    continue;
-                };
-                let d = cx
-                    .ev
-                    .specials
-                    .iter_mut()
-                    .find(|s| s.id() == name)
-                    .and_then(SpecialObject::description_mut);
-                if let Some(d) = d {
-                    match field {
-                        ControlField::Column(l) => set_column(d, l, text),
-                        ControlField::ColumnText => d.f_text.clone_from(text),
-                        _ => {}
-                    }
-                }
+                cx.set_special_column(id, field, text);
             }
             (FieldKey::Special(id), Some(FieldValue::Shape(points, courses))) => {
                 let Some(name) = cx.sp.get(id).cloned().flatten() else {

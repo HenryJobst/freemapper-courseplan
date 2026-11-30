@@ -96,8 +96,8 @@ Handbuch, Kapitel 2.
 
 ## Status
 
-Die aktuelle Version ist [v0.18.1](https://github.com/HenryJobst/freemapper-courseplan/releases/tag/v0.18.1) vom
-15. November 2026 (was neu ist, steht in den [Änderungen](CHANGELOG.md)).
+Die aktuelle Version ist [v0.19.0](https://github.com/HenryJobst/freemapper-courseplan/releases/tag/v0.19.0) vom
+30. November 2026 (was neu ist, steht in den [Änderungen](CHANGELOG.md)).
 
 freemapper-courseplan ist früh in der Entwicklung. Auf einer Sprint- oder Schulhofkarte (`.omap`) legst du schon
 ganze Einzelbahnen an. `freemapper-courseplan init <Karte>` erzeugt die Projektdatei. Mit `control`, `special`,

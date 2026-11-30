@@ -6,6 +6,8 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-11-30
+
 ### Added
 
 - Gaps in circles and legs are now part of the project. The Purple Pen import takes them over, the export writes them, and `sync` merges them, the gaps of a circle per stop and course, those of a leg per pair of controls. `freemapper-courseplan course gap` sets them (`--control N`, `--finish`, `--leg-after N` or `--leg-from-start`, with `--range A,B` or `--clear`; circle gaps go to every other course at the same print scale and to every visit of the control, as Purple Pen shares them; `--no-same-scale` or `same_scale: false` changes only the named course). The MCP tools `set_circle_gaps` and `set_leg_gaps` do the same (59 tools). In the editor the selected control shows handles at the ends of its circle gaps and the selected leg shows handles along the line; "Add gap" creates one, dragging changes it, Delete removes it. The editor and the print preview draw the gaps. The program does not store gaps that Purple Pen computes itself. Gaps of a leg across a map exchange are dropped on import with a note; they stay in the `.ppen` while the project leaves that leg alone (ADR 0108).

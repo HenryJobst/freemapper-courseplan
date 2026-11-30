@@ -6,6 +6,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+## [0.19.0] - 2026-11-30
+
 ### Hinzugefügt
 
 - Lücken in Kreisen und Strecken gehören jetzt zum Projekt. Der Purple-Pen-Import übernimmt sie, der Export schreibt sie, und `sync` gleicht sie ab, die Lücken eines Kreises je Posten und Bahn, die einer Strecke je Postenpaar. `freemapper-courseplan course gap` setzt sie (`--control N`, `--finish`, `--leg-after N` oder `--leg-from-start`, dazu `--range A,B` oder `--clear`; Kreislücken gehen an alle anderen Bahnen im selben Druckmaßstab und an jeden Besuch des Postens, wie Purple Pen sie teilt; `--no-same-scale` oder `same_scale: false` ändert nur die genannte Bahn). Dafür gibt es die MCP-Werkzeuge `set_circle_gaps` und `set_leg_gaps` (59 Werkzeuge). Im Editor zeigt der gewählte Posten Griffe an den Enden seiner Kreislücken und die gewählte Strecke Griffe entlang der Linie; „Lücke hinzufügen“ legt eine neue an, ziehen ändert sie, Entf löscht sie. Der Editor und die Druckvorschau zeichnen die Lücken. Lücken, die Purple Pen selbst berechnet, speichert das Programm nicht. Lücken einer Strecke über einen Kartenwechsel hinweg entfallen beim Import mit einem Hinweis; sie bleiben in der `.ppen`, solange das Projekt die Strecke nicht anfasst (ADR 0108).
