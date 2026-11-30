@@ -862,6 +862,68 @@ mod overlay {
     }
 
     #[test]
+    fn overlay_carries_gaps_and_arcs() {
+        use freemapper_courseplan_model::{CircleGap, LegGap};
+        let mut e = event();
+        e.courses[0].finish_circle_gaps = vec![CircleGap {
+            start: 0.0,
+            end: 360.0,
+        }];
+        e.courses[0].kind = CourseKind::Individual {
+            controls: vec![
+                CourseControl {
+                    circle_gaps: vec![CircleGap {
+                        start: 30.0,
+                        end: 90.0,
+                    }],
+                    leg_gaps: vec![LegGap {
+                        from: 20.0,
+                        to: 40.0,
+                    }],
+                    ..stop("31", None)
+                },
+                stop("32", None),
+            ],
+        };
+        let o = serde_json::to_value(run(&e, Some("A"), 4000)).unwrap();
+        let c = &o["controls"][0];
+        assert_eq!(c["gaps"], serde_json::json!([[30.0, 90.0]]));
+        assert_eq!(c["arcs"], serde_json::json!([[90.0, 390.0]]));
+        assert_eq!(c["index"], 0);
+        assert_eq!(o["controls"][1]["index"], 1);
+        // A whole-circle gap leaves no arc, and the key is still there.
+        assert_eq!(o["finishes"][0]["gaps"], serde_json::json!([[0.0, 360.0]]));
+        assert_eq!(o["finishes"][0]["arcs"], serde_json::json!([]));
+        // The leg leaving control 31 is cut at 20..40 mm from the centre of 31.
+        let leg = &o["legs"][1];
+        assert_eq!(leg["gaps"], serde_json::json!([[20.0, 40.0]]));
+        let pieces = leg["pieces"].as_array().unwrap();
+        assert_eq!(pieces.len(), 2, "{leg}");
+        // Leg 31 (0,-50) to 32 (100,100) has length ~180.28: the first piece ends 20 mm from the centre.
+        let end = pieces[0].as_array().unwrap().last().unwrap();
+        let d = (end[0].as_f64().unwrap()).hypot(end[1].as_f64().unwrap() + 50.0);
+        assert!((d - 20.0).abs() < 1e-2, "{d}");
+        // The other legs have none.
+        assert!(o["legs"][0].get("gaps").is_none() && o["legs"][0].get("pieces").is_none());
+    }
+
+    #[test]
+    fn overlay_without_gaps_is_unchanged() {
+        let o = serde_json::to_value(run(&event(), Some("A"), 4000)).unwrap();
+        for c in o["controls"].as_array().unwrap() {
+            assert!(c.get("gaps").is_none() && c.get("arcs").is_none(), "{c}");
+        }
+        for l in o["legs"].as_array().unwrap() {
+            assert!(l.get("gaps").is_none() && l.get("pieces").is_none(), "{l}");
+        }
+        assert!(o["finishes"][0].get("gaps").is_none());
+        assert!(o["finishes"][0].get("arcs").is_none());
+        // The whole-event overlay has no stop order and so no index.
+        let all = serde_json::to_value(run(&event(), None, 4000)).unwrap();
+        assert!(all["controls"][0].get("index").is_none());
+    }
+
+    #[test]
     fn a_taped_leg_follows_the_control_that_leaves() {
         let mut e = event();
         e.courses[0].kind = CourseKind::Individual {

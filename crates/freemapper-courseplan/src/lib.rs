@@ -10,6 +10,7 @@
 pub mod check;
 pub mod course;
 pub mod edit;
+pub mod gaps;
 pub mod init;
 pub mod iof_xml;
 pub mod map;

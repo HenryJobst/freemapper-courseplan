@@ -7,11 +7,12 @@
 
 use freemapper_courseplan::check::drawn_part_between;
 use freemapper_courseplan::course::{CourseError, control_numbers, course_legs};
+use freemapper_courseplan::gaps::{cut_polyline, kept_arcs};
 use freemapper_courseplan::map::{MapIndex, MapKind};
 use freemapper_courseplan::numbers::{GapRange, auto_place, number_box_mm, number_centre};
 use freemapper_courseplan_model::{
-    ControlKind, Course, CourseKind, Event, MapPoint, NumberPlacement, ScoreControl, ScoreLink,
-    SpecialObject,
+    CircleGap, ControlKind, Course, CourseKind, Event, LegGap, MapPoint, NumberPlacement,
+    ScoreControl, ScoreLink, SpecialObject,
 };
 use serde::Serialize;
 
@@ -63,6 +64,15 @@ pub(crate) struct OverlayControl {
     /// Score courses only: the point value of the control in the course.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<u32>,
+    /// Individual courses only: the stop index (0-based) of the first visit, which the gap edits address.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub index: Option<usize>,
+    /// The circle gaps of the first visit, `[start, end]` degrees; left out when there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub gaps: Vec<[f64; 2]>,
+    /// The arcs that stay drawn, `[start, end]` degrees; present whenever there are gaps, empty for a whole-circle gap.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arcs: Option<Vec<[f64; 2]>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -77,6 +87,11 @@ pub(crate) struct OverlayStart {
 pub(crate) struct OverlayFinish {
     pub id: String,
     pub at: MapPoint,
+    /// The circle gaps of the finish, as for a control.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub gaps: Vec<[f64; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arcs: Option<Vec<[f64; 2]>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -91,6 +106,12 @@ pub(crate) struct OverlayLeg {
     pub taped: bool,
     /// Length of this leg alone on the ground, in metres (the course length is the sum over its legs).
     pub length_m: f64,
+    /// The gaps of the leg, `[from, to]` map mm along it from the centre of its first control; left out when none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub gaps: Vec<[f64; 2]>,
+    /// The pieces that stay drawn once the gaps are cut out; present whenever there are gaps.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pieces: Option<Vec<Vec<MapPoint>>>,
 }
 
 /// A mandatory link of a score course: the straight line between the two controls, as a marked leg is drawn
@@ -140,6 +161,19 @@ pub(crate) struct CourseOverlay {
     pub links: Vec<OverlayLink>,
     pub numbers: Vec<OverlayNumber>,
     pub specials: Vec<OverlaySpecial>,
+}
+
+fn circle_gap_pairs(gaps: &[CircleGap]) -> Vec<[f64; 2]> {
+    gaps.iter().map(|g| [r3(g.start), r3(g.end)]).collect()
+}
+
+fn arcs_of(gaps: &[CircleGap]) -> Option<Vec<[f64; 2]>> {
+    (!gaps.is_empty()).then(|| {
+        kept_arcs(gaps)
+            .into_iter()
+            .map(|(a, b)| [r3(a), r3(b)])
+            .collect()
+    })
 }
 
 fn control_kind(kind: &ControlKind) -> &'static str {
@@ -253,6 +287,12 @@ pub(crate) fn overlay(
         if crossing { 0.0 } else { circle_r }
     };
 
+    let leg_gaps = |after: usize| -> &[LegGap] {
+        match after.checked_sub(1) {
+            None => &course.start_leg_gaps,
+            Some(k) => stops.get(k).map_or(&[][..], |v| &v.leg_gaps[..]),
+        }
+    };
     let legs = geometry
         .iter()
         .enumerate()
@@ -264,6 +304,21 @@ pub(crate) fn overlay(
                 radius_of(after),
                 radius_of(after + 1),
             )),
+            gaps: leg_gaps(after)
+                .iter()
+                .map(|g| [r3(g.from), r3(g.to)])
+                .collect(),
+            pieces: (!leg_gaps(after).is_empty()).then(|| {
+                cut_polyline(
+                    &leg.points,
+                    radius_of(after),
+                    leg.length_mm - radius_of(after + 1),
+                    leg_gaps(after),
+                )
+                .iter()
+                .map(|piece| points(piece))
+                .collect()
+            }),
             bends: leg
                 .points
                 .iter()
@@ -294,6 +349,9 @@ pub(crate) fn overlay(
                 at: point(&control.map_mm),
                 angle_deg,
                 value: None,
+                index: Some(k),
+                gaps: circle_gap_pairs(&stop.circle_gaps),
+                arcs: arcs_of(&stop.circle_gaps),
             });
         }
     }
@@ -342,6 +400,8 @@ fn finishes_of(event: &Event, course: &Course) -> Vec<OverlayFinish> {
                 Some(OverlayFinish {
                     id: id.clone(),
                     at: point(map_mm),
+                    gaps: circle_gap_pairs(&course.finish_circle_gaps),
+                    arcs: arcs_of(&course.finish_circle_gaps),
                 })
             }
             _ => None,
@@ -390,6 +450,9 @@ fn score_overlay(
                 at: point(&c.map_mm),
                 angle_deg: None,
                 value: Some(s.value),
+                index: None,
+                gaps: Vec::new(),
+                arcs: None,
             })
         })
         .collect();
@@ -502,6 +565,8 @@ fn all_controls(event: &Event, sizes: Sizes) -> CourseOverlay {
             SpecialObject::Finish { id, map_mm, .. } => finishes.push(OverlayFinish {
                 id: id.clone(),
                 at: point(map_mm),
+                gaps: Vec::new(),
+                arcs: None,
             }),
             other => specials.extend(special_shape(other).map(|(kind, shape)| OverlaySpecial {
                 id: other.id().to_owned(),
@@ -521,6 +586,9 @@ fn all_controls(event: &Event, sizes: Sizes) -> CourseOverlay {
                 at: point(&c.map_mm),
                 angle_deg: None,
                 value: None,
+                index: None,
+                gaps: Vec::new(),
+                arcs: None,
             })
             .collect(),
         starts,

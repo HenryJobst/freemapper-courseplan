@@ -43,6 +43,23 @@ function tag(node, kind, id, selection, halos, haloOf) {
   return node;
 }
 
+// The path of the arcs that stay drawn of a circle: each `[start, end]` in degrees on the map (y down, clockwise on
+// the screen), as the overlay's `arcs` give them.
+export function arcPath(cx, cy, r, arcs) {
+  const at = (deg) => {
+    const rad = (deg * Math.PI) / 180;
+    return `${cx + r * Math.cos(rad)},${cy + r * Math.sin(rad)}`;
+  };
+  return arcs.map(([a, b]) => `M${at(a)}A${r},${r} 0 ${b - a > 180 ? 1 : 0} 1 ${at(b)}`).join("");
+}
+
+// A circle, or only its kept arcs when the overlay gives some; an invisible disc keeps the whole symbol clickable.
+function circleOrArcs(cx, cy, r, arcs, width, parent) {
+  if (!arcs) return el("circle", { cx, cy, r, "stroke-width": width, fill: "none" }, parent);
+  el("circle", { cx, cy, r, class: "hit" }, parent);
+  return el("path", { d: arcPath(cx, cy, r, arcs), "stroke-width": width, fill: "none", class: "arcs" }, parent);
+}
+
 function drawControl(c, o, selection, parent, halos) {
   const r = o.sizes.circle_r;
   const group = el("g", { class: "sym" }, parent);
@@ -61,7 +78,7 @@ function drawControl(c, o, selection, parent, halos) {
     }, group);
     el("circle", { cx: c.at[0], cy: c.at[1], r, class: "hit" }, group);
   } else {
-    el("circle", { cx: c.at[0], cy: c.at[1], r, "stroke-width": o.sizes.line, fill: "none" }, group);
+    circleOrArcs(c.at[0], c.at[1], r, c.arcs, o.sizes.line, group);
   }
   return tag(group, "control", c.code, selection, halos, () =>
     el("circle", { cx: c.at[0], cy: c.at[1], r: r * 1.5, class: "halo", "stroke-width": o.sizes.line * 1.5 }));
@@ -84,8 +101,8 @@ function drawStart(s, o, selection, parent, halos) {
 function drawFinish(f, o, selection, parent, halos) {
   const r = o.sizes.finish_outer_r;
   const group = el("g", { class: "sym" }, parent);
-  el("circle", { cx: f.at[0], cy: f.at[1], r, "stroke-width": o.sizes.line, fill: "none" }, group);
-  el("circle", { cx: f.at[0], cy: f.at[1], r: o.sizes.finish_inner_r, "stroke-width": o.sizes.line, fill: "none" }, group);
+  circleOrArcs(f.at[0], f.at[1], r, f.arcs, o.sizes.line, group);
+  circleOrArcs(f.at[0], f.at[1], o.sizes.finish_inner_r, f.arcs, o.sizes.line, group);
   return tag(group, "special", f.id, selection, halos, () =>
     el("circle", { cx: f.at[0], cy: f.at[1], r: r * 1.5, class: "halo", "stroke-width": o.sizes.line * 1.5 }));
 }
@@ -233,19 +250,22 @@ export function draw(overlay, selection, course = null, extras = {}) {
   const body = el("g", { class: "course" }, layer);
   for (const s of overlay.specials) drawSpecial(s, overlay, selection, body, halos);
   for (const leg of overlay.legs) {
-    const line = el("polyline", {
-      points: pointList(leg.drawn),
-      fill: "none",
-      class: `${leg.taped ? "leg taped" : "leg"}${leg.after === extras.pending ? " pending" : ""}`,
-      "stroke-width": overlay.sizes.line,
-    }, body);
-    if (leg.taped) line.setAttribute("stroke-dasharray", `${overlay.sizes.dash} ${overlay.sizes.dash_gap}`);
-    line.dataset.kind = "leg";
-    line.dataset.id = `${course ?? ""}:${leg.after}`;
-    if (selection && (selection.kind === "leg" || selection.kind === "bend") && selection.after === leg.after) {
-      line.classList.add("selected");
-      drawBends(leg, overlay, selection, body, halos);
+    // The line, or the pieces left when the leg has gaps. Each piece carries the leg's marks; a press on a gap
+    // still reaches the leg, because the page hit-tests the whole drawn part (`drawn`), not the pieces.
+    const chosen = selection && (selection.kind === "leg" || selection.kind === "bend") && selection.after === leg.after;
+    for (const piece of leg.pieces ?? [leg.drawn]) {
+      const line = el("polyline", {
+        points: pointList(piece),
+        fill: "none",
+        class: `${leg.taped ? "leg taped" : "leg"}${leg.after === extras.pending ? " pending" : ""}`,
+        "stroke-width": overlay.sizes.line,
+      }, body);
+      if (leg.taped) line.setAttribute("stroke-dasharray", `${overlay.sizes.dash} ${overlay.sizes.dash_gap}`);
+      line.dataset.kind = "leg";
+      line.dataset.id = `${course ?? ""}:${leg.after}`;
+      if (chosen) line.classList.add("selected");
     }
+    if (chosen) drawBends(leg, overlay, selection, body, halos);
   }
   // The mandatory links of a score course: marked-leg style, not selectable (they are no legs).
   for (const link of overlay.links ?? []) {
