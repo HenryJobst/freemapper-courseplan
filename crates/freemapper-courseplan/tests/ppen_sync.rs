@@ -1188,3 +1188,71 @@ fn project_ids_do_not_pair_objects_after_another_link() {
         "ids must not pair: {other:?}"
     );
 }
+
+#[test]
+fn sync_takes_f_text_changed_in_purple_pen() {
+    let s = setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| control(e, "34").description.f_text = Some("5x5|3".to_owned()),
+        false,
+    );
+    let (project, ppen, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    let c = project.controls.iter().find(|c| c.code.0 == "34").unwrap();
+    assert_eq!(c.description.f_text.as_deref(), Some("5x5|3"));
+    assert!(report.conflicts.is_empty());
+    assert!(ppen.is_none());
+}
+
+#[test]
+fn sync_keeps_f_text_changed_here() {
+    let s = setup();
+    let theirs = purple_pen_saves(&s.base, |_| {}, false);
+    let mut ours = s.project.clone();
+    control(&mut ours, "34").description.f_text = Some("2×3 m".to_owned());
+    let (project, ppen, _, _) = ready(s.run(&ours, &theirs, &[]));
+    let c = project.controls.iter().find(|c| c.code.0 == "34").unwrap();
+    assert_eq!(c.description.f_text.as_deref(), Some("2×3 m"));
+    let ppen = ppen.expect("the text goes to the Purple Pen file");
+    assert!(ppen.contains("2×3 m"), "{ppen}");
+}
+
+#[test]
+fn sync_reports_a_conflict_when_both_changed_f_text() {
+    let s = setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| control(e, "34").description.f_text = Some("a".to_owned()),
+        false,
+    );
+    let mut ours = s.project.clone();
+    control(&mut ours, "34").description.f_text = Some("b".to_owned());
+    let SyncPlan::Conflicts(report) = s.run(&ours, &theirs, &[]).unwrap() else {
+        panic!("no conflict")
+    };
+    assert_eq!(report.conflicts.len(), 1, "{:?}", report.conflicts);
+    let c = &report.conflicts[0];
+    assert_eq!(c.key, "control/34/column-text");
+    assert_eq!(c.ours, "b");
+    assert_eq!(c.theirs, "a");
+    let (project, _, _, _) = ready(s.run(&ours, &theirs, &[Take::All(Side::Theirs)]));
+    let c = project.controls.iter().find(|c| c.code.0 == "34").unwrap();
+    assert_eq!(c.description.f_text.as_deref(), Some("a"));
+}
+
+#[test]
+fn sync_f_text_does_not_touch_f_symbol() {
+    let s = setup();
+    let mut ours = s.project.clone();
+    control(&mut ours, "34").description.f = Some("10.1".to_owned());
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| control(e, "34").description.f_text = Some("5x5".to_owned()),
+        false,
+    );
+    let (project, _, _, report) = ready(s.run(&ours, &theirs, &[]));
+    assert!(report.conflicts.is_empty());
+    let c = project.controls.iter().find(|c| c.code.0 == "34").unwrap();
+    assert_eq!(c.description.f.as_deref(), Some("10.1"));
+    assert_eq!(c.description.f_text.as_deref(), Some("5x5"));
+}

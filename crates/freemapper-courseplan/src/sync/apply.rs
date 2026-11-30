@@ -853,6 +853,9 @@ pub fn apply(
                         };
                         slot.clone_from(text);
                     }
+                    (ControlField::ColumnText, Some(FieldValue::Column(text))) => {
+                        c.description.f_text.clone_from(text);
+                    }
                     _ => {}
                 }
             }

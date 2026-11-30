@@ -41,6 +41,8 @@ pub enum ControlField {
     Position,
     /// One description column, `'c'` to `'h'`. Each column is merged on its own.
     Column(char),
+    /// The free text of column F, merged apart from the symbol of that column.
+    ColumnText,
 }
 
 /// A field of a course.
@@ -206,6 +208,10 @@ fn control_fields(out: &mut BTreeMap<FieldKey, FieldValue>, identity: usize, c: 
             FieldValue::Column(column.clone()),
         );
     }
+    out.insert(
+        key(ControlField::ColumnText),
+        FieldValue::Column(d.f_text.clone()),
+    );
 }
 
 fn course_fields(

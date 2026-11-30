@@ -189,6 +189,7 @@ pub fn conflict_key(o: &FieldOutcome, v: &Views, m: &Matching) -> String {
                 ControlField::Kind => format!("control/{name}/kind"),
                 ControlField::Position => format!("control/{name}/position"),
                 ControlField::Column(c) => format!("control/{name}/column/{c}"),
+                ControlField::ColumnText => format!("control/{name}/column-text"),
             }
         }
         // The identity of a special object's own field is its index among the special objects.
