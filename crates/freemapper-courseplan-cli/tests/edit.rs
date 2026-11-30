@@ -1448,3 +1448,120 @@ fn course_rename_cli() {
     let toml = std::fs::read_to_string(&project).unwrap();
     assert!(toml.contains("Kurz") && !toml.contains("Lang"), "{toml}");
 }
+
+#[test]
+fn cli_control_describe_f_text() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    ok(d, &["control", "add", p, "--at", "1,1"]);
+    let line = ok(
+        d,
+        &["control", "describe", p, "31", "--f-text", "5x5|3 Gebäude"],
+    );
+    assert!(line.contains("F text 5x5|3 Gebäude"), "{line}");
+    let listed = ok(d, &["list", "controls", p, "--json"]);
+    assert!(listed.contains("\"f_text\": \"5x5|3 Gebäude\""), "{listed}");
+    // The symbol of column F stays when only the text changes, and the text stays when only the symbol does.
+    ok(d, &["control", "describe", p, "31", "--f", "10.1"]);
+    let listed = ok(d, &["list", "controls", p, "--json"]);
+    assert!(
+        listed.contains("5x5|3 Gebäude") && listed.contains("10.1"),
+        "{listed}"
+    );
+    ok(d, &["control", "describe", p, "31", "--clear-f-text"]);
+    let listed = ok(d, &["list", "controls", p, "--json"]);
+    assert!(!listed.contains("f_text"), "{listed}");
+    // The German line.
+    let out = run_lang(d, "de", &["control", "describe", p, "31", "--f-text", "x"]);
+    assert!(stdout(&out).contains("F-Text x"), "{}", stdout(&out));
+    // Refusals.
+    let out = run(
+        d,
+        &["control", "describe", p, "31", "--f-text", &"x".repeat(201)],
+    );
+    assert!(!out.status.success());
+    assert!(stderr(&out).contains("200"), "{}", stderr(&out));
+    let out = run(
+        d,
+        &[
+            "control",
+            "describe",
+            p,
+            "31",
+            "--f-text",
+            "a",
+            "--clear-f-text",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(2));
+}
+
+#[test]
+fn cli_special_describe_start_and_finish() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    ok(
+        d,
+        &[
+            "special", "add", p, "--kind", "start", "--id", "S1", "--at", "1,1",
+        ],
+    );
+    ok(
+        d,
+        &[
+            "special", "add", p, "--kind", "finish", "--id", "F1", "--at", "2,2",
+        ],
+    );
+    let line = ok(
+        d,
+        &[
+            "special", "describe", p, "S1", "--d", "5.2", "--f-text", "5x5|3",
+        ],
+    );
+    assert!(
+        line.contains("S1") && line.contains("D 5.2") && line.contains("F text 5x5|3"),
+        "{line}"
+    );
+    let listed = ok(d, &["list", "specials", p, "--json"]);
+    assert!(
+        listed.contains("5x5|3") && listed.contains("5.2"),
+        "{listed}"
+    );
+    // A column left out keeps its symbol; --clear-f-text removes the text.
+    ok(d, &["special", "describe", p, "S1", "--clear-f-text"]);
+    let listed = ok(d, &["list", "specials", p, "--json"]);
+    assert!(
+        !listed.contains("f_text") && listed.contains("5.2"),
+        "{listed}"
+    );
+    // A finish takes one of Purple Pen's three symbols in column C.
+    ok(d, &["special", "describe", p, "F1", "--c", "16.1"]);
+    let out = run(d, &["special", "describe", p, "F1", "--d", "5.2"]);
+    assert!(!out.status.success());
+    // Not a start or finish.
+    ok(
+        d,
+        &[
+            "special",
+            "add",
+            p,
+            "--kind",
+            "first-aid",
+            "--id",
+            "H1",
+            "--at",
+            "3,3",
+        ],
+    );
+    let out = run(d, &["special", "describe", p, "H1", "--d", "5.2"]);
+    assert!(!out.status.success());
+    assert!(stderr(&out).contains("H1"), "{}", stderr(&out));
+    // The German line.
+    let out = run_lang(d, "de", &["special", "describe", p, "S1", "--f-text", "x"]);
+    assert!(stdout(&out).contains("F-Text x"), "{}", stdout(&out));
+    // Without a change the command is a usage error.
+    let out = run(d, &["special", "describe", p, "S1"]);
+    assert_eq!(out.status.code(), Some(2));
+}

@@ -13,8 +13,8 @@
 //! object is the project's, and the fields the project does not hold, or holds as it was imported, come
 //! from the paired base object:
 //!
-//! - Controls: the position if it did not move, the description if it did not change, else column F text
-//!   (normal controls only). Starts and finishes keep their description.
+//! - Controls: the position if it did not move, the description if it did not change.
+//! - Starts and finishes: the position if it did not move, the description if it did not change.
 //! - Courses: secondary title, course length and family; the print scale and `CourseObjRatio`, and with
 //!   them each number offset whose placement and sequence number did not change, when the planned print
 //!   scale is the imported one; the climb if it is the imported one; per stop its map exchange and map
@@ -32,8 +32,8 @@
 use std::collections::{HashMap, HashSet};
 
 use freemapper_course::{
-    Control as PControl, ControlKind as PKind, Course as PCourse, Description, ItemScaling, Leg,
-    RawEvent, RawPoint, Special, Stop,
+    Control as PControl, ControlKind as PKind, Course as PCourse, ItemScaling, Leg, RawEvent,
+    RawPoint, Special, Stop,
 };
 use freemapper_courseplan_model::{
     Control, ControlCode, ControlKind, Course, CourseKind, Event, MapPoint, NumberPlacement,
@@ -399,6 +399,7 @@ pub(super) fn overlay(
         .collect();
     for (k, out) in event.controls.iter_mut().enumerate() {
         if let Some(s) = starts_finishes.get(k) {
+            let mapped_description = out.description.clone();
             let Some(i) = sides.import_special(s) else {
                 continue;
             };
@@ -408,6 +409,9 @@ pub(super) fn overlay(
             };
             if let (Some(p_at), Some(i_at)) = (start_at(s), start_at(imported)) {
                 *out = start_or_finish(out, b, s.id() == imported.id(), p_at, i_at);
+                if s.description() != imported.description() {
+                    out.description = mapped_description.clone();
+                }
             }
             continue;
         }
@@ -565,7 +569,7 @@ pub(super) fn overlay(
 }
 
 /// A start or finish: the base file's when unchanged, else the base control with the project's code and
-/// position (it keeps its description).
+/// position (its description is the project's if that changed, see the caller).
 fn start_or_finish(
     out: &PControl<RawPoint>,
     b: &PControl<RawPoint>,
@@ -621,27 +625,8 @@ fn control(
         c.kind = out.kind;
     }
     if p.description != imported.description || p.kind != imported.kind {
-        let text = b
-            .description
-            .as_ref()
-            .and_then(|d| d.column_f_text.clone())
-            .filter(|_| out.kind == PKind::Control);
-        c.description = match (out.description.clone(), text) {
-            (Some(mut d), text) => {
-                d.column_f_text = text;
-                Some(d)
-            }
-            (None, Some(text)) => Some(Description {
-                columns: Default::default(),
-                standard: b
-                    .description
-                    .as_ref()
-                    .map(|d| d.standard.clone())
-                    .unwrap_or_default(),
-                column_f_text: Some(text),
-            }),
-            (None, None) => None,
-        };
+        // The project holds the text of column F itself, so the exported description carries it.
+        c.description = out.description.clone();
     }
     c
 }

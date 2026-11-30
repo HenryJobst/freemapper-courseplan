@@ -519,11 +519,13 @@ mod overlay {
                     id: "S1".to_owned(),
                     ppen_id: None,
                     map_mm: p(0.0, 0.0),
+                    description: Default::default(),
                 },
                 SpecialObject::Finish {
                     id: "F1".to_owned(),
                     ppen_id: None,
                     map_mm: p(200.0, 100.0),
+                    description: Default::default(),
                 },
                 SpecialObject::Water {
                     id: "W1".to_owned(),
@@ -1086,11 +1088,13 @@ mod state {
                     id: "S1".to_owned(),
                     ppen_id: None,
                     map_mm: at(50.0, 50.0),
+                    description: Default::default(),
                 },
                 SpecialObject::Finish {
                     id: "F1".to_owned(),
                     ppen_id: None,
                     map_mm: at(150.0, 150.0),
+                    description: Default::default(),
                 },
             ];
             event.controls = vec![Control {
@@ -1368,11 +1372,13 @@ mod state {
                     id: "S1".to_owned(),
                     ppen_id: None,
                     map_mm: at.clone(),
+                    description: Default::default(),
                 },
                 SpecialObject::Finish {
                     id: "F1".to_owned(),
                     ppen_id: None,
                     map_mm: at,
+                    description: Default::default(),
                 },
             ];
             event.courses = vec![Course {
@@ -1782,6 +1788,88 @@ mod ops {
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    #[tokio::test]
+    async fn describe_control_stores_the_text_of_column_f_and_refuses_a_long_one() {
+        let (_dir, path, app, first) = setup().await;
+        let (_, added) = op(
+            &app,
+            "add_control",
+            first["revision"].as_str().unwrap(),
+            json!({"at": centre(&first), "code": 31}),
+        )
+        .await;
+        let revision = added["revision"].as_str().unwrap().to_owned();
+        let (status, set) = op(
+            &app,
+            "describe_control",
+            &revision,
+            json!({"code": 31, "f_text": "5x5|3"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{set}");
+        let revision = set["revision"].as_str().unwrap().to_owned();
+        let shown = state(&app).await;
+        let control = shown["event"]["controls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["code"].to_string().contains("31"))
+            .unwrap();
+        assert_eq!(control["description"]["f_text"], "5x5|3", "{shown}");
+        let bytes = std::fs::read(&path).unwrap();
+        let (status, refused) = op(
+            &app,
+            "describe_control",
+            &revision,
+            json!({"code": 31, "f_text": "x".repeat(201)}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    }
+
+    #[tokio::test]
+    async fn describe_special_stores_a_start_description_and_refuses_a_marked_route() {
+        let (_dir, path, app, first) = setup().await;
+        let c = centre(&first);
+        let (_, added) = op(
+            &app,
+            "add_special",
+            first["revision"].as_str().unwrap(),
+            json!({"kind": "start", "id": "S1", "at": c}),
+        )
+        .await;
+        let revision = added["revision"].as_str().unwrap().to_owned();
+        let (status, set) = op(
+            &app,
+            "describe_special",
+            &revision,
+            json!({"id": "S1", "d": "5.2", "f_text": "5x5|3"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{set}");
+        let revision = set["revision"].as_str().unwrap().to_owned();
+        let shown = state(&app).await;
+        let start = shown["event"]["specials"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == "S1")
+            .unwrap();
+        assert_eq!(start["description"]["f_text"], "5x5|3", "{shown}");
+        assert_eq!(start["description"]["d"], "5.2", "{shown}");
+        let bytes = std::fs::read(&path).unwrap();
+        let (status, refused) = op(
+            &app,
+            "describe_special",
+            &revision,
+            json!({"id": "nope", "d": "5.2"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
     }
 
     #[tokio::test]

@@ -688,11 +688,13 @@ mod tests {
                     id: "S1".to_owned(),
                     ppen_id: None,
                     map_mm: p(start.0, start.1),
+                    description: Default::default(),
                 },
                 SpecialObject::Finish {
                     id: "F1".to_owned(),
                     ppen_id: None,
                     map_mm: p(finish.0, finish.1),
+                    description: Default::default(),
                 },
             ],
             courses: vec![Course {

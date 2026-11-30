@@ -112,6 +112,16 @@ pub struct ControlDescription {
     pub g: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub h: Option<String>,
+    /// Text of column F, such as the dimensions `5x5|3`, besides or instead of a symbol (ADR 0107).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub f_text: Option<String>,
+}
+
+impl ControlDescription {
+    /// True when no column has a symbol or a text.
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// What a [`Control`] is. A crossing point is listed in the sequence of a course but gets no number
@@ -158,6 +168,9 @@ pub enum SpecialObject {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ppen_id: Option<u32>,
         map_mm: MapPoint,
+        /// Description of the start or finish, kept by the `.ppen` import (ADR 0107).
+        #[serde(default, skip_serializing_if = "ControlDescription::is_empty")]
+        description: ControlDescription,
     },
     Finish {
         id: String,
@@ -165,6 +178,9 @@ pub enum SpecialObject {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ppen_id: Option<u32>,
         map_mm: MapPoint,
+        /// Description of the start or finish, kept by the `.ppen` import (ADR 0107).
+        #[serde(default, skip_serializing_if = "ControlDescription::is_empty")]
+        description: ControlDescription,
     },
     MarkedRoute {
         id: String,
@@ -261,6 +277,22 @@ impl SpecialObject {
             | Self::DangerousArea { ppen_id, .. }
             | Self::FirstAid { ppen_id, .. }
             | Self::Water { ppen_id, .. } => *ppen_id = id,
+        }
+    }
+
+    /// The description of a start or finish, `None` for the other special objects.
+    pub fn description(&self) -> Option<&ControlDescription> {
+        match self {
+            Self::Start { description, .. } | Self::Finish { description, .. } => Some(description),
+            _ => None,
+        }
+    }
+
+    /// The description of a start or finish for changing, `None` for the other special objects.
+    pub fn description_mut(&mut self) -> Option<&mut ControlDescription> {
+        match self {
+            Self::Start { description, .. } | Self::Finish { description, .. } => Some(description),
+            _ => None,
         }
     }
 
@@ -760,6 +792,25 @@ pub struct SyncState {
 mod tests {
     use super::*;
 
+    #[test]
+    fn old_start_without_description_loads_and_saves_without_it() {
+        #[derive(Serialize, Deserialize)]
+        struct Holder {
+            specials: Vec<SpecialObject>,
+        }
+        let old = "[[specials]]\nkind = \"start\"\nid = \"S1\"\nmap_mm = [1.0, 2.0]\n";
+        let mut holder: Holder = toml::from_str(old).unwrap();
+        assert!(holder.specials[0].description().unwrap().is_empty());
+        let text = toml::to_string(&holder).unwrap();
+        assert!(!text.contains("description"), "{text}");
+        if let SpecialObject::Start { description, .. } = &mut holder.specials[0] {
+            description.d = Some("1.10".to_owned());
+        }
+        let text = toml::to_string(&holder).unwrap();
+        let back: Holder = toml::from_str(&text).unwrap();
+        assert_eq!(back.specials, holder.specials);
+    }
+
     fn code(s: &str) -> ControlCode {
         ControlCode(s.to_owned())
     }
@@ -899,6 +950,7 @@ mod tests {
                     id: "S1".to_owned(),
                     ppen_id: None,
                     map_mm: MapPoint { x: 0.0, y: 0.0 },
+                    description: Default::default(),
                 },
                 SpecialObject::MarkedRoute {
                     id: "m1".to_owned(),
@@ -1094,11 +1146,13 @@ mod tests {
                     id: "S1".to_owned(),
                     ppen_id: None,
                     map_mm: p(),
+                    description: Default::default(),
                 },
                 SpecialObject::Finish {
                     id: "F1".to_owned(),
                     ppen_id: None,
                     map_mm: p(),
+                    description: Default::default(),
                 },
                 SpecialObject::MarkedRoute {
                     id: "m1".to_owned(),

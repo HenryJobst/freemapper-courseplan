@@ -87,11 +87,13 @@ fn event() -> Event {
                 id: "S1".to_owned(),
                 ppen_id: None,
                 map_mm: pt(0.0, 0.0),
+                description: Default::default(),
             },
             SpecialObject::Finish {
                 id: "F1".to_owned(),
                 ppen_id: None,
                 map_mm: pt(1.0, 1.0),
+                description: Default::default(),
             },
         ],
         courses: vec![
@@ -254,6 +256,7 @@ fn described(c: &str, d: &str, e: &str, f: &str, g: &str) -> ControlDescription 
         f: some(f),
         g: some(g),
         h: None,
+        f_text: None,
     }
 }
 
@@ -711,6 +714,7 @@ fn bent_course() -> Event {
         id: "F1".to_owned(),
         ppen_id: None,
         map_mm: pt(40.0, 0.0),
+        description: Default::default(),
     };
     let course = &mut e.courses[0];
     course.start_bends = vec![pt(5.0, 5.0)];
@@ -2103,4 +2107,193 @@ fn rejected_sites_are_added_once_and_taken_back_within_the_tolerance() {
         })
     ));
     assert_eq!(e.rejected_sites.len(), 1);
+}
+
+fn with_f_text(text: &str) -> ControlDescription {
+    ControlDescription {
+        f_text: Some(text.to_owned()),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn f_text_is_stored_and_trimmed() {
+    let mut e = event();
+    describe_control(&mut e, &code("31"), with_f_text(" 5x5|3 ")).unwrap();
+    assert_eq!(e.controls[0].description.f_text.as_deref(), Some("5x5|3"));
+}
+
+#[test]
+fn f_text_longer_than_200_is_refused() {
+    let mut e = event();
+    let before = e.clone();
+    describe_control(&mut e, &code("31"), with_f_text(&"x".repeat(200))).unwrap();
+    let mut e2 = before.clone();
+    let r = describe_control(&mut e2, &code("31"), with_f_text(&"x".repeat(201)));
+    assert!(matches!(r, Err(EditError::BadColumnText { .. })), "{r:?}");
+    assert_eq!(e2, before);
+}
+
+#[test]
+fn f_text_with_newline_is_refused() {
+    let mut e = event();
+    for t in ["a\nb", "a\tb"] {
+        let r = describe_control(&mut e, &code("31"), with_f_text(t));
+        assert!(matches!(r, Err(EditError::BadColumnText { .. })), "{r:?}");
+    }
+}
+
+#[test]
+fn f_text_on_a_crossing_point_is_refused() {
+    let mut e = event();
+    e.controls[0].kind = ControlKind::CrossingPoint;
+    let r = describe_control(&mut e, &code("31"), with_f_text("5x5"));
+    assert!(matches!(r, Err(EditError::BadColumnText { .. })), "{r:?}");
+}
+
+#[test]
+fn empty_f_text_clears() {
+    let mut e = event();
+    describe_control(&mut e, &code("31"), with_f_text("5x5|3")).unwrap();
+    describe_control(&mut e, &code("31"), with_f_text("  ")).unwrap();
+    assert_eq!(e.controls[0].description.f_text, None);
+}
+
+#[test]
+fn describe_special_sets_a_start_description() {
+    let mut e = event();
+    let d = ControlDescription {
+        d: Some("5.2".to_owned()),
+        f_text: Some("  5x5|3 ".to_owned()),
+        ..Default::default()
+    };
+    describe_special(&mut e, "S1", d).unwrap();
+    let got = e.specials[0].description().unwrap();
+    assert_eq!(got.d.as_deref(), Some("5.2"));
+    assert_eq!(got.f_text.as_deref(), Some("5x5|3"));
+    describe_special(&mut e, "S1", ControlDescription::default()).unwrap();
+    assert!(e.specials[0].description().unwrap().is_empty());
+}
+
+#[test]
+fn describe_special_refuses_a_marked_route() {
+    let mut e = event();
+    e.specials.push(SpecialObject::MarkedRoute {
+        id: "M1".to_owned(),
+        ppen_id: None,
+        points: vec![pt(0.0, 0.0), pt(1.0, 1.0)],
+        courses: vec![],
+    });
+    let before = e.clone();
+    assert!(matches!(
+        describe_special(&mut e, "M1", ControlDescription::default()),
+        Err(EditError::NoDescription { id }) if id == "M1"
+    ));
+    assert!(matches!(
+        describe_special(&mut e, "nope", ControlDescription::default()),
+        Err(EditError::NotFound { .. })
+    ));
+    assert_eq!(e, before);
+}
+
+#[test]
+fn describe_special_checks_symbols_and_the_finish_column() {
+    let mut e = event();
+    let before = e.clone();
+    let bad = ControlDescription {
+        d: Some("1.3".to_owned()),
+        e: Some("zzz".to_owned()),
+        ..Default::default()
+    };
+    assert!(matches!(
+        describe_special(&mut e, "S1", bad),
+        Err(EditError::BadSymbol { column: 'E', .. })
+    ));
+    // A finish has one symbol, from Purple Pen's three, and no text.
+    let two = ControlDescription {
+        c: Some("16.3".to_owned()),
+        d: Some("5.2".to_owned()),
+        ..Default::default()
+    };
+    assert!(matches!(
+        describe_special(&mut e, "F1", two),
+        Err(EditError::BadSymbol { column: 'D', .. })
+    ));
+    let other = ControlDescription {
+        c: Some("13.3".to_owned()),
+        ..Default::default()
+    };
+    assert!(matches!(
+        describe_special(&mut e, "F1", other),
+        Err(EditError::BadSymbol { column: 'C', .. })
+    ));
+    let text = ControlDescription {
+        f_text: Some("x".to_owned()),
+        ..Default::default()
+    };
+    assert!(matches!(
+        describe_special(&mut e, "F1", text),
+        Err(EditError::BadColumnText { .. })
+    ));
+    assert_eq!(e, before);
+    let ok = ControlDescription {
+        c: Some("16.1".to_owned()),
+        ..Default::default()
+    };
+    describe_special(&mut e, "F1", ok.clone()).unwrap();
+    assert_eq!(e.specials[1].description(), Some(&ok));
+}
+
+#[test]
+fn unchanged_invalid_f_text_does_not_block_other_changes_of_a_control() {
+    for stored in ["x".repeat(201), "a\u{7}b".to_owned()] {
+        let mut e = event();
+        e.controls[0].description.f_text = Some(stored.clone());
+        let mut d = e.controls[0].description.clone();
+        d.d = Some("5.2".to_owned());
+        describe_control(&mut e, &code("31"), d).unwrap();
+        assert_eq!(e.controls[0].description.d.as_deref(), Some("5.2"));
+        assert_eq!(e.controls[0].description.f_text.as_ref(), Some(&stored));
+        // A changed invalid text is still refused.
+        let mut d = e.controls[0].description.clone();
+        d.f_text = Some(format!("{stored}y"));
+        let before = e.clone();
+        assert!(matches!(
+            describe_control(&mut e, &code("31"), d),
+            Err(EditError::BadColumnText { .. })
+        ));
+        assert_eq!(e, before);
+    }
+}
+
+#[test]
+fn unchanged_invalid_f_text_does_not_block_other_changes_of_a_special() {
+    let mut e = event();
+    let stored = "x".repeat(201);
+    if let SpecialObject::Start { description, .. } = &mut e.specials[0] {
+        description.f_text = Some(stored.clone());
+    }
+    let mut d = e.specials[0].description().unwrap().clone();
+    d.d = Some("5.2".to_owned());
+    describe_special(&mut e, "S1", d).unwrap();
+    let got = e.specials[0].description().unwrap();
+    assert_eq!(got.d.as_deref(), Some("5.2"));
+    assert_eq!(got.f_text.as_ref(), Some(&stored));
+    // A finish with a stored text (hand-edited file) can still change its symbol, and keeps the text.
+    if let SpecialObject::Finish { description, .. } = &mut e.specials[1] {
+        description.f_text = Some("lost".to_owned());
+    }
+    let mut d = e.specials[1].description().unwrap().clone();
+    d.c = Some("16.1".to_owned());
+    describe_special(&mut e, "F1", d).unwrap();
+    let got = e.specials[1].description().unwrap();
+    assert_eq!(got.c.as_deref(), Some("16.1"));
+    assert_eq!(got.f_text.as_deref(), Some("lost"));
+    // A changed text on a finish is still refused.
+    let mut d = got.clone();
+    d.f_text = Some("other".to_owned());
+    assert!(matches!(
+        describe_special(&mut e, "F1", d),
+        Err(EditError::BadColumnText { .. })
+    ));
 }

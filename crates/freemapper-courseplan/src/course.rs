@@ -249,11 +249,13 @@ mod tests {
                     id: "S1".to_owned(),
                     ppen_id: None,
                     map_mm: p(0.0, 0.0),
+                    description: Default::default(),
                 },
                 SpecialObject::Finish {
                     id: "F1".to_owned(),
                     ppen_id: None,
                     map_mm: p(0.0, 100.0),
+                    description: Default::default(),
                 },
             ],
             courses: vec![],

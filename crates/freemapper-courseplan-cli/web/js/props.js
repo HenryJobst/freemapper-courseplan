@@ -304,6 +304,14 @@ function specialRows(host, list, state, id, actions) {
     group.append(hint);
     host.append(group);
   }
+  if (special.kind === "start" || special.kind === "finish") {
+    // The description of a start or finish: all six columns and the text for a start, one symbol for a finish.
+    describe.panel(
+      host,
+      { code: special.id, description: special.description, special: true, finish: special.kind === "finish" },
+      { describe: actions.describeSpecial },
+    );
+  }
   const remove = document.createElement("button");
   remove.type = "button";
   remove.id = "prop-delete";

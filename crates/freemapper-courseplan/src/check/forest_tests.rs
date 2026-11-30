@@ -28,11 +28,13 @@ fn forest_event(controls: &[(&str, f64, f64)]) -> Event {
             id: "S1".to_owned(),
             ppen_id: None,
             map_mm: pt(1.0, 7.0),
+            description: Default::default(),
         },
         SpecialObject::Finish {
             id: "F1".to_owned(),
             ppen_id: None,
             map_mm: pt(11.0, 7.0),
+            description: Default::default(),
         },
     ];
     e

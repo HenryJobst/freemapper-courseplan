@@ -220,11 +220,13 @@ pub(crate) fn event(controls: &[(&str, f64, f64)], courses: Vec<Course>) -> Even
                 id: "S1".to_owned(),
                 ppen_id: None,
                 map_mm: pt(0.0, 0.0),
+                description: Default::default(),
             },
             SpecialObject::Finish {
                 id: "F1".to_owned(),
                 ppen_id: None,
                 map_mm: pt(100.0, 0.0),
+                description: Default::default(),
             },
         ],
         courses,

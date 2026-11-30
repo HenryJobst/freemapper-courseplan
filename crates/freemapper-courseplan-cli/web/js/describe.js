@@ -1,7 +1,11 @@
 // The control description pickers, one per column C to H (ADR 0051). A column is a folded section whose summary
 // shows the current symbol; opening it loads the symbols of the column (api/symbols) and shows them as a grid of
 // icons with their text. One pick is one describe_control operation with that column only (the "none" entry
-// clears the column and sends the other columns again, because the operation has no way to clear one column).
+// clears the column and sends the other columns and the text of column F again, because the operation has no way
+// to clear one column). The text of column F is its own input under the F picker: one change is one
+// describe_control operation with f_text only (an empty text clears it).
+// A start or finish has the same panel (ADR 0107): the operation names it by `id` instead of `code`, and a finish
+// shows only column C, with the three symbols a finish may have, and no text of column F.
 // The drawings come from the server as SVG text; they are parsed as SVG (DOMParser) and imported, never set
 // as markup text. Keys: arrows move, Home/End jump, Enter picks, digits and dots type ahead by number.
 
@@ -10,6 +14,7 @@ import { t } from "./texts.js";
 
 const COLUMNS = ["c", "d", "e", "f", "g", "h"];
 const TYPE_AHEAD_MS = 800;
+const F_TEXT_LIMIT = 200;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 // The symbols already loaded per column; they do not change while the program runs.
@@ -36,6 +41,7 @@ export function pickBody(code, description, column, id) {
   for (const other of COLUMNS) {
     if (other !== column && description?.[other]) body[other] = description[other];
   }
+  if (description?.f_text) body.f_text = description.f_text;
   return body;
 }
 
@@ -144,6 +150,13 @@ function fillList(list, column, entries, current, pick) {
   });
 }
 
+// The request body for an object: `describe_special` names it by `id`, `describe_control` by `code`.
+function bodyFor(control, body) {
+  if (!control.special) return body;
+  const { code, ...rest } = body;
+  return { id: code, ...rest };
+}
+
 function section(host, control, column, actions) {
   const details = document.createElement("details");
   details.className = "pick-column";
@@ -164,7 +177,7 @@ function section(host, control, column, actions) {
   const code = String(control.code);
   const pick = (id) => {
     if (id === (current ?? null)) return;
-    actions.describe(pickBody(code, control.description, column, id), itemId(column, id ?? "none"));
+    actions.describe(bodyFor(control, pickBody(code, control.description, column, id)), itemId(column, id ?? "none"));
   };
   const show = (entries) => {
     const list = document.createElement("div");
@@ -177,12 +190,14 @@ function section(host, control, column, actions) {
   };
   const load = async () => {
     if (body.querySelector("[role='listbox']")) return;
-    if (loaded.has(column)) return show(loaded.get(column));
+    const cache = control.finish ? `${column}-finish` : column;
+    if (loaded.has(cache)) return show(loaded.get(cache));
     body.textContent = t("editor-desc-loading");
     try {
-      const answer = await get(`api/symbols?column=${column.toUpperCase()}`);
+      const finish = control.finish ? "&for=finish" : "";
+      const answer = await get(`api/symbols?column=${column.toUpperCase()}${finish}`);
       if (!answer.ok) throw new Error(String(answer.status));
-      loaded.set(column, answer.data);
+      loaded.set(cache, answer.data);
       show(answer.data);
     } catch {
       body.textContent = t("editor-desc-failed");
@@ -198,23 +213,59 @@ function section(host, control, column, actions) {
   });
   if (openColumn === column) {
     details.open = true;
-    if (loaded.has(column)) show(loaded.get(column));
+    const cache = control.finish ? `${column}-finish` : column;
+    if (loaded.has(cache)) show(loaded.get(cache));
   }
   host.append(details);
   return details;
 }
 
+// The free text of column F: saved on change (Enter or leaving the field), Escape restores the stored text.
+function textField(host, control, actions) {
+  const wrap = document.createElement("div");
+  wrap.className = "pick-text-field";
+  const label = document.createElement("label");
+  label.htmlFor = "desc-f-text";
+  label.textContent = t("editor-description-f-text");
+  const input = document.createElement("input");
+  input.id = "desc-f-text";
+  input.type = "text";
+  input.autocomplete = "off";
+  input.maxLength = F_TEXT_LIMIT;
+  const stored = control.description?.f_text ?? "";
+  input.value = stored;
+  const code = String(control.code);
+  input.addEventListener("change", () => {
+    const text = input.value.trim();
+    if (text === stored) return;
+    actions.describe(bodyFor(control, { code, f_text: text }), "desc-f-text");
+  });
+  input.addEventListener("keydown", (evt) => {
+    if (evt.key === "Enter") {
+      evt.preventDefault();
+      input.blur();
+    } else if (evt.key === "Escape") {
+      evt.stopPropagation();
+      input.value = stored;
+    }
+  });
+  wrap.append(label, " ", input);
+  host.append(wrap);
+}
+
 // The description pickers of `control` appended to `host`; `afterD(details)` can add something right after the
-// D picker (the map objects at the control). actions.describe(body, focusId) runs the operation.
+// D picker (the map objects at the control). actions.describe(body, focusId) runs the operation. For a start or
+// finish `control` is { code: id, description, special: true, finish }.
 export function panel(host, control, actions, afterD) {
   const heading = document.createElement("h3");
-  heading.textContent = t("editor-desc-heading");
+  heading.textContent = t(control.special ? "editor-desc-heading-special" : "editor-desc-heading");
   const hint = document.createElement("p");
   hint.className = "hint";
   hint.textContent = t("editor-desc-hint");
   host.append(heading, hint);
-  for (const column of COLUMNS) {
+  for (const column of control.finish ? ["c"] : COLUMNS) {
     const details = section(host, control, column, actions);
     if (column === "d") afterD?.(details);
+    if (column === "f") textField(host, control, actions);
   }
 }

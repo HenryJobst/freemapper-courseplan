@@ -189,10 +189,20 @@ pub fn conflict_key(o: &FieldOutcome, v: &Views, m: &Matching) -> String {
                 ControlField::Kind => format!("control/{name}/kind"),
                 ControlField::Position => format!("control/{name}/position"),
                 ControlField::Column(c) => format!("control/{name}/column/{c}"),
+                ControlField::ColumnText => format!("control/{name}/column-text"),
             }
         }
         // The identity of a special object's own field is its index among the special objects.
         FieldKey::Special(id) => format!("special/{}", escape(&special_name(id, v, m))),
+        FieldKey::SpecialColumn(id, field) => {
+            let name = escape(&special_name(id, v, m));
+            match field {
+                ControlField::Column(c) => format!("special/{name}/column/{c}"),
+                ControlField::ColumnText => format!("special/{name}/column-text"),
+                // Only the description fields are made for a special object.
+                _ => format!("special/{name}"),
+            }
+        }
         FieldKey::Course(id, field) => {
             let name = course(id);
             match field {

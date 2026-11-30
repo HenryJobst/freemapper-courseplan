@@ -250,6 +250,22 @@ pub(super) struct DescribeControl {
     pub(super) f: Option<String>,
     pub(super) g: Option<String>,
     pub(super) h: Option<String>,
+    pub(super) f_text: Option<String>,
+    pub(super) clear: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct DescribeSpecial {
+    pub(super) project: String,
+    pub(super) id: Name,
+    pub(super) c: Option<String>,
+    pub(super) d: Option<String>,
+    pub(super) e: Option<String>,
+    pub(super) f: Option<String>,
+    pub(super) g: Option<String>,
+    pub(super) h: Option<String>,
+    pub(super) f_text: Option<String>,
     pub(super) clear: Option<bool>,
 }
 

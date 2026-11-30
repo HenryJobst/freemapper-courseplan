@@ -112,6 +112,8 @@ error-edit-too-many-bends = a leg of course { $course } may have at most { $limi
 error-edit-blank-rule-category = the rule category of class { $name } is empty; give a category or clear it
 error-edit-blank-organizer = the organizer is empty; give a name or clear it
 error-edit-bad-symbol = symbol { $id } cannot be used in column { $column } of a control description; pick a symbol that column offers
+error-edit-no-description = { $id } is not a start or finish, so it has no description
+error-edit-bad-column-text = the text of column F of { $code } must be at most 200 characters, without line breaks or tabs; a crossing point and a finish take no text
 
 ## Reading OOM maps (OmapError)
 
@@ -350,6 +352,7 @@ cli-edit-kind-needs-points = a { $kind } is drawn through points; give --point X
 cli-edit-no-courses-for-kind = a { $kind } applies to every course; leave out --courses
 
 word-empty = none
+word-f-text = F text
 word-special-start = start
 word-special-finish = finish
 word-special-marked-route = marked route
@@ -390,6 +393,8 @@ cli-arg-control-describe-e = Column E symbol (IOF symbol id)
 cli-arg-control-describe-f = Column F symbol (IOF symbol id)
 cli-arg-control-describe-g = Column G symbol (IOF symbol id)
 cli-arg-control-describe-h = Column H symbol (IOF symbol id)
+cli-arg-control-describe-f-text = Text for column F, after the symbol of that column (at most 200 characters, no line breaks)
+cli-arg-control-describe-clear-f-text = Remove the text of column F
 cli-arg-control-describe-clear = Empty all columns first; columns given in the same call are set afterwards
 cli-arg-control-number-direction = Degrees, 0 = east, counter-clockwise; any value is brought into 0 to 360
 cli-arg-control-number-gap = Gap between circle line and number in print millimetres, more than 0 and at most 10
@@ -599,6 +604,7 @@ export-ppen-note-symbol-without-id = control { $control }, column { $column }: s
 export-ppen-note-symbol-not-in-standard = control { $control }, column { $column }: symbol { $id } is not in the file's { $standard } description standard and is left out
 export-ppen-note-symbol-wrong-column = control { $control }, column { $column }: Purple Pen does not offer symbol { $id } in this column, so it is left out
 export-ppen-note-symbol-variant-chosen = control { $control }, column { $column }: Purple Pen has several symbols for { $id }; the file gets { $written }
+export-ppen-note-column-text-dropped = control { $control }: Purple Pen has no field for the text of column F on a crossing point or a finish, so the text is left out
 export-ppen-note-code-not-stored = the code "{ $code }" has blanks at an end, and reading the event again drops them, so the control comes back under another code
 export-ppen-note-flagging-implied = course { $course }, leg { $from } to { $to }: Purple Pen flags this leg by itself, although the project does not mark it
 export-ppen-note-partial-flagging-dropped = course { $course }, leg { $from } to { $to }: the bends changed and the flagging no longer starts or stops at a bend, so the partial flagging is dropped
@@ -660,8 +666,6 @@ import-ppen-note-fit-other = the fit to the map reported something that has no t
 import-ppen-note-map-exchange = course { $course }: map exchange { $control } became a bend of the leg
 import-ppen-note-map-exchange-at-control = course { $course }: the map exchange at control { $control } is not kept
 import-ppen-note-secondary-title = course { $course }: the secondary title "{ $title }" is not kept
-import-ppen-note-column-f-text = control { $control }: the text "{ $text }" in column F is not kept
-import-ppen-note-start-finish-description = { $id }: the description of a start or finish is not kept
 import-ppen-note-map-issue-as-start = map issue point { $id } was imported as a start
 import-ppen-note-special-skipped = a special object of kind { $kind } is not supported and left out
 import-ppen-note-special-without-course = a special object of kind { $kind } applies only to courses that were left out and is left out too
@@ -822,7 +826,7 @@ mcp-tool-add-control = Add a control at a position in map mm. Without code the l
 mcp-tool-move-control = Move a control to a new position in map mm. The position must lie on the map.
 mcp-tool-set-control-code = Change the code of a control. The courses, the accepted findings and every other place that names the control follow. In a score course the control takes the value its new code carries; a code that carries none keeps the old value. The new code must be free, not empty and at most 64 characters long.
 mcp-tool-remove-control = Remove a control and its visits in individual courses. The result lists the courses it left, and in cleared_legs the legs that lost their bends and marked-route flag because they now run to another stop.
-mcp-tool-describe-control = Set the description symbols of a control, column C to H, as IOF symbol ids. Columns you leave out keep their symbol. clear empties all columns first.
+mcp-tool-describe-control = Set the description symbols of a control, column C to H, as IOF symbol ids. Columns you leave out keep their symbol. f_text sets the free text of column F (at most 200 characters, no line breaks; an empty string clears it); it is separate from the symbol of column F. clear empties all columns and the text first.
 mcp-tool-set-control-number = Set where the number of a control is drawn, as direction in degrees (0 = east, counter-clockwise) and gap between circle line and number in print mm. clear goes back to the default placement.
 mcp-tool-add-special = Add a special object. A start, finish, first aid post or water point is a single point (at). A marked route, forbidden route, out-of-bounds area or dangerous area is drawn through points. Its id must be new.
 mcp-tool-remove-special = Remove a special object by id. A start or finish that a course uses cannot be removed.
@@ -880,6 +884,7 @@ mcp-param-e = Symbol for column E (IOF symbol id)
 mcp-param-f = Symbol for column F (IOF symbol id)
 mcp-param-g = Symbol for column G (IOF symbol id)
 mcp-param-h = Symbol for column H (IOF symbol id)
+mcp-param-describe-control-f-text = The text of column F, for example 5x5|3 [default: keep the text; an empty string clears it]
 mcp-param-set-control-number-clear = Go back to the default placement; then leave out direction and gap_mm [default: false]
 mcp-param-describe-control-clear = Empty all columns first; columns given in the same call are set afterwards [default: false]
 mcp-param-direction = Degrees, 0 = east, counter-clockwise; any value is brought into 0 to 360
@@ -1207,7 +1212,9 @@ editor-status-special-deleted = Special object deleted.
 editor-status-special-courses = Courses of the special object changed.
 editor-symbols-bad-request = The column must be one letter from C to H.
 editor-desc-heading = Control description
+editor-desc-heading-special = Start and finish description
 editor-desc-hint = Arrow keys move, Enter picks a symbol, digits and dots jump to a number.
+editor-description-f-text = Text for column F
 editor-desc-none = No symbol
 editor-desc-loading = Loading symbols.
 editor-desc-failed = The symbols could not be loaded.
@@ -1843,3 +1850,23 @@ error-start-kind = { $path } is neither a map (.omap, .xmap) nor a project (.cou
 error-start-folder = The folder { $path } cannot be read: { $reason }
 cli-help-start = Open the start page in the browser: recent projects and a folder browser for maps and projects. Running the program without a command on a console does the same
 cli-start-stop-hint = The start page is running. End it with Ctrl+C or with "Quit" on the page.
+
+## Start and finish descriptions (ADR 0107)
+
+cli-edit-special-described = description of special object { $id }: { $columns }
+cli-help-special-describe = Set the description of a start or finish
+cli-arg-special-describe-id = Id of the start or finish
+cli-arg-special-describe-c = Column C symbol (IOF symbol id); a finish takes only this column
+cli-arg-special-describe-d = Column D symbol (IOF symbol id)
+cli-arg-special-describe-e = Column E symbol (IOF symbol id)
+cli-arg-special-describe-f = Column F symbol (IOF symbol id)
+cli-arg-special-describe-g = Column G symbol (IOF symbol id)
+cli-arg-special-describe-h = Column H symbol (IOF symbol id)
+cli-arg-special-describe-f-text = Text for column F, after the symbol of that column (at most 200 characters, no line breaks; a start only)
+cli-arg-special-describe-clear-f-text = Remove the text of column F
+cli-arg-special-describe-clear = Empty all columns first; columns given in the same call are set afterwards
+mcp-tool-describe-special = Set the description of a start or finish, as IOF symbol ids per column C to H. A start takes all six columns and the free text f_text of column F (at most 200 characters, no line breaks; an empty string clears it). A finish takes one symbol in column C, one that Purple Pen offers for a finish, and no text. Columns you leave out keep their symbol. clear empties the description first. Other special objects have no description.
+mcp-param-describe-special-id = Id of the start or finish
+mcp-param-describe-special-f-text = The text of column F, for example 5x5|3; a start only [default: keep the text; an empty string clears it]
+mcp-param-describe-special-clear = Empty all columns first; columns given in the same call are set afterwards [default: false]
+editor-op-describe-special = Describe start or finish

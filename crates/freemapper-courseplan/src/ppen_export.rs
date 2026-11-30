@@ -121,6 +121,8 @@ pub enum ExportNote {
         id: String,
         written: String,
     },
+    /// The text of column F on a crossing point or a finish, which Purple Pen has no field for: it is left out.
+    ColumnTextDropped { control: String },
     /// A normal control whose code a re-import would not give back: one with blanks at an end, which the
     /// reader trims. Starts, finishes and crossing points get no note, although Purple Pen stores
     /// no code for them and the import names them `STA1`, `FIN1`, `CROSS1` … in file order.
@@ -346,6 +348,7 @@ pub fn export_ppen_as(
                 ExportNote::SymbolWithoutPpenId { control, .. }
                 | ExportNote::SymbolNotInStandard { control, .. }
                 | ExportNote::SymbolWrongColumn { control, .. }
+                | ExportNote::ColumnTextDropped { control }
                 | ExportNote::SymbolVariantChosen { control, .. } => name(control),
                 ExportNote::FlaggingImplied { from, to, .. }
                 | ExportNote::PartialFlaggingDropped { from, to, .. } => {
@@ -564,18 +567,27 @@ fn to_raw_in(
     let mut notes = Vec::new();
     let mut controls = Vec::with_capacity(event.specials.len() + event.controls.len());
     for s in &event.specials {
-        let (pk, code, ppen_id, at) = match s {
+        let (pk, code, ppen_id, at, described) = match s {
             SpecialObject::Start {
                 id,
                 ppen_id,
                 map_mm,
-            } => (PKind::Start, id, ppen_id, map_mm),
+                description,
+            } => (PKind::Start, id, ppen_id, map_mm, description),
             SpecialObject::Finish {
                 id,
                 ppen_id,
                 map_mm,
-            } => (PKind::Finish, id, ppen_id, map_mm),
+                description,
+            } => (PKind::Finish, id, ppen_id, map_mm, description),
             _ => continue,
+        };
+        // Purple Pen shows all six columns for a start, but only one symbol, the directive, for a finish (as for
+        // a crossing point), so a finish is written with the column rules of a crossing point.
+        let kind = if pk == PKind::Start {
+            ControlKind::Control
+        } else {
+            ControlKind::CrossingPoint
         };
         controls.push(PControl {
             id: id(*ppen_id),
@@ -583,7 +595,14 @@ fn to_raw_in(
             kind: pk,
             position: Some(raw_point(at)),
             geo: None,
-            description: None,
+            description: description(
+                code,
+                described,
+                kind,
+                pk == PKind::Finish,
+                standard,
+                &mut notes,
+            ),
         });
     }
     for c in &event.controls {
@@ -596,7 +615,14 @@ fn to_raw_in(
             },
             position: Some(raw_point(&c.map_mm)),
             geo: None,
-            description: description(c, standard, &mut notes),
+            description: description(
+                &c.code.0,
+                &c.description,
+                c.kind,
+                false,
+                standard,
+                &mut notes,
+            ),
         });
     }
     notes.extend(
@@ -677,21 +703,25 @@ fn raw_points(points: &[MapPoint]) -> Vec<RawPoint> {
     points.iter().map(raw_point).collect()
 }
 
-/// The Purple Pen description of a control, `None` when no column has a symbol Purple Pen knows.
-fn description(c: &Control, standard: &str, notes: &mut Vec<ExportNote>) -> Option<Description> {
+/// The symbols Purple Pen offers for the one description symbol of a finish (`14.3` is the default).
+pub const FINISH_SYMBOLS: [&str; 3] = ["14.3", "14.1", "14.2"];
+
+/// The Purple Pen description of a control, start or finish (`kind` picks the column rules), `None` when no column has a symbol Purple Pen knows.
+fn description(
+    code: &str,
+    d: &ControlDescription,
+    kind: ControlKind,
+    finish: bool,
+    standard: &str,
+    notes: &mut Vec<ExportNote>,
+) -> Option<Description> {
     let PpenColumns {
         mut columns,
         notes: mut column_notes,
-    } = ppen_columns(&c.description, standard, c.kind);
-    if c.kind == ControlKind::CrossingPoint {
+    } = ppen_columns(d, standard, kind);
+    if kind == ControlKind::CrossingPoint {
         // Purple Pen keeps one symbol for a crossing point: box "all", read back as column C.
-        let given = [
-            &c.description.d,
-            &c.description.e,
-            &c.description.f,
-            &c.description.g,
-            &c.description.h,
-        ];
+        let given = [&d.d, &d.e, &d.f, &d.g, &d.h];
         for (i, id) in given.into_iter().enumerate() {
             let column = char::from(b'D' + i as u8);
             if let Some(id) = id
@@ -718,15 +748,30 @@ fn description(c: &Control, standard: &str, notes: &mut Vec<ExportNote>) -> Opti
         });
         columns[1..].fill(None);
     }
+    if finish && let Some(id) = columns[0].take_if(|id| !FINISH_SYMBOLS.contains(&id.as_str())) {
+        // Purple Pen offers three symbols for a finish and fails on any other one once the file is open.
+        column_notes.push(ColumnNote::Refused {
+            column: 'C',
+            id,
+            reason: Refusal::WrongColumn,
+        });
+    }
     notes.extend(
         column_notes
             .into_iter()
-            .map(|n| export_note(&c.code.0, standard, n)),
+            .map(|n| export_note(code, standard, n)),
     );
-    columns.iter().any(Option::is_some).then(|| Description {
+    let keeps_text = kind != ControlKind::CrossingPoint && !finish;
+    if !keeps_text && d.f_text.is_some() {
+        notes.push(ExportNote::ColumnTextDropped {
+            control: code.to_owned(),
+        });
+    }
+    let column_f_text = keeps_text.then(|| d.f_text.clone()).flatten();
+    (columns.iter().any(Option::is_some) || column_f_text.is_some()).then(|| Description {
         columns,
         standard: standard.to_owned(),
-        column_f_text: None,
+        column_f_text,
     })
 }
 

@@ -212,6 +212,12 @@ fn special_json(s: &SpecialObject) -> Value {
     out.insert("kind".to_owned(), json!(kind));
     out.insert(geometry.0.to_owned(), geometry.1);
     out.insert("courses".to_owned(), json!(s.courses()));
+    if let Some(d) = s.description().filter(|d| !d.is_empty()) {
+        out.insert(
+            "description".to_owned(),
+            serde_json::to_value(d).unwrap_or(Value::Null),
+        );
+    }
     Value::Object(out)
 }
 
@@ -946,6 +952,14 @@ impl CoursePlanServer {
         reply(self.describe_control_op(req))
     }
 
+    #[tool(description = "Describe a start or finish")]
+    async fn describe_special(
+        &self,
+        Parameters(req): Parameters<DescribeSpecial>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.describe_special_op(req))
+    }
+
     #[tool(description = "Set the number placement of a control")]
     async fn set_control_number(
         &self,
@@ -1493,10 +1507,67 @@ impl CoursePlanServer {
                     *slot = new;
                 }
             }
+            if let Some(text) = req.f_text {
+                description.f_text = Some(text);
+            }
             edit::describe_control(&mut file.event, &key, description.clone())
                 .map_err(|e| self.refused(e))?;
+            // The answer shows what is stored: the library trims the text and drops an empty one.
+            let description = file
+                .event
+                .controls
+                .iter()
+                .find(|c| c.code == key)
+                .map_or(description, |c| c.description.clone());
             Ok(json!({
                 "code": req.code.0,
+                "description": serde_json::to_value(&description).unwrap_or(Value::Null),
+            }))
+        })
+    }
+
+    fn describe_special_op(&self, req: DescribeSpecial) -> Answer {
+        self.edit(&req.project, |file| {
+            let id = req.id.0.clone();
+            // An unknown id, or an object without a description, is reported by the edit operation below.
+            let current = file
+                .event
+                .specials
+                .iter()
+                .find(|s| s.id() == id)
+                .and_then(|s| s.description().cloned());
+            let mut description = if flag(req.clear) {
+                ControlDescription::default()
+            } else {
+                current.unwrap_or_default()
+            };
+            for (slot, new) in [
+                (&mut description.c, req.c),
+                (&mut description.d, req.d),
+                (&mut description.e, req.e),
+                (&mut description.f, req.f),
+                (&mut description.g, req.g),
+                (&mut description.h, req.h),
+            ] {
+                if new.is_some() {
+                    *slot = new;
+                }
+            }
+            if let Some(text) = req.f_text {
+                description.f_text = Some(text);
+            }
+            edit::describe_special(&mut file.event, &id, description.clone())
+                .map_err(|e| self.refused(e))?;
+            // The answer shows what is stored: the library trims the text and drops an empty one.
+            let description = file
+                .event
+                .specials
+                .iter()
+                .find(|s| s.id() == id)
+                .and_then(|s| s.description().cloned())
+                .unwrap_or(description);
+            Ok(json!({
+                "id": id,
                 "description": serde_json::to_value(&description).unwrap_or(Value::Null),
             }))
         })
@@ -1552,11 +1623,13 @@ impl CoursePlanServer {
                     id,
                     ppen_id: None,
                     map_mm: at(),
+                    description: Default::default(),
                 },
                 SpecialKindArg::Finish => SpecialObject::Finish {
                     id,
                     ppen_id: None,
                     map_mm: at(),
+                    description: Default::default(),
                 },
                 SpecialKindArg::FirstAid => SpecialObject::FirstAid {
                     id,
@@ -2341,6 +2414,7 @@ pub(crate) const EDITOR_TOOLS: &[&str] = &[
     "remove_control",
     "set_control_code",
     "describe_control",
+    "describe_special",
     "set_control_number",
     "add_special",
     "remove_special",
@@ -2466,6 +2540,7 @@ impl CoursePlanServer {
             "set_control_code" => run!(SetControlCode, set_control_code_op),
             "rename_course" => run!(RenameCourse, rename_course_op),
             "describe_control" => run!(DescribeControl, describe_control_op),
+            "describe_special" => run!(DescribeSpecial, describe_special_op),
             "set_control_number" => run!(SetControlNumber, set_control_number_op),
             "add_special" => run!(AddSpecial, add_special_op),
             "remove_special" => run!(RemoveSpecial, remove_special_op),
@@ -3046,7 +3121,7 @@ mod tests {
         for lang in available() {
             let server = CoursePlanServer::new(lang.clone());
             let tools = server.tool_router.list_all();
-            assert_eq!(tools.len(), 56);
+            assert_eq!(tools.len(), 57);
             let mut seen = 0;
             for tool in &tools {
                 let id = format!("mcp-tool-{}", tool.name.replace('_', "-"));

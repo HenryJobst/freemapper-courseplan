@@ -112,6 +112,8 @@ error-edit-too-many-bends = Eine Strecke der Bahn { $course } darf höchstens { 
 error-edit-blank-rule-category = Die Regelkategorie der Kategorie { $name } ist leer; gib eine an oder entferne sie
 error-edit-blank-organizer = Der Veranstalter ist leer; gib einen Namen an oder entferne ihn
 error-edit-bad-symbol = Das Symbol { $id } passt nicht in Spalte { $column } einer Kontrollbeschreibung; wähle ein Symbol, das diese Spalte anbietet
+error-edit-no-description = { $id } ist weder Start noch Ziel und hat deshalb keine Beschreibung
+error-edit-bad-column-text = Der Text der Spalte F von { $code } darf höchstens 200 Zeichen lang sein und keine Zeilenumbrüche oder Tabulatoren enthalten; ein Übergangspunkt und ein Ziel nehmen keinen Text
 
 ## OOM-Karten lesen (OmapError)
 
@@ -350,6 +352,7 @@ cli-edit-kind-needs-points = { $kind } wird durch Punkte gezeichnet. Gib --point
 cli-edit-no-courses-for-kind = { $kind } gilt für alle Bahnen. Lass --courses weg
 
 word-empty = leer
+word-f-text = F-Text
 word-special-start = Start
 word-special-finish = Ziel
 word-special-marked-route = Pflichtstrecke
@@ -390,6 +393,8 @@ cli-arg-control-describe-e = Symbol für Spalte E (IOF-Symbol-ID)
 cli-arg-control-describe-f = Symbol für Spalte F (IOF-Symbol-ID)
 cli-arg-control-describe-g = Symbol für Spalte G (IOF-Symbol-ID)
 cli-arg-control-describe-h = Symbol für Spalte H (IOF-Symbol-ID)
+cli-arg-control-describe-f-text = Text für Spalte F, nach dem Symbol dieser Spalte (höchstens 200 Zeichen, keine Zeilenumbrüche)
+cli-arg-control-describe-clear-f-text = Den Text der Spalte F entfernen
 cli-arg-control-describe-clear = Zuerst alle Spalten leeren; Spalten im selben Aufruf werden danach gesetzt
 cli-arg-control-number-direction = Grad, 0 = Osten, gegen den Uhrzeigersinn; jeder Wert wird auf 0 bis 360 umgerechnet
 cli-arg-control-number-gap = Abstand zwischen Kreislinie und Nummer in Druckmillimetern, mehr als 0 und höchstens 10
@@ -593,6 +598,7 @@ export-ppen-note-symbol-without-id = Posten { $control }, Spalte { $column }: Sy
 export-ppen-note-symbol-not-in-standard = Posten { $control }, Spalte { $column }: Symbol { $id } gehört nicht zum Beschreibungsstandard { $standard } der Datei, es wird ausgelassen
 export-ppen-note-symbol-wrong-column = Posten { $control }, Spalte { $column }: Purple Pen bietet das Symbol { $id } in dieser Spalte nicht an, es wird ausgelassen
 export-ppen-note-symbol-variant-chosen = Posten { $control }, Spalte { $column }: Purple Pen kennt für { $id } mehrere Symbole; in die Datei kommt { $written }
+export-ppen-note-column-text-dropped = Posten { $control }: Purple Pen hat für den Text in Spalte F bei einer Querungsstelle oder einem Ziel kein Feld, der Text wird ausgelassen
 export-ppen-note-code-not-stored = der Code „{ $code }“ hat Leerzeichen am Rand; beim erneuten Einlesen fallen sie weg, und der Posten kommt mit einem anderen Code zurück
 export-ppen-note-flagging-implied = Bahn { $course }, Strecke { $from } nach { $to }: Purple Pen flaggt diese Strecke von selbst, obwohl das Projekt sie nicht abgeflaggt hat
 export-ppen-note-partial-flagging-dropped = Bahn { $course }, Strecke { $from } nach { $to }: die Knickpunkte haben sich geändert und die Flaggung beginnt oder endet nicht mehr an einem Knickpunkt, daher entfällt die Teilflaggung
@@ -654,8 +660,6 @@ import-ppen-note-fit-other = die Anpassung an die Karte meldet etwas, wofür die
 import-ppen-note-map-exchange = Bahn { $course }: der Kartenwechsel { $control } wurde zu einem Knickpunkt der Strecke
 import-ppen-note-map-exchange-at-control = Bahn { $course }: der Kartenwechsel am Posten { $control } wird nicht übernommen
 import-ppen-note-secondary-title = Bahn { $course }: der zweite Titel „{ $title }“ wird nicht übernommen
-import-ppen-note-column-f-text = Posten { $control }: der Text „{ $text }“ in Spalte F wird nicht übernommen
-import-ppen-note-start-finish-description = { $id }: die Beschreibung eines Starts oder Ziels wird nicht übernommen
 import-ppen-note-map-issue-as-start = Kartenausgabe { $id } wurde als Start übernommen
 import-ppen-note-special-skipped = ein Sonderobjekt der Art { $kind } wird nicht unterstützt und ausgelassen
 import-ppen-note-special-without-course = ein Sonderobjekt der Art { $kind } gilt nur für ausgelassene Bahnen und entfällt auch
@@ -817,7 +821,7 @@ mcp-tool-add-control = Einen Posten an einer Position in Kartenmillimetern anleg
 mcp-tool-move-control = Einen Posten an eine neue Position in Kartenmillimetern setzen. Die Position muss auf der Karte liegen.
 mcp-tool-set-control-code = Den Code eines Postens ändern. Die Bahnen, die akzeptierten Befunde und jede andere Stelle, die den Posten nennt, ziehen mit. In einer Score-Bahn übernimmt der Posten den Wert, den sein neuer Code trägt; ein Code ohne Wert lässt den alten Wert stehen. Der neue Code muss frei sein, darf nicht leer sein und höchstens 64 Zeichen lang sein.
 mcp-tool-remove-control = Einen Posten samt seinen Besuchen in Einzelbahnen entfernen. Das Ergebnis nennt die Bahnen, die er verlassen hat, und in cleared_legs die Strecken, die Knickpunkte und Abflaggung verloren haben, weil sie jetzt zu einem anderen Bahnpunkt führen.
-mcp-tool-describe-control = Die Beschreibungssymbole eines Postens setzen, Spalte C bis H, als IOF-Symbol-IDs. Spalten, die du weglässt, behalten ihr Symbol. clear leert zuerst alle Spalten.
+mcp-tool-describe-control = Die Beschreibungssymbole eines Postens setzen, Spalte C bis H, als IOF-Symbol-IDs. Spalten, die du weglässt, behalten ihr Symbol. f_text setzt den freien Text der Spalte F (höchstens 200 Zeichen, keine Zeilenumbrüche; ein leerer Text löscht ihn); er ist vom Symbol der Spalte F getrennt. clear leert zuerst alle Spalten und den Text.
 mcp-tool-set-control-number = Festlegen, wo die Nummer eines Postens steht, als Richtung in Grad (0 = Osten, gegen den Uhrzeigersinn) und Abstand zwischen Kreislinie und Nummer in Druckmillimetern. clear stellt den Standardplatz wieder her.
 mcp-tool-add-special = Ein Sonderobjekt anlegen. Start, Ziel, Erste-Hilfe-Stelle und Verpflegungsstelle sind ein einzelner Punkt (at). Pflichtstrecke, verbotene Route, Sperrgebiet und Gefahrenbereich werden durch Punkte gezeichnet (points). Die id muss neu sein.
 mcp-tool-remove-special = Ein Sonderobjekt anhand seiner id entfernen. Ein Start oder Ziel, den eine Bahn nutzt, lässt sich nicht entfernen.
@@ -875,6 +879,7 @@ mcp-param-e = Symbol für Spalte E (IOF-Symbol-ID)
 mcp-param-f = Symbol für Spalte F (IOF-Symbol-ID)
 mcp-param-g = Symbol für Spalte G (IOF-Symbol-ID)
 mcp-param-h = Symbol für Spalte H (IOF-Symbol-ID)
+mcp-param-describe-control-f-text = Der Text der Spalte F, zum Beispiel 5x5|3 [Standard: Text behalten; ein leerer Text löscht ihn]
 mcp-param-set-control-number-clear = Zum Standardplatz zurückkehren; dann direction und gap_mm weglassen [Standard: false]
 mcp-param-describe-control-clear = Zuerst alle Spalten leeren; Spalten im selben Aufruf werden danach gesetzt [Standard: false]
 mcp-param-direction = Grad, 0 = Osten, gegen den Uhrzeigersinn; jeder Wert wird auf 0 bis 360 umgerechnet
@@ -1202,7 +1207,9 @@ editor-status-special-deleted = Sonderobjekt gelöscht.
 editor-status-special-courses = Bahnen des Sonderobjekts geändert.
 editor-symbols-bad-request = Die Spalte muss ein Buchstabe von C bis H sein.
 editor-desc-heading = Postenbeschreibung
+editor-desc-heading-special = Beschreibung von Start und Ziel
 editor-desc-hint = Pfeiltasten bewegen, Enter wählt ein Symbol, Ziffern und Punkt springen zu einer Nummer.
+editor-description-f-text = Text für Spalte F
 editor-desc-none = Kein Symbol
 editor-desc-loading = Symbole werden geladen.
 editor-desc-failed = Die Symbole konnten nicht geladen werden.
@@ -1838,3 +1845,23 @@ error-start-kind = { $path } ist weder eine Karte (.omap, .xmap) noch ein Projek
 error-start-folder = Der Ordner { $path } lässt sich nicht lesen: { $reason }
 cli-help-start = Die Startseite im Browser öffnen: zuletzt benutzte Projekte und ein Ordner-Browser für Karten und Projekte. Das Programm ohne Befehl auf einer Konsole zu starten tut dasselbe
 cli-start-stop-hint = Die Startseite läuft. Beende sie mit Strg+C oder mit „Beenden“ auf der Seite.
+
+## Beschreibungen von Start und Ziel (ADR 0107)
+
+cli-edit-special-described = Beschreibung des Sonderobjekts { $id }: { $columns }
+cli-help-special-describe = Die Beschreibung eines Starts oder Ziels setzen
+cli-arg-special-describe-id = ID des Starts oder Ziels
+cli-arg-special-describe-c = Symbol für Spalte C (IOF-Symbol-ID); ein Ziel nimmt nur diese Spalte
+cli-arg-special-describe-d = Symbol für Spalte D (IOF-Symbol-ID)
+cli-arg-special-describe-e = Symbol für Spalte E (IOF-Symbol-ID)
+cli-arg-special-describe-f = Symbol für Spalte F (IOF-Symbol-ID)
+cli-arg-special-describe-g = Symbol für Spalte G (IOF-Symbol-ID)
+cli-arg-special-describe-h = Symbol für Spalte H (IOF-Symbol-ID)
+cli-arg-special-describe-f-text = Text für Spalte F, nach dem Symbol dieser Spalte (höchstens 200 Zeichen, keine Zeilenumbrüche; nur für einen Start)
+cli-arg-special-describe-clear-f-text = Den Text der Spalte F entfernen
+cli-arg-special-describe-clear = Zuerst alle Spalten leeren; Spalten im selben Aufruf werden danach gesetzt
+mcp-tool-describe-special = Die Beschreibung eines Starts oder Ziels setzen, als IOF-Symbol-IDs für die Spalten C bis H. Ein Start nimmt alle sechs Spalten und den freien Text f_text der Spalte F (höchstens 200 Zeichen, keine Zeilenumbrüche; ein leerer Text löscht ihn). Ein Ziel nimmt ein Symbol in Spalte C, eines von denen, die Purple Pen für ein Ziel anbietet, und keinen Text. Spalten, die du weglässt, behalten ihr Symbol. clear leert zuerst die Beschreibung. Andere Sonderobjekte haben keine Beschreibung.
+mcp-param-describe-special-id = ID des Starts oder Ziels
+mcp-param-describe-special-f-text = Der Text der Spalte F, zum Beispiel 5x5|3; nur für einen Start [Standard: Text behalten; ein leerer Text löscht ihn]
+mcp-param-describe-special-clear = Zuerst alle Spalten leeren; Spalten im selben Aufruf werden danach gesetzt [Standard: false]
+editor-op-describe-special = Start oder Ziel beschreiben

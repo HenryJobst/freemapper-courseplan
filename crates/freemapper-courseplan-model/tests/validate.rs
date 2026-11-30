@@ -73,6 +73,7 @@ fn blank_or_padded_names_are_refused() {
         id: "S1 ".to_owned(),
         ppen_id: None,
         map_mm: freemapper_courseplan_model::MapPoint { x: 0.0, y: 0.0 },
+        description: Default::default(),
     };
     e.courses[0].name = "\t".to_owned();
     e.classes[0].name = String::new();

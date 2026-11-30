@@ -84,10 +84,6 @@ pub enum ImportNote {
     MapExchangeAtControl { course: String, control: String },
     /// The course's secondary title, which the model has no field for.
     SecondaryTitle { course: String, title: String },
-    /// Text in column F of a description, such as dimensions; the model keeps symbol ids only.
-    ColumnFText { control: String, text: String },
-    /// The description of a start or finish; special objects have none.
-    StartFinishDescription { id: String },
     /// A map issue point, imported as a start.
     MapIssueAsStart { id: String },
     /// A special object of a kind the model does not have, by its Purple Pen kind.
@@ -328,28 +324,26 @@ impl Builder {
         };
         self.kinds.insert(c.code.clone(), (c.kind, at.clone()));
         self.used_ids.insert(c.code.clone());
-        let described = c
-            .description
-            .as_ref()
-            .is_some_and(|d| d.columns.iter().any(Option::is_some) || d.column_f_text.is_some());
         match c.kind {
             PKind::Start | PKind::Finish => {
-                if described {
-                    self.notes
-                        .push(ImportNote::StartFinishDescription { id: c.code.clone() });
-                }
+                let description = match &c.description {
+                    Some(d) => self.description(&c.code, d),
+                    None => ControlDescription::default(),
+                };
                 let id = c.code.clone();
                 self.starts_finishes.push(if c.kind == PKind::Start {
                     SpecialObject::Start {
                         id,
                         ppen_id: c.id,
                         map_mm: at,
+                        description,
                     }
                 } else {
                     SpecialObject::Finish {
                         id,
                         ppen_id: c.id,
                         map_mm: at,
+                        description,
                     }
                 });
             }
@@ -409,14 +403,17 @@ impl Builder {
         if single && cols[2].is_none() {
             cols[2] = cols[1].clone();
         }
-        if let Some(text) = &d.column_f_text {
-            self.notes.push(ImportNote::ColumnFText {
-                control: code.to_owned(),
-                text: text.clone(),
-            });
-        }
+        let f_text = d.column_f_text.clone();
         let [c, d, e, f, g, h] = cols;
-        ControlDescription { c, d, e, f, g, h }
+        ControlDescription {
+            c,
+            d,
+            e,
+            f,
+            g,
+            h,
+            f_text,
+        }
     }
 
     /// Imports one course; returns its name in the project, or `None` when it is skipped.

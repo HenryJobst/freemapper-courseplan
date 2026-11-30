@@ -525,6 +525,28 @@ des Programms. Die Kartenobjekte im Umkreis von 3 mm stehen unter Spalte D.
 Die Liste kommt aus freemapper-core. Jedes Symbol, das du wählen kannst, lässt sich also auch in eine `.ppen`-Datei
 schreiben (ADR 0051).
 
+**Text der Spalte F.** Unter Spalte F haben die Eigenschaften ein Textfeld, zum Beispiel für eine Höhe oder ein Maß.
+Der Text wird gekürzt um Leerraum am Rand und hat höchstens 200 Zeichen, ohne Zeilenumbruch und Tabulator; ein leeres
+Feld entfernt ihn. Eine Querungsstelle hat keinen.
+
+```sh
+freemapper-courseplan control describe projekt.courseplan.toml 31 --f-text "2 m"
+freemapper-courseplan control describe projekt.courseplan.toml 31 --clear-f-text
+```
+
+Das Assistenten-Werkzeug `describe_control` nimmt dafür `f_text`; ein leerer Text löscht ihn.
+
+**Start und Ziel.** Wähle einen Start oder ein Ziel: Seine Eigenschaften zeigen dieselbe Beschreibungsfläche. Ein Start
+nimmt alle sechs Spalten wie ein Posten. Ein Ziel nimmt nur Spalte C, mit den Symbolen 16.3, 16.1 und 16.2 (IOF-2024-Ids; Purple Pen schreibt sie als 14.3, 14.1 und 14.2).
+
+```sh
+freemapper-courseplan special describe projekt.courseplan.toml S1 --d 1.1 --f-text "Zaun"
+freemapper-courseplan special describe projekt.courseplan.toml F1 --c 16.3
+freemapper-courseplan special describe projekt.courseplan.toml S1 --clear
+```
+
+Das Werkzeug für Assistenten ist `describe_special`. Ein Start oder Ziel mit Beschreibung steht in `list specials`.
+
 ### Das Score-Fenster
 
 Eine Score-Bahn hat keine Reihenfolge. Der Editor zeichnet deshalb ihre Posten, Start und Ziel und jede
@@ -1024,14 +1046,14 @@ freemapper-courseplan import projekt.courseplan.toml --ppen event.ppen
 Bahnen oder Sonderobjekte, bricht `import` ab. Mit `--replace` ersetzt es diese durch den Inhalt des Events;
 Kategorien und akzeptierte Befunde bleiben. Der Pfad der `.ppen` steht danach relativ zur Projektdatei im Projekt.
 
-Was ankommt: Posten mit Code, Lage und Beschreibung (nach dem Standard 2024 umnummeriert), Einzelbahnen mit
+Was ankommt: Posten mit Code, Lage und Beschreibung (nach dem Standard 2024 umnummeriert, mit dem Text der Spalte F), die Beschreibungen von Start und Ziel, Einzelbahnen mit
 Knickpunkten und abgeflaggten Strecken, die Lage der Postennummern, Sperrgebiete, Gefahrenbereiche, verbotene
 Routen, Erste-Hilfe- und Verpflegungsstellen. Purple Pen zählt die y-Achse nach oben; der Import dreht sie um.
 Liegen die Posten dann nicht auf der Karte, bricht er ab. Ein Sonderobjekt mit einem Punkt außerhalb der Karte
 entfällt mit einem Hinweis.
 
 Was nicht ankommt, steht nach dem Import als Hinweis auf dem Terminal: Varianten und alternative Posten,
-Score-Bahnen, Text in Spalte F der Beschreibung, Beschreibungen an Start und Ziel, Lücken in Kreisen und Strecken.
+Score-Bahnen, Lücken in Kreisen und Strecken.
 Auch Begrenzungen, Linien, Texte, Weißflächen und der Untertitel einer Bahn kommen nicht an. Ein Kartenwechsel wird zum Knickpunkt. Gleiche Bahnnamen bekommen eine Nummer. Der Abstand einer Nummer zum Kreis
 ist nur ungefähr richtig, die Richtung stimmt. Ein Symbol ohne Gegenstück im Standard 2024, etwa die Funkstelle,
 fehlt in der Beschreibung und steht im Hinweis.
@@ -1047,8 +1069,8 @@ freemapper-courseplan export projekt.courseplan.toml --ppen event.ppen --new
 ```
 
 Der Export schreibt die Einzelbahnen als Purple-Pen-Event. Gibt es die Datei schon, ändert er sie an Ort und
-Stelle: Was das Projekt nicht kennt, bleibt stehen, nämlich Lücken in Kreisen und Strecken, Kartenwechsel, Text
-in Spalte F der Beschreibung und die Länge einer geänderten Bahn. Nur Zeilen, die sich unterscheiden, werden neu
+Stelle: Was das Projekt nicht kennt, bleibt stehen, nämlich Lücken in Kreisen und Strecken, Kartenwechsel
+und die Länge einer geänderten Bahn. Nur Zeilen, die sich unterscheiden, werden neu
 geschrieben. Mit `--new` entsteht die Datei neu, und die alte geht verloren. Ohne vorhandene Datei legt der Export
 sie an; die Beschreibungen folgen dann dem Standard 2018. Ein vorhandenes Event behält seinen Standard.
 
@@ -1115,8 +1137,8 @@ Datei gehört oder nicht zu ihrem Hashwert passt; der Hinweis nennt den Grund.
 **Probelauf.** `--dry-run` listet auf, was der Abgleich in jeder Richtung ändern würde und welche Konflikte offen
 sind. Er schreibt nichts, auch keine Entscheidungen.
 
-**Was zusammengeführt wird.** Jedes Feld für sich: bei einem Posten Code, Art, Position und jede Spalte der
-Beschreibung; bei einer Bahn Name, Posten, Anstieg, Druckmaßstab und die Lage jeder Nummer; bei einer Strecke
+**Was zusammengeführt wird.** Jedes Feld für sich: bei einem Posten Code, Art, Position, jede Spalte der
+Beschreibung und der Text der Spalte F; bei einer Bahn Name, Posten, Anstieg, Druckmaßstab und die Lage jeder Nummer; bei einer Strecke
 Knickpunkte und Abflaggung; bei einem Sonderobjekt seine Form. Ein Feld, das nur eine Seite geändert hat, geht auf
 die andere. Haben beide Seiten dieselbe Änderung gemacht, zählt sie einmal. Hast du im Projekt Posten 34 verschoben
 und jemand in Purple Pen Posten 31, kommen beide Verschiebungen an. Auch ein Löschen ist eine Änderung: auf der einen

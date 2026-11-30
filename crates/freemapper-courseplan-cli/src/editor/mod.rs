@@ -862,12 +862,16 @@ async fn map_near(State(state): State<Shared>, RawQuery(query): RawQuery) -> Res
 }
 
 /// `GET api/symbols?column=C..H`: the description symbols of one column (ADR 0051). Only the column letter
-/// is read from the query.
+/// is read from the query, or `column=C&for=finish` for the symbols of a finish.
 async fn api_symbols(State(state): State<Shared>, RawQuery(query): RawQuery) -> Response {
     let lang = state.lock().await.lang.clone();
+    let query = query.as_deref().unwrap_or_default();
+    // `column=C&for=finish` is the finish's own list of one symbol.
+    if query == "column=C&for=finish" {
+        return axum::Json(symbols::finish_symbols_json(&lang)).into_response();
+    }
     let index = query
-        .as_deref()
-        .and_then(|q| q.strip_prefix("column="))
+        .strip_prefix("column=")
         .and_then(symbols::column_index);
     match index {
         Some(index) => axum::Json(symbols::symbols_json(index, &lang)).into_response(),

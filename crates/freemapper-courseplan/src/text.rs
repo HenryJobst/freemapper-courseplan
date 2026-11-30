@@ -483,17 +483,6 @@ impl Localize for ImportNote {
                 "import-ppen-note-secondary-title",
                 &[("course", v(course)), ("title", v(title))],
             ),
-            ImportNote::ColumnFText {
-                control,
-                text: what,
-            } => t(
-                "import-ppen-note-column-f-text",
-                &[("control", v(control)), ("text", v(what))],
-            ),
-            ImportNote::StartFinishDescription { id } => t(
-                "import-ppen-note-start-finish-description",
-                &[("id", v(id))],
-            ),
             ImportNote::MapIssueAsStart { id } => {
                 t("import-ppen-note-map-issue-as-start", &[("id", v(id))])
             }
@@ -607,6 +596,10 @@ impl Localize for ExportNote {
                     ("id", v(id)),
                     ("written", v(written)),
                 ],
+            ),
+            ExportNote::ColumnTextDropped { control } => t(
+                "export-ppen-note-column-text-dropped",
+                &[("control", v(control))],
             ),
             ExportNote::CodeNotStored { code } => {
                 t("export-ppen-note-code-not-stored", &[("code", v(code))])
@@ -946,6 +939,12 @@ impl Localize for EditError {
                 "error-edit-bad-symbol",
                 &[("column", v(column)), ("id", v(id))],
             ),
+            EditError::BadColumnText { control } => {
+                text(lang, "error-edit-bad-column-text", &[("code", v(control))])
+            }
+            EditError::NoDescription { id } => {
+                text(lang, "error-edit-no-description", &[("id", v(id))])
+            }
             EditError::Rules(e) => e.localize(lang),
             EditError::ScoreCourse { course } => {
                 text(lang, "error-edit-score-course", &[("course", v(course))])
@@ -1888,6 +1887,10 @@ mod tests {
                 column: 'D',
                 id: s("12.1N"),
             },
+            EditError::BadColumnText {
+                control: ControlCode(s("31")),
+            },
+            EditError::NoDescription { id: s("M1") },
             EditError::Rules(RulesError::NotABase(s("nor-bb-2021"))),
         ];
         let p = |x, y| MapPoint { x, y };
@@ -2128,17 +2131,6 @@ mod tests {
                 },
                 vec!["KURS7", "TITEL2"],
             ),
-            (
-                ImportNote::ColumnFText {
-                    control: s("CTL44"),
-                    text: s("2x3m"),
-                },
-                vec!["CTL44", "2x3m"],
-            ),
-            (
-                ImportNote::StartFinishDescription { id: s("SF12") },
-                vec!["SF12"],
-            ),
             (ImportNote::MapIssueAsStart { id: s("MI12") }, vec!["MI12"]),
             (ImportNote::SpecialSkipped { kind: "text" }, vec![]),
             (ImportNote::SpecialWithoutCourse { kind: "water" }, vec![]),
@@ -2257,6 +2249,12 @@ mod tests {
                     id: s("SYM1.2"),
                 },
                 vec!["CTL44", "SYM1.2"],
+            ),
+            (
+                ExportNote::ColumnTextDropped {
+                    control: s("CTL44"),
+                },
+                vec!["CTL44"],
             ),
             (
                 ExportNote::SymbolVariantChosen {

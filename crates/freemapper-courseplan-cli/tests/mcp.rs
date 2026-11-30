@@ -8,7 +8,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use serde_json::{Value, json};
 
-const TOOLS: [&str; 56] = [
+const TOOLS: [&str; 57] = [
     "event_info",
     "list_controls",
     "list_courses",
@@ -20,6 +20,7 @@ const TOOLS: [&str; 56] = [
     "set_control_code",
     "rename_course",
     "describe_control",
+    "describe_special",
     "set_control_number",
     "add_special",
     "remove_special",

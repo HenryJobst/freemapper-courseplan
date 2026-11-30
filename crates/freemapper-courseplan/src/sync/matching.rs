@@ -284,6 +284,7 @@ mod tests {
             id: id.to_owned(),
             ppen_id,
             map_mm: MapPoint { x, y: 0.0 },
+            description: Default::default(),
         }
     }
 

@@ -699,6 +699,7 @@ fn starts_finishes_and_crossing_points() {
         id: "STA1".to_owned(),
         ppen_id: None,
         map_mm: pt(0.0, 0.0),
+        description: Default::default(),
     };
     ev.courses[0].start = "STA1".to_owned();
     let got = sprint(&ev);
@@ -820,6 +821,37 @@ fn crossing_point_keeps_column_c_only() {
         column: 'D',
         id: "5.2".to_owned(),
     }));
+}
+
+#[test]
+fn column_f_text_on_crossing_point_and_finish_is_noted() {
+    let mut ev = event(&[("31", 10.0, 10.0), ("CROSS1", 20.0, 10.0)], vec![]);
+    ev.controls[0].description.f_text = Some("kept".to_owned());
+    ev.controls[1].kind = ControlKind::CrossingPoint;
+    ev.controls[1].description.f_text = Some("lost".to_owned());
+    let got = sprint(&ev);
+    assert!(got.notes.contains(&ExportNote::ColumnTextDropped {
+        control: "CROSS1".to_owned()
+    }));
+    assert!(
+        !got.notes
+            .iter()
+            .any(|n| matches!(n, ExportNote::ColumnTextDropped { control } if control == "31"))
+    );
+    let mut ev = event(&[("31", 10.0, 10.0)], vec![]);
+    for s in &mut ev.specials {
+        if let SpecialObject::Finish { description, .. } = s {
+            description.f_text = Some("lost".to_owned());
+        }
+    }
+    let got = sprint(&ev);
+    assert!(
+        got.notes
+            .iter()
+            .any(|n| matches!(n, ExportNote::ColumnTextDropped { .. })),
+        "{:?}",
+        got.notes
+    );
 }
 
 // ---- round trip through the import ----
@@ -989,10 +1021,6 @@ fn round_trip(name: &str) {
             POINT_TOLERANCE_MM,
             &what,
         );
-        if matches!(o.kind, PKind::Start | PKind::Finish) {
-            assert_eq!(c.description, None, "{what}");
-            continue;
-        }
         let want = o.description.as_ref().map(|d| {
             d.columns
                 .iter()
