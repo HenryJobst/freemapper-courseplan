@@ -1,7 +1,7 @@
 # Printing from courseplan through freemapper-print
 
 Date: 2026-11-30
-Status: Draft, waiting for approval by the user (builder check pending)
+Status: Approved by the user, 2026-11-30 (builder check done)
 
 Marks: *(user)* is a decision the user made, *(Claude's call)* is a choice I made and the user can change.
 
