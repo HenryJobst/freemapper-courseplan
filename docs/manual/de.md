@@ -1243,4 +1243,4 @@ er endet, wenn du den courseplan-Editor schließt. Beide Schaltflächen bleiben 
 freemapper-print fehlt oder zu alt ist. Bei eingeschalteter Druckvorschau sind sie aus. Die Vorschau ist die eigene
 Zeichnung von courseplan und kennt das Druck-Layout nicht; die PDFs folgen `freemapper-print.toml`.
 
-Der KI-Assistent hat das Werkzeug `print_courses` (`project`, optional `course`). Die Entscheidungen stehen in ADR 0104.
+Der Befehl ist mit freemapper-print 0.15.0 und dem Beispiel `rummelsburg-sprint` durchgespielt: ein PDF im Maßstab 1:4000, ein zweiter Lauf ließ die Layout-Datei unverändert, und `--reset-layout --yes` legte sie als `.old` beiseite. Der KI-Assistent hat das Werkzeug `print_courses` (`project`, optional `course`). Die Entscheidungen stehen in ADR 0104.

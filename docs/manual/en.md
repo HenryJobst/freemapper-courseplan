@@ -1186,4 +1186,4 @@ courseplan editor. Both buttons stay off, with the reason as their tooltip, whil
 They are off while the print preview is on. The preview is courseplan's own drawing and does not know the print layout;
 the PDFs follow `freemapper-print.toml`.
 
-The AI assistant has the tool `print_courses` (`project`, optional `course`). The decisions are in ADR 0104.
+The command has been run against freemapper-print 0.15.0 with the example `rummelsburg-sprint`: one PDF at 1:4000, a second run kept the edited layout file, and `--reset-layout --yes` moved it to `.old`. The AI assistant has the tool `print_courses` (`project`, optional `course`). The decisions are in ADR 0104.
