@@ -31,8 +31,12 @@ gaps (`SharedLeg`).
   The keys have a serde default and stay out of the file while empty, as in ADR 0107, so `FORMAT_VERSION` stays.
 - **Sharing.** The edit operation takes `same_scale`. When set, the same ranges go to every other individual course
   that visits the control, or ends at the finish, at the same effective print scale (the planned print scale, else the
-  map scale). Leg gaps need no switch: import and sync already treat a leg as event-wide, and a disagreement
-  between courses shows as `SharedLeg` at export.
+  map scale). The ranges always go to every visit of the control in the edited course, because the writer refuses
+  two lists for one circle. The CLI and MCP set `same_scale` by default (`--no-same-scale`, `same_scale: false` opt
+  out) like the editor, so a shared control does not fail at export *(Claude's call)*. Leg gaps have no switch and
+  belong to the named course only, as bends do (`set_leg`); the same leg in another course needs the same call, and a
+  disagreement shows as `SharedLeg` at export. Sync works per visit; it exports the project first, so a hand-edited
+  project whose visits disagree stops with `SharedCircleGaps`, and a merge cannot make them diverge.
 - **Import.** Gaps go to the stop or the leg they belong to. The notes about unsupported gaps are gone. A leg whose
   two halves the import merged across a map exchange into one leg with bends loses its gaps, with the note
   `LegGapsAcrossMapExchange`. More than 64 ranges at one place are cut with the note `GapsLimited`.
@@ -46,11 +50,13 @@ gaps (`SharedLeg`).
 - **Sync.** Circle gaps merge per stop (`course/<name>/circle-gaps/<code>`, with `#<visit>` from the second visit, and
   `course/<name>/finish-circle-gaps`), leg gaps event-wide per leg (`leg/<from>-<to>/gaps`).
 - **Surfaces.** The library has `set_circle_gaps` and `set_leg_gaps`. The CLI has `course gap` with `--control`,
-  `--finish`, `--leg-after`, `--leg-from-start`, `--range A,B` (repeatable), `--clear` and `--same-scale`. MCP has the
+  `--finish`, `--leg-after`, `--leg-from-start`, `--range A,B` (repeatable), `--clear` and `--no-same-scale`. MCP has the
   tools `set_circle_gaps` and `set_leg_gaps`; the tool count goes from 57 to 59. Both replace the whole list, and an
   empty list clears it. The editor shows handles at the ends of the gaps of the selected control and along the
   selected leg, with "Add gap" and "Same scale" in the properties, and sends the whole list through the same
   operations.
+- **Editor limits.** Finish circle gaps are drawn but have no handles; they are set by CLI or MCP. A drag
+  redraws the arcs after the drop, not during it.
 - **Drawing.** The editor overlay and the print preview cut circles and legs at the gaps. `print_layer.rs` hands them
   to the renderer of freemapper-core, so the preview and freemapper-print draw what the overlay draws, and `print`
   writes them into its `event.ppen` through the export.

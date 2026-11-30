@@ -2605,3 +2605,41 @@ fn refused_gap_edit_leaves_the_event_unchanged() {
     assert!(set_leg_gaps(&mut e, "A", LegStart::After(0), vec![lgap(5.0, 1.0)]).is_err());
     assert_eq!(e, before);
 }
+
+#[test]
+fn circle_gaps_go_to_every_visit_of_the_control_in_the_course() {
+    let mut e = gap_event();
+    e.courses
+        .push(course("D", individual(&["31", "32", "33", "32", "31"])));
+    let gaps = vec![cgap(10.0, 40.0)];
+    // Position 2 is the second control, 32, which the course visits again at position 4.
+    set_circle_gaps(
+        &mut e,
+        10_000,
+        "D",
+        CircleSite::Control(1),
+        gaps.clone(),
+        false,
+    )
+    .unwrap();
+    let d = controls_of(&e, "D");
+    assert_eq!(d[1].circle_gaps, gaps);
+    assert_eq!(d[3].circle_gaps, gaps);
+    assert!(d[0].circle_gaps.is_empty() && d[2].circle_gaps.is_empty());
+    // Clearing at the other visit clears both.
+    set_circle_gaps(&mut e, 10_000, "D", CircleSite::Control(3), vec![], false).unwrap();
+    assert!(
+        controls_of(&e, "D")
+            .iter()
+            .all(|c| c.circle_gaps.is_empty())
+    );
+}
+
+#[test]
+fn leg_gaps_belong_to_the_named_course_like_bends() {
+    let mut e = gap_event();
+    e.courses.push(course("C", individual(&["31", "32"])));
+    set_leg_gaps(&mut e, "A", LegStart::After(0), vec![lgap(2.0, 5.0)]).unwrap();
+    assert_eq!(controls_of(&e, "A")[0].leg_gaps, [lgap(2.0, 5.0)]);
+    assert!(controls_of(&e, "C")[0].leg_gaps.is_empty());
+}

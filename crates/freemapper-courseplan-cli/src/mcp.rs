@@ -1932,7 +1932,7 @@ impl CoursePlanServer {
                     end: g.end,
                 })
                 .collect();
-            let same_scale = flag(req.same_scale);
+            let same_scale = req.same_scale.unwrap_or(true);
             let others = if same_scale {
                 edit::same_scale_courses(&file.event, scale, &req.name.0, site).unwrap_or_default()
             } else {

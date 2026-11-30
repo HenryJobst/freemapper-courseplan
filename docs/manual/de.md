@@ -200,15 +200,19 @@ dort an.
   freemapper-courseplan course gap halle.courseplan.toml Kurz --control 2 --range 20,60 --range 200,240
   freemapper-courseplan course gap halle.courseplan.toml Kurz --leg-after 1 --range 2,4.5
   freemapper-courseplan course gap halle.courseplan.toml Kurz --leg-from-start --clear
-  freemapper-courseplan course gap halle.courseplan.toml Kurz --finish --range 0,90 --same-scale
+  freemapper-courseplan course gap halle.courseplan.toml Kurz --finish --range 0,90
   ```
 
   Überlappende Bereiche werden zusammengelegt. Ein Bereich ohne Ausdehnung, ein Bereich über mehr als einen
   Vollkreis und eine Streckenlücke, die hinter dem Ende der Strecke liegt, werden abgelehnt. Purple Pen teilt die
   Kreislücken eines Postens zwischen allen Bahnen in einem Druckmaßstab, das Projekt hält sie je Bahn.
-  `--same-scale` kopiert die Bereiche in jede andere Bahn, die den Posten besucht oder dort ins Ziel läuft, im selben
-  Druckmaßstab; ohne den Schalter ändert sich nur die genannte Bahn. Weichen Bahnen eines Maßstabs voneinander ab,
-  verweigert der Purple-Pen-Export und nennt den Posten.
+  Der Befehl kopiert die Bereiche in jede andere Bahn, die den Posten besucht oder dort ins Ziel läuft, im selben
+  Druckmaßstab, und in jeden Besuch des Postens in der genannten Bahn; `--no-same-scale` lässt die anderen Bahnen
+  in Ruhe. Weichen Bahnen eines Maßstabs voneinander ab, verweigert der Purple-Pen-Export und nennt den Posten.
+  Streckenlücken gehören nur zur genannten Bahn, wie Knickpunkte; dieselbe Strecke in einer anderen Bahn bekommt
+  dieselben Lücken mit einem weiteren Aufruf. Der Editor zeichnet die Kreislücken eines Ziels, hat dafür aber keine
+  Griffe; setze sie auf der Kommandozeile oder über MCP. Ziehst du einen Griff im Editor, werden die Bögen nach dem
+  Loslassen neu gezeichnet.
 - Einzel- und Score-Bahnen lassen sich bearbeiten (siehe Score-Bahnen unten). `info` nennt die Länge von
   Einzelbahnen; bei einer Score-Bahn nennt es Posten, Punkte und Zeitlimit, und `score length` misst sie.
   Mannschafts- und Staffelbahnen lassen sich noch nicht bearbeiten; das Programm sagt das.
@@ -1137,7 +1141,7 @@ Das Programm nennt auf dem Terminal, was es nicht oder anders schreibt:
 - Ändern sich die Knickpunkte einer Strecke, verliert ihre teilweise abgeflaggte Strecke die Markierung.
 - Geben Bahnen eines Maßstabs einem Posten verschiedene Kreislücken, oder geben Bahnen einer Strecke verschiedene
   Lücken, bricht der Export ab: Purple Pen zeichnet nur eine Fassung, deshalb nennt die Meldung den Posten oder die
-  Strecke. Gib den Bahnen dieselben Lücken, zum Beispiel mit `course gap --same-scale`.
+  Strecke. Gib den Bahnen dieselben Lücken, zum Beispiel mit `course gap` (es teilt Kreislücken standardmäßig) und demselben Aufruf für die Strecke jeder Bahn.
 - Ein geänderter Titel der Veranstaltung gelangt nicht in eine vorhandene Datei.
 - Hat Purple Pen eine Strecke selbst abgeflaggt, die das Projekt nicht kennzeichnet, steht das als Hinweis da.
 

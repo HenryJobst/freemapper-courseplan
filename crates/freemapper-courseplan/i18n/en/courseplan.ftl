@@ -1895,7 +1895,7 @@ cli-arg-course-gap-leg-after = Set the gaps of the leg after this position, coun
 cli-arg-course-gap-leg-from-start = Set the gaps of the leg from the start to the first control
 cli-arg-course-gap-range = One gap as A,B. For a circle, degrees clockwise from east as the editor shows them; for a leg, map millimetres from the centre of the first control. Repeat the option for more gaps
 cli-arg-course-gap-clear = Remove all gaps of the chosen circle or leg
-cli-arg-course-gap-same-scale = Give the same circle gaps to every other course at the same print scale that visits the control or ends at the finish, as Purple Pen shares them
+cli-arg-course-gap-no-same-scale = Change only the named course. By default the other courses at the same print scale that visit the control or end at the finish get the same circle gaps, because Purple Pen shares them, and the export refuses courses that disagree
 cli-edit-course-gap-circle = { $site ->
     [finish] set the circle gaps at the finish of course { $name }, ranges: { $count }
    *[control] set the circle gaps at position { $index } of course { $name }, ranges: { $count }
@@ -1907,14 +1907,14 @@ cli-edit-course-gap-leg = { $site ->
 cli-edit-bad-range = { $value } is not a range; write A,B with a dot as decimal separator, for example 100,140
 
 mcp-error-gap-target = give either control or finish, not both and not neither
-mcp-tool-set-circle-gaps = Set the circle gaps of a control visit or of the finish of an individual course: the control at a position (control, counted from 1 as on the map, crossing points included, but a crossing point takes none) or the finish (finish: true). The gaps are angle ranges in degrees, clockwise from east on the map, as the editor shows them. The list replaces the old one; an empty list removes all. With same_scale, the other courses at the same print scale that visit the control or end at the finish get the same ranges.
+mcp-tool-set-circle-gaps = Set the circle gaps of a control visit or of the finish of an individual course: the control at a position (control, counted from 1 as on the map, crossing points included, but a crossing point takes none) or the finish (finish: true). The gaps are angle ranges in degrees, clockwise from east on the map, as the editor shows them. The list replaces the old one; an empty list removes all. Unless same_scale is false, the other courses at the same print scale that visit the control or end at the finish get the same ranges, because Purple Pen shares circle gaps by control and scale. Every visit of the control in the named course gets them too. The answer names those courses.
 mcp-tool-set-leg-gaps = Set the gaps of one leg of an individual course: the leg from the start (from_start) or the leg after a position (after, counted from 1 as on the map, crossing points included). Each gap is a range in map millimetres along the leg, measured from the centre of its first control. The list replaces the old one; an empty list removes all.
 mcp-param-set-circle-gaps-control = Position of the control in the course, counted from 1 as on the map; crossing points count as positions but take no gaps. Leave out when finish is true
 mcp-param-set-circle-gaps-finish = Set the gaps of the finish circle instead of a control [default: false]
 mcp-param-set-circle-gaps-gaps = The gaps, each an object with start and end in degrees. Overlapping ranges are merged. An empty list removes all gaps
 mcp-param-set-circle-gaps-start = Start of the gap in degrees, clockwise from east on the map
 mcp-param-set-circle-gaps-end = End of the gap in degrees, after start and at most 360 degrees beyond it; a gap across east ends above 360
-mcp-param-same-scale = Give the same ranges to every other course at the same print scale that visits the control or ends at the finish [default: false]
+mcp-param-same-scale = Give the same ranges to every other course at the same print scale that visits the control or ends at the finish; false changes only the named course, and the export then refuses courses that disagree [default: true]
 mcp-param-set-leg-gaps-gaps = The gaps, each an object with from and to in map millimetres along the leg. Overlapping ranges are merged. An empty list removes all gaps
 mcp-param-set-leg-gaps-from = Start of the gap in map millimetres from the centre of the first control of the leg
 mcp-param-set-leg-gaps-to = End of the gap in map millimetres from the centre of the first control, after from and not beyond the end of the leg

@@ -190,14 +190,18 @@ there.
   freemapper-courseplan course gap hall.courseplan.toml Short --control 2 --range 20,60 --range 200,240
   freemapper-courseplan course gap hall.courseplan.toml Short --leg-after 1 --range 2,4.5
   freemapper-courseplan course gap hall.courseplan.toml Short --leg-from-start --clear
-  freemapper-courseplan course gap hall.courseplan.toml Short --finish --range 0,90 --same-scale
+  freemapper-courseplan course gap hall.courseplan.toml Short --finish --range 0,90
   ```
 
   Overlapping ranges are merged. A range with no extent, a range longer than a full circle and a leg gap that ends
   beyond the leg are refused. Purple Pen shares the circle gaps of a control between all courses at one print
-  scale, the project keeps them per course. `--same-scale` copies the ranges to every other course that visits the
-  control, or ends at the finish, at the same print scale; without it only the named course changes. If courses at
-  one scale disagree, the Purple Pen export refuses and names the control.
+  scale, the project keeps them per course. The command copies the ranges to every other course that visits the
+  control, or ends at the finish, at the same print scale, and to every visit of the control in the named course;
+  `--no-same-scale` leaves the other courses alone. If courses at one scale disagree, the Purple Pen export refuses
+  and names the control. Leg gaps belong to the named course only, as bends do; give the same leg in another course
+  the same gaps with another call. The editor draws the circle gaps of a finish but has no handles for them, so
+  set those on the command line or through MCP. When you drag a handle in the editor, the arcs are redrawn after
+  you drop it.
 - Individual and score courses can be edited (see Score courses below). `info` gives the length of individual
   courses; for a score course it gives controls, points and time limit, and `score length` measures it. Team and
   relay courses cannot be edited yet; the program says so.
@@ -1081,7 +1085,7 @@ The program names on the terminal what it writes differently or not at all:
 - If the bends of a leg change, its partial flagging loses the marking.
 - Courses at one scale that give a control different circle gaps, or courses that give one leg different gaps, stop
   the export: Purple Pen draws one version, so the message names the control or the leg. Give the courses the same
-  gaps, for example with `course gap --same-scale`.
+  gaps, for example with `course gap` (it shares circle gaps by default) and the same call for each course's leg.
 - A changed event title does not reach an existing file.
 - If Purple Pen flags a leg by itself that the project does not mark, a note says so.
 

@@ -1053,7 +1053,18 @@ pub fn set_circle_gaps(
         let course = course_mut(e, name)?;
         match site {
             CircleSite::Finish => course.finish_circle_gaps = gaps.clone(),
-            CircleSite::Control(index) => individual_mut(course)?[index].circle_gaps = gaps.clone(),
+            CircleSite::Control(_) => {
+                // Purple Pen shares circle gaps by control and scale, so every visit of the control in
+                // this course gets them, or the export would see two lists for one circle.
+                if let Some(code) = &code {
+                    for cc in individual_mut(course)?
+                        .iter_mut()
+                        .filter(|c| &c.code == code)
+                    {
+                        cc.circle_gaps = gaps.clone();
+                    }
+                }
+            }
         }
         for other in others {
             let other = course_mut(e, &other)?;

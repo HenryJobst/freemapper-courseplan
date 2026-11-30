@@ -863,3 +863,27 @@ fn mcp_gap_errors_are_localised() {
     );
     assert!(text.contains("control oder finish"), "{text}");
 }
+
+#[test]
+fn mcp_set_circle_gaps_shares_by_default_and_opts_out() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    course_a(&mut session, &project, &extent);
+    session.ok(
+        "add_course",
+        json!({ "project": project, "name": "B", "start": "S", "finish": "F", "controls": ["31"] }),
+    );
+    let set = session.ok(
+        "set_circle_gaps",
+        json!({ "project": project, "name": "A", "control": 1, "gaps": [{ "start": 10, "end": 40 }] }),
+    );
+    assert_eq!(set["same_scale_courses"], json!(["B"]));
+    let set = session.ok(
+        "set_circle_gaps",
+        json!({ "project": project, "name": "A", "control": 1, "gaps": [{ "start": 50, "end": 60 }], "same_scale": false }),
+    );
+    assert_eq!(set["same_scale_courses"], json!([]));
+    let courses = session.ok("list_courses", json!({ "project": project }));
+    let b = &courses["courses"][1];
+    assert_eq!(b["gaps"]["stops"][0]["circle"], json!([[10.0, 40.0]]));
+}

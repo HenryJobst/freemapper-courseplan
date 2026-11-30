@@ -7,7 +7,9 @@ mod common;
 use common::purple_pen::{luebeck_map, purple_pen_saves, root};
 use freemapper_courseplan::map::MapKind;
 use freemapper_courseplan::omap::MapDocument;
-use freemapper_courseplan::ppen_export::{Deletions, Target, export_ppen_as, store_ids};
+use freemapper_courseplan::ppen_export::{
+    Deletions, PpenExportError, Target, export_ppen_as, store_ids,
+};
 use freemapper_courseplan::sync::apply::SyncNote;
 use freemapper_courseplan::sync::base::{BaseState, base_state, fnv1a64};
 use freemapper_courseplan::sync::decide::Take;
@@ -1529,4 +1531,26 @@ fn sync_finish_gap_changed_in_purple_pen() {
     assert_eq!(project.courses[0].finish_circle_gaps, [cgap(350.0, 370.0)]);
     assert!(report.conflicts.is_empty());
     assert!(ppen.is_none());
+}
+
+#[test]
+fn sync_refuses_a_project_whose_visits_of_a_control_disagree_on_circle_gaps() {
+    // Sync exports the project first, so visits that disagree stop it with the writer's error, and a merge
+    // that works per visit cannot make them diverge: Purple Pen's file holds one list per control.
+    let s = setup();
+    let theirs = purple_pen_saves(&s.base, |_| {}, false);
+    let mut ours = s.project.clone();
+    let second = controls_of(&mut ours, "A")[1].clone();
+    controls_of(&mut ours, "A")[1].circle_gaps = vec![cgap(10.0, 40.0)];
+    controls_of(&mut ours, "A").push(second);
+    let got = s.run(&ours, &theirs, &[]);
+    assert!(
+        matches!(
+            got,
+            Err(SyncError::Export(PpenExportError::Write(
+                freemapper_course::PpenWriteError::SharedCircleGaps { .. }
+            )))
+        ),
+        "{got:?}"
+    );
 }

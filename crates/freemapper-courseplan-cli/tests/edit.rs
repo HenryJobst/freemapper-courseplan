@@ -1740,7 +1740,7 @@ fn cli_course_gap_needs_exactly_one_target() {
             "--leg-after",
             "1",
             "--clear",
-            "--same-scale",
+            "--no-same-scale",
         ],
     ] {
         let out = run(d, &args);
@@ -1782,7 +1782,7 @@ fn cli_course_gap_refuses_an_empty_range_with_one_line() {
 }
 
 #[test]
-fn cli_course_gap_same_scale() {
+fn cli_course_gap_gives_other_courses_the_same_ranges_unless_opted_out() {
     let (dir, project) = project();
     let p = project.to_str().unwrap();
     let d = dir.path();
@@ -1813,7 +1813,6 @@ fn cli_course_gap_same_scale() {
             "2",
             "--range",
             "10,50",
-            "--same-scale",
         ],
     );
     let json = courses_json(d, p);
@@ -1827,7 +1826,7 @@ fn cli_course_gap_same_scale() {
         b["gaps"]["stops"][0]["circle"],
         serde_json::json!([[10.0, 50.0]])
     );
-    // Without the switch, only the named course changes.
+    // With --no-same-scale, only the named course changes.
     ok(
         d,
         &[
@@ -1839,6 +1838,7 @@ fn cli_course_gap_same_scale() {
             "2",
             "--range",
             "60,80",
+            "--no-same-scale",
         ],
     );
     let json = courses_json(d, p);

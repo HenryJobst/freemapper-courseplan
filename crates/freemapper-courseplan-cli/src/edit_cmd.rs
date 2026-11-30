@@ -308,7 +308,7 @@ pub enum CourseCmd {
         #[arg(long)]
         clear: bool,
         #[arg(long, conflicts_with_all = ["leg_after", "leg_from_start"])]
-        same_scale: bool,
+        no_same_scale: bool,
     },
     /// Change classes, climb or print scale of a course
     #[command(group(
@@ -1286,8 +1286,9 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
             leg_from_start,
             range,
             clear: _,
-            same_scale,
+            no_same_scale,
         } => {
+            let same_scale = !no_same_scale;
             // The command line counts from 1 as on the map; the library counts from 0.
             let shown = control
                 .as_deref()
