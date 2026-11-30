@@ -70,8 +70,8 @@ Size: S (days), M, L, XL. "Core" means freemapper-core must change first (a core
 
 | # | Gap | Size |
 |---|---|---|
-| A1 | Column F text, text lines before/after a description | S (core reads `column_f_text` since v0.29.1) |
-| A2 | Descriptions on start and finish | S |
+| A1 | Column F text, text lines before/after a description | S (core reads `column_f_text` since v0.29.1). Column F text done (ADR 0107); text lines open |
+| A2 | Descriptions on start and finish | S. Done (ADR 0107) |
 | A3 | Circle gaps | M (core reads them) |
 | A4 | Leg gaps, manual and automatic | M (core reads them) |
 | A5 | Leg flagging begin/end/issue-point-middle, flagging to finish per course | S |
@@ -170,7 +170,7 @@ IOF XML that courseplan exports and loses what the `.ppen` cannot hold. Branch `
 | H4 | Changes flow both ways: a moved control updates preview and sheets; a map change in freemapper reports controls that fall off | M |
 | H5 | One check over map, courses and print layout | M |
 | H6 | One release and update path, matching core versions enforced | S |
-| H7 | Merge `feat/print-integration` | S |
+| H7 | Merge `feat/print-integration` | S. Done (merged) |
 | H8 | The three AGENTS.md and MCP servers describe one workflow; one agent session runs map, courses and print | S |
 
 ### I. Automation parity *(user, 2026-11-30)*

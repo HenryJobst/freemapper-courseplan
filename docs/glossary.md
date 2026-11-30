@@ -69,6 +69,8 @@ SportSoftware (Auswertung), **ISSprOM**, **ISOM**, **IOF-XML 3.0**, **OOM** wie 
 | Verpflegungsstelle | water | Ort mit Getränken für die Läufer, auf der Karte eingezeichnet. | `SpecialObject::Water` |
 | Sperrgebiet | out-of-bounds area | Fläche, die nicht betreten werden darf (ISOM/ISSprOM 709). | `OutOfBoundsArea` |
 | verbotene Route | forbidden route | Linie, die nicht begangen werden darf (ISOM/ISSprOM 711). Ein einzelner Punkt ist ein einzelnes Kreuz, wie Purple Pen es setzt. | `ForbiddenRoute` |
+| Text der Spalte F | column F text | Freier Text einer Postenbeschreibung in Spalte F (zum Beispiel eine Höhe oder ein Maß), höchstens 200 Zeichen, ohne Steuerzeichen. Leer heißt kein Text. Eine Querungsstelle und ein Ziel haben keinen. | `ControlDescription::f_text` |
+| Beschreibung von Start und Ziel | start description | Postenbeschreibung an einem Start oder Ziel. Ein Start nimmt alle sechs Spalten wie ein Posten, ein Ziel nur Spalte C mit den Symbolen 14.3, 14.1 und 14.2. | `SpecialObject::Start { description }`, `SpecialObject::Finish { description }` |
 
 ## Veranstaltung / event
 

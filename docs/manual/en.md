@@ -536,6 +536,28 @@ within 3 mm of the control are listed below column D.
 
 The list comes from freemapper-core, so every symbol you can pick can also be written to a `.ppen` file (ADR 0051).
 
+**Text of column F.** Below column F the properties have a text input, for example for a height or a measure. The text
+is trimmed and has at most 200 characters, without line breaks or tabs; an empty field removes it. A crossing point has
+none.
+
+```sh
+freemapper-courseplan control describe project.courseplan.toml 31 --f-text "2 m"
+freemapper-courseplan control describe project.courseplan.toml 31 --clear-f-text
+```
+
+The assistant tool `describe_control` takes `f_text` for the same; an empty string clears it.
+
+**Start and finish.** Select a start or a finish: its properties show the same description panel. A start takes all six
+columns like a control. A finish takes only column C, with the symbols 14.3, 14.1 and 14.2.
+
+```sh
+freemapper-courseplan special describe project.courseplan.toml S1 --d 1.1 --f-text "fence"
+freemapper-courseplan special describe project.courseplan.toml F1 --c 14.3
+freemapper-courseplan special describe project.courseplan.toml S1 --clear
+```
+
+The assistant tool is `describe_special`. A start or finish with a description is listed in `list specials`.
+
 ### Special objects
 
 ![The Special object tool with the kind Out-of-bounds area, a drawn area on the map and its properties on the right.](images/editor-special-object-en.jpg)
@@ -977,13 +999,13 @@ controls, courses or special objects, `import` stops. With `--replace` it swaps 
 event; classes and accepted findings stay. The project then stores the path of the `.ppen` relative to the project
 file.
 
-What arrives: controls with code, position and description (renumbered to the 2024 standard), individual courses
+What arrives: controls with code, position and description (renumbered to the 2024 standard, with the text of column F), the descriptions of start and finish, individual courses
 with bends and marked routes, the number positions, out-of-bounds areas, dangerous areas, forbidden routes, first
 aid and water points. Purple Pen counts the y axis upward; the import flips it. If the controls then do not lie on
 the map, the import stops. A special object with a point outside the map is left out and noted.
 
 What does not arrive is listed as notes on the terminal after the import: variations and alternative controls,
-score courses, column F text in a description, descriptions on start and finish, and gaps in circles and legs.
+score courses, and gaps in circles and legs.
 Boundaries, lines, texts, white-outs and the secondary title of a course do not arrive either. A map exchange becomes a bend. Courses with equal names get a number. The distance of a number from its circle is
 only approximate, the direction is exact. A symbol with no counterpart in the 2024 standard, such as the radio
 control, is missing from the description and named in the note.
@@ -999,7 +1021,7 @@ freemapper-courseplan export project.courseplan.toml --ppen event.ppen --new
 ```
 
 The export writes the individual courses as a Purple Pen event. If the file exists, the export changes it in place.
-What the project does not know stays: gaps in circles and legs, map exchange, column F text of a description and the
+What the project does not know stays: gaps in circles and legs, map exchange and the
 length of a changed course. Only lines that differ are rewritten. With `--new` the file is written from scratch and
 the old one is lost. If there is no file, the export creates it, with descriptions in the 2018 standard. An existing
 event keeps its standard.
@@ -1064,7 +1086,7 @@ not match its hash; the note names the reason.
 **Dry run.** `--dry-run` lists what the sync would change in each direction and which conflicts are open. It writes
 nothing, not even decisions.
 
-**What gets merged.** Each field on its own: a control's code, kind, position and each description column; a course's
+**What gets merged.** Each field on its own: a control's code, kind, position, each description column and the text of column F; a course's
 name, controls, climb, print scale and the position of each number; the bends and marking of a leg; the shape of a
 special object. A field changed on one side goes to the other. If both sides made the same change, it counts once.
 If you moved control 34 in the project and someone moved 31 in Purple Pen, both moves land. A deletion is a change

@@ -171,7 +171,7 @@ setting.
 
 If you can run commands on the person's computer (Claude Code, Codex and similar), use the command line. Each call
 is a blocking command, and you can chain a whole course into one shell call, so it takes few turns; through MCP
-every step is a tool turn that re-reads the whole context, and the schemas of about 56 tools sit in that context
+every step is a tool turn that re-reads the whole context, and the schemas of about 57 tools sit in that context
 as well. Use MCP only when you cannot run commands (see the next section).
 
 `freemapper-courseplan --help` lists the commands, `freemapper-courseplan <command> --help` their switches and
@@ -195,7 +195,7 @@ freemapper-courseplan check hall.courseplan.toml
 | `info <PROJECT>` | Summary of the project: counts, and per course controls, length and climb (a score course: controls, points, time limit). |
 | `list controls\|courses\|specials\|classes` | The details as a table; `--json` gives the MCP answer. |
 | `map extent`, `map near --at X,Y --radius MM` | Extent, scale and kind of the map; the map objects near a point (`--limit`, `--json`). |
-| `control`, `special`, `class`, `course` | Add, change and remove controls, special objects, classes and courses; `course numbers` places the control numbers; `course add --kind score --time-limit N [--penalty N]` adds a score course. Positions are `--at X,Y` in map millimetres. |
+| `control`, `special`, `class`, `course` | Add, change and remove controls, special objects, classes and courses; `control describe` sets description symbols and the text of column F (`--f-text TEXT`, `--clear-f-text`), `special describe` does the same for a start (all six columns) or a finish (column C with 14.3, 14.1, 14.2); `course numbers` places the control numbers; `course add --kind score --time-limit N [--penalty N]` adds a score course. Positions are `--at X,Y` in map millimetres. |
 | `score controls`, `score value`, `score link add\|remove`, `score settings`, `score course set` | Edit score courses: controls as `31,42=2` (the code carries the value), the value of one control, mandatory links, the event's score settings (`--value-max`, `--good-pace`, `--very-good-pace`, `--good-band`, `--very-good-band`, `--band-tolerance`, `--mix-hard`, `--seed`, `--dead-end-max`, `--start-finish-max`, `--map-margin`), time limit and penalty (`--no-penalty` restores the default). Each takes `--json`. |
 | `score reject`, `score unreject` | `reject --at X,Y` leaves a candidate site out of every later `suggest` and `draft`; the position is stored in the project file (`rejected_sites`) and a site within 3 m counts as the same. `unreject --at X,Y` takes it back. Use them when the person says a site is wrong; never reject on your own. Each takes `--json`. |
 | `score suggest`, `score draft`, `score length` | `suggest` ranks control sites by route choice (`--limit`, `--min-distance MM`, `--course NAME` for the start and finish of a score course, `--start`, `--finish`) and writes nothing. `draft NAME --time-limit MIN` works out a set of controls with codes so that both runner profiles reach the target length bands, within a tolerance; it writes only with `--apply`, then creates the score course or replaces the controls of an existing one. `--link "X,Y;X,Y"` (repeatable) names two candidate positions to run one after the other. A draft that misses a band beyond the tolerance exits with 1 and names each miss and what would help; one near the target exits with 0 and names the deviation. `length NAME` analyses an existing course and changes nothing. Each takes `--json`. |
@@ -292,7 +292,8 @@ whole number.
 | `move_control` | `code`, `at` | Moves a control. |
 | `set_control_code` | `from`, `to` | Changes a code; courses and accepted findings follow. A score control takes the value its new code carries. |
 | `remove_control` | `code` | Removes a control and its visits. |
-| `describe_control` | `code`, `c?` to `h?`, `clear?` | Sets description symbols of columns C to H as IOF symbol ids. |
+| `describe_control` | `code`, `c?` to `h?`, `f_text?`, `clear?` | Sets description symbols of columns C to H as IOF symbol ids, and the text of column F (`f_text`, at most 200 characters; an empty string clears it; not on a crossing point). |
+| `describe_special` | `id`, `c?` to `h?`, `f_text?`, `clear?` | Sets the description of a start (all six columns) or a finish (column C with 14.3, 14.1 or 14.2 only). |
 | `set_control_number` | `code`, `direction?`, `gap_mm?`, `clear?` | Central number placement: `direction` and `gap_mm` together, or `clear`. |
 | `add_special` | `kind`, `id`, `at?`, `points?`, `courses?` | `kind`: `start`, `finish`, `marked_route`, `out_of_bounds`, `forbidden_route`, `dangerous_area`, `first_aid`, `water`. Single points take `at`, the others `points`. |
 | `remove_special` | `id` | Removes a special object. |
