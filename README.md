@@ -107,7 +107,7 @@ Bahn; `list` und `map` berichten über Einzelheiten und Karte, und `--json` gibt
 einrichtest, steht in [Kapitel 3 des Handbuchs](docs/manual/de.md#3-mit-einem-ki-assistenten), und [`AGENTS.md`](AGENTS.md) sagt dem
 Assistenten, wie er das Programm selbst installiert und benutzt. Die Projektdatei ist
 TOML, du kannst sie auch von Hand bearbeiten. `import`, `export --ppen` und `sync` tauschen Veranstaltungen mit Purple Pen aus. Mannschafts- und Staffelbahnen kann das Programm
-noch nicht bearbeiten. Drucken kann es auch noch nicht, und Waldkarten in anderen Symbolsätzen als ISOM 2017-2 liest es nicht.
+noch nicht bearbeiten. Es druckt nicht selbst: Das übernimmt [freemapper-print](https://github.com/HenryJobst/freemapper-print) mit der Purple-Pen-Datei oder dem IOF-XML ([Handbuch](docs/manual/de.md#drucken-mit-freemapper-print)). Waldkarten in anderen Symbolsätzen als ISOM 2017-2 liest es nicht.
 
 Eine Score-Bahn hat Posten mit Punkten, ein Zeitlimit und einen Abzug je Minute darüber, dazu wahlweise
 Pflichtverbindungen, die man direkt nacheinander laufen muss. Der Code trägt den Wert: Posten 43 zählt 3 Punkte.

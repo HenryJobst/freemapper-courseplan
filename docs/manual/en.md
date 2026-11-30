@@ -1142,3 +1142,32 @@ Things to know:
 
 The AI assistant has the tool `export_iof_xml` for this, with `project` and `path`; the path must end in `.xml`.
 The decisions behind it are in ADR 0033.
+
+### Printing with freemapper-print
+
+courseplan does not print. [freemapper-print](https://github.com/HenryJobst/freemapper-print) (from version 0.15.0)
+does: it reads a course file and writes one PDF per course at the chosen scale. It needs the same map (`.omap`) and a
+file that courseplan writes, either IOF XML or a Purple Pen file. freemapper-print does not read the
+`.courseplan.toml`.
+
+```sh
+freemapper-courseplan export rummelsburg-sprint.courseplan.toml --ppen rummelsburg-sprint.ppen --new
+freemapper-print init print --map rummelsburg.omap --courses rummelsburg-sprint.ppen
+freemapper-print check print
+freemapper-print export print
+```
+
+`init` creates `print/freemapper-print.toml`, `check` draws every course and lists notes, and `export` writes the PDFs
+to `print/out/`, one per course, named after the course. Sheet size (A6 to A2), print scale and passe-partout are in
+`freemapper-print.toml`. Print at 100 percent with "fit to page" off, or the scale is wrong.
+
+The two file types differ:
+
+- With the Purple Pen file, freemapper-print makes one layout per print scale in the file and puts a box for the control
+  descriptions in the corner of the map.
+- With IOF XML it makes one layout at the map scale and no description box, because the file carries no
+  descriptions. Marked legs are missing there too (see above).
+
+The route has been run once with the example `rummelsburg-sprint` (freemapper-print 0.15.0, both file types). Both write
+a PDF at 1:4000. The A4 sheet shows only a cut of the map, and freemapper-print reports that as a note. freemapper-print skips
+courses with forks or loops. courseplan builds no such courses, but an imported Purple Pen file can contain them.

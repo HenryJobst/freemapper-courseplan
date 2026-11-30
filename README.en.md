@@ -106,8 +106,7 @@ placed. `freemapper-courseplan info <project>` shows what the project holds, inc
 An AI assistant can do the same for you through the MCP server `freemapper-courseplan mcp`; chapter 3 of the
 [user manual](docs/manual/en.md#3-with-an-ai-assistant) explains how to set it up, and [`AGENTS.md`](AGENTS.md) tells the assistant
 how to install and use the program itself. The project file is TOML, and
-you can edit it by hand too. `import`, `export --ppen` and `sync` exchange events with Purple Pen. The program cannot edit team or relay courses yet. It cannot print
-courses either, and it does not read forest maps in symbol sets other than ISOM 2017-2.
+you can edit it by hand too. `import`, `export --ppen` and `sync` exchange events with Purple Pen. The program cannot edit team or relay courses yet. It does not print itself: [freemapper-print](https://github.com/HenryJobst/freemapper-print) does, from the Purple Pen file or the IOF XML ([manual](docs/manual/en.md#printing-with-freemapper-print)). It does not read forest maps in symbol sets other than ISOM 2017-2.
 
 A score course has controls with points, a time limit and a penalty per minute over it, and optionally mandatory
 links that the runner has to run directly after each other. The code carries the value: control 43 is worth 3

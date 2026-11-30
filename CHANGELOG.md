@@ -8,6 +8,7 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ### Hinzugefügt
 
+- Das Handbuch hat einen Abschnitt „Drucken mit freemapper-print“ (ab 0.15.0): Bahnen als Purple-Pen-Datei oder IOF-XML exportieren, mit `init --courses`, `check` und `export` je Bahn ein PDF schreiben, und wie sich beide Dateiarten unterscheiden (Beschreibungskasten, Druckmaßstab, abgeflaggte Strecken). README und AGENTS.md sagen nicht mehr, dass das Drucken fehlt. Der Weg ist mit dem Beispiel `rummelsburg-sprint` durchgespielt.
 - Die README zeigt wie freemapper Version, Downloads, Commits und CI als Badges in drei Gruppen. Ein täglicher Workflow zählt die Downloads der Programm-Archive (ohne Prüfsummen und Update-Dateien) und legt das Ergebnis auf dem Branch `badges` ab (wie freemapper, ADR 0177).
 - Issues von Nutzern fallen auf: Ein Workflow setzt auf jedes Issue, das nicht vom Eigentümer oder einem Mitarbeiter stammt, das Label `von-nutzer`; zwei Vorlagen (Fehler, Wunsch) fragen Version, Karte und Ablauf ab (ADR 0103).
 - Entscheidung 0102 hält fest, was das Ausführen der Tests und der Mutationstests gezeigt hat: wie das Gate `mutants` endet, warum eine Rechnung einen Test braucht, der ihren Wert festlegt, und warum ein Teil des Coverage-Anstiegs ein Messartefakt ist (zwei Testserver werden noch mit einem Kill beendet).
