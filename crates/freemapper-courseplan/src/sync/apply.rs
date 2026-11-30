@@ -1160,11 +1160,13 @@ mod tests {
                 id: "S".to_owned(),
                 ppen_id: Some(100),
                 map_mm: MapPoint { x: -5.0, y: 0.0 },
+                description: Default::default(),
             },
             SpecialObject::Finish {
                 id: "F".to_owned(),
                 ppen_id: Some(101),
                 map_mm: MapPoint { x: 99.0, y: 0.0 },
+                description: Default::default(),
             },
         ]
     }
@@ -1582,6 +1584,7 @@ mod tests {
             id: "S2".to_owned(),
             ppen_id: Some(555),
             map_mm: MapPoint { x: 0.0, y: 0.0 },
+            description: Default::default(),
         });
         let a = run(&setup_from(old.clone(), project(&base()), old), &none());
         assert!(special(&a.event, "S2").is_none());

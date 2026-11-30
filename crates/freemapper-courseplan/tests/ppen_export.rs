@@ -928,3 +928,78 @@ fn the_committed_example_ppen_is_the_current_export() {
         "{EXAMPLE_PPEN} is stale; rerun with UPDATE_SNAPSHOT=1"
     );
 }
+
+fn set_special_description(
+    event: &mut Event,
+    start: bool,
+    d: freemapper_courseplan_model::ControlDescription,
+) {
+    for s in &mut event.specials {
+        match s {
+            SpecialObject::Start { description, .. } if start => *description = d.clone(),
+            SpecialObject::Finish { description, .. } if !start => *description = d.clone(),
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn start_and_finish_descriptions_round_trip() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    let start = freemapper_courseplan_model::ControlDescription {
+        d: Some("1.10".to_owned()),
+        f_text: Some("5x5|3".to_owned()),
+        ..Default::default()
+    };
+    set_special_description(&mut event, true, start.clone());
+    for linked in [true, false] {
+        let out = export(&event, &map, &file, linked);
+        let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+        let got = |start_kind: bool| {
+            back.specials
+                .iter()
+                .find(|s| matches!(s, SpecialObject::Start { .. }) == start_kind)
+                .and_then(SpecialObject::description)
+                .cloned()
+                .unwrap()
+        };
+        assert_eq!(got(true), start, "linked {linked}");
+        // The finish keeps the description it was imported with.
+        let finish = event
+            .specials
+            .iter()
+            .find(|s| matches!(s, SpecialObject::Finish { .. }))
+            .and_then(SpecialObject::description)
+            .unwrap();
+        assert_eq!(&got(false), finish, "linked {linked}");
+    }
+}
+
+#[test]
+fn finish_keeps_column_c_only() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    let finish = freemapper_courseplan_model::ControlDescription {
+        c: Some("14.3".to_owned()),
+        e: Some("5.2".to_owned()),
+        f_text: Some("text".to_owned()),
+        ..Default::default()
+    };
+    set_special_description(&mut event, false, finish);
+    let out = export(&event, &map, &file, true);
+    let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+    let d = back
+        .specials
+        .iter()
+        .find(|s| matches!(s, SpecialObject::Finish { .. }))
+        .and_then(SpecialObject::description)
+        .unwrap();
+    assert!(d.c.is_some());
+    assert_eq!((&d.e, &d.f_text), (&None, &None), "{d:?}");
+    assert!(
+        out.notes
+            .iter()
+            .any(|n| matches!(n, ExportNote::SymbolWithoutPpenId { column: 'E', .. })),
+        "{:?}",
+        out.notes
+    );
+}

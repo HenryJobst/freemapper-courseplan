@@ -771,11 +771,13 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
                     id,
                     ppen_id: None,
                     map_mm: map_mm(),
+                    description: Default::default(),
                 },
                 SpecialKind::Finish => SpecialObject::Finish {
                     id,
                     ppen_id: None,
                     map_mm: map_mm(),
+                    description: Default::default(),
                 },
                 SpecialKind::FirstAid => SpecialObject::FirstAid {
                     id,

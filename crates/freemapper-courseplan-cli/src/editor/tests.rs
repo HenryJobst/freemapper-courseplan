@@ -519,11 +519,13 @@ mod overlay {
                     id: "S1".to_owned(),
                     ppen_id: None,
                     map_mm: p(0.0, 0.0),
+                    description: Default::default(),
                 },
                 SpecialObject::Finish {
                     id: "F1".to_owned(),
                     ppen_id: None,
                     map_mm: p(200.0, 100.0),
+                    description: Default::default(),
                 },
                 SpecialObject::Water {
                     id: "W1".to_owned(),
@@ -1086,11 +1088,13 @@ mod state {
                     id: "S1".to_owned(),
                     ppen_id: None,
                     map_mm: at(50.0, 50.0),
+                    description: Default::default(),
                 },
                 SpecialObject::Finish {
                     id: "F1".to_owned(),
                     ppen_id: None,
                     map_mm: at(150.0, 150.0),
+                    description: Default::default(),
                 },
             ];
             event.controls = vec![Control {
@@ -1368,11 +1372,13 @@ mod state {
                     id: "S1".to_owned(),
                     ppen_id: None,
                     map_mm: at.clone(),
+                    description: Default::default(),
                 },
                 SpecialObject::Finish {
                     id: "F1".to_owned(),
                     ppen_id: None,
                     map_mm: at,
+                    description: Default::default(),
                 },
             ];
             event.courses = vec![Course {

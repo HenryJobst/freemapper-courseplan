@@ -14,7 +14,7 @@
 //! from the paired base object:
 //!
 //! - Controls: the position if it did not move, the description if it did not change.
-//!   Starts and finishes keep their description.
+//! - Starts and finishes: the position if it did not move, the description if it did not change.
 //! - Courses: secondary title, course length and family; the print scale and `CourseObjRatio`, and with
 //!   them each number offset whose placement and sequence number did not change, when the planned print
 //!   scale is the imported one; the climb if it is the imported one; per stop its map exchange and map
@@ -399,6 +399,7 @@ pub(super) fn overlay(
         .collect();
     for (k, out) in event.controls.iter_mut().enumerate() {
         if let Some(s) = starts_finishes.get(k) {
+            let mapped_description = out.description.clone();
             let Some(i) = sides.import_special(s) else {
                 continue;
             };
@@ -408,6 +409,9 @@ pub(super) fn overlay(
             };
             if let (Some(p_at), Some(i_at)) = (start_at(s), start_at(imported)) {
                 *out = start_or_finish(out, b, s.id() == imported.id(), p_at, i_at);
+                if s.description() != imported.description() {
+                    out.description = mapped_description.clone();
+                }
             }
             continue;
         }
@@ -565,7 +569,7 @@ pub(super) fn overlay(
 }
 
 /// A start or finish: the base file's when unchanged, else the base control with the project's code and
-/// position (it keeps its description).
+/// position (its description is the project's if that changed, see the caller).
 fn start_or_finish(
     out: &PControl<RawPoint>,
     b: &PControl<RawPoint>,

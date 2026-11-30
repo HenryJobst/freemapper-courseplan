@@ -1562,11 +1562,13 @@ impl CoursePlanServer {
                     id,
                     ppen_id: None,
                     map_mm: at(),
+                    description: Default::default(),
                 },
                 SpecialKindArg::Finish => SpecialObject::Finish {
                     id,
                     ppen_id: None,
                     map_mm: at(),
+                    description: Default::default(),
                 },
                 SpecialKindArg::FirstAid => SpecialObject::FirstAid {
                     id,

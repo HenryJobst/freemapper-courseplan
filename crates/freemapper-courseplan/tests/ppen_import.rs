@@ -69,14 +69,9 @@ fn lincoln_park_imports() {
     );
     assert_eq!(
         got.notes,
-        vec![
-            ImportNote::StartFinishDescription {
-                id: "FIN1".to_owned()
-            },
-            ImportNote::GapsNotSupported {
-                course: "Short".to_owned()
-            },
-        ]
+        vec![ImportNote::GapsNotSupported {
+            course: "Short".to_owned()
+        },]
     );
 }
 
@@ -180,4 +175,38 @@ fn a_ppen_of_another_map_does_not_fit_luebeck() {
         matches!(err, PpenImportError::Fit(_)),
         "a 1:5000 file on the 1:4000 map: {err:?}"
     );
+}
+
+fn special<'a>(import: &'a PpenImport, id: &str) -> &'a freemapper_courseplan_model::SpecialObject {
+    import.specials.iter().find(|s| s.id() == id).unwrap()
+}
+
+#[test]
+fn start_description_is_kept() {
+    // The finish of lincoln-park has the symbol 14.3 in box "all", which is column C.
+    let got = import("lincoln-park.ppen");
+    let finish = got
+        .specials
+        .iter()
+        .find(|s| matches!(s, freemapper_courseplan_model::SpecialObject::Finish { .. }))
+        .unwrap();
+    let d = finish.description().unwrap();
+    assert!(d.c.is_some(), "{d:?}");
+    assert!(
+        got.notes
+            .iter()
+            .all(|n| !format!("{n:?}").contains("StartFinish"))
+    );
+}
+
+#[test]
+fn empty_start_description_is_no_description() {
+    let got = import("lincoln-park.ppen");
+    let start = got
+        .specials
+        .iter()
+        .find(|s| matches!(s, freemapper_courseplan_model::SpecialObject::Start { .. }))
+        .unwrap();
+    assert!(start.description().unwrap().is_empty());
+    let _ = special(&got, start.id());
 }

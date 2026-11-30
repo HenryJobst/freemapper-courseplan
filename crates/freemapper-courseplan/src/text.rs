@@ -483,10 +483,6 @@ impl Localize for ImportNote {
                 "import-ppen-note-secondary-title",
                 &[("course", v(course)), ("title", v(title))],
             ),
-            ImportNote::StartFinishDescription { id } => t(
-                "import-ppen-note-start-finish-description",
-                &[("id", v(id))],
-            ),
             ImportNote::MapIssueAsStart { id } => {
                 t("import-ppen-note-map-issue-as-start", &[("id", v(id))])
             }
@@ -2126,10 +2122,6 @@ mod tests {
                     title: s("TITEL2"),
                 },
                 vec!["KURS7", "TITEL2"],
-            ),
-            (
-                ImportNote::StartFinishDescription { id: s("SF12") },
-                vec!["SF12"],
             ),
             (ImportNote::MapIssueAsStart { id: s("MI12") }, vec!["MI12"]),
             (ImportNote::SpecialSkipped { kind: "text" }, vec![]),

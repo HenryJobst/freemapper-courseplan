@@ -87,11 +87,13 @@ fn event() -> Event {
                 id: "S1".to_owned(),
                 ppen_id: None,
                 map_mm: pt(0.0, 0.0),
+                description: Default::default(),
             },
             SpecialObject::Finish {
                 id: "F1".to_owned(),
                 ppen_id: None,
                 map_mm: pt(1.0, 1.0),
+                description: Default::default(),
             },
         ],
         courses: vec![
@@ -712,6 +714,7 @@ fn bent_course() -> Event {
         id: "F1".to_owned(),
         ppen_id: None,
         map_mm: pt(40.0, 0.0),
+        description: Default::default(),
     };
     let course = &mut e.courses[0];
     course.start_bends = vec![pt(5.0, 5.0)];

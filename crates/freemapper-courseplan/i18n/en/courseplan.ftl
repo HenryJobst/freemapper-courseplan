@@ -664,7 +664,6 @@ import-ppen-note-fit-other = the fit to the map reported something that has no t
 import-ppen-note-map-exchange = course { $course }: map exchange { $control } became a bend of the leg
 import-ppen-note-map-exchange-at-control = course { $course }: the map exchange at control { $control } is not kept
 import-ppen-note-secondary-title = course { $course }: the secondary title "{ $title }" is not kept
-import-ppen-note-start-finish-description = { $id }: the description of a start or finish is not kept
 import-ppen-note-map-issue-as-start = map issue point { $id } was imported as a start
 import-ppen-note-special-skipped = a special object of kind { $kind } is not supported and left out
 import-ppen-note-special-without-course = a special object of kind { $kind } applies only to courses that were left out and is left out too

@@ -699,6 +699,7 @@ fn starts_finishes_and_crossing_points() {
         id: "STA1".to_owned(),
         ppen_id: None,
         map_mm: pt(0.0, 0.0),
+        description: Default::default(),
     };
     ev.courses[0].start = "STA1".to_owned();
     let got = sprint(&ev);
@@ -989,10 +990,6 @@ fn round_trip(name: &str) {
             POINT_TOLERANCE_MM,
             &what,
         );
-        if matches!(o.kind, PKind::Start | PKind::Finish) {
-            assert_eq!(c.description, None, "{what}");
-            continue;
-        }
         let want = o.description.as_ref().map(|d| {
             d.columns
                 .iter()

@@ -84,8 +84,6 @@ pub enum ImportNote {
     MapExchangeAtControl { course: String, control: String },
     /// The course's secondary title, which the model has no field for.
     SecondaryTitle { course: String, title: String },
-    /// The description of a start or finish; special objects have none.
-    StartFinishDescription { id: String },
     /// A map issue point, imported as a start.
     MapIssueAsStart { id: String },
     /// A special object of a kind the model does not have, by its Purple Pen kind.
@@ -326,28 +324,26 @@ impl Builder {
         };
         self.kinds.insert(c.code.clone(), (c.kind, at.clone()));
         self.used_ids.insert(c.code.clone());
-        let described = c
-            .description
-            .as_ref()
-            .is_some_and(|d| d.columns.iter().any(Option::is_some) || d.column_f_text.is_some());
         match c.kind {
             PKind::Start | PKind::Finish => {
-                if described {
-                    self.notes
-                        .push(ImportNote::StartFinishDescription { id: c.code.clone() });
-                }
+                let description = match &c.description {
+                    Some(d) => self.description(&c.code, d),
+                    None => ControlDescription::default(),
+                };
                 let id = c.code.clone();
                 self.starts_finishes.push(if c.kind == PKind::Start {
                     SpecialObject::Start {
                         id,
                         ppen_id: c.id,
                         map_mm: at,
+                        description,
                     }
                 } else {
                     SpecialObject::Finish {
                         id,
                         ppen_id: c.id,
                         map_mm: at,
+                        description,
                     }
                 });
             }

@@ -487,11 +487,13 @@ mod tests {
                 id: "S".to_owned(),
                 ppen_id: Some(100),
                 map_mm: MapPoint { x: -5.0, y: 0.0 },
+                description: Default::default(),
             },
             SpecialObject::Finish {
                 id: "F".to_owned(),
                 ppen_id: Some(101),
                 map_mm: MapPoint { x: 99.0, y: 0.0 },
+                description: Default::default(),
             },
         ]
     }

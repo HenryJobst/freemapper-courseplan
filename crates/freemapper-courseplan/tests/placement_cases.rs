@@ -220,11 +220,13 @@ fn event_of(stops: &[Stop], start: Pt, finish: Pt, start_bends: &[Pt]) -> Event 
                 id: "S1".to_owned(),
                 ppen_id: None,
                 map_mm: mp(start),
+                description: Default::default(),
             },
             SpecialObject::Finish {
                 id: "F1".to_owned(),
                 ppen_id: None,
                 map_mm: mp(finish),
+                description: Default::default(),
             },
         ],
         courses: vec![Course {
