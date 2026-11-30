@@ -13,7 +13,8 @@ use freemapper_courseplan::sync::base::{BaseState, base_state, fnv1a64};
 use freemapper_courseplan::sync::decide::Take;
 use freemapper_courseplan::sync::{SyncError, SyncInput, SyncPlan, sync_ppen};
 use freemapper_courseplan_model::{
-    ControlCode, CourseControl, CourseKind, Event, ProjectFile, Side, SyncState,
+    CircleGap, ControlCode, CourseControl, CourseKind, Event, LegGap, MapPoint, ProjectFile, Side,
+    SyncState,
 };
 use std::path::{Path, PathBuf};
 
@@ -1318,4 +1319,214 @@ fn sync_reports_a_conflict_when_both_changed_a_start_column() {
     );
     let (mut project, _, _, _) = ready(s.run(&ours, &theirs, &[Take::All(Side::Theirs)]));
     assert_eq!(start(&mut project).d.as_deref(), Some("1.10"));
+}
+
+// ---- circle gaps and leg gaps ----
+
+fn cgap(start: f64, end: f64) -> CircleGap {
+    CircleGap { start, end }
+}
+
+fn lgap(from: f64, to: f64) -> LegGap {
+    LegGap { from, to }
+}
+
+fn controls_of<'a>(e: &'a mut Event, course: &str) -> &'a mut Vec<CourseControl> {
+    let c = e.courses.iter_mut().find(|c| c.name == course).unwrap();
+    match &mut c.kind {
+        CourseKind::Individual { controls } => controls,
+        _ => panic!("not individual"),
+    }
+}
+
+/// The Lübeck project with a second course B over 32 and 35, exported as the common base.
+fn setup_two_courses() -> Setup {
+    let mut s = setup();
+    let mut project = s.project.clone();
+    let mut b = project.courses[0].clone();
+    b.name = "B".to_owned();
+    b.ppen_id = None;
+    b.start_bends.clear();
+    b.classes.clear();
+    b.kind = CourseKind::Individual {
+        controls: ["32", "35"]
+            .iter()
+            .map(|c| CourseControl {
+                circle_gaps: Vec::new(),
+                leg_gaps: Vec::new(),
+                code: ControlCode((*c).to_owned()),
+                number: None,
+                bends: Vec::new(),
+                taped: false,
+            })
+            .collect(),
+    };
+    project.courses.push(b);
+    let exported = export_ppen_as(
+        &project,
+        &s.map,
+        s.kind,
+        Target {
+            base: None,
+            linked: true,
+            map_path: "../maps/luebeck.omap".to_owned(),
+            lang: "en",
+            delete: Deletions::default(),
+        },
+    )
+    .unwrap();
+    store_ids(&mut project, &exported.ids);
+    s.project = project;
+    s.base = exported.text;
+    s
+}
+
+#[test]
+fn sync_takes_circle_gap_changed_in_purple_pen() {
+    let s = setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| controls_of(e, "A")[1].circle_gaps = vec![cgap(10.0, 40.0)],
+        false,
+    );
+    let (mut project, ppen, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    assert_eq!(
+        controls_of(&mut project, "A")[1].circle_gaps,
+        [cgap(10.0, 40.0)]
+    );
+    assert!(report.conflicts.is_empty());
+    assert!(ppen.is_none());
+}
+
+#[test]
+fn sync_keeps_circle_gap_changed_here() {
+    let s = setup();
+    let theirs = purple_pen_saves(&s.base, |_| {}, false);
+    let mut ours = s.project.clone();
+    controls_of(&mut ours, "A")[1].circle_gaps = vec![cgap(10.0, 40.0)];
+    let (mut project, ppen, _, _) = ready(s.run(&ours, &theirs, &[]));
+    assert_eq!(
+        controls_of(&mut project, "A")[1].circle_gaps,
+        [cgap(10.0, 40.0)]
+    );
+    assert!(ppen.is_some(), "the gap goes to the Purple Pen file");
+}
+
+#[test]
+fn sync_reports_a_conflict_when_both_changed_a_circle_gap() {
+    let s = setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| controls_of(e, "A")[1].circle_gaps = vec![cgap(10.0, 40.0)],
+        false,
+    );
+    let mut ours = s.project.clone();
+    controls_of(&mut ours, "A")[1].circle_gaps = vec![cgap(100.0, 120.0)];
+    let SyncPlan::Conflicts(report) = s.run(&ours, &theirs, &[]).unwrap() else {
+        panic!("no conflict")
+    };
+    assert_eq!(report.conflicts.len(), 1, "{:?}", report.conflicts);
+    assert_eq!(report.conflicts[0].key, "course/A/circle-gaps/32");
+    assert_ne!(report.conflicts[0].ours, report.conflicts[0].theirs);
+    let (mut project, _, _, _) = ready(s.run(&ours, &theirs, &[Take::All(Side::Theirs)]));
+    assert_eq!(
+        controls_of(&mut project, "A")[1].circle_gaps,
+        [cgap(10.0, 40.0)]
+    );
+    let (mut project, _, _, _) = ready(s.run(&ours, &theirs, &[Take::All(Side::Ours)]));
+    assert_eq!(
+        controls_of(&mut project, "A")[1].circle_gaps,
+        [cgap(100.0, 120.0)]
+    );
+}
+
+#[test]
+fn sync_circle_gap_change_in_purple_pen_reaches_every_course_at_that_scale() {
+    let s = setup_two_courses();
+    // Purple Pen shares the gaps of control 32 between the courses that visit it.
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            controls_of(e, "A")[1].circle_gaps = vec![cgap(10.0, 40.0)];
+            controls_of(e, "B")[0].circle_gaps = vec![cgap(10.0, 40.0)];
+        },
+        false,
+    );
+    let (mut project, _, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    assert!(report.conflicts.is_empty());
+    assert_eq!(
+        controls_of(&mut project, "A")[1].circle_gaps,
+        [cgap(10.0, 40.0)]
+    );
+    assert_eq!(
+        controls_of(&mut project, "B")[0].circle_gaps,
+        [cgap(10.0, 40.0)]
+    );
+}
+
+#[test]
+fn sync_takes_leg_gap_changed_in_purple_pen() {
+    let s = setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| controls_of(e, "A")[1].leg_gaps = vec![lgap(0.5, 1.5)],
+        false,
+    );
+    let (mut project, ppen, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    assert_eq!(controls_of(&mut project, "A")[1].leg_gaps, [lgap(0.5, 1.5)]);
+    assert!(report.conflicts.is_empty());
+    assert!(ppen.is_none());
+}
+
+#[test]
+fn sync_leg_gap_and_bends_change_on_different_sides_do_not_conflict() {
+    let s = setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| controls_of(e, "A")[1].leg_gaps = vec![lgap(0.5, 1.5)],
+        false,
+    );
+    let mut ours = s.project.clone();
+    let at = ours
+        .controls
+        .iter()
+        .find(|c| c.code.0 == "32")
+        .unwrap()
+        .map_mm
+        .clone();
+    controls_of(&mut ours, "A")[1].bends = vec![MapPoint {
+        x: at.x + 3.0,
+        y: at.y + 3.0,
+    }];
+    let (mut project, ppen, _, report) = ready(s.run(&ours, &theirs, &[]));
+    assert!(report.conflicts.is_empty(), "{:?}", report.conflicts);
+    let cc = &controls_of(&mut project, "A")[1];
+    assert_eq!(cc.leg_gaps, [lgap(0.5, 1.5)]);
+    assert_eq!(cc.bends.len(), 1);
+    assert!(ppen.is_some());
+}
+
+#[test]
+fn sync_keeps_leg_gap_changed_here() {
+    let s = setup();
+    let theirs = purple_pen_saves(&s.base, |_| {}, false);
+    let mut ours = s.project.clone();
+    controls_of(&mut ours, "A")[1].leg_gaps = vec![lgap(0.5, 1.5)];
+    let (mut project, ppen, _, _) = ready(s.run(&ours, &theirs, &[]));
+    assert_eq!(controls_of(&mut project, "A")[1].leg_gaps, [lgap(0.5, 1.5)]);
+    assert!(ppen.is_some());
+}
+
+#[test]
+fn sync_finish_gap_changed_in_purple_pen() {
+    let s = setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| e.courses[0].finish_circle_gaps = vec![cgap(350.0, 370.0)],
+        false,
+    );
+    let (project, ppen, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    assert_eq!(project.courses[0].finish_circle_gaps, [cgap(350.0, 370.0)]);
+    assert!(report.conflicts.is_empty());
+    assert!(ppen.is_none());
 }

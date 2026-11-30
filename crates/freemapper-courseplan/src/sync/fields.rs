@@ -17,7 +17,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use freemapper_courseplan_model::{
-    Control, ControlDescription, ControlKind, Course, CourseKind, Event, MapPoint, SpecialObject,
+    CircleGap, Control, ControlDescription, ControlKind, Course, CourseKind, Event, LegGap,
+    MapPoint, SpecialObject,
 };
 
 use super::matching::{Matching, Triple};
@@ -58,6 +59,13 @@ pub enum CourseField {
         control: usize,
         visit: u32,
     },
+    /// The circle gaps of the `visit`-th (1-based) stop at `control`.
+    CircleGaps {
+        control: usize,
+        visit: u32,
+    },
+    /// The circle gaps of the finish.
+    FinishCircleGaps,
 }
 
 /// Names one field of one matched object.
@@ -72,6 +80,8 @@ pub enum FieldKey {
     Course(usize, CourseField),
     /// The leg between two stop identities, event-wide.
     Leg(usize, usize),
+    /// The gaps of the leg between two stop identities, event-wide.
+    LegGaps(usize, usize),
     /// A whole object that exists on one side only, or the existence of one that does not.
     Object(ObjectKind, usize),
 }
@@ -91,6 +101,8 @@ pub enum FieldValue {
     /// Bends and whether the leg is a marked route.
     Leg(Vec<(i64, i64)>, bool),
     Number(Option<(i64, i64)>),
+    /// Gap ranges in thousandths: of a degree for a circle, of a millimetre for a leg.
+    Ranges(Vec<(i64, i64)>),
     /// Climb in metres or print scale.
     Scale(Option<u32>),
     /// All field values of a whole object, for outcomes on `FieldKey::Object`.
@@ -225,6 +237,28 @@ fn description_fields(
     );
 }
 
+fn circle_ranges(gaps: &[CircleGap]) -> Vec<(i64, i64)> {
+    gaps.iter()
+        .map(|g| {
+            (
+                (g.start * 1000.0).round() as i64,
+                (g.end * 1000.0).round() as i64,
+            )
+        })
+        .collect()
+}
+
+fn leg_ranges(gaps: &[LegGap]) -> Vec<(i64, i64)> {
+    gaps.iter()
+        .map(|g| {
+            (
+                (g.from * 1000.0).round() as i64,
+                (g.to * 1000.0).round() as i64,
+            )
+        })
+        .collect()
+}
+
 fn course_fields(
     out: &mut BTreeMap<FieldKey, FieldValue>,
     side: &Side<'_>,
@@ -246,12 +280,14 @@ fn course_fields(
     // The stops in order, each with the leg that leaves it.
     let mut chain: Vec<Option<usize>> = vec![start];
     let mut legs: Vec<(Vec<(i64, i64)>, bool)> = vec![(points(&c.start_bends), c.start_taped)];
+    let mut leg_gaps: Vec<Vec<(i64, i64)>> = vec![leg_ranges(&c.start_leg_gaps)];
     let mut visits: HashMap<usize, u32> = HashMap::new();
     for cc in controls {
         let found = side.by_code.get(cc.code.0.as_str()).copied();
         let id = found.and_then(|i| side.controls[i]);
         chain.push(id);
         legs.push((points(&cc.bends), cc.taped));
+        leg_gaps.push(leg_ranges(&cc.leg_gaps));
         if let (Some(i), Some(id)) = (found, id) {
             let visit = visits.entry(id).or_insert(0);
             *visit += 1;
@@ -268,9 +304,20 @@ fn course_fields(
                     )
                 })),
             );
+            out.insert(
+                key(CourseField::CircleGaps {
+                    control: id,
+                    visit: *visit,
+                }),
+                FieldValue::Ranges(circle_ranges(&cc.circle_gaps)),
+            );
         }
     }
     chain.push(finish);
+    out.insert(
+        key(CourseField::FinishCircleGaps),
+        FieldValue::Ranges(circle_ranges(&c.finish_circle_gaps)),
+    );
     out.insert(
         key(CourseField::Stops),
         FieldValue::Stops(chain.iter().flatten().copied().collect()),
@@ -279,6 +326,8 @@ fn course_fields(
         if let (Some(from), Some(to)) = (chain[k], chain[k + 1]) {
             out.entry(FieldKey::Leg(from, to))
                 .or_insert(FieldValue::Leg(bends, taped));
+            out.entry(FieldKey::LegGaps(from, to))
+                .or_insert(FieldValue::Ranges(leg_gaps[k].clone()));
         }
     }
 }
@@ -323,7 +372,7 @@ fn owner(key: &FieldKey) -> Option<(ObjectKind, usize)> {
         FieldKey::Control(i, _) => Some((ObjectKind::Control, i)),
         FieldKey::Special(i) | FieldKey::SpecialColumn(i, _) => Some((ObjectKind::Special, i)),
         FieldKey::Course(i, _) => Some((ObjectKind::Course, i)),
-        FieldKey::Leg(..) | FieldKey::Object(..) => None,
+        FieldKey::Leg(..) | FieldKey::LegGaps(..) | FieldKey::Object(..) => None,
     }
 }
 
