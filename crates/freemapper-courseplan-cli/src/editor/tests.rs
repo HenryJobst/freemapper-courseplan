@@ -485,6 +485,8 @@ mod overlay {
 
     fn stop(code: &str, number: Option<NumberPlacement>) -> CourseControl {
         CourseControl {
+            circle_gaps: Vec::new(),
+            leg_gaps: Vec::new(),
             code: ControlCode(code.to_owned()),
             number,
             bends: vec![],
@@ -535,6 +537,8 @@ mod overlay {
                 },
             ],
             courses: vec![Course {
+                start_leg_gaps: Vec::new(),
+                finish_circle_gaps: Vec::new(),
                 ppen_id: None,
                 name: "A".to_owned(),
                 classes: vec![],
@@ -1106,6 +1110,8 @@ mod state {
                 number: None,
             }];
             event.courses = vec![Course {
+                start_leg_gaps: Vec::new(),
+                finish_circle_gaps: Vec::new(),
                 ppen_id: None,
                 name: "A".to_owned(),
                 classes: vec![],
@@ -1118,6 +1124,8 @@ mod state {
                 planned_print_scale: None,
                 kind: CourseKind::Individual {
                     controls: vec![CourseControl {
+                        circle_gaps: Vec::new(),
+                        leg_gaps: Vec::new(),
                         code: ControlCode("31".to_owned()),
                         number: None,
                         bends: vec![],
@@ -1382,6 +1390,8 @@ mod state {
                 },
             ];
             event.courses = vec![Course {
+                start_leg_gaps: Vec::new(),
+                finish_circle_gaps: Vec::new(),
                 ppen_id: None,
                 name: "Team".to_owned(),
                 classes: vec![],

@@ -6,8 +6,9 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::{
-    ControlCode, CourseKind, Event, FORMAT_VERSION, ModelError, RelayPart, ScoreControl, ScoreLink,
-    ScoreSettings, SpecialObject,
+    ControlCode, Course, CourseKind, Event, FORMAT_VERSION, GapError, ModelError, RelayPart,
+    ScoreControl, ScoreLink, ScoreSettings, SpecialObject, normalise_circle_gaps,
+    normalise_leg_gaps,
 };
 
 /// Longest control code or special object id, in characters (the limit of freemapper-course).
@@ -155,6 +156,8 @@ pub fn validate(event: &Event) -> Vec<ModelError> {
             });
         }
 
+        check_course_gaps(&mut errors, course);
+
         let mut used: Vec<&ControlCode> = Vec::new();
         match &course.kind {
             CourseKind::Individual { controls } => used.extend(controls.iter().map(|c| &c.code)),
@@ -214,6 +217,32 @@ pub fn validate(event: &Event) -> Vec<ModelError> {
     }
 
     errors
+}
+
+/// Every stored gap list has to be valid; it does not have to be in normal form.
+fn check_course_gaps(errors: &mut Vec<ModelError>, course: &Course) {
+    let mut bad = |site: &str, reason: GapError| {
+        errors.push(ModelError::BadGap {
+            course: course.name.clone(),
+            site: site.to_owned(),
+            reason,
+        });
+    };
+    if let Err(reason) = normalise_leg_gaps(&course.start_leg_gaps, None) {
+        bad("start", reason);
+    }
+    if let Err(reason) = normalise_circle_gaps(&course.finish_circle_gaps) {
+        bad(&course.finish, reason);
+    }
+    if let CourseKind::Individual { controls } = &course.kind {
+        for control in controls {
+            if let Err(reason) = normalise_circle_gaps(&control.circle_gaps)
+                .and(normalise_leg_gaps(&control.leg_gaps, None))
+            {
+                bad(&control.code.0, reason);
+            }
+        }
+    }
 }
 
 /// Reports a text of more than `limit` characters.

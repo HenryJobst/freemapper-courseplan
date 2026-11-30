@@ -313,6 +313,8 @@ mod tests {
         controls.insert(
             1,
             CourseControl {
+                circle_gaps: Vec::new(),
+                leg_gaps: Vec::new(),
                 code: ControlCode("X1".into()),
                 number: None,
                 bends: vec![p(-45.0, -20.0)],

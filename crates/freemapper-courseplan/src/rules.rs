@@ -493,6 +493,8 @@ source = { doc = "DOC", section = "1.2" }
             [FilterItem::Int(3000), FilterItem::Int(4000)]
         );
         let course = |planned: Option<u32>| Course {
+            start_leg_gaps: Vec::new(),
+            finish_circle_gaps: Vec::new(),
             ppen_id: None,
             name: s("A"),
             classes: vec![],
@@ -636,6 +638,8 @@ source = { doc = "DOC", section = "1.2" }
         }
         // A course printed at 1:4000 from a 1:10000 map gets the halved rule.
         let course = Course {
+            start_leg_gaps: Vec::new(),
+            finish_circle_gaps: Vec::new(),
             ppen_id: None,
             name: s("A"),
             classes: vec![],

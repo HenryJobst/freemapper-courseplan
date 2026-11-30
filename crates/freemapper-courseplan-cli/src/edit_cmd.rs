@@ -1028,6 +1028,8 @@ pub fn class(lang: &Lang, cmd: ClassCmd) -> Outcome {
 
 pub fn course_control(code: String) -> CourseControl {
     CourseControl {
+        circle_gaps: Vec::new(),
+        leg_gaps: Vec::new(),
         code: ControlCode(code),
         number: None,
         bends: vec![],
@@ -1121,6 +1123,8 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
                 codes(controls).into_iter().map(course_control).collect();
             let mut file = load(lang, &project)?;
             let course = Course {
+                start_leg_gaps: Vec::new(),
+                finish_circle_gaps: Vec::new(),
                 ppen_id: None,
                 name: name.clone(),
                 classes: codes(classes),

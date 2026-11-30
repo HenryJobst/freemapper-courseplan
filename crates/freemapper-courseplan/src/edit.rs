@@ -860,6 +860,8 @@ pub fn set_course_controls(
                 previous
                     .map(|(_, c)| c.clone())
                     .unwrap_or_else(|| CourseControl {
+                        circle_gaps: Vec::new(),
+                        leg_gaps: Vec::new(),
                         code: code.clone(),
                         number: None,
                         bends: vec![],
@@ -1436,6 +1438,8 @@ mod tests {
 
     fn cc(s: &str) -> CourseControl {
         CourseControl {
+            circle_gaps: Vec::new(),
+            leg_gaps: Vec::new(),
             code: code(s),
             number: None,
             bends: vec![],
@@ -1445,6 +1449,8 @@ mod tests {
 
     fn course(name: &str, kind: CourseKind) -> Course {
         Course {
+            start_leg_gaps: Vec::new(),
+            finish_circle_gaps: Vec::new(),
             name: name.to_owned(),
             classes: vec!["Offen".to_owned()],
             start: "S".to_owned(),

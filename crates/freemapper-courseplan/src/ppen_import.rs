@@ -519,6 +519,8 @@ impl Builder {
                     });
             }
             ccs.push(CourseControl {
+                circle_gaps: Vec::new(),
+                leg_gaps: Vec::new(),
                 code: ControlCode(stop.control.clone()),
                 number: None,
                 bends: Vec::new(),
@@ -546,6 +548,8 @@ impl Builder {
             return None;
         };
         self.courses.push(Course {
+            start_leg_gaps: Vec::new(),
+            finish_circle_gaps: Vec::new(),
             name: name.clone(),
             classes: Vec::new(),
             start: start.control.clone(),

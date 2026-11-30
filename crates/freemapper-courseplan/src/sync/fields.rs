@@ -470,6 +470,8 @@ mod tests {
 
     fn cc(code: &str) -> CourseControl {
         CourseControl {
+            circle_gaps: Vec::new(),
+            leg_gaps: Vec::new(),
             code: ControlCode(code.to_owned()),
             number: None,
             bends: vec![],
@@ -479,6 +481,8 @@ mod tests {
 
     fn course(name: &str, id: u32, codes: &[&str]) -> Course {
         Course {
+            start_leg_gaps: Vec::new(),
+            finish_circle_gaps: Vec::new(),
             name: name.to_owned(),
             classes: vec![],
             start: "S".to_owned(),

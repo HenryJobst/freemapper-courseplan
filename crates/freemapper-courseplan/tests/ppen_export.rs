@@ -444,6 +444,8 @@ fn luebeck() -> (Event, MapDocument) {
     ccs(&mut event.courses[0]).insert(
         4,
         CourseControl {
+            circle_gaps: Vec::new(),
+            leg_gaps: Vec::new(),
             code: ControlCode("CP".to_owned()),
             number: None,
             bends: vec![],

@@ -48,6 +48,12 @@ error-model-too-few-points = { $kind } { $id } braucht mindestens { $needed ->
    *[other] { $needed } Punkte
 }
 error-model-date-not-a-date = Das Veranstaltungsdatum { $date } ist kein Datum. Schreibe es als JJJJ-MM-TT, ohne Uhrzeit und Zeitzone
+error-model-bad-gap = Bahn { $course } hat eine ungültige Lücke bei { $site }: { $reason }
+error-gap-empty = eine Lücke hat keine Ausdehnung
+error-gap-not-finite = eine Lücke enthält eine Zahl, die nicht endlich ist
+error-gap-out-of-range = eine Lücke liegt außerhalb des erlaubten Bereichs
+error-gap-too-many = mehr als { $limit } Lücken an einer Stelle
+error-gap-beyond-leg = eine Lücke endet bei { $to } mm, hinter dem Ende der Strecke von { $length } mm
 error-model-unsupported-format = Das Format { $format } der Projektdatei ist neuer, als dieses Programm versteht
 error-model-unknown-key-top = Unbekannter Schlüssel { $key } auf oberster Ebene
 error-model-unknown-key-in = Unbekannter Schlüssel { $key } in { $table }

@@ -20,6 +20,8 @@ fn pt(x: f64, y: f64) -> MapPoint {
 
 fn cc(s: &str) -> CourseControl {
     CourseControl {
+        circle_gaps: Vec::new(),
+        leg_gaps: Vec::new(),
         code: code(s),
         number: None,
         bends: vec![],
@@ -40,6 +42,8 @@ fn control(s: &str) -> Control {
 
 fn course(name: &str, kind: CourseKind) -> Course {
     Course {
+        start_leg_gaps: Vec::new(),
+        finish_circle_gaps: Vec::new(),
         ppen_id: None,
         name: name.to_owned(),
         classes: vec!["H21".to_owned()],

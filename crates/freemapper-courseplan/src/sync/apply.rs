@@ -472,6 +472,8 @@ impl<'a> Ctx<'a> {
                 .cloned()
                 .unwrap_or_default();
             out.push(CourseControl {
+                circle_gaps: Vec::new(),
+                leg_gaps: Vec::new(),
                 code: ControlCode(code.clone()),
                 number: old_numbers.get(&(code.clone(), *visit)).cloned().flatten(),
                 bends,
@@ -1152,6 +1154,8 @@ mod tests {
 
     fn course(name: &str, id: u32, codes: &[&str]) -> Course {
         Course {
+            start_leg_gaps: Vec::new(),
+            finish_circle_gaps: Vec::new(),
             name: name.to_owned(),
             classes: vec![],
             start: "S".to_owned(),
@@ -1166,6 +1170,8 @@ mod tests {
                 controls: codes
                     .iter()
                     .map(|c| CourseControl {
+                        circle_gaps: Vec::new(),
+                        leg_gaps: Vec::new(),
                         code: ControlCode((*c).to_owned()),
                         number: None,
                         bends: vec![],
@@ -1446,6 +1452,8 @@ mod tests {
         team.kind = CourseKind::Team {
             team_size: 2,
             mandatory: vec![CourseControl {
+                circle_gaps: Vec::new(),
+                leg_gaps: Vec::new(),
                 code: ControlCode("31".to_owned()),
                 number: None,
                 bends: vec![],

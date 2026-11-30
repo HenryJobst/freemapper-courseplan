@@ -512,6 +512,8 @@ mod tests {
 
         use crate::ppen_import::PpenImport;
         let course = Course {
+            start_leg_gaps: Vec::new(),
+            finish_circle_gaps: Vec::new(),
             name: "A/B".to_owned(),
             classes: vec![],
             start: "S".to_owned(),

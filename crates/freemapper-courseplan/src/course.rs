@@ -199,6 +199,8 @@ mod tests {
 
     fn cc(code: &str, bends: Vec<MapPoint>) -> CourseControl {
         CourseControl {
+            circle_gaps: Vec::new(),
+            leg_gaps: Vec::new(),
             code: ControlCode(code.to_owned()),
             number: None,
             bends,
@@ -208,6 +210,8 @@ mod tests {
 
     fn course(kind: CourseKind) -> Course {
         Course {
+            start_leg_gaps: Vec::new(),
+            finish_circle_gaps: Vec::new(),
             ppen_id: None,
             name: "A".to_owned(),
             classes: vec![],

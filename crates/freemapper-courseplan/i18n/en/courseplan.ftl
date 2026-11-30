@@ -48,6 +48,12 @@ error-model-too-few-points = { $kind } { $id } needs at least { $needed ->
    *[other] { $needed } points
 }
 error-model-date-not-a-date = event date { $date } is not a date; write it as YYYY-MM-DD, without time or offset
+error-model-bad-gap = course { $course } has an invalid gap at { $site }: { $reason }
+error-gap-empty = a gap has no extent
+error-gap-not-finite = a gap holds a number that is not finite
+error-gap-out-of-range = a gap lies outside the allowed range
+error-gap-too-many = more than { $limit } gaps in one place
+error-gap-beyond-leg = a gap ends at { $to } mm, beyond the leg of { $length } mm
 error-model-unsupported-format = project file format { $format } is newer than this program supports
 error-model-unknown-key-top = unknown key { $key } at the top level
 error-model-unknown-key-in = unknown key { $key } in { $table }

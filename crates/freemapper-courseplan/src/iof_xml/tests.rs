@@ -27,6 +27,8 @@ fn ctrl(code: &str, x: f64, y: f64, kind: ControlKind) -> Control {
 
 fn cc(code: &str) -> CourseControl {
     CourseControl {
+        circle_gaps: Vec::new(),
+        leg_gaps: Vec::new(),
         code: ControlCode(code.to_owned()),
         number: None,
         bends: vec![],
@@ -36,6 +38,8 @@ fn cc(code: &str) -> CourseControl {
 
 fn course(name: &str, kind: CourseKind) -> Course {
     Course {
+        start_leg_gaps: Vec::new(),
+        finish_circle_gaps: Vec::new(),
         ppen_id: None,
         name: name.to_owned(),
         classes: vec![],

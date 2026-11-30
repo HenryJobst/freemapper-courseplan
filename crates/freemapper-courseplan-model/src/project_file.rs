@@ -108,6 +108,13 @@ pub enum ModelError {
     },
     #[error("event date {0} is not a date; write it as YYYY-MM-DD, without time or offset")]
     DateNotADate(String),
+    /// `site` is a control code, `F1`-style finish id or `start` for the leg from the start.
+    #[error("course {course} has an invalid gap at {site}: {reason}")]
+    BadGap {
+        course: String,
+        site: String,
+        reason: crate::GapError,
+    },
     #[error("project file format {0} is newer than this program supports")]
     UnsupportedFormat(u32),
     /// `table` is a dotted path such as `courses[0]` or `controls[2].description`, empty for
@@ -423,7 +430,7 @@ fn walk_table(
 /// Whether the serialiser leaves out the key `key` of the table at `path` when it is empty or has
 /// its default (see [`is_default`]).
 ///
-/// `bends` and `taped` are allowed in every element of a course's lists, so an empty `bends = []` on a score
+/// `bends`, `taped`, `circle_gaps` and `leg_gaps` are allowed in every element of a course's lists, so an empty `bends = []` on a score
 /// control or a relay part counts as known; it has no effect there.
 fn omitted_when_empty(path: &str, key: &str) -> bool {
     let element_of = |array: &str| {
@@ -439,14 +446,16 @@ fn omitted_when_empty(path: &str, key: &str) -> bool {
         {
             true
         }
-        "classes" | "start_bends" | "start_taped" => element_of("courses"),
+        "classes" | "start_bends" | "start_taped" | "start_leg_gaps" | "finish_circle_gaps" => {
+            element_of("courses")
+        }
         "description" | "kind" => element_of("controls"),
         "courses" => element_of("specials"),
         "controls" | "legs" => element_of("accepted_findings"),
         "rule_overlays" => path == "event",
         "decisions" => path == "sync",
         "links" => element_of("courses"),
-        "bends" | "taped" => {
+        "bends" | "taped" | "circle_gaps" | "leg_gaps" => {
             path.starts_with("courses[") && path.contains('.') && path.ends_with(']')
         }
         _ => false,

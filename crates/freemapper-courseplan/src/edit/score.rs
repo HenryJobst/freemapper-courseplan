@@ -157,6 +157,8 @@ pub fn add_score_course(
     }
     apply(event, |e| {
         e.courses.push(Course {
+            start_leg_gaps: Vec::new(),
+            finish_circle_gaps: Vec::new(),
             ppen_id: None,
             name: name.to_owned(),
             classes: vec![],

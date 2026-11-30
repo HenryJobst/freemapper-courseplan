@@ -248,6 +248,8 @@ mod tests {
             specials: vec![],
             courses: vec![
                 Course {
+                    start_leg_gaps: Vec::new(),
+                    finish_circle_gaps: Vec::new(),
                     ppen_id: None,
                     name: "Score".to_owned(),
                     classes: vec![],
@@ -269,6 +271,8 @@ mod tests {
                     },
                 },
                 Course {
+                    start_leg_gaps: Vec::new(),
+                    finish_circle_gaps: Vec::new(),
                     ppen_id: None,
                     name: "Indiv".to_owned(),
                     classes: vec![],
