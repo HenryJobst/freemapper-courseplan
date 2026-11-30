@@ -1863,6 +1863,102 @@ mod ops {
     }
 
     #[tokio::test]
+    async fn set_circle_gaps_through_the_op_endpoint_is_one_undo_step() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = numbered_project(dir.path());
+        let app = router_for(&path);
+        let first = state(&app).await;
+        let before = std::fs::read(&path).unwrap();
+        let (status, done) = op(
+            &app,
+            "set_circle_gaps",
+            first["revision"].as_str().unwrap(),
+            json!({"name": "A", "control": 1, "gaps": [{"start": 30.0, "end": 90.0}], "same_scale": true}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{done}");
+        assert_eq!(done["result"]["gaps"], 1);
+        let overlay = get(&app, "/tok/api/overlay?course=A").await.1;
+        assert_eq!(overlay["controls"][0]["gaps"], json!([[30.0, 90.0]]));
+        assert_eq!(overlay["controls"][0]["index"], 0);
+        let (status, undone) = history(&app, "undo", done["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK, "{undone}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        let overlay = get(&app, "/tok/api/overlay?course=A").await.1;
+        assert!(overlay["controls"][0].get("gaps").is_none());
+    }
+
+    #[tokio::test]
+    async fn set_leg_gaps_through_the_op_endpoint_is_undone_with_one_step() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = numbered_project(dir.path());
+        let app = router_for(&path);
+        let first = state(&app).await;
+        let before = std::fs::read(&path).unwrap();
+        let (status, done) = op(
+            &app,
+            "set_leg_gaps",
+            first["revision"].as_str().unwrap(),
+            json!({"name": "A", "after": 1, "gaps": [{"from": 10.0, "to": 20.0}]}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{done}");
+        let overlay = get(&app, "/tok/api/overlay?course=A").await.1;
+        assert_eq!(overlay["legs"][1]["gaps"], json!([[10.0, 20.0]]));
+        assert_eq!(overlay["legs"][1]["pieces"].as_array().unwrap().len(), 2);
+        let (status, undone) = history(&app, "undo", done["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK, "{undone}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    /// A refused gap list answers 422 like every refused edit (the plan said 400; 400 is a malformed body), with
+    /// the sentence the library gives, and the file stays as it was.
+    #[tokio::test]
+    async fn a_refused_gap_answers_422_with_the_localised_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = numbered_project(dir.path());
+        let app = router_for(&path);
+        let first = state(&app).await;
+        let revision = first["revision"].as_str().unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        let (status, body) = op(
+            &app,
+            "set_circle_gaps",
+            revision,
+            json!({"name": "A", "control": 1, "gaps": [{"start": 50.0, "end": 50.0}]}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert!(
+            body["error"].as_str().unwrap().contains("no extent"),
+            "{body}"
+        );
+        // A leg gap beyond the leg.
+        let (status, body) = op(
+            &app,
+            "set_leg_gaps",
+            revision,
+            json!({"name": "A", "after": 1, "gaps": [{"from": 1.0, "to": 1.0e6}]}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert!(
+            body["error"].as_str().unwrap().contains("beyond the leg"),
+            "{body}"
+        );
+        // A malformed body is a 400.
+        let (status, _) = op(
+            &app,
+            "set_circle_gaps",
+            revision,
+            json!({"name": "A", "control": 1, "gaps": [{"start": "x"}]}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    }
+
+    #[tokio::test]
     async fn describe_control_stores_the_text_of_column_f_and_refuses_a_long_one() {
         let (_dir, path, app, first) = setup().await;
         let (_, added) = op(

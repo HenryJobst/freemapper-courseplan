@@ -4,6 +4,7 @@
 
 import { t } from "./texts.js";
 import { CUES, middle } from "./specials.js";
+import { handlesOf, pointAlong, pointOnCircle } from "./gaps.js";
 
 const NS = "http://www.w3.org/2000/svg";
 
@@ -233,6 +234,39 @@ function drawBends(leg, o, selection, parent, halos) {
   });
 }
 
+// The handles at the ends of the gaps of the selected control (circle gaps) or leg (leg gaps). Each is a small
+// circle with data-kind "gap-handle" or "leg-gap-handle" and the id `<code or after>:<gap>:<start|end>`; the page
+// finds them by position, not by the element.
+function drawGapHandles(o, selection, parent, halos) {
+  if (!selection) return;
+  const r = o.sizes.circle_r;
+  const add = (kind, owner, h, chosen) => {
+    const node = el("circle", {
+      cx: h.at[0],
+      cy: h.at[1],
+      r: r * 0.3,
+      class: chosen ? "gap-handle selected" : "gap-handle",
+      "stroke-width": o.sizes.line,
+    }, parent);
+    node.dataset.kind = kind;
+    node.dataset.id = `${owner}:${h.gap}:${h.end}`;
+    if (chosen) el("circle", { cx: h.at[0], cy: h.at[1], r: r * 0.6, class: "halo", "stroke-width": o.sizes.line }, halos);
+  };
+  const chosenGap = (kind, h) => selection.kind === kind && selection.gap === h.gap && selection.end === h.end;
+  if (selection.kind === "control" || selection.kind === "circle-gap") {
+    const code = String(selection.kind === "control" ? selection.id : selection.code);
+    const c = o.controls.find((x) => x.code === code && x.index != null);
+    for (const h of handlesOf(c?.gaps ?? [], (deg) => pointOnCircle(c.at, r, deg))) {
+      add("gap-handle", c.code, h, chosenGap("circle-gap", h));
+    }
+  } else if (selection.kind === "leg" || selection.kind === "bend" || selection.kind === "leg-gap") {
+    const leg = o.legs.find((l) => l.after === selection.after);
+    for (const h of handlesOf(leg?.gaps ?? [], (d) => pointAlong(leg.points, d))) {
+      add("leg-gap-handle", leg.after, h, chosenGap("leg-gap", h));
+    }
+  }
+}
+
 // Draws `overlay` (the answer of api/overlay) into the attached layer. `course` names the course drawn, or null.
 // `extras` (course mode): { pool: controls not in the course, drawn faint and clickable; pending: the leg
 // (its `after`) chosen for an insertion, drawn thick }.
@@ -252,7 +286,7 @@ export function draw(overlay, selection, course = null, extras = {}) {
   for (const leg of overlay.legs) {
     // The line, or the pieces left when the leg has gaps. Each piece carries the leg's marks; a press on a gap
     // still reaches the leg, because the page hit-tests the whole drawn part (`drawn`), not the pieces.
-    const chosen = selection && (selection.kind === "leg" || selection.kind === "bend") && selection.after === leg.after;
+    const chosen = selection && ["leg", "bend", "leg-gap"].includes(selection.kind) && selection.after === leg.after;
     for (const piece of leg.pieces ?? [leg.drawn]) {
       const line = el("polyline", {
         points: pointList(piece),
@@ -282,6 +316,7 @@ export function draw(overlay, selection, course = null, extras = {}) {
   for (const f of overlay.finishes) drawFinish(f, overlay, selection, body, halos);
   for (const c of overlay.controls) drawControl(c, overlay, selection, body, halos);
   for (const n of overlay.numbers) drawNumber(n, overlay, course, selection, body, halos);
+  if (course) drawGapHandles(overlay, selection, body, halos);
   if (extras.draft) drawDraft(extras.draft, overlay, layer);
   if (overlay.numbers.length === 0) {
     // The "all controls" view has no numbers: each circle gets its code beside it.

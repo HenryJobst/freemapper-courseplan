@@ -171,7 +171,51 @@ function positionFields(list, control, actions) {
   return error;
 }
 
-function controlRows(host, list, state, code, actions) {
+const degrees = (v) => `${Math.round(v * 100) / 100}\u00b0`;
+const millimetres = (v) => `${Math.round(v * 100) / 100} mm`;
+
+// The gaps of a circle or a leg: the list, a button that adds one, and for circles the box that sends a gap to the
+// other courses of the same scale too. `owner` is the overlay's control (with `index`) or leg.
+function gapPanel(host, owner, circle, actions) {
+  const group = document.createElement("fieldset");
+  group.className = "gaps";
+  const legend = document.createElement("legend");
+  legend.textContent = t("editor-prop-gaps");
+  group.append(legend);
+  const list = document.createElement("ul");
+  list.id = "gap-list";
+  const known = owner.gaps ?? [];
+  for (const [a, b] of known) {
+    const li = document.createElement("li");
+    li.textContent = circle ? `${degrees(a)} \u2013 ${degrees(b)}` : `${millimetres(a)} \u2013 ${millimetres(b)}`;
+    list.append(li);
+  }
+  if (known.length === 0) {
+    const li = document.createElement("li");
+    li.textContent = t("editor-none");
+    list.append(li);
+  }
+  group.append(list);
+  const add = document.createElement("button");
+  add.type = "button";
+  add.id = "gap-add";
+  add.textContent = t("editor-gap-add");
+  add.addEventListener("click", () => (circle ? actions.addCircleGap(owner.code) : actions.addLegGap(owner.after)));
+  group.append(add);
+  if (circle) {
+    const label = document.createElement("label");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.id = "gap-same-scale";
+    box.checked = actions.sameScale();
+    box.addEventListener("change", () => actions.setSameScale(box.checked));
+    label.append(box, ` ${t("editor-gap-same-scale")}`);
+    group.append(label);
+  }
+  host.append(group);
+}
+
+function controlRows(host, list, state, code, actions, overlay) {
   const control = state.event.controls.find((c) => String(c.code) === String(code));
   if (!control) return;
   const codeError = nameField(list, {
@@ -196,6 +240,9 @@ function controlRows(host, list, state, code, actions) {
   remove.textContent = t("editor-prop-delete");
   remove.addEventListener("click", () => actions.remove());
   host.append(remove);
+  // Gaps belong to a stop of a course: the overlay of the drawn course names it (`index`).
+  const drawn = overlay?.controls.find((c) => c.code === String(code) && c.index != null);
+  if (drawn && control.kind !== "crossing_point") gapPanel(host, drawn, true, actions);
   // A crossing point has no control description. The map objects at the control sit right after the D picker.
   const nearElements = () => {
     const heading = document.createElement("h4");
@@ -261,6 +308,9 @@ function legRows(host, list, state, selection, overlay, actions) {
   box.addEventListener("change", () => actions.setTaped(leg.after, box.checked));
   detail.append(box);
   list.append(term, detail);
+  // The list is in the page when the panel is built, so the gaps follow below it.
+  host.append(list);
+  gapPanel(host, leg, false, actions);
 }
 
 // A selected special object: id, kind, position, the courses as check boxes (none ticked: all courses; start and
@@ -345,8 +395,10 @@ export function show(host, state, selection, overlay, actions) {
   list.className = "props";
   switch (selection.kind) {
     case "course": courseRows(host, list, state, selection.id, actions); break;
-    case "control": controlRows(host, list, state, selection.id, actions); break;
+    case "control": controlRows(host, list, state, selection.id, actions, overlay); break;
+    case "circle-gap": controlRows(host, list, state, selection.code, actions, overlay); break;
     case "leg":
+    case "leg-gap":
     case "bend": legRows(host, list, state, selection, overlay, actions); break;
     case "special": specialRows(host, list, state, selection.id, actions); break;
     case "class": classPanel(host, list, state, selection.id, actions); break;
@@ -364,7 +416,7 @@ export function show(host, state, selection, overlay, actions) {
     }
     default: break;
   }
-  if (!["control", "course", "class", "event", "number", "special"].includes(selection.kind)) host.append(list);
+  if (!["control", "circle-gap", "course", "class", "event", "number", "special", "leg", "leg-gap", "bend"].includes(selection.kind)) host.append(list);
   if (focused) host.querySelector(`#${focused}`)?.focus();
   if (selection.kind === "course" && overlay?.numbers.some((n) => n.source === "auto")) {
     const note = document.createElement("p");
