@@ -1771,3 +1771,4 @@ mcp-param-install-update-confirm = true, sobald die Person der Installation der 
 update-editor-notice = freemapper-courseplan { $version } ist verfügbar (du hast { $current }).
 update-editor-howto = Aktualisieren mit: freemapper-courseplan update
 update-editor-notes = Versionshinweise
+print-warning-scale = Die Layout-Datei hat kein Layout für den Druckmaßstab 1:{ $scales }, den deine Bahnen brauchen; diese Blätter erscheinen in einem anderen Maßstab. Mit --reset-layout --yes baust du das Layout neu auf; deine eigenen Änderungen bleiben in freemapper-print.toml.old.

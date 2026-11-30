@@ -1776,3 +1776,4 @@ mcp-param-install-update-confirm = true once the person agreed to install the ne
 update-editor-notice = freemapper-courseplan { $version } is available (you have { $current }).
 update-editor-howto = Update with: freemapper-courseplan update
 update-editor-notes = Release notes
+print-warning-scale = The layout file has no layout for the print scale 1:{ $scales } that your courses use, so those sheets use another scale. Run again with --reset-layout --yes to build the layout anew; your own changes stay in freemapper-print.toml.old.
