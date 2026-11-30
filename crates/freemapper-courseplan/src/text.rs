@@ -483,13 +483,6 @@ impl Localize for ImportNote {
                 "import-ppen-note-secondary-title",
                 &[("course", v(course)), ("title", v(title))],
             ),
-            ImportNote::ColumnFText {
-                control,
-                text: what,
-            } => t(
-                "import-ppen-note-column-f-text",
-                &[("control", v(control)), ("text", v(what))],
-            ),
             ImportNote::StartFinishDescription { id } => t(
                 "import-ppen-note-start-finish-description",
                 &[("id", v(id))],
@@ -2122,13 +2115,6 @@ mod tests {
                     title: s("TITEL2"),
                 },
                 vec!["KURS7", "TITEL2"],
-            ),
-            (
-                ImportNote::ColumnFText {
-                    control: s("CTL44"),
-                    text: s("2x3m"),
-                },
-                vec!["CTL44", "2x3m"],
             ),
             (
                 ImportNote::StartFinishDescription { id: s("SF12") },

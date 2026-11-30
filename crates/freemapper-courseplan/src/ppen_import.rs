@@ -84,8 +84,6 @@ pub enum ImportNote {
     MapExchangeAtControl { course: String, control: String },
     /// The course's secondary title, which the model has no field for.
     SecondaryTitle { course: String, title: String },
-    /// Text in column F of a description, such as dimensions; the model keeps symbol ids only.
-    ColumnFText { control: String, text: String },
     /// The description of a start or finish; special objects have none.
     StartFinishDescription { id: String },
     /// A map issue point, imported as a start.
@@ -409,14 +407,17 @@ impl Builder {
         if single && cols[2].is_none() {
             cols[2] = cols[1].clone();
         }
-        if let Some(text) = &d.column_f_text {
-            self.notes.push(ImportNote::ColumnFText {
-                control: code.to_owned(),
-                text: text.clone(),
-            });
-        }
+        let f_text = d.column_f_text.clone();
         let [c, d, e, f, g, h] = cols;
-        ControlDescription { c, d, e, f, g, h }
+        ControlDescription {
+            c,
+            d,
+            e,
+            f,
+            g,
+            h,
+            f_text,
+        }
     }
 
     /// Imports one course; returns its name in the project, or `None` when it is skipped.

@@ -654,7 +654,6 @@ import-ppen-note-fit-other = die Anpassung an die Karte meldet etwas, wofür die
 import-ppen-note-map-exchange = Bahn { $course }: der Kartenwechsel { $control } wurde zu einem Knickpunkt der Strecke
 import-ppen-note-map-exchange-at-control = Bahn { $course }: der Kartenwechsel am Posten { $control } wird nicht übernommen
 import-ppen-note-secondary-title = Bahn { $course }: der zweite Titel „{ $title }“ wird nicht übernommen
-import-ppen-note-column-f-text = Posten { $control }: der Text „{ $text }“ in Spalte F wird nicht übernommen
 import-ppen-note-start-finish-description = { $id }: die Beschreibung eines Starts oder Ziels wird nicht übernommen
 import-ppen-note-map-issue-as-start = Kartenausgabe { $id } wurde als Start übernommen
 import-ppen-note-special-skipped = ein Sonderobjekt der Art { $kind } wird nicht unterstützt und ausgelassen

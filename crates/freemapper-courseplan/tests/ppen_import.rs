@@ -151,6 +151,8 @@ fn sampleevent8_imports() {
     assert_eq!(description(&got, "41")[3], Some("11.1"));
     assert_eq!(description(&got, "43")[0], Some("0.1E"));
     assert_eq!(description(&got, "45")[4], Some("12.6SW"));
+    let c53 = got.controls.iter().find(|c| c.code.0 == "53").unwrap();
+    assert_eq!(c53.description.f_text.as_deref(), Some("2"));
     for note in [
         ImportNote::MapExchange {
             course: "Exchanges".to_owned(),
@@ -159,10 +161,6 @@ fn sampleevent8_imports() {
         ImportNote::MapExchangeAtControl {
             course: "Exchanges".to_owned(),
             control: "41".to_owned(),
-        },
-        ImportNote::ColumnFText {
-            control: "53".to_owned(),
-            text: "2".to_owned(),
         },
     ] {
         assert!(got.notes.contains(&note), "{note:?} in {:?}", got.notes);

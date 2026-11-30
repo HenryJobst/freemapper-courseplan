@@ -112,6 +112,9 @@ pub struct ControlDescription {
     pub g: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub h: Option<String>,
+    /// Text of column F, such as the dimensions `5x5|3`, besides or instead of a symbol (ADR 0107).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub f_text: Option<String>,
 }
 
 /// What a [`Control`] is. A crossing point is listed in the sequence of a course but gets no number

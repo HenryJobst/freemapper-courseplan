@@ -323,6 +323,7 @@ fn description_columns_c_to_h_map_to_iof_2024_ids() {
             f: some("9.1"),
             g: some("12.7NE"),
             h: some("13.3"),
+            f_text: None,
         }
     );
     // "Crossing (objects of the same kind)": the 2024 standard names both features, so D goes to E too.
@@ -335,6 +336,7 @@ fn description_columns_c_to_h_map_to_iof_2024_ids() {
             f: some("10.1"),
             g: some("12.14"),
             h: some("13.1"),
+            f_text: None,
         }
     );
     assert!(got.notes.is_empty(), "{:?}", got.notes);
@@ -359,6 +361,8 @@ fn unmapped_2004_symbol_is_only_noted_not_kept() {
     assert_eq!(desc.d, None);
     assert_eq!(desc.h, None);
     assert_eq!(desc.f, None);
+    // The text of column F is kept (ADR 0105), so no note names it as lost.
+    assert_eq!(desc.f_text.as_deref(), Some("5x5|3"));
     assert_eq!(
         got.notes,
         vec![
@@ -371,10 +375,6 @@ fn unmapped_2004_symbol_is_only_noted_not_kept() {
                 control: "31".to_owned(),
                 column: 'H',
                 id: "12.3".to_owned(),
-            },
-            ImportNote::ColumnFText {
-                control: "31".to_owned(),
-                text: "5x5|3".to_owned(),
             },
         ]
     );

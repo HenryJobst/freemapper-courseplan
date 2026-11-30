@@ -254,6 +254,7 @@ fn described(c: &str, d: &str, e: &str, f: &str, g: &str) -> ControlDescription 
         f: some(f),
         g: some(g),
         h: None,
+        f_text: None,
     }
 }
 

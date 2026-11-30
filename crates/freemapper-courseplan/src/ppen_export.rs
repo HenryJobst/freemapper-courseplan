@@ -723,10 +723,13 @@ fn description(c: &Control, standard: &str, notes: &mut Vec<ExportNote>) -> Opti
             .into_iter()
             .map(|n| export_note(&c.code.0, standard, n)),
     );
-    columns.iter().any(Option::is_some).then(|| Description {
+    let column_f_text = (c.kind != ControlKind::CrossingPoint)
+        .then(|| c.description.f_text.clone())
+        .flatten();
+    (columns.iter().any(Option::is_some) || column_f_text.is_some()).then(|| Description {
         columns,
         standard: standard.to_owned(),
-        column_f_text: None,
+        column_f_text,
     })
 }
 
