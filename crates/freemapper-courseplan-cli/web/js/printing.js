@@ -18,14 +18,12 @@ const warningList = document.getElementById("print-warnings");
 const notes = document.getElementById("print-notes");
 const layoutNote = document.getElementById("print-layout-note");
 const layoutLink = document.getElementById("print-layout-link");
-let hints = null;
 
 export const dialogOpen = () => dialog.open;
 
 // hooks: course() -> the selected individual course or null, busy() -> true while the page may not start a job.
 export function bind(h) {
   hooks = h;
-  hints = [printButton.title, layoutButton.title];
   printButton.addEventListener("click", runPrint);
   layoutButton.addEventListener("click", openLayoutEditor);
   document.getElementById("print-close").addEventListener("click", () => dialog.close());
@@ -42,10 +40,10 @@ async function refreshStatus() {
   }
   available = answer.ok && answer.data?.available === true;
   const reason = typeof answer.data?.reason === "string" ? answer.data.reason : t("editor-print-unavailable");
-  [printButton, layoutButton].forEach((button, i) => {
+  for (const button of [printButton, layoutButton]) {
     button.disabled = !available;
-    button.title = available ? (hints[i] ?? "") : reason;
-  });
+    button.title = available ? t(button.getAttribute("data-title")) : reason;
+  }
 }
 
 function reset() {

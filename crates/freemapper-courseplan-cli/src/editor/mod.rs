@@ -876,6 +876,19 @@ async fn quit(State(stop): State<Arc<Notify>>, _body: Bytes) -> Response {
     axum::Json(serde_json::json!({ "ok": true })).into_response()
 }
 
+/// Resolves when the process is asked to end (SIGTERM, which a closing terminal or a service manager sends), so
+/// the layout editor of freemapper-print does not outlive the editor. Never resolves where there is no such signal.
+async fn terminated() {
+    #[cfg(unix)]
+    if let Ok(mut signal) =
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+    {
+        signal.recv().await;
+        return;
+    }
+    std::future::pending::<()>().await;
+}
+
 /// After the first stop signal, open connections get this long to finish; then the process exits. Every
 /// write is atomic, so nothing is half-written.
 const GRACE: Duration = Duration::from_secs(2);
@@ -939,6 +952,7 @@ pub fn run(lang: Lang, project: PathBuf, port: u16, open: bool) -> Result<(), St
                         std::future::pending::<()>().await;
                     }
                 } => {}
+                () = terminated() => {}
                 () = stop.notified() => {}
             }
             shutdown.notify_one();

@@ -754,4 +754,30 @@ mod print {
             std::thread::sleep(Duration::from_millis(50));
         }
     }
+
+    #[test]
+    fn layout_editor_child_is_killed_when_the_editor_is_terminated() {
+        let mut editor = with_stub(StubScript::default());
+        editor.post_json("api/print/layout-editor", "x", &serde_json::json!({}));
+        let pid: u32 = std::fs::read_to_string(editor.stub_dir().join("edit.pid"))
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        assert!(pid_alive(pid));
+        // SIGTERM is what a closing terminal or a service manager sends.
+        Command::new("kill")
+            .args(["-TERM", &editor.child.id().to_string()])
+            .status()
+            .unwrap();
+        editor.wait_exit();
+        let start = Instant::now();
+        while pid_alive(pid) {
+            assert!(
+                start.elapsed() < Duration::from_secs(5),
+                "the layout editor still runs"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
 }
