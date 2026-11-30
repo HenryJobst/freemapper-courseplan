@@ -308,6 +308,24 @@ Kategorien anlegen, Strecken knicken und abflaggen, Postennummern setzen, Sonder
 zurücknehmen. Postenbeschreibungen wählst du in den Eigenschaften eines Postens. Unter den Bahnen liegt die echte Karte. Der Editor führt die Prüfung beim Arbeiten aus und zeigt ihre Befunde. Exportieren und Importieren findest du im
 Menü „Veranstaltung“, ebenso das Abgleichen mit Purple Pen.
 
+### Die Startseite
+
+Starte das Programm ohne Befehl in einem Terminal (oder per Doppelklick, wo das System dafür ein Terminal öffnet):
+
+```sh
+freemapper-courseplan
+```
+
+Der Browser öffnet eine Seite mit den zuletzt geöffneten Projekten und einem Ordner-Browser. Er beginnt im Ordner
+„Dokumente“ und zeigt Ordner, Karten (`.omap`, `.xmap`) und Projekte (`.courseplan.toml`). Ein Klick auf ein Projekt
+öffnet es im Editor. Ein Klick auf eine Karte legt die Projektdatei `<Name>.courseplan.toml` daneben an, wie `init`, und
+öffnet den Editor; eine vorhandene Projektdatei wird geöffnet und nie überschrieben. „Beenden“ auf der Seite beendet das
+Programm, ebenso Strg+C.
+
+Skripte und Assistenten bekommen stattdessen die Hilfe, weil sich die Seite nur auf einer Konsole öffnet.
+`freemapper-courseplan start` öffnet sie von überall; `--no-browser` gibt nur die Adresse aus, `--port N` legt den Port
+fest. Die Entscheidungen stehen in ADR 0106.
+
 ### Starten
 
 ```sh
@@ -656,6 +674,8 @@ tippst, gilt nie als Kürzel.
 | V | Auswahlwerkzeug |
 | C | Werkzeug „Posten setzen“ |
 | S | Werkzeug „Sonderobjekt“ |
+| P | Druckvorschau ein- oder ausschalten |
+| Umschalt+P | Die Bahnen über freemapper-print als PDF drucken |
 | Pfeiltasten | Gewählten Posten um 0,1 mm verschieben (ohne Auswahl: Ansicht verschieben) |
 | Umschalt+Pfeiltasten | Gewählten Posten um 1 mm verschieben |
 | `+`, `-` | Vergrößern, verkleinern (Strg oder Cmd mit diesen Tasten zoomt weiter den Browser) |
@@ -1202,30 +1222,43 @@ Die Entscheidungen dahinter stehen in ADR 0033.
 
 ### Drucken mit freemapper-print
 
-courseplan druckt nicht selbst. Das Drucken übernimmt [freemapper-print](https://github.com/HenryJobst/freemapper-print)
-(ab Version 0.15.0), das eine Bahndatei liest und je Bahn ein PDF im gewählten Maßstab schreibt. Es braucht dieselbe
-Karte (`.omap`) und eine Datei, die courseplan schreibt: IOF-XML oder eine Purple-Pen-Datei. Die `.courseplan.toml` liest
-freemapper-print nicht.
+courseplan überlässt das Drucken [freemapper-print](https://github.com/HenryJobst/freemapper-print) ab Version 0.15.0,
+das du daneben installierst (es bleibt optional). Ein Befehl erledigt, was du sonst von Hand tätest:
 
 ```sh
-freemapper-courseplan export rummelsburg-sprint.courseplan.toml --ppen rummelsburg-sprint.ppen --new
-freemapper-print init druck --map rummelsburg.omap --courses rummelsburg-sprint.ppen
-freemapper-print check druck
-freemapper-print export druck
+freemapper-courseplan print rummelsburg-sprint.courseplan.toml
 ```
 
-`init` legt `druck/freemapper-print.toml` an, `check` zeichnet jede Bahn und listet Hinweise auf, `export` schreibt die
-PDFs nach `druck/out/`, eines je Bahn und benannt nach der Bahn. Blattgröße (A6 bis A2), Druckmaßstab und Passepartout
-stehen in `freemapper-print.toml`. Drucke mit 100 Prozent und ohne „An Seite anpassen“, sonst stimmt der Maßstab nicht.
+courseplan schreibt die Bahnen als Purple-Pen-Datei nach `rummelsburg-sprint.print/event.ppen`, lässt freemapper-print
+dort seine Projektdatei `freemapper-print.toml` anlegen (nur beim ersten Mal) und danach die PDFs nach
+`rummelsburg-sprint.print/out/` schreiben, eines je Bahn, benannt nach der Bahn. Der Text von freemapper-print kommt
+unverändert durch, danach listet courseplan die PDFs dieses Laufs. Der Exit-Code ist 0, wenn freemapper-print mit 0
+endet, auch wenn es Hinweise gab, sonst 1.
 
-Die beiden Dateiarten unterscheiden sich:
+- `--course NAME` druckt eine Bahn. `--open` öffnet den Ordner mit den PDFs.
+- Das Layout (Blattgröße A6 bis A2, Druckmaßstab, Passepartout, Beschreibungskasten) steht in `freemapper-print.toml`.
+  Die Datei gehört dir und freemapper-print: courseplan überschreibt sie nie, ein zweiter Lauf behält deine Änderungen.
+  Ändere sie von Hand, mit `freemapper-print edit` oder mit der Schaltfläche „Layout bearbeiten“ im Editor.
+- Hat die Datei kein Layout für einen Druckmaßstab deiner Bahnen, warnt courseplan. `--reset-layout --yes` legt die Datei
+  als `freemapper-print.toml.old` beiseite und lässt freemapper-print eine neue anlegen.
+- Score-, Team- und Staffelbahnen werden nicht gedruckt; die Ausgabe nennt sie. freemapper-print lässt Bahnen mit
+  Gabelungen oder Schleifen aus, die courseplan nicht baut.
+- Drucke mit 100 Prozent und ohne „An Seite anpassen“, sonst stimmt der Maßstab nicht.
 
-- Mit der Purple-Pen-Datei legt freemapper-print je Druckmaßstab der Datei ein Layout an und setzt einen Kasten für die
-  Postenbeschreibung in die Ecke der Karte.
-- Mit IOF-XML entsteht ein Layout im Kartenmaßstab ohne Kasten für die Postenbeschreibung, weil die Datei keine
-  Beschreibungen trägt. Abgeflaggte Strecken fehlen dort auch (siehe oben).
+courseplan sucht freemapper-print in dieser Reihenfolge: `--print-bin DATEI`, Umgebungsvariable `FREEMAPPER_PRINT`,
+`print_path` in der Tabelle `[print]` von `settings.toml` (Schlüssel `path`), Ordner des courseplan-Programms, `PATH`.
+Es sucht nie im Ordner der Karte oder des Projekts, und ein Pfad, den du nennst, muss absolut sein. Ohne ein brauchbares
+freemapper-print sagt der Befehl, wo man es bekommt, und endet mit 1.
 
-Der Weg ist einmal mit dem Beispiel `rummelsburg-sprint` durchgespielt (freemapper-print 0.15.0, beide Dateiarten).
-Beide schreiben ein PDF im Maßstab 1:4000. Das Blatt A4 zeigt nur einen Ausschnitt der Karte, und freemapper-print
-meldet das als Hinweis. Bahnen mit Gabelungen oder Schleifen lässt freemapper-print aus. courseplan baut solche Bahnen
-nicht, eine übernommene Purple-Pen-Datei kann sie aber enthalten.
+Mit der Purple-Pen-Datei zeichnet freemapper-print je Druckmaßstab ein Layout und einen Kasten für die Postenbeschreibung in
+die Ecke der Karte. Deshalb nimmt der Befehl sie und nicht IOF-XML, das ein Layout im Kartenmaßstab ohne Kasten und ohne
+abgeflaggte Strecken ergäbe.
+
+Im Editor tun die Schaltflächen „Drucken“ und „Layout bearbeiten“ dasselbe (Taste Umschalt+P druckt). „Drucken“ arbeitet
+auf der gewählten Bahn, ohne Auswahl auf allen Bahnen; der Dialog zeigt die PDFs und den Text von freemapper-print als
+einfachen Text. „Layout bearbeiten“ startet den Layout-Editor von freemapper-print und öffnet ihn in einem neuen Tab;
+er endet, wenn du den courseplan-Editor schließt. Beide Schaltflächen bleiben aus, mit dem Grund als Tooltip, solange
+freemapper-print fehlt oder zu alt ist. Bei eingeschalteter Druckvorschau sind sie aus. Die Vorschau ist die eigene
+Zeichnung von courseplan und kennt das Druck-Layout nicht; die PDFs folgen `freemapper-print.toml`.
+
+Der Befehl ist mit freemapper-print 0.15.0 und dem Beispiel `rummelsburg-sprint` durchgespielt: ein PDF im Maßstab 1:4000, ein zweiter Lauf ließ die Layout-Datei unverändert, und `--reset-layout --yes` legte sie als `.old` beiseite. Der KI-Assistent hat das Werkzeug `print_courses` (`project`, optional `course`, `open`, `reset_layout` mit `yes`). Ein `--print-bin` gibt es dort nicht: Es nimmt das freemapper-print, das du eingerichtet hast, und lässt sich nicht dazu bringen, ein anderes Programm zu starten. Die Entscheidungen stehen in ADR 0104.

@@ -294,6 +294,23 @@ bend and tape legs, place control numbers, draw special objects, choose control 
 The map under the courses is the real one. The editor runs the check as you work and shows its findings. Export,
 import and sync with Purple Pen are in the Event menu.
 
+### The start page
+
+Start the program without a command in a terminal (or double-click it, where the system opens a terminal for it):
+
+```sh
+freemapper-courseplan
+```
+
+The browser opens a page with the projects you opened lately and a folder browser. It starts in your documents folder and
+shows folders, maps (`.omap`, `.xmap`) and projects (`.courseplan.toml`). Click a project to open it in the editor. Click a
+map and courseplan makes the project file `<name>.courseplan.toml` next to it, as `init` does, and opens the editor; a
+project file that already exists is opened and never overwritten. "Quit" on the page ends the program, and so does Ctrl+C.
+
+Scripts and assistants get the usage message instead, because the page only opens on a console. `freemapper-courseplan
+start` opens it from anywhere; `--no-browser` prints the address only, and `--port N` fixes the port. The decisions are
+in ADR 0106.
+
 ### Starting it
 
 ```sh
@@ -623,6 +640,8 @@ a shortcut.
 | V | Select tool |
 | C | Place-control tool |
 | S | Special-object tool |
+| P | Turn the print preview on or off |
+| Shift+P | Print the courses as PDF through freemapper-print |
 | Arrow keys | Move the selected control by 0.1 mm (without a selection: move the view) |
 | Shift+arrow keys | Move the selected control by 1 mm |
 | `+`, `-` | Zoom in, zoom out (Ctrl or Cmd with these keys still zooms the browser) |
@@ -1145,29 +1164,43 @@ The decisions behind it are in ADR 0033.
 
 ### Printing with freemapper-print
 
-courseplan does not print. [freemapper-print](https://github.com/HenryJobst/freemapper-print) (from version 0.15.0)
-does: it reads a course file and writes one PDF per course at the chosen scale. It needs the same map (`.omap`) and a
-file that courseplan writes, either IOF XML or a Purple Pen file. freemapper-print does not read the
-`.courseplan.toml`.
+courseplan hands the printing to [freemapper-print](https://github.com/HenryJobst/freemapper-print), version 0.15.0 or
+newer, which you install next to it (it stays optional). One command does what you would otherwise do by hand:
 
 ```sh
-freemapper-courseplan export rummelsburg-sprint.courseplan.toml --ppen rummelsburg-sprint.ppen --new
-freemapper-print init print --map rummelsburg.omap --courses rummelsburg-sprint.ppen
-freemapper-print check print
-freemapper-print export print
+freemapper-courseplan print rummelsburg-sprint.courseplan.toml
 ```
 
-`init` creates `print/freemapper-print.toml`, `check` draws every course and lists notes, and `export` writes the PDFs
-to `print/out/`, one per course, named after the course. Sheet size (A6 to A2), print scale and passe-partout are in
-`freemapper-print.toml`. Print at 100 percent with "fit to page" off, or the scale is wrong.
+courseplan writes the courses as a Purple Pen file to `rummelsburg-sprint.print/event.ppen`, lets freemapper-print make
+its project file `freemapper-print.toml` there (only the first time) and then lets it write the PDFs to
+`rummelsburg-sprint.print/out/`, one per course, named after the course. The text of freemapper-print comes through
+unchanged, then courseplan lists the PDFs of this run. The exit code is 0 when freemapper-print exits with 0, also when
+it left notes, and 1 otherwise.
 
-The two file types differ:
+- `--course NAME` prints one course. `--open` opens the folder with the PDFs.
+- The layout (sheet size A6 to A2, print scale, passe-partout, description box) lives in `freemapper-print.toml`. It is
+  yours and freemapper-print's: courseplan never overwrites it, and a second run keeps your changes. Edit it by hand,
+  with `freemapper-print edit` or with the button "Edit layout" in the editor.
+- When the file has no layout for a print scale of your courses, courseplan warns. `--reset-layout --yes` moves the file
+  to `freemapper-print.toml.old` and lets freemapper-print make a new one.
+- Score, team and relay courses are not printed; the output names them. freemapper-print skips courses with forks or
+  loops, which courseplan does not build.
+- Print at 100 percent with "fit to page" off, or the scale is wrong.
 
-- With the Purple Pen file, freemapper-print makes one layout per print scale in the file and puts a box for the control
-  descriptions in the corner of the map.
-- With IOF XML it makes one layout at the map scale and no description box, because the file carries no
-  descriptions. Marked legs are missing there too (see above).
+courseplan looks for freemapper-print in this order: `--print-bin FILE`, the environment variable `FREEMAPPER_PRINT`,
+`print_path` in the table `[print]` of `settings.toml` (key `path`), the folder of the courseplan program, the `PATH`.
+It never looks in the folder of the map or of the project, and a path you name must be absolute. Without a usable
+freemapper-print the command says where to get it and exits with 1.
 
-The route has been run once with the example `rummelsburg-sprint` (freemapper-print 0.15.0, both file types). Both write
-a PDF at 1:4000. The A4 sheet shows only a cut of the map, and freemapper-print reports that as a note. freemapper-print skips
-courses with forks or loops. courseplan builds no such courses, but an imported Purple Pen file can contain them.
+The Purple Pen file makes freemapper-print draw one layout per print scale and a box for the control descriptions in the
+corner of the map. That is why the command uses it and not IOF XML, which would give one layout at the map scale without a
+box and without marked legs.
+
+In the editor the buttons "Print" and "Edit layout" do the same (key Shift+P prints). "Print" works on the selected
+course, or on all courses when none is selected; the dialog shows the PDFs and the text of freemapper-print as plain
+text. "Edit layout" starts the layout editor of freemapper-print and opens it in a new tab; it ends when you close the
+courseplan editor. Both buttons stay off, with the reason as their tooltip, while freemapper-print is missing or too old.
+They are off while the print preview is on. The preview is courseplan's own drawing and does not know the print layout;
+the PDFs follow `freemapper-print.toml`.
+
+The command has been run against freemapper-print 0.15.0 with the example `rummelsburg-sprint`: one PDF at 1:4000, a second run kept the edited layout file, and `--reset-layout --yes` moved it to `.old`. The AI assistant has the tool `print_courses` (`project`, optional `course`, `open`, `reset_layout` with `yes`). It has no `--print-bin`: it uses the freemapper-print you have set up, so it cannot be made to run another program. The decisions are in ADR 0104.

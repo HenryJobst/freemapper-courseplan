@@ -2285,6 +2285,81 @@ mod ops {
     }
 
     #[test]
+    fn the_print_buttons_are_off_without_print_and_inert_in_preview() {
+        // Checked as text, like the panel test above: there is no browser harness.
+        let files = embedded_texts();
+        let get = |name: &str| {
+            files
+                .iter()
+                .find(|(n, _)| n == name)
+                .unwrap_or_else(|| panic!("{name}"))
+                .1
+                .clone()
+        };
+        let page = get("index.html");
+        for id in ["print-btn", "layout-btn"] {
+            let at = page
+                .find(&format!("id=\"{id}\""))
+                .unwrap_or_else(|| panic!("{id}"));
+            let tag = &page[at..at + page[at..].find('>').unwrap()];
+            assert!(
+                tag.contains("data-text=")
+                    && tag.contains("data-title=")
+                    && tag.contains("disabled"),
+                "{tag}"
+            );
+        }
+        assert!(page.contains("id=\"print-dialog\""));
+        let printing = get("js/printing.js");
+        // Without a usable print the buttons stay off and carry the reason as their title.
+        assert!(
+            printing.contains("button.disabled = !available;"),
+            "{printing}"
+        );
+        assert!(
+            printing.contains("button.title = available ?"),
+            "{printing}"
+        );
+        // What print said is text, never markup.
+        assert!(
+            printing.contains("notes.textContent = data.notes;"),
+            "{printing}"
+        );
+        assert!(
+            printing.contains("pdfList.append(item(String(pdf)))"),
+            "{printing}"
+        );
+        // Only an address on the own machine is opened.
+        assert!(printing.contains("127\\.0\\.0\\.1"), "{printing}");
+        let main = get("js/main.js");
+        let start = main.find("function syncPreview").expect("syncPreview");
+        let body = &main[start..];
+        let body = &body[..body.find("\nfunction ").unwrap_or(body.len())];
+        assert!(
+            body.contains("\"print-btn\"")
+                && body.contains("\"layout-btn\"")
+                && body.contains(".inert"),
+            "{body}"
+        );
+        // Shift+P prints, and the shortcut dialog lists it.
+        let keys = get("js/keys.js");
+        assert!(keys.contains("{ keys: \"Shift+P\", text: \"editor-key-print\" }"));
+        let shift = keys
+            .find("evt.shiftKey) {\n      actions.print()")
+            .expect("Shift+P branch");
+        let plain = keys.find("actions.preview()").unwrap();
+        assert!(shift < plain, "Shift+P must be tried before P");
+        assert!(main.contains("printing.dialogOpen()"));
+        // The tooltip says that the preview does not know the print layout.
+        let hint =
+            freemapper_courseplan::text::text(&Lang::english(), "editor-tool-print-hint", &[]);
+        assert!(
+            hint.contains("preview") && hint.contains("layout"),
+            "{hint}"
+        );
+    }
+
+    #[test]
     fn the_panel_is_inert_in_print_preview() {
         // The page's own scripts are checked as text (the repository has no browser harness): the preview
         // switches off the properties pane, which holds the panel, hides the marker layer, and the panel

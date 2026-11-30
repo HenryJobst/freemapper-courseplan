@@ -6,13 +6,13 @@
 <!-- badges:start -->
 [![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-courseplan?label=Version)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-courseplan/badges/downloads.json)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-courseplan?label=Commits)](https://github.com/HenryJobst/freemapper-courseplan/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-courseplan/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-courseplan/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-1436-blue)](docs/tests.json) [![Testbudget](https://img.shields.io/badge/Testbudget-15_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-1511-blue)](docs/tests.json) [![Testbudget](https://img.shields.io/badge/Testbudget-15_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
-[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-103-blue)](docs/adr/README.md) [![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-blue)](LICENSE)
+[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-106-blue)](docs/adr/README.md) [![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
 
 <!-- claude-cost:start -->
-[![KI-Aufwand (Claude API): 618 $](https://img.shields.io/badge/KI--Aufwand%20%28Claude%20API%29-618%20%24-8A2BE2)](docs/ai-cost/history.csv)
+[![KI-Aufwand (Claude API): 668 $](https://img.shields.io/badge/KI--Aufwand%20%28Claude%20API%29-668%20%24-8A2BE2)](docs/ai-cost/history.csv)
 <!-- claude-cost:end -->
 
 <p align="center"><a href="examples/README.md"><img src="docs/manual/images/editor-overview-de.jpg" alt="Der Editor von freemapper-courseplan mit einer Bahn auf der Karte Rummelsburger Bucht" width="760"></a><br><sub>Der Editor mit einer Sprintbahn auf der Karte „Rummelsburger Bucht“ von Remo Madella (MOO Challenge Berlin 2025). Ein Klick öffnet die <a href="examples/README.md">Beispiele</a>.</sub></p>
@@ -107,7 +107,7 @@ Bahn; `list` und `map` berichten über Einzelheiten und Karte, und `--json` gibt
 einrichtest, steht in [Kapitel 3 des Handbuchs](docs/manual/de.md#3-mit-einem-ki-assistenten), und [`AGENTS.md`](AGENTS.md) sagt dem
 Assistenten, wie er das Programm selbst installiert und benutzt. Die Projektdatei ist
 TOML, du kannst sie auch von Hand bearbeiten. `import`, `export --ppen` und `sync` tauschen Veranstaltungen mit Purple Pen aus. Mannschafts- und Staffelbahnen kann das Programm
-noch nicht bearbeiten. Es druckt nicht selbst: Das übernimmt [freemapper-print](https://github.com/HenryJobst/freemapper-print) mit der Purple-Pen-Datei oder dem IOF-XML ([Handbuch](docs/manual/de.md#drucken-mit-freemapper-print)). Waldkarten in anderen Symbolsätzen als ISOM 2017-2 liest es nicht.
+noch nicht bearbeiten. Es zeichnet die Druckblätter nicht selbst: `print` lässt das installierte [freemapper-print](https://github.com/HenryJobst/freemapper-print) (ab 0.15.0, bleibt optional) je Bahn ein PDF schreiben, aus dem Befehl, vom KI-Assistenten und aus dem Editor ([Handbuch](docs/manual/de.md#drucken-mit-freemapper-print), ADR 0104). Waldkarten in anderen Symbolsätzen als ISOM 2017-2 liest es nicht.
 
 Eine Score-Bahn hat Posten mit Punkten, ein Zeitlimit und einen Abzug je Minute darüber, dazu wahlweise
 Pflichtverbindungen, die man direkt nacheinander laufen muss. Der Code trägt den Wert: Posten 43 zählt 3 Punkte.
@@ -173,7 +173,7 @@ nur. Kategorien, akzeptierte Befunde und Mannschafts-, Staffel- und Score-Bahnen
 KI-Assistent hat die Werkzeuge `sync_ppen` und `resolve_sync_conflict`. Der Editor hat dafür eine Konfliktansicht (Menü
 „Veranstaltung“). Siehe Kapitel 9 des [Handbuchs](docs/manual/de.md#9-mit-purple-pen-abgleichen) und ADR 0040.
 
-`freemapper-courseplan edit <Projekt>` startet den Editor und zeigt die Veranstaltung im Browser: links den Baum aus
+Ohne Befehl in einem Terminal gestartet, öffnet `freemapper-courseplan` im Browser eine Startseite mit den zuletzt geöffneten Projekten und einem Ordner-Browser für Karten und Projekte, wie freemapper es für seine Gebietsseite tut (ADR 0106). `freemapper-courseplan edit <Projekt>` startet den Editor und zeigt die Veranstaltung im Browser: links den Baum aus
 Bahnen, Kategorien, Posten und Sonderobjekten, in der Mitte die gewählte Bahn mit Kreisen, Strecken und Nummern, rechts
 die Eigenschaften. Mit Maus oder Tastatur setzt, verschiebst und löschst du Posten, legst Bahnen und Kategorien an,
 knickst und flaggst Strecken ab, ziehst oder setzt Postennummern, wählst die Beschreibungssymbole der Spalten C bis H
@@ -185,7 +185,7 @@ mit einer Begründung akzeptieren. Das Menü „Veranstaltung“ exportiert IOF-
 Purple-Pen-Datei und gleicht mit der verknüpften ab; schließe die Veranstaltung vorher in Purple Pen. Die Karte ist
 die echte, als SVG gezeichnet vom Kartenzeichner, den auch freemapper-print benutzt (freemapper-render). Eine Karte, die
 im Kartenmaßstab größer ist als ein A3-Blatt, wird auf ihren mittleren Teil beschnitten, und die Statusleiste sagt das.
-Die Schaltfläche „Druckvorschau“ zeigt die gewählte Bahn so, wie freemapper-print sie zeichnet, schreibgeschützt und ohne Overlay (ADR 0057). Der Server hört nur auf `127.0.0.1` und verlangt ein Zugriffszeichen in der
+Die Schaltfläche „Druckvorschau“ zeigt die gewählte Bahn so, wie freemapper-print sie zeichnet, schreibgeschützt und ohne Overlay (ADR 0057). „Drucken“ und „Layout bearbeiten“ rufen freemapper-print selbst auf (ADR 0104). Der Server hört nur auf `127.0.0.1` und verlangt ein Zugriffszeichen in der
 Adresse. Siehe Kapitel 4 des [Handbuchs](docs/manual/de.md#4-der-editor) sowie ADR 0042, 0043, 0047, 0048,
 0049, 0051, 0052, 0053, 0054 und 0056.
 

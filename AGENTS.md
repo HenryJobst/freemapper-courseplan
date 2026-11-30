@@ -64,11 +64,15 @@ Tell the person these limits before you start:
 - The editor draws score courses with their mandatory links and has a Score panel for suggest, draft and length;
   candidates and drafts stay in the page until accepted or applied. The editor draws the real map, but a map
   larger than one A3 sheet at map scale is clipped to its middle part; courses outside it stay on the overlay.
-- The program does not print. The editor has a read-only print preview of a course. To print, export a `.ppen` or IOF
-  XML and give it to freemapper-print (0.15.0 and later: `freemapper-print init DIR --map MAP --courses FILE`, then
-  `check DIR` and `export DIR`, one PDF per course). With the `.ppen` the sheet gets a description box and the print
-  scale of the file; IOF XML gives one layout at the map scale without a box and without marked legs. freemapper-print
-  skips courses with forks or loops, which courseplan does not build.
+- The program does not draw the print sheets; the installed freemapper-print (0.15.0 and later, optional) does.
+  `print PROJECT` (tool `print_courses`, the editor's "Print" button) writes `<name>.print/event.ppen`, lets freemapper-print
+  make `freemapper-print.toml` once and then write one PDF per course into `<name>.print/out/` (ADR 0104). The layout in
+  that toml belongs to freemapper-print and the person; courseplan never overwrites it, and `--reset-layout --yes` moves it
+  to `.old` and starts over. The command finds freemapper-print by `--print-bin`, `FREEMAPPER_PRINT`, `print_path` in
+  `settings.toml`, the program's folder and `PATH`; without it, tell the person to install it from
+  <https://github.com/HenryJobst/freemapper-print/releases/latest>. Score, team and relay courses are not printed, and
+  freemapper-print skips courses with forks or loops. The editor has a read-only print preview of a course; it is
+  courseplan's own drawing and does not know the print layout.
 - The route analysis is missing. The rule that the best route must not lead through an out-of-bounds area is not
   checked and shows among the rules that were not checked. A straight leg across such an area gets no finding: the
   line between controls is not the running route (ADR 0080). `check` does report a control that stands inside an
@@ -167,7 +171,7 @@ setting.
 
 If you can run commands on the person's computer (Claude Code, Codex and similar), use the command line. Each call
 is a blocking command, and you can chain a whole course into one shell call, so it takes few turns; through MCP
-every step is a tool turn that re-reads the whole context, and the schemas of about 55 tools sit in that context
+every step is a tool turn that re-reads the whole context, and the schemas of about 56 tools sit in that context
 as well. Use MCP only when you cannot run commands (see the next section).
 
 `freemapper-courseplan --help` lists the commands, `freemapper-courseplan <command> --help` their switches and
@@ -200,9 +204,11 @@ freemapper-courseplan check hall.courseplan.toml
 | `event set` | The date (`--date YYYY-MM-DD`) and the organizer (`--organizer TEXT`) of the event; `--no-date` and `--no-organizer` remove them. At least one option. `info` shows both; the IOF XML export writes them as `Event/StartTime/Date` and `Event/Organiser/Name` (only when set). Purple Pen has no field for them. |
 | `check` | Tests the courses; `--all` adds accepted findings, unmatched acceptances and skipped rules. |
 | `finding accept`, `finding remove` | Record or take back an intended exception (`--note` is required). |
+| `print` | PDFs through the installed freemapper-print: `print PROJECT [--course NAME] [--print-bin FILE] [--open] [--reset-layout --yes]`. Exit 0 when print exits 0, else 1. |
 | `export`, `import`, `sync` | IOF XML and Purple Pen. `sync --dry-run` shows the merge first; `--json` prints the result as JSON. |
 | `update` | Checks for a newer release and installs it (`--check`, `--yes`, `--version X.Y.Z`, `--rollback`, `--mode notify\|install\|off`); see Updating above. Exit code 10 with `--check` means an update exists. |
 | `edit` | Editor for the person (see below). |
+| `start` | Start page for the person: recent projects and a folder browser; a map gets its project file. The same happens when the program is started without a command on a console (stdin and stdout are terminals); a script gets the usage message. `--no-browser`, `--port N`. Do not start it for the person unless asked; it blocks like `edit` (ADR 0106). |
 
 The commands follow the tool names of the MCP section: `add_control` is `control add`, `set_leg` is `course leg`,
 and so on. The rules at the end of the MCP section apply here too: ask before `export` replaces a file (also
@@ -318,6 +324,7 @@ whole number.
 | `set_rule_profile` | `base`, `overlays?` | Sets the rule profile and overlays. |
 | `set_event_details` | `date?`, `organizer?`, `no_date?`, `no_organizer?` | Date as `YYYY-MM-DD` and organizer text of the event; give at least one, and never `date` with `no_date` or `organizer` with `no_organizer`. `event_info` returns both. |
 | `set_start_window` | `minutes?`, `no_start_window?` | Start window in minutes, or removes it. |
+| `print_courses` | `course?`, `open?`, `reset_layout?`, `yes?` | Prints the courses as PDF through the installed freemapper-print (0.15.0 or newer). Returns `pdfs`, `exit`, `notes`, `skipped`, `warnings`; an exit of print other than 0 is an error result that names the PDFs written before. Replaces only PDFs of the same names in `<name>.print/out/`. `reset_layout` with `yes` moves the layout file aside, only on the person's word. There is no `print_bin`: the tool uses the program the person set up, so an assistant cannot make it run another program. |
 | `export_iof_xml` | `path` | Writes IOF XML 3.0 CourseData (`.xml`). |
 | `export_score_csv`, `export_score_sheet` | `course`, `path` | CSV (`.csv`) or evaluation sheet (`.md`) of a score course. |
 | `export_ppen` | `path`, `new?` | Writes or patches a Purple Pen event (`.ppen`) and links the project to it. |
@@ -441,7 +448,8 @@ This section is for coding agents in a clone of the repository, not for using th
 
 - Build and check: `cargo build --release --locked`, `cargo fmt --all --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace --locked`. The toolchain is
-  pinned in `rust-toolchain.toml`.
+  pinned in `rust-toolchain.toml`. `scripts/e2e.sh` runs the browser tests of the editor (`tests/e2e/`, needs a freemapper-print in
+  `FREEMAPPER_PRINT`; ADR 0105).
 - The housekeeping gates: `scripts/check.sh` runs licence line, spelling, links, history, dependencies, action
   pins, ADR index and changelog pair; `scripts/check.sh doc coverage msrv` builds the workspace and checks
   rustdoc, line coverage and the MSRV. `scripts/check.sh sbom` compares `docs/sbom.cdx.json` (`sbom --fix`

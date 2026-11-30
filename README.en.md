@@ -6,13 +6,13 @@
 <!-- badges:start -->
 [![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-courseplan?label=version)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-courseplan/badges/downloads.en.json)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-courseplan?label=Commits)](https://github.com/HenryJobst/freemapper-courseplan/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-courseplan/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-courseplan/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-1436-blue)](docs/tests.json) [![Test budget](https://img.shields.io/badge/Test_budget-15_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-1511-blue)](docs/tests.json) [![Test budget](https://img.shields.io/badge/Test_budget-15_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
-[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-103-blue)](docs/adr/README.md) [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
+[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-106-blue)](docs/adr/README.md) [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
 
 <!-- claude-cost:start -->
-[![AI effort (Claude API): $618](https://img.shields.io/badge/AI%20effort%20%28Claude%20API%29-%24618-8A2BE2)](docs/ai-cost/history.csv)
+[![AI effort (Claude API): $668](https://img.shields.io/badge/AI%20effort%20%28Claude%20API%29-%24668-8A2BE2)](docs/ai-cost/history.csv)
 <!-- claude-cost:end -->
 
 <p align="center"><a href="examples/README.en.md"><img src="docs/manual/images/editor-overview-en.jpg" alt="The freemapper-courseplan editor with a course on the map Rummelsburger Bucht" width="760"></a><br><sub>The editor with a sprint course on the map "Rummelsburger Bucht" by Remo Madella (MOO Challenge Berlin 2025). Click to open the <a href="examples/README.en.md">examples</a>.</sub></p>
@@ -106,7 +106,7 @@ placed. `freemapper-courseplan info <project>` shows what the project holds, inc
 An AI assistant can do the same for you through the MCP server `freemapper-courseplan mcp`; chapter 3 of the
 [user manual](docs/manual/en.md#3-with-an-ai-assistant) explains how to set it up, and [`AGENTS.md`](AGENTS.md) tells the assistant
 how to install and use the program itself. The project file is TOML, and
-you can edit it by hand too. `import`, `export --ppen` and `sync` exchange events with Purple Pen. The program cannot edit team or relay courses yet. It does not print itself: [freemapper-print](https://github.com/HenryJobst/freemapper-print) does, from the Purple Pen file or the IOF XML ([manual](docs/manual/en.md#printing-with-freemapper-print)). It does not read forest maps in symbol sets other than ISOM 2017-2.
+you can edit it by hand too. `import`, `export --ppen` and `sync` exchange events with Purple Pen. The program cannot edit team or relay courses yet. It does not draw the print sheets itself: `print` lets the installed [freemapper-print](https://github.com/HenryJobst/freemapper-print) (0.15.0 and later, stays optional) write one PDF per course, from the command, the AI assistant and the editor ([manual](docs/manual/en.md#printing-with-freemapper-print), ADR 0104). It does not read forest maps in symbol sets other than ISOM 2017-2.
 
 A score course has controls with points, a time limit and a penalty per minute over it, and optionally mandatory
 links that the runner has to run directly after each other. The code carries the value: control 43 is worth 3
@@ -168,7 +168,7 @@ project now, field by field. A change on one side goes to the other. If both sid
 project. The AI assistant has the tools `sync_ppen` and `resolve_sync_conflict`. The editor has a conflict panel for it (Event
 menu). See chapter 9 of the [user manual](docs/manual/en.md#9-exchanging-with-purple-pen) and ADR 0040.
 
-`freemapper-courseplan edit <project>` starts the editor and shows the event in the browser: on the left the tree of
+Started without a command in a terminal, `freemapper-courseplan` opens a start page in the browser with the projects opened lately and a folder browser for maps and projects, as freemapper does for its area page (ADR 0106). `freemapper-courseplan edit <project>` starts the editor and shows the event in the browser: on the left the tree of
 courses, categories, controls and special objects, in the centre the selected course with circles, legs and numbers, on
 the right the properties. You place, move and delete controls, build courses and categories, bend and tape legs, drag
 or place control numbers, pick the description symbols of columns C to H and draw special objects with the mouse or the
@@ -178,7 +178,7 @@ under the editor, it refuses your change and loads the new state. The findings o
 note. The Event menu exports IOF XML and Purple Pen files, imports a Purple Pen file and syncs with the linked one; close
 the event in Purple Pen before you sync. The map is the real one, drawn as SVG by the renderer that freemapper-print
 uses too (freemapper-render). A map larger than one A3 sheet at map scale is clipped to its middle part, and the
-status bar says so. The "Print preview" button shows the selected course the way freemapper-print draws it, read-only and without the overlay (ADR 0057). The server listens on `127.0.0.1` only and needs an
+status bar says so. The "Print preview" button shows the selected course the way freemapper-print draws it, read-only and without the overlay (ADR 0057). "Print" and "Edit layout" call freemapper-print itself (ADR 0104). The server listens on `127.0.0.1` only and needs an
 access token in the address. See chapter 4 of the [user manual](docs/manual/en.md#4-the-editor) and ADR 0042,
 0043, 0047, 0048, 0049, 0051, 0052, 0053, 0054 and 0056.
 

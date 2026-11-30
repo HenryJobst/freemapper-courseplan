@@ -119,7 +119,7 @@ pub(crate) fn open_inputs(
 }
 
 /// The map of `file`, which must be an OOM file.
-fn read_oom(file: &ProjectFile) -> Result<MapDocument, ExportError> {
+pub(crate) fn read_oom(file: &ProjectFile) -> Result<MapDocument, ExportError> {
     let map_path = file.map_path();
     let is_oom = map_path
         .extension()

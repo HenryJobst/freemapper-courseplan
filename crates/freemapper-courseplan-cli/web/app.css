@@ -293,3 +293,12 @@ dialog button { font: inherit; }
 #pane-props[aria-busy="true"] { cursor: progress; }
 .banner-box span { white-space: pre-line; }
 #status-update[hidden] { display: none; }
+#print-dialog { max-width: 40rem; }
+#print-dialog ul { margin: 0.3rem 0; padding-left: 1.2rem; overflow-wrap: anywhere; }
+#print-notes { max-height: 14rem; overflow: auto; white-space: pre-wrap; background: var(--panel, transparent); border: 1px solid var(--line); padding: 0.4rem; }
+.start-main { max-width: 44rem; margin: 1.5rem auto; padding: 0 1rem; }
+.start-list { list-style: none; padding: 0; margin: 0.3rem 0 0.8rem; max-height: 22rem; overflow: auto; border: 1px solid var(--line); }
+.start-list li { padding: 0.15rem 0.4rem; overflow-wrap: anywhere; }
+.start-list button, .start-main button { font: inherit; }
+.start-kind { color: var(--muted, inherit); font-size: 0.9em; }
+.start-where code { overflow-wrap: anywhere; }
