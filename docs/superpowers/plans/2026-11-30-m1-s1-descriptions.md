@@ -22,7 +22,7 @@ Fluent catalogs, the editor's plain JS in `crates/freemapper-courseplan-cli/web/
 - `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` pass; `scripts/check.sh`
   gates pass (test count `docs/tests.json` via `scripts/check.sh tests --fix`).
 - Texts longer than a short phrase (changelog, manual, ADR) go through the `unslop` and `humanizer` skills.
-- ADR number for this slice: 0106. Changelog entries in `CHANGELOG.md` and `CHANGELOG.en.md` under Unreleased.
+- ADR number for this slice: 0107. Changelog entries in `CHANGELOG.md` and `CHANGELOG.en.md` under Unreleased.
 - Conventional Commits in English; work in `.worktrees/ppen-gaps-text` on branch `feat/ppen-gaps-text`; no force-push.
 - The `.ppen` is the interface to Purple Pen 4: a symbol stays in its column; a text is written as the writer of
   core does it, no extra normalisation.
@@ -127,12 +127,12 @@ Fluent catalogs, the editor's plain JS in `crates/freemapper-courseplan-cli/web/
 ### Task 7: Docs, ADR, changelog and the gates
 
 **Files:**
-- Modify: `docs/glossary.md` (rows "column F text", "start description"), `docs/adr/0106-text-of-column-f-and-descriptions-of-start-and-finish.md` (new) and `docs/adr/README.md`, `CHANGELOG.md`, `CHANGELOG.en.md`, `docs/manual/{de,en}.md` (sections "Control descriptions" and "Exchanging with Purple Pen": remove "column F text" and "descriptions on start and finish" from the lists of what does not arrive), `AGENTS.md` (CLI table, MCP table, "What does not arrive" lines), `README.md`/`README.en.md` (only if the status paragraph lists these as missing), `docs/superpowers/plans/2026-11-30-purple-pen-parity-roadmap.md` (A1, A2 done; H7 done, print branch merged), `docs/tests.json`
+- Modify: `docs/glossary.md` (rows "column F text", "start description"), `docs/adr/0107-text-of-column-f-and-descriptions-of-start-and-finish.md` (new) and `docs/adr/README.md`, `CHANGELOG.md`, `CHANGELOG.en.md`, `docs/manual/{de,en}.md` (sections "Control descriptions" and "Exchanging with Purple Pen": remove "column F text" and "descriptions on start and finish" from the lists of what does not arrive), `AGENTS.md` (CLI table, MCP table, "What does not arrive" lines), `README.md`/`README.en.md` (only if the status paragraph lists these as missing), `docs/superpowers/plans/2026-11-30-purple-pen-parity-roadmap.md` (A1, A2 done; H7 done, print branch merged), `docs/tests.json`
 
 - [ ] **Step 1: Write the ADR** (context: Purple Pen holds both, model dropped them; decision: `f_text` and per-special descriptions, validation rules, sync field; consequence: the notes disappear) and the glossary rows; run `unslop` and `humanizer` over the ADR, changelog and manual text.
 - [ ] **Step 2: Update** manual, AGENTS.md, changelogs (both languages equal), roadmap statuses.
 - [ ] **Step 3: Run the gates**: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `scripts/check.sh`, `scripts/check.sh tests --fix`; expect all exit 0.
-- [ ] **Step 4: Commit** `docs: ADR 0106 and manual for column F text and start/finish descriptions`.
+- [ ] **Step 4: Commit** `docs: ADR 0107 and manual for column F text and start/finish descriptions`.
 - [ ] **Step 5: Final review** of the branch by a fresh reviewer (`superpowers:requesting-code-review`); then merge `--no-ff` to `main`, `cargo clean` in worktree and main checkout, remove the worktree, push `main` to `origin` and `github` after the README check (project rules).
 
 ## Self-review
