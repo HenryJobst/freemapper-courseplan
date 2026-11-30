@@ -9,6 +9,8 @@ mod editor;
 mod export_cmd;
 mod import_cmd;
 mod mcp;
+#[allow(dead_code)] // until the print command (Task 3) uses it
+mod print;
 mod query_cmd;
 mod score_cmd;
 mod sync_cmd;
