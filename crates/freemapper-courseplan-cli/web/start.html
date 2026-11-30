@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-text="editor-start-page-title"></title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="assets/app.css">
+  <script type="module" src="assets/js/start.js"></script>
+</head>
+<body class="start">
+  <main class="start-main">
+    <h1 data-text="editor-start-title"></h1>
+    <p data-text="editor-start-intro"></p>
+    <section aria-labelledby="start-recent-title">
+      <h2 id="start-recent-title" data-text="editor-start-recent"></h2>
+      <ul id="start-recent" class="start-list"></ul>
+      <p id="start-recent-none" data-text="editor-start-recent-none" hidden></p>
+    </section>
+    <section aria-labelledby="start-browse-title">
+      <h2 id="start-browse-title" data-text="editor-start-browse"></h2>
+      <p class="start-where">
+        <button type="button" id="start-up" data-text="editor-start-up"></button>
+        <code id="start-dir"></code>
+      </p>
+      <ul id="start-list" class="start-list"></ul>
+      <p id="start-empty" data-text="editor-start-empty" hidden></p>
+      <p id="start-cut" data-text="editor-start-cut" hidden></p>
+    </section>
+    <p class="field-error" id="start-error" role="alert" hidden></p>
+    <p id="start-status" role="status"></p>
+    <p><button type="button" id="start-quit" data-text="editor-start-quit"></button></p>
+  </main>
+</body>
+</html>
