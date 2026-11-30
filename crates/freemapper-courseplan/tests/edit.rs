@@ -5,9 +5,9 @@
 use freemapper_courseplan::check::Place;
 use freemapper_courseplan::edit::*;
 use freemapper_courseplan_model::{
-    AcceptedFinding, Class, Control, ControlCode, ControlDescription, ControlKind, Course,
-    CourseControl, CourseKind, Event, EventMeta, FORMAT_VERSION, LegRef, MapPoint, ModelError,
-    NumberPlacement, ScoreControl, Sources, SpecialObject,
+    AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
+    Course, CourseControl, CourseKind, Event, EventMeta, FORMAT_VERSION, GapError, LegGap, LegRef,
+    MapPoint, ModelError, NumberPlacement, ScoreControl, Sources, SpecialObject,
 };
 
 fn code(s: &str) -> ControlCode {
@@ -2300,4 +2300,308 @@ fn unchanged_invalid_f_text_does_not_block_other_changes_of_a_special() {
         describe_special(&mut e, "F1", d),
         Err(EditError::BadColumnText { .. })
     ));
+}
+
+// ---- circle gaps and leg gaps ----
+
+fn cgap(start: f64, end: f64) -> CircleGap {
+    CircleGap { start, end }
+}
+
+fn lgap(from: f64, to: f64) -> LegGap {
+    LegGap { from, to }
+}
+
+/// The event with the controls 31, 32, 33 on a line, 20 mm apart, and start (0, 0), finish (1, 1).
+fn gap_event() -> Event {
+    let mut e = event();
+    for (i, c) in e.controls.iter_mut().enumerate() {
+        c.map_mm = pt(20.0 * (i as f64 + 1.0), 10.0);
+    }
+    e
+}
+
+fn controls_of<'a>(e: &'a Event, name: &str) -> &'a Vec<CourseControl> {
+    match &e.courses.iter().find(|c| c.name == name).unwrap().kind {
+        CourseKind::Individual { controls } => controls,
+        _ => panic!("not individual"),
+    }
+}
+
+fn course_of<'a>(e: &'a Event, name: &str) -> &'a Course {
+    e.courses.iter().find(|c| c.name == name).unwrap()
+}
+
+#[test]
+fn circle_gaps_are_stored_normalised() {
+    let mut e = gap_event();
+    let gaps = vec![cgap(100.0, 120.0), cgap(-30.0, 30.004), cgap(110.0, 150.0)];
+    set_circle_gaps(&mut e, 10_000, "A", CircleSite::Control(0), gaps, false).unwrap();
+    assert_eq!(
+        controls_of(&e, "A")[0].circle_gaps,
+        [cgap(100.0, 150.0), cgap(330.0, 390.0)]
+    );
+}
+
+#[test]
+fn empty_list_clears_circle_gaps() {
+    let mut e = gap_event();
+    set_circle_gaps(
+        &mut e,
+        10_000,
+        "A",
+        CircleSite::Control(1),
+        vec![cgap(0.0, 10.0)],
+        false,
+    )
+    .unwrap();
+    set_circle_gaps(&mut e, 10_000, "A", CircleSite::Control(1), vec![], false).unwrap();
+    assert!(controls_of(&e, "A")[1].circle_gaps.is_empty());
+}
+
+#[test]
+fn circle_gaps_on_a_crossing_point_are_refused() {
+    let mut e = gap_event();
+    e.controls[0].kind = ControlKind::CrossingPoint;
+    let before = e.clone();
+    let err = set_circle_gaps(
+        &mut e,
+        10_000,
+        "A",
+        CircleSite::Control(0),
+        vec![cgap(0.0, 10.0)],
+        false,
+    )
+    .unwrap_err();
+    assert_eq!(
+        err,
+        EditError::NoCircleGaps {
+            code: "31".to_owned()
+        }
+    );
+    assert_eq!(e, before);
+}
+
+#[test]
+fn circle_gaps_on_a_score_course_are_refused() {
+    let mut e = gap_event();
+    e.courses.push(course(
+        "S",
+        CourseKind::Score {
+            time_limit_min: 60,
+            penalty_per_min: None,
+            controls: vec![ScoreControl {
+                code: code("32"),
+                value: 10,
+            }],
+            links: vec![],
+        },
+    ));
+    let err = set_circle_gaps(
+        &mut e,
+        10_000,
+        "S",
+        CircleSite::Finish,
+        vec![cgap(0.0, 10.0)],
+        false,
+    )
+    .unwrap_err();
+    assert!(matches!(err, EditError::ScoreCourse { .. }));
+}
+
+#[test]
+fn circle_gap_index_beyond_the_course_is_bad_index() {
+    let mut e = gap_event();
+    let err = set_circle_gaps(
+        &mut e,
+        10_000,
+        "A",
+        CircleSite::Control(2),
+        vec![cgap(0.0, 10.0)],
+        false,
+    )
+    .unwrap_err();
+    assert!(matches!(err, EditError::BadIndex { index: 2, .. }));
+}
+
+#[test]
+fn same_scale_copies_to_the_other_courses_at_that_scale() {
+    let mut e = gap_event();
+    e.courses.push(course("C", individual(&["32", "31", "31"])));
+    let gaps = vec![cgap(10.0, 40.0)];
+    set_circle_gaps(
+        &mut e,
+        10_000,
+        "A",
+        CircleSite::Control(0),
+        gaps.clone(),
+        true,
+    )
+    .unwrap();
+    assert_eq!(controls_of(&e, "A")[0].circle_gaps, gaps);
+    assert!(controls_of(&e, "A")[1].circle_gaps.is_empty());
+    let c = controls_of(&e, "C");
+    assert!(c[0].circle_gaps.is_empty());
+    assert_eq!(c[1].circle_gaps, gaps);
+    assert_eq!(c[2].circle_gaps, gaps);
+    // B never visits 31.
+    assert!(
+        controls_of(&e, "B")
+            .iter()
+            .all(|c| c.circle_gaps.is_empty())
+    );
+    assert_eq!(
+        same_scale_courses(&e, 10_000, "A", CircleSite::Control(0)).unwrap(),
+        ["C".to_owned()]
+    );
+}
+
+#[test]
+fn same_scale_leaves_courses_at_another_scale_alone() {
+    let mut e = gap_event();
+    e.courses.push(course("C", individual(&["31"])));
+    e.courses[2].planned_print_scale = Some(5_000);
+    set_circle_gaps(
+        &mut e,
+        10_000,
+        "A",
+        CircleSite::Control(0),
+        vec![cgap(10.0, 40.0)],
+        true,
+    )
+    .unwrap();
+    assert!(controls_of(&e, "C")[0].circle_gaps.is_empty());
+    // The same courses at one scale once the map scale matches the plan scale of C.
+    set_circle_gaps(
+        &mut e,
+        5_000,
+        "A",
+        CircleSite::Control(0),
+        vec![cgap(10.0, 40.0)],
+        true,
+    )
+    .unwrap();
+    assert_eq!(controls_of(&e, "C")[0].circle_gaps, [cgap(10.0, 40.0)]);
+}
+
+#[test]
+fn finish_gaps_go_to_the_course() {
+    let mut e = gap_event();
+    set_circle_gaps(
+        &mut e,
+        10_000,
+        "A",
+        CircleSite::Finish,
+        vec![cgap(350.0, 370.0)],
+        true,
+    )
+    .unwrap();
+    assert_eq!(course_of(&e, "A").finish_circle_gaps, [cgap(350.0, 370.0)]);
+    // B ends at the same finish at the same scale.
+    assert_eq!(course_of(&e, "B").finish_circle_gaps, [cgap(350.0, 370.0)]);
+}
+
+#[test]
+fn leg_gaps_are_stored_normalised_against_the_leg_length() {
+    let mut e = gap_event();
+    // The leg from 31 to 32 is 20 mm long.
+    set_leg_gaps(
+        &mut e,
+        "A",
+        LegStart::After(0),
+        vec![lgap(8.0, 12.0), lgap(2.0, 9.0), lgap(15.0, 20.0)],
+    )
+    .unwrap();
+    assert_eq!(
+        controls_of(&e, "A")[0].leg_gaps,
+        [lgap(2.0, 12.0), lgap(15.0, 20.0)]
+    );
+    // The leg from the start to 31 runs from (0, 0) to (20, 10).
+    set_leg_gaps(&mut e, "A", LegStart::Start, vec![lgap(1.0, 3.0)]).unwrap();
+    assert_eq!(course_of(&e, "A").start_leg_gaps, [lgap(1.0, 3.0)]);
+}
+
+#[test]
+fn leg_gap_beyond_the_leg_is_refused() {
+    let mut e = gap_event();
+    let err = set_leg_gaps(&mut e, "A", LegStart::After(0), vec![lgap(15.0, 20.5)]).unwrap_err();
+    assert!(matches!(
+        err,
+        EditError::BadGap {
+            reason: GapError::BeyondLeg { .. },
+            ..
+        }
+    ));
+}
+
+#[test]
+fn leg_gaps_survive_set_leg() {
+    let mut e = gap_event();
+    set_leg_gaps(&mut e, "A", LegStart::After(0), vec![lgap(2.0, 5.0)]).unwrap();
+    set_leg(
+        &mut e,
+        extent(),
+        "A",
+        LegStart::After(0),
+        vec![pt(30.0, 12.0)],
+        false,
+    )
+    .unwrap();
+    assert_eq!(controls_of(&e, "A")[0].leg_gaps, [lgap(2.0, 5.0)]);
+}
+
+#[test]
+fn leg_gaps_are_cleared_when_the_leg_runs_to_another_stop() {
+    let mut e = gap_event();
+    set_leg_gaps(&mut e, "A", LegStart::After(0), vec![lgap(2.0, 5.0)]).unwrap();
+    let edit = set_course_controls(&mut e, "A", &[code("31"), code("33")]).unwrap();
+    assert_eq!(edit.cleared, [leg("A", 1)]);
+    assert!(controls_of(&e, "A")[0].leg_gaps.is_empty());
+    // A leg that keeps its next stop keeps its gaps.
+    set_leg_gaps(&mut e, "A", LegStart::After(0), vec![lgap(2.0, 5.0)]).unwrap();
+    let edit = set_course_controls(&mut e, "A", &[code("31"), code("33")]).unwrap();
+    assert!(edit.cleared.is_empty());
+    assert_eq!(controls_of(&e, "A")[0].leg_gaps, [lgap(2.0, 5.0)]);
+}
+
+#[test]
+fn circle_gaps_stay_with_the_control_visit_when_the_order_changes() {
+    let mut e = gap_event();
+    set_circle_gaps(
+        &mut e,
+        10_000,
+        "A",
+        CircleSite::Control(0),
+        vec![cgap(10.0, 40.0)],
+        false,
+    )
+    .unwrap();
+    set_course_controls(&mut e, "A", &[code("32"), code("31")]).unwrap();
+    assert!(controls_of(&e, "A")[0].circle_gaps.is_empty());
+    assert_eq!(controls_of(&e, "A")[1].circle_gaps, [cgap(10.0, 40.0)]);
+}
+
+#[test]
+fn refused_gap_edit_leaves_the_event_unchanged() {
+    let mut e = gap_event();
+    let before = e.clone();
+    let err = set_circle_gaps(
+        &mut e,
+        10_000,
+        "A",
+        CircleSite::Control(0),
+        vec![cgap(40.0, 40.0)],
+        true,
+    )
+    .unwrap_err();
+    assert_eq!(
+        err,
+        EditError::BadGap {
+            course: "A".to_owned(),
+            reason: GapError::Empty
+        }
+    );
+    assert_eq!(e, before);
+    assert!(set_leg_gaps(&mut e, "A", LegStart::After(0), vec![lgap(5.0, 1.0)]).is_err());
+    assert_eq!(e, before);
 }

@@ -961,6 +961,17 @@ impl Localize for EditError {
                 "error-edit-too-many-bends",
                 &[("course", v(course)), ("limit", v(limit))],
             ),
+            EditError::BadGap { course, reason } => text(
+                lang,
+                "error-gap",
+                &[
+                    ("course", v(course)),
+                    ("reason", v(gap_reason(lang, reason))),
+                ],
+            ),
+            EditError::NoCircleGaps { code } => {
+                text(lang, "error-no-circle-gaps", &[("code", v(code))])
+            }
             EditError::BlankOrganizer => text(lang, "error-edit-blank-organizer", &[]),
             EditError::BlankRuleCategory { class } => text(
                 lang,
@@ -1936,6 +1947,11 @@ mod tests {
                 limit: 200,
             },
             EditError::BlankOrganizer,
+            EditError::BadGap {
+                course: s("A"),
+                reason: GapError::Empty,
+            },
+            EditError::NoCircleGaps { code: s("31") },
             EditError::BlankRuleCategory { class: s("H21") },
             EditError::BadSymbol {
                 column: 'D',
