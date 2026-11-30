@@ -294,6 +294,23 @@ bend and tape legs, place control numbers, draw special objects, choose control 
 The map under the courses is the real one. The editor runs the check as you work and shows its findings. Export,
 import and sync with Purple Pen are in the Event menu.
 
+### The start page
+
+Start the program without a command in a terminal (or double-click it, where the system opens a terminal for it):
+
+```sh
+freemapper-courseplan
+```
+
+The browser opens a page with the projects you opened lately and a folder browser. It starts in your documents folder and
+shows folders, maps (`.omap`, `.xmap`) and projects (`.courseplan.toml`). Click a project to open it in the editor. Click a
+map and courseplan makes the project file `<name>.courseplan.toml` next to it, as `init` does, and opens the editor; a
+project file that already exists is opened and never overwritten. "Quit" on the page ends the program, and so does Ctrl+C.
+
+Scripts and assistants get the usage message instead, because the page only opens on a console. `freemapper-courseplan
+start` opens it from anywhere; `--no-browser` prints the address only, and `--port N` fixes the port. The decisions are
+in ADR 0106.
+
 ### Starting it
 
 ```sh

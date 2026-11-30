@@ -149,3 +149,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0103](0103-issues-of-users-are-labelled.md) | Issues of users are labelled | Accepted | 2026-11-22 |
 | [0104](0104-printing-calls-freemapper-print.md) | Printing calls freemapper-print | Accepted | 2026-11-30 |
 | [0105](0105-end-to-end-tests-in-a-real-browser.md) | End-to-end tests of the editor run in a real browser | Accepted | 2026-11-30 |
+| [0106](0106-start-page-for-a-call-without-a-command.md) | A call without a command opens the start page | Accepted | 2026-11-30 |

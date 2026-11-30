@@ -1842,3 +1842,4 @@ error-start-missing = { $path } does not exist or is not a file
 error-start-kind = { $path } is neither a map (.omap, .xmap) nor a project (.courseplan.toml)
 error-start-folder = The folder { $path } cannot be read: { $reason }
 cli-help-start = Open the start page in the browser: recent projects and a folder browser for maps and projects. Running the program without a command on a console does the same
+cli-start-stop-hint = The start page is running. End it with Ctrl+C or with "Quit" on the page.

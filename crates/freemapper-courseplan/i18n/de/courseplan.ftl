@@ -1837,3 +1837,4 @@ error-start-missing = { $path } gibt es nicht oder es ist keine Datei
 error-start-kind = { $path } ist weder eine Karte (.omap, .xmap) noch ein Projekt (.courseplan.toml)
 error-start-folder = Der Ordner { $path } lässt sich nicht lesen: { $reason }
 cli-help-start = Die Startseite im Browser öffnen: zuletzt benutzte Projekte und ein Ordner-Browser für Karten und Projekte. Das Programm ohne Befehl auf einer Konsole zu starten tut dasselbe
+cli-start-stop-hint = Die Startseite läuft. Beende sie mit Strg+C oder mit „Beenden“ auf der Seite.

@@ -208,6 +208,7 @@ freemapper-courseplan check hall.courseplan.toml
 | `export`, `import`, `sync` | IOF XML and Purple Pen. `sync --dry-run` shows the merge first; `--json` prints the result as JSON. |
 | `update` | Checks for a newer release and installs it (`--check`, `--yes`, `--version X.Y.Z`, `--rollback`, `--mode notify\|install\|off`); see Updating above. Exit code 10 with `--check` means an update exists. |
 | `edit` | Editor for the person (see below). |
+| `start` | Start page for the person: recent projects and a folder browser; a map gets its project file. The same happens when the program is started without a command on a console (stdin and stdout are terminals); a script gets the usage message. `--no-browser`, `--port N`. Do not start it for the person unless asked; it blocks like `edit` (ADR 0106). |
 
 The commands follow the tool names of the MCP section: `add_control` is `control add`, `set_leg` is `course leg`,
 and so on. The rules at the end of the MCP section apply here too: ask before `export` replaces a file (also

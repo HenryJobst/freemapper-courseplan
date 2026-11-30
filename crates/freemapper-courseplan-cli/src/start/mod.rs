@@ -309,7 +309,7 @@ pub fn run(lang: Lang, start: BareStart) -> Result<(), String> {
                 )
             );
         }
-        eprintln!("{}", text(&lang, "cli-edit-stop-hint", &[]));
+        eprintln!("{}", text(&lang, "cli-start-stop-hint", &[]));
         let result = wait_for_end(&lang, server, stop, others).await;
         if let Ok(from_state) = state.prints.lock()
             && let Ok(mut all) = kill.lock()
