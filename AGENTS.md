@@ -55,6 +55,11 @@ Tell the person these limits before you start:
   `set_score_settings` and the Score settings panel change them. A manual course may deviate; change a setting only when
   the person asks.
 - The score extension in the IOF XML (time limit, penalty, links, in the namespace `https://github.com/HenryJobst/freemapper-courseplan/ns/score/1`) is not tried in OE or any other reader; a strict reader may ignore it. The `Score` values are standard.
+- Circle gaps and leg gaps are manual only. Gaps that Purple Pen computes itself when it draws (a leg crosses a later
+  leg, circles touch) are not stored. The gaps of a leg that runs across a map exchange do not arrive from Purple
+  Pen (a note says so) and stay in the `.ppen` while the project leaves that leg alone. Purple Pen shares circle
+  gaps of a control between the courses at one print scale; the project keeps them per course, so use `--same-scale`
+  or `same_scale`, or the Purple Pen export refuses courses that disagree. `check` ignores gaps.
 - The IOF XML export has not been tried in OE, because nobody on the project has OE. The Purple Pen export opens in
   Purple Pen 4.0 (checked once by the author).
 - Purple Pen must be closed for the event before a `sync`, and opened again afterwards. Otherwise Purple Pen may
@@ -171,7 +176,7 @@ setting.
 
 If you can run commands on the person's computer (Claude Code, Codex and similar), use the command line. Each call
 is a blocking command, and you can chain a whole course into one shell call, so it takes few turns; through MCP
-every step is a tool turn that re-reads the whole context, and the schemas of about 57 tools sit in that context
+every step is a tool turn that re-reads the whole context, and the schemas of about 59 tools sit in that context
 as well. Use MCP only when you cannot run commands (see the next section).
 
 `freemapper-courseplan --help` lists the commands, `freemapper-courseplan <command> --help` their switches and
@@ -195,7 +200,7 @@ freemapper-courseplan check hall.courseplan.toml
 | `info <PROJECT>` | Summary of the project: counts, and per course controls, length and climb (a score course: controls, points, time limit). |
 | `list controls\|courses\|specials\|classes` | The details as a table; `--json` gives the MCP answer. |
 | `map extent`, `map near --at X,Y --radius MM` | Extent, scale and kind of the map; the map objects near a point (`--limit`, `--json`). |
-| `control`, `special`, `class`, `course` | Add, change and remove controls, special objects, classes and courses; `control describe` sets description symbols and the text of column F (`--f-text TEXT`, `--clear-f-text`), `special describe` does the same for a start (all six columns) or a finish (column C with the IOF 2024 ids 16.3, 16.1, 16.2); `course numbers` places the control numbers; `course add --kind score --time-limit N [--penalty N]` adds a score course. Positions are `--at X,Y` in map millimetres. |
+| `control`, `special`, `class`, `course` | Add, change and remove controls, special objects, classes and courses; `control describe` sets description symbols and the text of column F (`--f-text TEXT`, `--clear-f-text`), `special describe` does the same for a start (all six columns) or a finish (column C with the IOF 2024 ids 16.3, 16.1, 16.2); `course numbers` places the control numbers; `course gap NAME` sets circle gaps (`--control N`, `--finish`) or leg gaps (`--leg-after N`, `--leg-from-start`) from `--range A,B` (repeatable; circle in degrees clockwise from east, leg in map millimetres from the centre of the first control) or `--clear`, and `--same-scale` gives circle gaps to the courses at the same print scale; `course add --kind score --time-limit N [--penalty N]` adds a score course. Positions are `--at X,Y` in map millimetres. |
 | `score controls`, `score value`, `score link add\|remove`, `score settings`, `score course set` | Edit score courses: controls as `31,42=2` (the code carries the value), the value of one control, mandatory links, the event's score settings (`--value-max`, `--good-pace`, `--very-good-pace`, `--good-band`, `--very-good-band`, `--band-tolerance`, `--mix-hard`, `--seed`, `--dead-end-max`, `--start-finish-max`, `--map-margin`), time limit and penalty (`--no-penalty` restores the default). Each takes `--json`. |
 | `score reject`, `score unreject` | `reject --at X,Y` leaves a candidate site out of every later `suggest` and `draft`; the position is stored in the project file (`rejected_sites`) and a site within 3 m counts as the same. `unreject --at X,Y` takes it back. Use them when the person says a site is wrong; never reject on your own. Each takes `--json`. |
 | `score suggest`, `score draft`, `score length` | `suggest` ranks control sites by route choice (`--limit`, `--min-distance MM`, `--course NAME` for the start and finish of a score course, `--start`, `--finish`) and writes nothing. `draft NAME --time-limit MIN` works out a set of controls with codes so that both runner profiles reach the target length bands, within a tolerance; it writes only with `--apply`, then creates the score course or replaces the controls of an existing one. `--link "X,Y;X,Y"` (repeatable) names two candidate positions to run one after the other. A draft that misses a band beyond the tolerance exits with 1 and names each miss and what would help; one near the target exits with 0 and names the deviation. `length NAME` analyses an existing course and changes nothing. Each takes `--json`. |
@@ -306,6 +311,8 @@ whole number.
 | `rename_course` | `from`, `to` | Renames a course. |
 | `set_course_controls` | `name`, `codes` | Replaces the controls in running order. |
 | `set_leg` | `name`, `from_start?`, `after?`, `bends?`, `taped?` | Bends and marked-route flag of one leg: give `from_start` or `after`. |
+| `set_circle_gaps` | `name`, `control?`, `finish?`, `gaps`, `same_scale?` | Circle gaps of the control at a position (counted from 1 as on the map, crossing points included; a crossing point takes none) or of the finish (`finish: true`). `gaps` is a list of `{start, end}` in degrees, clockwise from east; an empty list clears. `same_scale` gives the ranges to every other individual course at the same print scale that visits the control or ends at the finish. |
+| `set_leg_gaps` | `name`, `from_start?`, `after?`, `gaps` | Gaps of one leg: give `from_start` or `after`. `gaps` is a list of `{from, to}` in map millimetres along the leg from the centre of its first control; an empty list clears. |
 | `set_course_details` | `name`, `classes?`, `climb_m?`, `no_climb?`, `print_scale?`, `no_print_scale?` | Changes classes, climb, print scale; works on score courses too. |
 | `add_score_course` | `name`, `start`, `finish`, `time_limit_min`, `penalty_per_min?` | Adds a score course without controls. Without `penalty_per_min` the course stores none and the penalty defaults to the highest control value of the course, at least `value_max`; answers give `penalty_is_default`. |
 | `set_score_controls` | `name`, `controls` | Replaces the controls: a list of `{code, value?}`. Without `value` the code gives it (second digit of a two-digit code, last digit of a longer one); a different value is refused. |

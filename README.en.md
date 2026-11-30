@@ -6,7 +6,7 @@
 <!-- badges:start -->
 [![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-courseplan?label=version)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-courseplan/badges/downloads.en.json)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-courseplan?label=Commits)](https://github.com/HenryJobst/freemapper-courseplan/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-courseplan/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-courseplan/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-1543-blue)](docs/tests.json) [![Test budget](https://img.shields.io/badge/Test_budget-15_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-1632-blue)](docs/tests.json) [![Test budget](https://img.shields.io/badge/Test_budget-15_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
 [![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-107-blue)](docs/adr/README.md) [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
@@ -146,15 +146,15 @@ latitude and longitude (ADR 0039). Taped legs are not written yet, and team and 
 [user manual](docs/manual/en.md#10-handing-on-iof-xml-for-oe) has the details.
 
 `freemapper-courseplan init <map> --ppen <file>` and `freemapper-courseplan import <project> --ppen <file>`
-take over controls, descriptions, courses, bends, marked routes, number positions and special objects from a Purple Pen event
-drawn for the same map; the AI assistant has the tool `import_ppen`. What the model cannot hold, such as variations,
-score courses or gaps, the program names in a note. `import` replaces a project that already has content only with
+take over controls, descriptions, courses, bends, marked routes, gaps in circles and legs, number positions and special objects from a Purple Pen event
+drawn for the same map; the AI assistant has the tool `import_ppen`. What the model cannot hold, such as variations or
+score courses, the program names in a note. `import` replaces a project that already has content only with
 `--replace`; classes and accepted findings stay. Chapter 9 of the
 [user manual](docs/manual/en.md#9-exchanging-with-purple-pen) explains it.
 
 `freemapper-courseplan export <project> --ppen <file>` writes the individual courses as a Purple Pen event (score courses are left out, with a note); the AI
 assistant has the tool `export_ppen`. It changes an existing file in place and leaves alone what the project does not
-know, such as circle gaps or map exchange; with `--new` it writes the file from scratch. It never deletes anything and
+know, such as map exchange; with `--new` it writes the file from scratch. It never deletes anything and
 reports what is in the file but not in the project. The writer is `freemapper-course` in freemapper-core. The example
 [`rummelsburg-sprint.ppen`](examples/rummelsburger-bucht/rummelsburg-sprint.ppen) is such an export. **This file has
 not been opened in Purple Pen yet.** An export of an earlier example (Lübeck old town) opened in Purple Pen 4.0 without
