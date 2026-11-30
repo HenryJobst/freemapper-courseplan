@@ -81,8 +81,9 @@ case "$1" in
     printf '%s\n' {stderr} >&2
     exit {export_exit};;
   edit)
+    echo $$ > "$here/edit.pid"
     printf '%s\n' {edit_line}
-    sleep 60;;
+    exec sleep 60;;
 esac
 exit 2
 "#,

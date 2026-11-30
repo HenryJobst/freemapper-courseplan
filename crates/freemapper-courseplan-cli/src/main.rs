@@ -919,6 +919,11 @@ mod tests {
         ("editor/api.rs", include_str!("editor/api.rs")),
         ("editor/exchange.rs", include_str!("editor/exchange.rs")),
         ("editor/sync_panel.rs", include_str!("editor/sync_panel.rs")),
+        ("editor/print_api.rs", include_str!("editor/print_api.rs")),
+        (
+            "print/editor_child.rs",
+            include_str!("print/editor_child.rs"),
+        ),
         ("editor/history.rs", include_str!("editor/history.rs")),
         ("editor/overlay.rs", include_str!("editor/overlay.rs")),
         (

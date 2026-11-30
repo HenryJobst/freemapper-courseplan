@@ -4,6 +4,7 @@
 //! `docs/superpowers/specs/2026-11-30-print-integration-design.md`). courseplan writes the event file,
 //! print owns the layout and the PDFs.
 
+pub mod editor_child;
 pub mod layout;
 pub mod locate;
 
@@ -12,9 +13,10 @@ use std::process::Command;
 use std::time::{Duration, SystemTime};
 
 use freemapper_courseplan::map::map_kind_for_file;
+use freemapper_courseplan::omap::OmapError;
 use freemapper_courseplan::rules::print_scale_of;
 use freemapper_courseplan::text::{FluentValue, Lang, Localize, text};
-use freemapper_courseplan_model::{CourseKind, ProjectFile, write_atomic};
+use freemapper_courseplan_model::{CourseKind, ProjectError, ProjectFile, write_atomic};
 
 use crate::edit_cmd::map_load_error;
 use crate::export_cmd::{ExportError, ppen_download_text, read_oom};
@@ -42,10 +44,13 @@ pub enum PrintError {
     UnknownCourse(String),
     /// `--reset-layout` without `--yes`.
     ResetNeedsYes,
-    /// The project or the map could not be read; the text is ready for the person.
-    Project(String),
+    /// The project or the map could not be read. The caller words it, so a server can keep the file's
+    /// text out of its answer (see `PrintError::message_with`).
+    Load(Load),
     /// A file or folder of the print folder could not be written, or print could not be started.
     Io(String),
+    /// `freemapper-print edit` printed no address within the time allowed.
+    EditorNoAddress,
     /// `freemapper-print init` failed.
     Init {
         exit: i32,
@@ -54,11 +59,50 @@ pub enum PrintError {
     },
 }
 
+/// The error of reading the project or its map, kept raw until a caller words it. Two of them are never
+/// equal, so tests compare the other variants and match this one.
+#[derive(Debug)]
+pub enum Load {
+    Project(ProjectError),
+    Export(ExportError),
+}
+
+impl PartialEq for Load {
+    fn eq(&self, _: &Self) -> bool {
+        false
+    }
+}
+
+impl Eq for Load {}
+
 impl PrintError {
     /// The text for the person, one sentence (print's own text of a failed `init` follows it).
-    pub fn message(&self, lang: &Lang) -> String {
+    pub fn message(self, lang: &Lang) -> String {
+        self.message_with(
+            lang,
+            |e| e.localize(lang),
+            |path, e| map_load_error(lang, path, e),
+        )
+    }
+
+    /// Like `message`, with the wording of project and map errors in the caller's hands.
+    pub fn message_with(
+        self,
+        lang: &Lang,
+        project: impl FnOnce(ProjectError) -> String,
+        map: impl FnOnce(&Path, OmapError) -> String,
+    ) -> String {
         let path = |p: &Path| FluentValue::from(p.display().to_string());
-        match self {
+        match &self {
+            PrintError::Load(_) => {
+                let PrintError::Load(load) = self else {
+                    unreachable!()
+                };
+                match load {
+                    Load::Project(e) => project(e),
+                    Load::Export(e) => e.message(lang, project, map),
+                }
+            }
             PrintError::NotFound => text(
                 lang,
                 "print-not-found",
@@ -87,7 +131,8 @@ impl PrintError {
                 &[("course", FluentValue::from(name.clone()))],
             ),
             PrintError::ResetNeedsYes => text(lang, "print-reset-needs-yes", &[]),
-            PrintError::Project(message) | PrintError::Io(message) => message.clone(),
+            PrintError::EditorNoAddress => text(lang, "print-editor-no-address", &[]),
+            PrintError::Io(message) => message.clone(),
             PrintError::Init {
                 exit,
                 stdout,
@@ -137,23 +182,27 @@ fn io_error(what: &Path, error: impl std::fmt::Display) -> PrintError {
     PrintError::Io(format!("{}: {error}", what.display()))
 }
 
-/// Writes `<name>.print/event.ppen`, runs `init` when `freemapper-print.toml` is missing and then
-/// `export`. Blocks until print is done.
-pub fn run(opts: &PrintOptions) -> Result<RunReport, PrintError> {
+/// What `prepare` leaves behind for the run or for the layout editor.
+pub struct Prepared {
+    pub dir: PathBuf,
+    pub layout_file: PathBuf,
+    /// The print scales of the courses that will be printed.
+    pub scales: Vec<u32>,
+    /// Courses left out of the event file, as name and kind.
+    pub skipped: Vec<(String, String)>,
+}
+
+/// Writes `<name>.print/event.ppen` and runs `init` when `freemapper-print.toml` is missing (or was
+/// moved aside by `reset_layout`). Blocks until print's `init` is done.
+pub fn prepare(opts: &PrintOptions) -> Result<Prepared, PrintError> {
     let lang = &opts.lang;
     let lang_code = lang.code().to_string();
     if opts.reset_layout && !opts.yes {
         return Err(PrintError::ResetNeedsYes);
     }
     let project = std::path::absolute(&opts.project).map_err(|e| io_error(&opts.project, e))?;
-    let load_error = |e: ExportError| {
-        PrintError::Project(e.message(
-            lang,
-            |e| e.localize(lang),
-            |p, e| map_load_error(lang, p, e),
-        ))
-    };
-    let file = ProjectFile::load(&project).map_err(|e| PrintError::Project(e.localize(lang)))?;
+    let load_error = |e: ExportError| PrintError::Load(Load::Export(e));
+    let file = ProjectFile::load(&project).map_err(|e| PrintError::Load(Load::Project(e)))?;
     let doc = read_oom(&file).map_err(load_error)?;
     let kind = map_kind_for_file(&doc, &file.map_path());
     let map_scale = doc.georef.scale_denominator;
@@ -220,6 +269,25 @@ pub fn run(opts: &PrintOptions) -> Result<RunReport, PrintError> {
             });
         }
     }
+    Ok(Prepared {
+        dir,
+        layout_file,
+        scales,
+        skipped,
+    })
+}
+
+/// Writes `<name>.print/event.ppen`, runs `init` when `freemapper-print.toml` is missing and then
+/// `export`. Blocks until print is done.
+pub fn run(opts: &PrintOptions) -> Result<RunReport, PrintError> {
+    let lang = &opts.lang;
+    let lang_code = lang.code().to_string();
+    let Prepared {
+        dir,
+        layout_file,
+        scales,
+        skipped,
+    } = prepare(opts)?;
 
     // Some file systems keep whole seconds, so a PDF written in the first second would look older.
     let began = SystemTime::now();

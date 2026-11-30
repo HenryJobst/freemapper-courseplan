@@ -2040,6 +2040,13 @@ impl CoursePlanServer {
         let project = resolve_project(&self.lang, &req.project)?;
         let program =
             crate::print::locate::find_program(None).map_err(|e| e.message(&self.lang))?;
+        let worded = |e: crate::print::PrintError| {
+            e.message_with(
+                &self.lang,
+                |e| project_error(&self.lang, e),
+                |p, e| map_error(&self.lang, p, e),
+            )
+        };
         let report = crate::print::run(&crate::print::PrintOptions {
             project,
             course: req.course.map(|n| n.0),
@@ -2048,7 +2055,7 @@ impl CoursePlanServer {
             reset_layout: false,
             yes: false,
         })
-        .map_err(|e| e.message(&self.lang))?;
+        .map_err(worded)?;
         let mut notes = report.stdout.clone();
         if !report.stderr.trim().is_empty() {
             notes.push('\n');

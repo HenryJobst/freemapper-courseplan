@@ -22,9 +22,12 @@ pub(crate) fn print(
     reset_layout: bool,
     yes: bool,
 ) -> Result<(), Failure> {
-    let failed = |e: PrintError| match e {
-        PrintError::ResetNeedsYes => Failure::Usage(e.message(lang)),
-        other => Failure::Error(other.message(lang)),
+    let failed = |e: PrintError| {
+        if e == PrintError::ResetNeedsYes {
+            Failure::Usage(e.message(lang))
+        } else {
+            Failure::Error(e.message(lang))
+        }
     };
     if reset_layout && !yes {
         return Err(failed(PrintError::ResetNeedsYes));

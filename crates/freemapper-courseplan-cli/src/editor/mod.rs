@@ -34,6 +34,7 @@ mod exchange;
 mod history;
 mod map_view;
 mod overlay;
+mod print_api;
 mod print_layer;
 mod render_map;
 mod symbols;
@@ -70,6 +71,8 @@ pub(crate) struct EditorState {
     pub history: history::UndoHistory,
     /// The MCP tools, which are the editor's operations.
     pub server: CoursePlanServer,
+    /// The print run and the layout editor of freemapper-print; outside the lock's work, see `print_api`.
+    pub print: Arc<print_api::PrintState>,
     /// The last check result, keyed by the project revision and the map stamp it was made from.
     pub checked: Option<(String, Arc<serde_json::Value>)>,
 }
@@ -86,6 +89,7 @@ impl EditorState {
             history: history::UndoHistory::default(),
             server: CoursePlanServer::new(lang.clone()),
             checked: None,
+            print: Arc::default(),
             lang,
         }
     }
@@ -119,6 +123,15 @@ pub(crate) fn router(prefix: &str, state: Shared, stop: Arc<Notify>) -> Router {
             &format!("{prefix}/api/import/ppen"),
             // The shell limits bodies to 1 MiB; this inner layer wins for the upload (ADR 0053).
             post(api_import_ppen).layer(DefaultBodyLimit::max(MAX_COURSE_FILE_BYTES)),
+        )
+        .route(&format!("{prefix}/api/print"), post(print_api::api_print))
+        .route(
+            &format!("{prefix}/api/print/status"),
+            get(print_api::api_print_status),
+        )
+        .route(
+            &format!("{prefix}/api/print/layout-editor"),
+            post(print_api::api_print_layout_editor),
         )
         .route(&format!("{prefix}/api/sync"), post(api_sync))
         .route(&format!("{prefix}/api/undo"), post(api_undo))
@@ -879,6 +892,7 @@ pub fn run(lang: Lang, project: PathBuf, port: u16, open: bool) -> Result<(), St
         .enable_time()
         .build()
         .map_err(|e| failed("cli-edit-runtime-failed", e.to_string()))?;
+    let print_state = Arc::new(print_api::PrintState::default());
     let outcome = runtime.block_on(async {
         let options = ServeOptions {
             port,
@@ -886,11 +900,13 @@ pub fn run(lang: Lang, project: PathBuf, port: u16, open: bool) -> Result<(), St
             ..ServeOptions::new(CSP)
         };
         let server_lang = lang.clone();
+        let print_for_state = print_state.clone();
         let stop = Arc::new(Notify::new());
         let router_stop = stop.clone();
         let server = serve(
             move |prefix, _shutdown| {
-                let state = EditorState::new(project, server_lang);
+                let mut state = EditorState::new(project, server_lang);
+                state.print = print_for_state;
                 router(prefix, Arc::new(Mutex::new(state)), router_stop)
             },
             options,
@@ -939,6 +955,8 @@ pub fn run(lang: Lang, project: PathBuf, port: u16, open: bool) -> Result<(), St
             () = grace => Ok(()),
         }
     });
+    // The layout editor of freemapper-print ends with this editor, however this one ended.
+    print_state.kill_child();
     // A map still being parsed on the blocking pool must not hold the process back either.
     runtime.shutdown_timeout(Duration::from_millis(200));
     outcome

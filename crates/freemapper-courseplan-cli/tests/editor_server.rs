@@ -55,8 +55,19 @@ struct Editor {
 
 impl Editor {
     fn start() -> Editor {
+        Self::start_with(None)
+    }
+
+    /// Starts the editor with `FREEMAPPER_PRINT` set to `print`.
+    fn start_with(print: Option<&dyn Fn(&Path) -> PathBuf>) -> Editor {
         let (dir, project) = example("");
-        let mut child = command("en")
+        let mut command = command("en");
+        if let Some(make) = print {
+            let bin = dir.path().join("bin");
+            std::fs::create_dir_all(&bin).unwrap();
+            command.env("FREEMAPPER_PRINT", make(&bin));
+        }
+        let mut child = command
             .arg("edit")
             .arg(&project)
             .arg("--no-browser")
@@ -141,6 +152,10 @@ impl Editor {
         let (head, body) = answer.split_once("\r\n\r\n").unwrap();
         let status = head.split(' ').nth(1).unwrap().parse().unwrap();
         (status, serde_json::from_str(body).unwrap_or_default())
+    }
+
+    fn stub_dir(&self) -> PathBuf {
+        self._dir.path().join("bin")
     }
 
     fn project_file(&self) -> PathBuf {
@@ -563,4 +578,180 @@ fn sync_route_inherits_the_guard() {
     );
     assert_eq!(status, 422);
     assert_eq!(std::fs::read(&project).unwrap(), before);
+}
+
+#[cfg(unix)]
+#[path = "support/print_stub.rs"]
+mod print_stub;
+
+#[cfg(unix)]
+mod print {
+    use super::print_stub::{self, StubScript};
+    use super::*;
+
+    fn with_stub(script: StubScript) -> Editor {
+        Editor::start_with(Some(&move |bin: &Path| print_stub::write(bin, &script)))
+    }
+
+    fn json(body: &str) -> serde_json::Value {
+        serde_json::from_str(body).unwrap_or_default()
+    }
+
+    #[test]
+    fn status_reports_missing_print_with_reason() {
+        let editor = Editor::start_with(Some(&|bin: &Path| bin.join("no-such-program")));
+        let (status, _, body) = editor.request("GET", "api/print/status", &[]);
+        assert_eq!(status, 200);
+        let body = json(&body);
+        assert_eq!(body["available"], false, "{body}");
+        assert!(
+            body["reason"].as_str().unwrap().contains("no-such-program"),
+            "{body}"
+        );
+    }
+
+    #[test]
+    fn status_is_available_with_the_stub() {
+        let editor = with_stub(StubScript::default());
+        let (_, _, body) = editor.request("GET", "api/print/status", &[]);
+        assert_eq!(json(&body)["available"], true, "{body}");
+    }
+
+    #[test]
+    fn print_endpoint_runs_stub_and_returns_pdfs() {
+        let editor = with_stub(StubScript::default());
+        let (status, answer) =
+            editor.post_json("api/print", "x", &serde_json::json!({ "course": null }));
+        assert_eq!(status, 200, "{answer}");
+        assert_eq!(answer["exit"], 0);
+        assert_eq!(answer["notes"], "stub export done");
+        assert_eq!(answer["pdfs"].as_array().unwrap().len(), 1, "{answer}");
+    }
+
+    #[test]
+    fn print_endpoint_answers_424_when_print_is_missing() {
+        let editor = Editor::start_with(Some(&|bin: &Path| bin.join("no-such-program")));
+        let (status, answer) = editor.post_json("api/print", "x", &serde_json::json!({}));
+        assert_eq!(status, 424, "{answer}");
+        assert!(
+            answer["error"]
+                .as_str()
+                .unwrap()
+                .contains("no-such-program")
+        );
+    }
+
+    #[test]
+    fn second_print_request_during_a_run_gets_409() {
+        let script = StubScript {
+            export_sleep: 3,
+            ..StubScript::default()
+        };
+        let editor = std::sync::Arc::new(with_stub(script));
+        let running = {
+            let editor = editor.clone();
+            std::thread::spawn(move || editor.post_json("api/print", "x", &serde_json::json!({})))
+        };
+        let start = Instant::now();
+        while print_stub::calls(&editor.stub_dir())
+            .iter()
+            .all(|c| c[0] != "export")
+        {
+            assert!(
+                start.elapsed() < Duration::from_secs(10),
+                "the run did not start"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let (status, answer) = editor.post_json("api/print", "x", &serde_json::json!({}));
+        assert_eq!(status, 409, "{answer}");
+        let (status, first) = running.join().unwrap();
+        assert_eq!(status, 200, "{first}");
+        // After the run, printing works again.
+        let (status, _) = editor.post_json("api/print", "x", &serde_json::json!({}));
+        assert_eq!(status, 200);
+    }
+
+    #[test]
+    fn print_endpoint_needs_the_token_and_the_origin() {
+        let editor = with_stub(StubScript::default());
+        let own = format!("http://127.0.0.1:{}", editor.port);
+        let (status, _, _) = editor.request_at(
+            &format!("/{}/api/print", "0".repeat(32)),
+            "POST",
+            &[("Origin", &own), ("Content-Type", "application/json")],
+        );
+        assert_eq!(status, 404);
+        let (status, _, _) = editor.request(
+            "POST",
+            "api/print",
+            &[
+                ("Origin", "http://evil.example"),
+                ("Content-Type", "application/json"),
+            ],
+        );
+        assert_eq!(status, 403);
+        assert!(print_stub::calls(&editor.stub_dir()).is_empty());
+    }
+
+    #[test]
+    fn layout_editor_starts_child_once_and_returns_same_url() {
+        let editor = with_stub(StubScript::default());
+        let (status, first) =
+            editor.post_json("api/print/layout-editor", "x", &serde_json::json!({}));
+        assert_eq!(status, 200, "{first}");
+        assert_eq!(first["url"], "http://127.0.0.1:43111/tok3n/");
+        let (_, second) = editor.post_json("api/print/layout-editor", "x", &serde_json::json!({}));
+        assert_eq!(second["url"], first["url"]);
+        let edits = print_stub::calls(&editor.stub_dir())
+            .iter()
+            .filter(|c| c[0] == "edit")
+            .count();
+        assert_eq!(edits, 1);
+        let call = print_stub::calls(&editor.stub_dir())
+            .into_iter()
+            .find(|c| c[0] == "edit")
+            .unwrap();
+        assert!(call.iter().any(|a| a == "--no-browser"), "{call:?}");
+        let at = call.iter().position(|a| a == "--port").unwrap();
+        assert_eq!(call[at + 1], "0");
+    }
+
+    fn pid_alive(pid: u32) -> bool {
+        Command::new("kill")
+            .args(["-0", &pid.to_string()])
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
+    #[test]
+    fn layout_editor_child_is_killed_on_quit() {
+        let mut editor = with_stub(StubScript::default());
+        editor.post_json("api/print/layout-editor", "x", &serde_json::json!({}));
+        let pid: u32 = std::fs::read_to_string(editor.stub_dir().join("edit.pid"))
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        assert!(pid_alive(pid));
+        let (status, _, _) = editor.request(
+            "POST",
+            "api/quit",
+            &[
+                ("Origin", &format!("http://127.0.0.1:{}", editor.port)),
+                ("Content-Type", "application/json"),
+            ],
+        );
+        assert_eq!(status, 200);
+        editor.wait_exit();
+        let start = Instant::now();
+        while pid_alive(pid) {
+            assert!(
+                start.elapsed() < Duration::from_secs(5),
+                "the layout editor still runs"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
 }

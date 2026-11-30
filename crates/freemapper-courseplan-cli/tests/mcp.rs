@@ -1937,6 +1937,15 @@ mod print {
     }
 
     #[test]
+    fn print_courses_does_not_quote_a_broken_project() {
+        let (_tmp, project, _bin, mut session) = printing(&StubScript::default());
+        std::fs::write(&project, "format = 1\nSECRETVALUE = [\n").unwrap();
+        let (error, text) = session.call("print_courses", json!({ "project": project }));
+        assert!(error);
+        assert!(!text.contains("SECRETVALUE"), "{text}");
+    }
+
+    #[test]
     fn print_courses_replaces_only_pdfs_of_the_run() {
         let (_tmp, project, _bin, mut session) = printing(&StubScript::default());
         let out = project.parent().unwrap().join("event.print/out");
