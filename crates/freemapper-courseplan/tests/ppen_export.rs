@@ -17,8 +17,8 @@ use freemapper_courseplan::ppen_export::{
 };
 use freemapper_courseplan::ppen_import::import_ppen;
 use freemapper_courseplan_model::{
-    Control, ControlCode, ControlKind, Course, CourseControl, CourseKind, Event, MapPoint,
-    NumberPlacement, ProjectFile, SpecialObject,
+    CircleGap, Control, ControlCode, ControlKind, Course, CourseControl, CourseKind, Event, LegGap,
+    MapPoint, NumberPlacement, ProjectFile, SpecialObject,
 };
 
 fn target(base: Option<&[u8]>, linked: bool) -> Target<'_> {
@@ -715,7 +715,7 @@ fn a_comment_with_a_multibyte_character_does_not_upset_the_patch() {
 }
 
 #[test]
-fn copied_circle_gaps_are_bounded() {
+fn gaps_over_the_copy_limit_still_give_circle_gap_limit() {
     use freemapper_course::model::{MAX_POINTS_PER_PATH, MAX_TOTAL_POINTS};
     // Control 31 of Lincoln Park with the most circle gaps the reader takes at one control and scale.
     let text = String::from_utf8(bytes("lincoln-park.ppen")).unwrap();
@@ -739,6 +739,9 @@ fn copied_circle_gaps_are_bounded() {
         let mut cc = template.clone();
         cc.code = ControlCode(if i % 2 == 0 { "31" } else { "32" }.to_owned());
         cc.bends.clear();
+        // No gaps of its own: the stops copy the base file's.
+        cc.circle_gaps.clear();
+        cc.leg_gaps.clear();
         stops.push(cc);
     }
     event.courses.push(long);
@@ -1004,4 +1007,236 @@ fn finish_keeps_column_c_only() {
         "{:?}",
         out.notes
     );
+}
+
+// ---- circle gaps and leg gaps ----
+
+fn cg(start: f64, end: f64) -> CircleGap {
+    CircleGap { start, end }
+}
+
+fn lg(from: f64, to: f64) -> LegGap {
+    LegGap { from, to }
+}
+
+fn sorted(mut gaps: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
+    gaps.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    gaps
+}
+
+/// The file's gap angles at stop `stop` of the course `name` (stop 0 is the start).
+fn file_circle_gaps_at(raw: &RawEvent, name: &str, stop: usize) -> Vec<(f64, f64)> {
+    let course = raw.courses.iter().find(|c| c.name == name).unwrap();
+    sorted(course.stops[stop].circle_gaps.clone())
+}
+
+/// The file's gaps of the leg that leaves stop `leg` of the course `name`.
+fn file_leg_gaps_at(raw: &RawEvent, name: &str, leg: usize) -> Vec<(f64, f64)> {
+    let course = raw.courses.iter().find(|c| c.name == name).unwrap();
+    sorted(course.legs[leg].gaps.clone())
+}
+
+fn reimport(out: &PpenExport, map: &MapDocument) -> Event {
+    valid_event(&import_ppen(out.text.as_bytes(), map).unwrap())
+}
+
+#[test]
+fn project_circle_gaps_are_written() {
+    let (mut event, map) = luebeck();
+    ccs(&mut event.courses[0])[1].circle_gaps = vec![cg(29.88, 135.58), cg(330.0, 370.0)];
+    let out = export_ppen(&event, &map, target(None, true)).unwrap();
+    let raw = read(&out.text);
+    // Stop 0 is the start, so the control with index 1 is stop 2.
+    assert_eq!(
+        file_circle_gaps_at(&raw, "A", 2),
+        vec![(-10.0, 30.0), (224.42, 330.12)]
+    );
+    assert!(file_circle_gaps_at(&raw, "A", 1).is_empty());
+    let back = reimport(&out, &map);
+    assert_eq!(
+        ccs(&mut course_mut(&mut back.clone(), "A").clone())[1].circle_gaps,
+        vec![cg(29.88, 135.58), cg(330.0, 370.0)]
+    );
+}
+
+#[test]
+fn project_leg_gaps_are_written() {
+    let (mut event, map) = luebeck();
+    // Both courses run these legs, and Purple Pen keeps one leg per pair of controls.
+    for course in &mut event.courses {
+        course.start_leg_gaps = vec![lg(1.0, 2.5)];
+        ccs(course)[1].leg_gaps = vec![lg(0.5, 1.5), lg(3.0, 4.0)];
+    }
+    let out = export_ppen(&event, &map, target(None, true)).unwrap();
+    let raw = read(&out.text);
+    assert_eq!(file_leg_gaps_at(&raw, "A", 0), vec![(1.0, 2.5)]);
+    assert_eq!(file_leg_gaps_at(&raw, "A", 2), vec![(0.5, 1.5), (3.0, 4.0)]);
+    assert!(file_leg_gaps_at(&raw, "A", 1).is_empty());
+    let mut back = reimport(&out, &map);
+    let a = course_mut(&mut back, "A");
+    assert_eq!(a.start_leg_gaps, vec![lg(1.0, 2.5)]);
+    assert_eq!(ccs(a)[1].leg_gaps, vec![lg(0.5, 1.5), lg(3.0, 4.0)]);
+}
+
+#[test]
+fn finish_circle_gaps_are_written() {
+    let (mut event, map) = luebeck();
+    event.courses[0].finish_circle_gaps = vec![cg(330.0, 390.0)];
+    let out = export_ppen(&event, &map, target(None, true)).unwrap();
+    let raw = read(&out.text);
+    let stops = raw
+        .courses
+        .iter()
+        .find(|c| c.name == "A")
+        .unwrap()
+        .stops
+        .len();
+    assert_eq!(
+        file_circle_gaps_at(&raw, "A", stops - 1),
+        vec![(-30.0, 30.0)]
+    );
+    let mut back = reimport(&out, &map);
+    assert_eq!(
+        course_mut(&mut back, "A").finish_circle_gaps,
+        vec![cg(330.0, 390.0)]
+    );
+}
+
+#[test]
+fn lincoln_park_exports_byte_for_byte_with_its_gaps() {
+    let (file, map, event) = imported("lincoln-park.ppen");
+    let short = &event.courses[0];
+    assert!(!short.finish_circle_gaps.is_empty());
+    let controls = match &short.kind {
+        CourseKind::Individual { controls } => controls,
+        other => panic!("{other:?}"),
+    };
+    assert!(!controls[0].circle_gaps.is_empty() && !controls[1].leg_gaps.is_empty());
+    for linked in [true, false] {
+        let out = export(&event, &map, &file, linked);
+        assert_eq!(out.text.as_bytes(), file.as_slice(), "linked {linked}");
+        assert_eq!(reimport(&out, &map), event, "linked {linked}");
+    }
+}
+
+#[test]
+fn changed_gap_replaces_the_base_gap() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    ccs(&mut event.courses[0])[0].circle_gaps = vec![cg(40.0, 100.0)];
+    let out = export(&event, &map, &file, true);
+    let raw = read(&out.text);
+    assert_eq!(file_circle_gaps_at(&raw, "Short", 1), vec![(260.0, 320.0)]);
+    // The writer drops the legacy bit string of the control's circle gaps together with the old angles; nothing
+    // else changes.
+    let text = String::from_utf8(file).unwrap();
+    let old = "    <gaps scale=\"5000\">11100000000011111111111111111111</gaps>\r\n    <circle-gaps scale=\"5000\">224.4232:330.1188</circle-gaps>\r\n";
+    let new = "    <circle-gaps scale=\"5000\">260:320</circle-gaps>\r\n";
+    assert!(text.contains(old));
+    assert_eq!(text.replace(old, new), out.text);
+    assert_eq!(reimport(&out, &map), event);
+}
+
+#[test]
+fn cleared_gap_is_gone_from_the_file() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    ccs(&mut event.courses[0])[0].circle_gaps = Vec::new();
+    let out = export(&event, &map, &file, true);
+    let raw = read(&out.text);
+    assert!(file_circle_gaps_at(&raw, "Short", 1).is_empty());
+    let text = String::from_utf8(file).unwrap();
+    assert_eq!(
+        text.matches("<circle-gaps").count() - 1,
+        out.text.matches("<circle-gaps").count(),
+        "{}",
+        out.text
+    );
+    assert_eq!(reimport(&out, &map), event);
+}
+
+#[test]
+fn cleared_in_one_course_only_gives_shared_circle_gaps_error() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    let mut copy = event.courses[0].clone();
+    copy.name = "Copy".to_owned();
+    copy.ppen_id = None;
+    event.courses.push(copy);
+    ccs(&mut event.courses[0])[0].circle_gaps = Vec::new();
+    let got = export_ppen(&event, &map, target(Some(&file), true));
+    assert!(
+        matches!(
+            got,
+            Err(PpenExportError::Write(
+                freemapper_course::PpenWriteError::SharedCircleGaps { .. }
+            ))
+        ),
+        "{got:?}"
+    );
+}
+
+#[test]
+fn new_course_next_to_a_gapped_one_copies_the_base_gaps() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    let mut other = event.courses[0].clone();
+    other.name = "Other".to_owned();
+    other.ppen_id = None;
+    other.finish_circle_gaps = Vec::new();
+    // The legs are shared with Short, so only the circle gaps are left out.
+    for cc in ccs(&mut other) {
+        cc.circle_gaps = Vec::new();
+    }
+    event.courses.push(other);
+    let out = export(&event, &map, &file, true);
+    let raw = read(&out.text);
+    let original = read(&String::from_utf8(file).unwrap());
+    let short = original.courses.iter().find(|c| c.name == "Short").unwrap();
+    for stop in 1..short.stops.len() {
+        assert_eq!(
+            file_circle_gaps_at(&raw, "Other", stop),
+            sorted(short.stops[stop].circle_gaps.clone()),
+            "stop {stop}"
+        );
+    }
+}
+
+/// A from-scratch export with a taped leg that carries a gap, read back as the base of the next patch.
+fn taped_leg_with_gap() -> (PpenExport, MapDocument, Event) {
+    let (mut event, map) = luebeck();
+    ccs(&mut event.courses[0])[3].leg_gaps = vec![lg(1.0, 2.0)];
+    let out = export_ppen(&event, &map, target(None, true)).unwrap();
+    let back = reimport(&out, &map);
+    (out, map, back)
+}
+
+#[test]
+fn leg_with_changed_tape_keeps_its_gaps_and_leg_with_changed_gaps_keeps_its_tape() {
+    let (base, map, event) = taped_leg_with_gap();
+    let original = read(&base.text);
+    // Leg after control index 3 is the one leaving stop 4.
+    assert!(original.courses[0].legs[4].marked_route);
+    assert_eq!(file_leg_gaps_at(&original, "A", 4), vec![(1.0, 2.0)]);
+
+    // The tape goes: the gap stays.
+    let mut untaped = event.clone();
+    ccs(course_mut(&mut untaped, "A"))[3].taped = false;
+    let out = export(&untaped, &map, base.text.as_bytes(), true);
+    let raw = read(&out.text);
+    assert!(!raw.courses[0].legs[4].marked_route);
+    assert_eq!(file_leg_gaps_at(&raw, "A", 4), vec![(1.0, 2.0)]);
+
+    // The gap changes: the tape stays.
+    let mut regapped = event.clone();
+    ccs(course_mut(&mut regapped, "A"))[3].leg_gaps = vec![lg(0.5, 3.0)];
+    let out = export(&regapped, &map, base.text.as_bytes(), true);
+    let raw = read(&out.text);
+    assert!(raw.courses[0].legs[4].marked_route);
+    assert_eq!(file_leg_gaps_at(&raw, "A", 4), vec![(0.5, 3.0)]);
+    assert_eq!(reimport(&out, &map), regapped);
+
+    // The gap goes: the tape stays.
+    let mut cleared = event.clone();
+    ccs(course_mut(&mut cleared, "A"))[3].leg_gaps = Vec::new();
+    let out = export(&cleared, &map, base.text.as_bytes(), true);
+    let raw = read(&out.text);
+    assert!(raw.courses[0].legs[4].marked_route);
+    assert!(file_leg_gaps_at(&raw, "A", 4).is_empty());
 }

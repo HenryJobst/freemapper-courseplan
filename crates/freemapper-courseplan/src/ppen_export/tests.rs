@@ -1056,10 +1056,22 @@ fn round_trip(name: &str) {
         let have: Vec<&String> = c.stops.iter().map(|s| &s.control).collect();
         assert_eq!(have, stops.iter().collect::<Vec<_>>(), "{what}");
         assert_eq!(c.legs.len(), legs.len(), "{what}");
-        for (l, (bends, marked)) in c.legs.iter().zip(&legs) {
+        for (k, (l, (bends, marked))) in c.legs.iter().zip(&legs).enumerate() {
             near_path(&l.bends, bends, &what);
             assert_eq!(l.marked_route, *marked, "{what}");
-            assert!(l.gaps.is_empty());
+            // A leg keeps its gaps (to a thousandth of a millimetre) unless a map exchange made it one
+            // leg with its neighbour, which has none.
+            let original: &[(f64, f64)] = match o.legs.get(k) {
+                Some(leg) if o.legs.len() == c.legs.len() => &leg.gaps,
+                _ => &[],
+            };
+            assert_eq!(l.gaps.len(), original.len(), "{what}: leg {k}");
+            for (a, b) in l.gaps.iter().zip(original) {
+                assert!(
+                    (a.0 - b.0).abs() <= 0.001 && (a.1 - b.1).abs() <= 0.001,
+                    "{what}"
+                );
+            }
         }
         assert_eq!(c.climb_m, o.climb_m.map(f64::round), "{what}");
         assert_eq!(
@@ -1082,7 +1094,29 @@ fn round_trip(name: &str) {
                 }
             }
         }
-        assert!(c.stops.iter().all(|s| s.circle_gaps.is_empty()));
+        // Circle gaps come back at the hundredth of a degree, in the file's own frame.
+        for s in &c.stops {
+            let original = o.stops.iter().find(|x| x.control == s.control).unwrap();
+            let sort = |g: &[(f64, f64)]| {
+                let mut g = g.to_vec();
+                g.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                g
+            };
+            let (got, want) = (sort(&s.circle_gaps), sort(&original.circle_gaps));
+            assert_eq!(
+                got.len(),
+                want.len(),
+                "{what}, circle gaps of {}",
+                s.control
+            );
+            for (a, b) in got.iter().zip(&want) {
+                assert!(
+                    (a.0 - b.0).abs() <= 0.0051 && (a.1 - b.1).abs() <= 0.0051,
+                    "{what}, circle gaps of {}: {got:?} against {want:?}",
+                    s.control
+                );
+            }
+        }
     }
 
     for s in got.specials.iter().filter(|s| s.id().is_some()) {
@@ -1247,4 +1281,87 @@ fn ppen_export_still_skips_score_courses_and_says_so() {
         crate::text::Localize::localize(&note, &crate::text::Lang::english()),
         "left out S: score courses are not exported to Purple Pen"
     );
+}
+
+fn cg(start: f64, end: f64) -> freemapper_courseplan_model::CircleGap {
+    freemapper_courseplan_model::CircleGap { start, end }
+}
+
+fn lg(from: f64, to: f64) -> freemapper_courseplan_model::LegGap {
+    freemapper_courseplan_model::LegGap { from, to }
+}
+
+#[test]
+fn circle_gap_goes_back_to_the_file_frame() {
+    assert_eq!(
+        file_circle_gaps(&[cg(29.88, 135.58)]),
+        vec![(224.42, 330.12)]
+    );
+}
+
+#[test]
+fn gap_across_east_gets_a_negative_start() {
+    assert_eq!(file_circle_gaps(&[cg(330.0, 390.0)]), vec![(-30.0, 30.0)]);
+}
+
+#[test]
+fn full_circle_is_minus_360_to_0() {
+    assert_eq!(file_circle_gaps(&[cg(0.0, 360.0)]), vec![(-360.0, 0.0)]);
+}
+
+#[test]
+fn file_to_model_to_file_is_the_identity_at_two_decimals() {
+    use freemapper_courseplan_model::normalise_circle_gaps;
+    // The file's simplified form: `stop` in 0..360 and `start` below it, down to a whole circle. The fit turns
+    // (a, b) into (-b, -a) when the file's y axis is up, which is what the import sees.
+    for i in 0..360 {
+        let stop = f64::from(i) * 0.9 + 0.17;
+        let extent = f64::from((i * 37) % 359) + 0.83;
+        let file = (
+            ((stop - extent) * 100.0).round() / 100.0,
+            (stop * 100.0).round() / 100.0,
+        );
+        let model = normalise_circle_gaps(&[cg(-file.1, -file.0)]).unwrap();
+        assert_eq!(
+            file_circle_gaps(&model),
+            vec![file],
+            "{file:?} via {model:?}"
+        );
+    }
+    let whole = normalise_circle_gaps(&[cg(-360.0, 0.0)]).unwrap();
+    assert_eq!(file_circle_gaps(&whole), vec![(-360.0, 0.0)]);
+}
+
+#[test]
+fn leg_gaps_are_clipped_to_the_leg() {
+    assert_eq!(
+        file_leg_gaps(&[lg(1.0, 2.0), lg(9.0, 15.0), lg(20.0, 21.0)], Some(12.0)),
+        vec![(1.0, 2.0), (9.0, 12.0)]
+    );
+    assert_eq!(
+        file_leg_gaps(&[lg(1.0, 2.0), lg(20.0, 21.0)], None),
+        vec![(1.0, 2.0), (20.0, 21.0)]
+    );
+}
+
+#[test]
+fn gaps_of_a_course_reach_its_stops_and_legs() {
+    let mut a = course("A", &["31", "32"]);
+    a.start_leg_gaps = vec![lg(1.0, 2.0)];
+    a.finish_circle_gaps = vec![cg(330.0, 390.0)];
+    {
+        let ccs = individual(&mut a);
+        ccs[0].circle_gaps = vec![cg(29.88, 135.58)];
+        ccs[1].leg_gaps = vec![lg(0.5, 1.5)];
+    }
+    let ev = event(&[("31", 12.0, 6.0), ("32", 40.0, 10.0)], vec![a]);
+    let out = sprint(&ev).event;
+    let a = raw_course(&out, "A");
+    assert_eq!(a.stops[1].circle_gaps, vec![(224.42, 330.12)]);
+    assert_eq!(a.stops[3].circle_gaps, vec![(-30.0, 30.0)]);
+    assert!(a.stops[0].circle_gaps.is_empty());
+    assert!(a.stops[2].circle_gaps.is_empty());
+    assert_eq!(a.legs[0].gaps, vec![(1.0, 2.0)]);
+    assert_eq!(a.legs[2].gaps, vec![(0.5, 1.5)]);
+    assert!(a.legs[1].gaps.is_empty());
 }

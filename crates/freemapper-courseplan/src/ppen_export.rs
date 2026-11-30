@@ -63,12 +63,14 @@ use freemapper_course::{
     offset_from_placement, write_ppen, write_ppen_patch,
 };
 use freemapper_courseplan_model::{
-    Control, ControlCode, ControlDescription, ControlKind, Course, CourseKind, Event, MapPoint,
-    NumberPlacement, SpecialObject,
+    CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course, CourseKind, Event,
+    LegGap, MapPoint, NumberPlacement, SpecialObject, clip_leg_gaps, normalise_circle_gaps,
+    normalise_leg_gaps,
 };
 
 pub use freemapper_course::Deletions;
 
+use crate::course::course_legs;
 use crate::map::{MapKind, map_kind};
 use crate::numbers::{circle_outer_radius_mm, number_box_mm};
 use crate::omap::MapDocument;
@@ -658,6 +660,7 @@ fn to_raw_in(
             kind,
             print,
             id(course.ppen_id),
+            &leg_lengths(event, course),
         ));
     }
 
@@ -809,33 +812,38 @@ impl PrintScale {
 }
 
 /// An individual course as a normal Purple Pen course, its number offsets at `print`.
+///
+/// `lengths` holds the length in map mm of each leg, in course order, so that leg gaps can be cut to them;
+/// empty when the course has no geometry.
 fn raw_course(
     by_code: &HashMap<&str, &Control>,
     course: &Course,
     kind: MapKind,
     print: PrintScale,
     id: Option<u32>,
+    lengths: &[f64],
 ) -> PCourse<RawPoint> {
     let CourseKind::Individual { controls: ccs } = &course.kind else {
         unreachable!("only individual courses are written");
     };
     let ratio = print.ratio;
-    let stop = |control: &str, number_text_at| Stop {
+    let stop = |control: &str, number_text_at, gaps: &[CircleGap]| Stop {
         control: control.to_owned(),
         kind: None,
         number: None,
         number_text_at,
-        circle_gaps: Vec::new(),
+        circle_gaps: file_circle_gaps(gaps),
         map_flip: false,
     };
-    let mut stops = vec![stop(&course.start, None)];
+    let leg_gaps = |k: usize, gaps: &[LegGap]| file_leg_gaps(gaps, lengths.get(k).copied());
+    let mut stops = vec![stop(&course.start, None, &[])];
     let mut legs = vec![Leg {
         bends: raw_points(&course.start_bends),
-        gaps: Vec::new(),
+        gaps: leg_gaps(0, &course.start_leg_gaps),
         marked_route: course.start_taped,
     }];
     let mut number = 0;
-    for cc in ccs {
+    for (k, cc) in ccs.iter().enumerate() {
         let offset = match by_code.get(cc.code.0.as_str()) {
             Some(c) if c.kind == ControlKind::Control => {
                 number += 1;
@@ -846,14 +854,14 @@ fn raw_course(
             }
             _ => None,
         };
-        stops.push(stop(&cc.code.0, offset));
+        stops.push(stop(&cc.code.0, offset, &cc.circle_gaps));
         legs.push(Leg {
             bends: raw_points(&cc.bends),
-            gaps: Vec::new(),
+            gaps: leg_gaps(k + 1, &cc.leg_gaps),
             marked_route: cc.taped,
         });
     }
-    stops.push(stop(&course.finish, None));
+    stops.push(stop(&course.finish, None, &course.finish_circle_gaps));
     PCourse {
         id,
         name: course.name.clone(),
@@ -867,6 +875,38 @@ fn raw_course(
         course_obj_ratio: Some(ratio),
         secondary_title: None,
     }
+}
+
+/// The circle gaps of a stop in Purple Pen's form: degrees counter-clockwise from +x on paper, `(start, stop)`
+/// with `stop` in 0..360, rounded to hundredths. The model holds them on the map (y down, clockwise), so the
+/// angles are mirrored; a whole circle is `(-360, 0)`.
+fn file_circle_gaps(gaps: &[CircleGap]) -> Vec<(f64, f64)> {
+    let round = |x: f64| (x * 100.0).round() / 100.0;
+    let gaps = normalise_circle_gaps(gaps).unwrap_or_else(|_| gaps.to_vec());
+    gaps.iter()
+        .map(|g| {
+            let stop = (-g.start).rem_euclid(360.0);
+            (round(stop - (g.end - g.start)), round(stop))
+        })
+        .collect()
+}
+
+/// The leg gaps as the file holds them, `(from, to)` in map mm along the leg; cut to `length_mm` when it is
+/// known.
+fn file_leg_gaps(gaps: &[LegGap], length_mm: Option<f64>) -> Vec<(f64, f64)> {
+    let gaps = normalise_leg_gaps(gaps, None).unwrap_or_else(|_| gaps.to_vec());
+    let gaps = match length_mm {
+        Some(length) => clip_leg_gaps(&gaps, length),
+        None => gaps,
+    };
+    gaps.iter().map(|g| (g.from, g.to)).collect()
+}
+
+/// The length of each leg of `course` in map mm, in course order; empty when the event cannot measure it.
+fn leg_lengths(event: &Event, course: &Course) -> Vec<f64> {
+    course_legs(event, course)
+        .map(|legs| legs.iter().map(|l| l.length_mm).collect())
+        .unwrap_or_default()
 }
 
 /// The file offset (mm, y up) of number `number` at `placement`, at `ratio` map mm per nominal mm.
