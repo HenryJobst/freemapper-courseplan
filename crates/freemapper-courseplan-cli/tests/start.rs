@@ -11,6 +11,20 @@ use serde_json::{Value, json};
 
 const BIN: &str = env!("CARGO_BIN_EXE_freemapper-courseplan");
 
+/// `path` as a query value: every byte that is not a letter or a digit becomes `%XX`, so Windows paths survive too.
+fn encoded(path: &Path) -> String {
+    path.to_string_lossy()
+        .bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() {
+                char::from(b).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
+}
+
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -117,7 +131,20 @@ impl Start {
 }
 
 impl Drop for Start {
+    /// Ends the program with "Quit", so that it exits normally and writes its coverage data; a program that does
+    /// not follow within five seconds is killed.
     fn drop(&mut self) {
+        let _ = Start::agent()
+            .post(format!("{}api/quit", self.url))
+            .header("Origin", &self.origin)
+            .header("Content-Type", "application/json")
+            .send("{}");
+        for _ in 0..100 {
+            if matches!(self.child.try_wait(), Ok(Some(_))) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -138,12 +165,13 @@ fn the_start_page_and_its_texts_are_served() {
 fn browse_lists_the_folder_and_refuses_what_it_cannot_read() {
     let start = Start::new();
     let dir = start.maps();
-    let (status, body) = start.get(&format!("api/start/browse?dir={}", dir.display()));
+    let (status, body) = start.get(&format!("api/start/browse?dir={}", encoded(&dir)));
     assert_eq!(status, 200, "{body}");
     let listing: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(listing["entries"][0]["kind"], "map", "{listing}");
     assert_eq!(listing["entries"][0]["name"], "luebeck.omap");
-    let (status, body) = start.get("api/start/browse?dir=/definitely/not/here");
+    let gone = start.work.path().join("not-here");
+    let (status, body) = start.get(&format!("api/start/browse?dir={}", encoded(&gone)));
     assert_eq!(status, 422, "{body}");
     assert!(body.contains("cannot be read"), "{body}");
     let (status, _) = start.get("api/start/browse?dir=relative");

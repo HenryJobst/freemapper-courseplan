@@ -154,6 +154,7 @@ impl Editor {
         (status, serde_json::from_str(body).unwrap_or_default())
     }
 
+    #[cfg(unix)]
     fn stub_dir(&self) -> PathBuf {
         self._dir.path().join("bin")
     }
@@ -178,7 +179,27 @@ impl Editor {
 }
 
 impl Drop for Editor {
+    /// Ends the editor as a person does, with "Close editor", so that it exits normally and writes its
+    /// coverage data; a kill would lose what the tests ran in the server. One that does not follow within
+    /// five seconds is killed.
     fn drop(&mut self) {
+        if let Ok(mut stream) = TcpStream::connect(("127.0.0.1", self.port)) {
+            let _ = write!(
+                stream,
+                "POST {}api/quit HTTP/1.1\r\nConnection: close\r\nHost: 127.0.0.1:{port}\r\n\
+                 Origin: http://127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{{}}",
+                self.path,
+                port = self.port
+            );
+            let mut sink = Vec::new();
+            let _ = stream.read_to_end(&mut sink);
+        }
+        for _ in 0..100 {
+            if matches!(self.child.try_wait(), Ok(Some(_))) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }

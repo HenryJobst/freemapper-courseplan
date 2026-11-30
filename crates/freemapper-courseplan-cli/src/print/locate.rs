@@ -234,6 +234,12 @@ mod tests {
 
     /// A file that counts as a program on every system.
     fn fake(dir: &Path, name: &str) -> PathBuf {
+        // On Windows a program needs an extension to count as one.
+        let name = if cfg!(windows) && Path::new(name).extension().is_none() {
+            format!("{name}.exe")
+        } else {
+            name.to_owned()
+        };
         let path = dir.join(name);
         std::fs::write(&path, "x").unwrap();
         #[cfg(unix)]
