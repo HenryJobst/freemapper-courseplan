@@ -111,9 +111,9 @@ the toml, so layout changes survive. The map is the one the project names.
   print scales of the courses with those of the layouts in `freemapper-print.toml` (read only) and warns, naming `print
   --reset-layout`. That flag moves the toml to `freemapper-print.toml.old` and runs `init` again; it needs `--yes` and says that
   layout settings must be redone. Without that flag nothing of the person's toml is touched.
-- Two requests to print, for the user to decide: `init --update` (adds layouts for new scales and assignments for new courses,
-  keeps the rest) would make the warning and the reset flag unnecessary; `--json` on `check` and `export` would replace the
-  directory listing. Both are optional. The first version works without them.
+- Two requests to print *(user, 2026-11-30: yes to both; sent to freemapper-print, no promise)*: `init --update` (adds layouts for new
+  scales and assignments for new courses, keeps the rest) would make the warning and the reset flag unnecessary; `--json` on `check`
+  and `export` would replace the directory listing. The first version works without them and uses them once a print release has them.
 
 ### Command and MCP
 
