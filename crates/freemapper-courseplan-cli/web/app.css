@@ -293,3 +293,6 @@ dialog button { font: inherit; }
 #pane-props[aria-busy="true"] { cursor: progress; }
 .banner-box span { white-space: pre-line; }
 #status-update[hidden] { display: none; }
+#print-dialog { max-width: 40rem; }
+#print-dialog ul { margin: 0.3rem 0; padding-left: 1.2rem; overflow-wrap: anywhere; }
+#print-notes { max-height: 14rem; overflow: auto; white-space: pre-wrap; background: var(--panel, transparent); border: 1px solid var(--line); padding: 0.4rem; }
