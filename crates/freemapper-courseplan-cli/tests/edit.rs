@@ -1565,3 +1565,291 @@ fn cli_special_describe_start_and_finish() {
     let out = run(d, &["special", "describe", p, "S1"]);
     assert_eq!(out.status.code(), Some(2));
 }
+
+/// Course A over 31 (30,40), 32 (90,40), 33 (90,0) from S1 (0,0) to F1 (60,0).
+fn gap_course(d: &Path, p: &str) {
+    course_setup(d, p);
+    ok(
+        d,
+        &[
+            "course",
+            "add",
+            p,
+            "A",
+            "--start",
+            "S1",
+            "--finish",
+            "F1",
+            "--controls",
+            "31,32,33",
+        ],
+    );
+}
+
+fn courses_json(d: &Path, p: &str) -> serde_json::Value {
+    serde_json::from_str(&ok(d, &["list", "courses", p, "--json"])).unwrap()
+}
+
+#[test]
+fn cli_course_gap_circle_sets_and_lists() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    gap_course(d, p);
+    assert_eq!(
+        ok(
+            d,
+            &[
+                "course",
+                "gap",
+                p,
+                "A",
+                "--control",
+                "2",
+                "--range",
+                "100,140",
+                "--range",
+                "-30,30"
+            ]
+        ),
+        "set the circle gaps at position 2 of course A, ranges: 2"
+    );
+    let json = courses_json(d, p);
+    let gaps = &json["courses"][0]["gaps"];
+    assert_eq!(gaps["stops"][0]["after"], 2);
+    assert_eq!(gaps["stops"][0]["code"], "32");
+    assert_eq!(
+        gaps["stops"][0]["circle"],
+        serde_json::json!([[100.0, 140.0], [330.0, 390.0]])
+    );
+    assert_eq!(
+        ok(d, &["course", "gap", p, "A", "--finish", "--range", "0,20"]),
+        "set the circle gaps at the finish of course A, ranges: 1"
+    );
+    let json = courses_json(d, p);
+    assert_eq!(
+        json["courses"][0]["gaps"]["finish_circle"],
+        serde_json::json!([[0.0, 20.0]])
+    );
+}
+
+#[test]
+fn cli_course_gap_leg_from_start() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    gap_course(d, p);
+    assert_eq!(
+        ok(
+            d,
+            &[
+                "course",
+                "gap",
+                p,
+                "A",
+                "--leg-from-start",
+                "--range",
+                "5,10"
+            ]
+        ),
+        "set the gaps of the leg from the start of course A, ranges: 1"
+    );
+    assert_eq!(
+        ok(
+            d,
+            &[
+                "course",
+                "gap",
+                p,
+                "A",
+                "--leg-after",
+                "1",
+                "--range",
+                "10,20"
+            ]
+        ),
+        "set the gaps of the leg after position 1 of course A, ranges: 1"
+    );
+    let json = courses_json(d, p);
+    let gaps = &json["courses"][0]["gaps"];
+    assert_eq!(gaps["start_leg"], serde_json::json!([[5.0, 10.0]]));
+    assert_eq!(gaps["stops"][0]["leg"], serde_json::json!([[10.0, 20.0]]));
+}
+
+#[test]
+fn cli_course_gap_clear() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    gap_course(d, p);
+    ok(
+        d,
+        &[
+            "course",
+            "gap",
+            p,
+            "A",
+            "--control",
+            "1",
+            "--range",
+            "10,20",
+        ],
+    );
+    assert_eq!(
+        ok(d, &["course", "gap", p, "A", "--control", "1", "--clear"]),
+        "set the circle gaps at position 1 of course A, ranges: 0"
+    );
+    assert!(courses_json(d, p)["courses"][0].get("gaps").is_none());
+}
+
+#[test]
+fn cli_course_gap_needs_exactly_one_target() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    gap_course(d, p);
+    for args in [
+        vec!["course", "gap", p, "A", "--clear"],
+        vec![
+            "course",
+            "gap",
+            p,
+            "A",
+            "--control",
+            "1",
+            "--finish",
+            "--clear",
+        ],
+        vec!["course", "gap", p, "A", "--control", "1"],
+        vec![
+            "course",
+            "gap",
+            p,
+            "A",
+            "--control",
+            "1",
+            "--clear",
+            "--range",
+            "1,2",
+        ],
+        vec![
+            "course",
+            "gap",
+            p,
+            "A",
+            "--leg-after",
+            "1",
+            "--clear",
+            "--same-scale",
+        ],
+    ] {
+        let out = run(d, &args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}: {}", stderr(&out));
+    }
+}
+
+#[test]
+fn cli_course_gap_refuses_an_empty_range_with_one_line() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    gap_course(d, p);
+    let before = std::fs::read_to_string(&project).unwrap();
+    let out = run(
+        d,
+        &[
+            "course",
+            "gap",
+            p,
+            "A",
+            "--control",
+            "1",
+            "--range",
+            "40,40",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(1));
+    let err = stderr(&out);
+    assert_eq!(err.trim_end().lines().count(), 1, "{err}");
+    assert!(err.contains("no extent"), "{err}");
+    let out = run(
+        d,
+        &["course", "gap", p, "A", "--control", "9", "--range", "1,2"],
+    );
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stderr(&out).contains("position 9"), "{}", stderr(&out));
+    assert_eq!(std::fs::read_to_string(&project).unwrap(), before);
+}
+
+#[test]
+fn cli_course_gap_same_scale() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    gap_course(d, p);
+    ok(
+        d,
+        &[
+            "course",
+            "add",
+            p,
+            "B",
+            "--start",
+            "S1",
+            "--finish",
+            "F1",
+            "--controls",
+            "32",
+        ],
+    );
+    ok(
+        d,
+        &[
+            "course",
+            "gap",
+            p,
+            "A",
+            "--control",
+            "2",
+            "--range",
+            "10,50",
+            "--same-scale",
+        ],
+    );
+    let json = courses_json(d, p);
+    let b = json["courses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "B")
+        .unwrap();
+    assert_eq!(
+        b["gaps"]["stops"][0]["circle"],
+        serde_json::json!([[10.0, 50.0]])
+    );
+    // Without the switch, only the named course changes.
+    ok(
+        d,
+        &[
+            "course",
+            "gap",
+            p,
+            "A",
+            "--control",
+            "2",
+            "--range",
+            "60,80",
+        ],
+    );
+    let json = courses_json(d, p);
+    let b = json["courses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "B")
+        .unwrap();
+    assert_eq!(
+        b["gaps"]["stops"][0]["circle"],
+        serde_json::json!([[10.0, 50.0]])
+    );
+}

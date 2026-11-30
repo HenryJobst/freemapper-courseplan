@@ -1874,3 +1874,38 @@ mcp-param-describe-special-id = ID des Starts oder Ziels
 mcp-param-describe-special-f-text = Der Text der Spalte F, zum Beispiel 5x5|3; nur für einen Start [Standard: Text behalten; ein leerer Text löscht ihn]
 mcp-param-describe-special-clear = Zuerst alle Spalten leeren; Spalten im selben Aufruf werden danach gesetzt [Standard: false]
 editor-op-describe-special = Start oder Ziel beschreiben
+
+## Kreislücken und Streckenlücken
+
+cli-help-course-gap = Die Kreislücken eines Postens oder des Ziels oder die Lücken einer Strecke setzen. Die Bereiche ersetzen die alten; --clear entfernt sie
+cli-arg-course-gap-control = Die Kreislücken des Postens an dieser Position setzen, ab 1 gezählt wie auf der Karte; Querungsstellen zählen als Positionen, haben aber keine Kreislücken
+cli-arg-course-gap-at-finish = Die Kreislücken des Ziels setzen
+cli-arg-course-gap-leg-after = Die Lücken der Strecke nach dieser Position setzen, ab 1 gezählt wie auf der Karte
+cli-arg-course-gap-leg-from-start = Die Lücken der Strecke vom Start zum ersten Posten setzen
+cli-arg-course-gap-range = Eine Lücke als A,B. Beim Kreis in Grad im Uhrzeigersinn ab Osten, wie der Editor sie zeigt; bei einer Strecke in Kartenmillimetern ab der Mitte des ersten Postens. Die Option für weitere Lücken wiederholen
+cli-arg-course-gap-clear = Alle Lücken des gewählten Kreises oder der gewählten Strecke entfernen
+cli-arg-course-gap-same-scale = Dieselben Kreislücken allen anderen Bahnen im selben Druckmaßstab geben, die den Posten besuchen oder im Ziel enden, wie Purple Pen sie teilt
+cli-edit-course-gap-circle = { $site ->
+    [finish] Kreislücken am Ziel der Bahn { $name } gesetzt, Bereiche: { $count }
+   *[control] Kreislücken an Position { $index } der Bahn { $name } gesetzt, Bereiche: { $count }
+}
+cli-edit-course-gap-leg = { $site ->
+    [start] Lücken der Strecke ab dem Start der Bahn { $name } gesetzt, Bereiche: { $count }
+   *[after] Lücken der Strecke nach Position { $index } der Bahn { $name } gesetzt, Bereiche: { $count }
+}
+cli-edit-bad-range = { $value } ist kein Bereich. Schreibe A,B mit Punkt als Dezimaltrenner, zum Beispiel 100,140
+
+mcp-error-gap-target = Gib entweder control oder finish an, nicht beides und nicht keins
+mcp-tool-set-circle-gaps = Die Kreislücken eines Postenbesuchs oder des Ziels einer Einzelbahn setzen: der Posten an einer Position (control, ab 1 gezählt wie auf der Karte, Querungsstellen eingeschlossen, eine Querungsstelle nimmt aber keine) oder das Ziel (finish: true). Die Lücken sind Winkelbereiche in Grad, auf der Karte im Uhrzeigersinn ab Osten, wie der Editor sie zeigt. Die Liste ersetzt die alte; eine leere Liste entfernt alle. Mit same_scale bekommen die anderen Bahnen im selben Druckmaßstab, die den Posten besuchen oder im Ziel enden, dieselben Bereiche.
+mcp-tool-set-leg-gaps = Die Lücken einer Strecke einer Einzelbahn setzen: die Strecke ab dem Start (from_start) oder die nach einer Position (after, ab 1 gezählt wie auf der Karte, Querungsstellen eingeschlossen). Jede Lücke ist ein Bereich in Kartenmillimetern entlang der Strecke, von der Mitte ihres ersten Postens gemessen. Die Liste ersetzt die alte; eine leere Liste entfernt alle.
+mcp-param-set-circle-gaps-control = Position des Postens in der Bahn, ab 1 gezählt wie auf der Karte; Querungsstellen zählen als Positionen, nehmen aber keine Lücken. Weglassen, wenn finish true ist
+mcp-param-set-circle-gaps-finish = Die Lücken des Zielkreises statt eines Postens setzen [Standard: false]
+mcp-param-set-circle-gaps-gaps = Die Lücken, jede ein Objekt mit start und end in Grad. Überlappende Bereiche werden verbunden. Eine leere Liste entfernt alle Lücken
+mcp-param-set-circle-gaps-start = Anfang der Lücke in Grad, auf der Karte im Uhrzeigersinn ab Osten
+mcp-param-set-circle-gaps-end = Ende der Lücke in Grad, nach start und höchstens 360 Grad dahinter; eine Lücke über Osten endet über 360
+mcp-param-same-scale = Dieselben Bereiche allen anderen Bahnen im selben Druckmaßstab geben, die den Posten besuchen oder im Ziel enden [Standard: false]
+mcp-param-set-leg-gaps-gaps = Die Lücken, jede ein Objekt mit from und to in Kartenmillimetern entlang der Strecke. Überlappende Bereiche werden verbunden. Eine leere Liste entfernt alle Lücken
+mcp-param-set-leg-gaps-from = Anfang der Lücke in Kartenmillimetern ab der Mitte des ersten Postens der Strecke
+mcp-param-set-leg-gaps-to = Ende der Lücke in Kartenmillimetern ab der Mitte des ersten Postens, nach from und nicht hinter dem Ende der Strecke
+editor-op-set-circle-gaps = Kreislücken ändern
+editor-op-set-leg-gaps = Streckenlücken ändern

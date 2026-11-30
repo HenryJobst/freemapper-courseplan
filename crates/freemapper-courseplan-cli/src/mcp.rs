@@ -13,7 +13,7 @@ use freemapper_courseplan::check::{
     ArgValue, Args, CheckReport, Finding, Location, check_event_as, source_text,
 };
 use freemapper_courseplan::course::{control_numbers, course_length_m};
-use freemapper_courseplan::edit::{self, Accepted, LegStart};
+use freemapper_courseplan::edit::{self, Accepted, CircleSite, LegStart};
 use freemapper_courseplan::init::{InitError, init_project};
 use freemapper_courseplan::map::{FeatureGeometry, MapIndex, map_kind_for_file};
 use freemapper_courseplan::numbers::{self, MAX_GAP_MM};
@@ -25,8 +25,9 @@ use freemapper_courseplan::rules::{
 };
 use freemapper_courseplan::text::{FluentValue, Lang, Localize, text};
 use freemapper_courseplan_model::{
-    AcceptedFinding, Class, Control, ControlCode, ControlDescription, ControlKind, Course,
-    CourseKind, Event, LegRef, MapPoint, NumberPlacement, ProjectError, ProjectFile, SpecialObject,
+    AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
+    Course, CourseControl, CourseKind, Event, LegGap, LegRef, MapPoint, NumberPlacement,
+    ProjectError, ProjectFile, SpecialObject,
 };
 use rmcp::handler::server::tool::ToolCallContext;
 use rmcp::handler::server::{router::tool::ToolRouter, wrapper::Parameters};
@@ -222,6 +223,47 @@ fn special_json(s: &SpecialObject) -> Value {
 }
 
 /// One course for `event_info` and `list_courses`. Only individual courses are measured.
+/// The gaps of an individual course as `{ start_leg, finish_circle, stops }`, only the parts that have any.
+fn gaps_json(course: &Course, controls: &[CourseControl]) -> Option<Value> {
+    let pairs = |gaps: &mut dyn Iterator<Item = [f64; 2]>| gaps.collect::<Vec<_>>();
+    let mut out = serde_json::Map::new();
+    if !course.start_leg_gaps.is_empty() {
+        out.insert(
+            "start_leg".to_owned(),
+            json!(pairs(
+                &mut course.start_leg_gaps.iter().map(|g| [g.from, g.to])
+            )),
+        );
+    }
+    if !course.finish_circle_gaps.is_empty() {
+        out.insert(
+            "finish_circle".to_owned(),
+            json!(pairs(
+                &mut course.finish_circle_gaps.iter().map(|g| [g.start, g.end])
+            )),
+        );
+    }
+    let stops: Vec<Value> = controls
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| !c.circle_gaps.is_empty() || !c.leg_gaps.is_empty())
+        .map(|(i, c)| {
+            let mut stop = json!({ "after": i + 1, "code": c.code.0 });
+            if !c.circle_gaps.is_empty() {
+                stop["circle"] = json!(pairs(&mut c.circle_gaps.iter().map(|g| [g.start, g.end])));
+            }
+            if !c.leg_gaps.is_empty() {
+                stop["leg"] = json!(pairs(&mut c.leg_gaps.iter().map(|g| [g.from, g.to])));
+            }
+            stop
+        })
+        .collect();
+    if !stops.is_empty() {
+        out.insert("stops".to_owned(), Value::Array(stops));
+    }
+    (!out.is_empty()).then_some(Value::Object(out))
+}
+
 fn course_json(event: &Event, course: &Course, map_scale: u32, lang: &Lang) -> Answer {
     let kind = match course.kind {
         CourseKind::Individual { .. } => "individual",
@@ -248,6 +290,9 @@ fn course_json(event: &Event, course: &Course, map_scale: u32, lang: &Lang) -> A
         out["control_count"] = json!(control_numbers(event, course).iter().flatten().count());
         out["numbers_set"] = json!(controls.iter().filter(|c| c.number.is_some()).count());
         out["length_km"] = json!(round(length / 1000.0, 3));
+        if let Some(gaps) = gaps_json(course, controls) {
+            out["gaps"] = gaps;
+        }
     }
     if let CourseKind::Score {
         time_limit_min,
@@ -1046,6 +1091,22 @@ impl CoursePlanServer {
         Parameters(req): Parameters<SetLeg>,
     ) -> Result<CallToolResult, McpError> {
         reply(self.set_leg_op(req))
+    }
+
+    #[tool(description = "Set the circle gaps of a control or the finish of a course")]
+    async fn set_circle_gaps(
+        &self,
+        Parameters(req): Parameters<SetCircleGaps>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.set_circle_gaps_op(req))
+    }
+
+    #[tool(description = "Set the gaps of one leg of a course")]
+    async fn set_leg_gaps(
+        &self,
+        Parameters(req): Parameters<SetLegGaps>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.set_leg_gaps_op(req))
     }
 
     #[tool(description = "Change classes, climb or print scale of a course")]
@@ -1847,6 +1908,103 @@ impl CoursePlanServer {
         })
     }
 
+    fn set_circle_gaps_op(&self, req: SetCircleGaps) -> Answer {
+        self.edit(&req.project, |file| {
+            // The assistant counts from 1 as on the map; the library counts from 0.
+            let bad_index = |index: u32| {
+                self.refused(edit::EditError::BadIndex {
+                    course: req.name.0.clone(),
+                    index: index as usize,
+                })
+            };
+            let site = match (req.control, flag(req.finish)) {
+                (Some(0), false) => return Err(bad_index(0)),
+                (Some(n), false) => CircleSite::Control(n as usize - 1),
+                (None, true) => CircleSite::Finish,
+                _ => return Err(text(&self.lang, "mcp-error-gap-target", &[])),
+            };
+            let scale = self.read_map(file)?.georef.scale_denominator;
+            let gaps: Vec<CircleGap> = req
+                .gaps
+                .iter()
+                .map(|g| CircleGap {
+                    start: g.start,
+                    end: g.end,
+                })
+                .collect();
+            let same_scale = flag(req.same_scale);
+            let others = if same_scale {
+                edit::same_scale_courses(&file.event, scale, &req.name.0, site).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            edit::set_circle_gaps(&mut file.event, scale, &req.name.0, site, gaps, same_scale)
+                .map_err(|e| match e {
+                    edit::EditError::BadIndex { .. } => bad_index(req.control.unwrap_or(0)),
+                    other => self.refused(other),
+                })?;
+            let stored = match (
+                &file.event.courses.iter().find(|c| c.name == req.name.0),
+                site,
+            ) {
+                (Some(course), CircleSite::Finish) => course.finish_circle_gaps.len(),
+                (Some(course), CircleSite::Control(i)) => match &course.kind {
+                    CourseKind::Individual { controls } => {
+                        controls.get(i).map_or(0, |c| c.circle_gaps.len())
+                    }
+                    _ => 0,
+                },
+                _ => 0,
+            };
+            Ok(json!({
+                "name": req.name.0,
+                "gaps": stored,
+                "same_scale_courses": others,
+            }))
+        })
+    }
+
+    fn set_leg_gaps_op(&self, req: SetLegGaps) -> Answer {
+        self.edit(&req.project, |file| {
+            let bad_index = |index: u32| {
+                self.refused(edit::EditError::BadIndex {
+                    course: req.name.0.clone(),
+                    index: index as usize,
+                })
+            };
+            let leg = match (flag(req.from_start), req.after) {
+                (true, None) => LegStart::Start,
+                (false, Some(0)) => return Err(bad_index(0)),
+                (false, Some(n)) => LegStart::After(n as usize - 1),
+                _ => return Err(text(&self.lang, "mcp-error-leg-target", &[])),
+            };
+            let gaps: Vec<LegGap> = req
+                .gaps
+                .iter()
+                .map(|g| LegGap {
+                    from: g.from,
+                    to: g.to,
+                })
+                .collect();
+            edit::set_leg_gaps(&mut file.event, &req.name.0, leg, gaps).map_err(|e| match e {
+                edit::EditError::BadIndex { .. } => bad_index(req.after.unwrap_or(0)),
+                other => self.refused(other),
+            })?;
+            let course = file.event.courses.iter().find(|c| c.name == req.name.0);
+            let stored = match (course, leg) {
+                (Some(course), LegStart::Start) => course.start_leg_gaps.len(),
+                (Some(course), LegStart::After(i)) => match &course.kind {
+                    CourseKind::Individual { controls } => {
+                        controls.get(i).map_or(0, |c| c.leg_gaps.len())
+                    }
+                    _ => 0,
+                },
+                _ => 0,
+            };
+            Ok(json!({ "name": req.name.0, "gaps": stored }))
+        })
+    }
+
     fn set_course_details_op(&self, req: SetCourseDetails) -> Answer {
         self.edit(&req.project, |file| {
             let climb = match (req.climb_m, flag(req.no_climb)) {
@@ -2411,6 +2569,8 @@ impl CoursePlanServer {
 /// Tools the browser editor may run as operations: they edit the project and take only plain
 /// arguments besides the project.
 pub(crate) const EDITOR_TOOLS: &[&str] = &[
+    "set_circle_gaps",
+    "set_leg_gaps",
     "add_control",
     "move_control",
     "remove_control",
@@ -2554,6 +2714,8 @@ impl CoursePlanServer {
             "remove_course" => run!(CourseRef, remove_course_op),
             "set_course_controls" => run!(SetCourseControls, set_course_controls_op),
             "set_leg" => run!(SetLeg, set_leg_op),
+            "set_circle_gaps" => run!(SetCircleGaps, set_circle_gaps_op),
+            "set_leg_gaps" => run!(SetLegGaps, set_leg_gaps_op),
             "set_course_details" => run!(SetCourseDetails, set_course_details_op),
             "add_score_course" => run!(AddScoreCourse, add_score_course_op),
             "set_score_controls" => run!(SetScoreControls, set_score_controls_op),
@@ -3123,7 +3285,7 @@ mod tests {
         for lang in available() {
             let server = CoursePlanServer::new(lang.clone());
             let tools = server.tool_router.list_all();
-            assert_eq!(tools.len(), 57);
+            assert_eq!(tools.len(), 59);
             let mut seen = 0;
             for tool in &tools {
                 let id = format!("mcp-tool-{}", tool.name.replace('_', "-"));

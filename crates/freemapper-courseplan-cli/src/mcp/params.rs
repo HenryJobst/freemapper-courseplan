@@ -408,6 +408,43 @@ pub(super) struct SetLeg {
     pub(super) taped: Option<bool>,
 }
 
+/// An angle range of a control circle, in degrees.
+#[derive(Deserialize, JsonSchema, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub(super) struct CircleGapIn {
+    pub(super) start: f64,
+    pub(super) end: f64,
+}
+
+/// A range along a leg, in map millimetres from the centre of its first control.
+#[derive(Deserialize, JsonSchema, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub(super) struct LegGapIn {
+    pub(super) from: f64,
+    pub(super) to: f64,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SetCircleGaps {
+    pub(super) project: String,
+    pub(super) name: Name,
+    pub(super) control: Option<u32>,
+    pub(super) finish: Option<bool>,
+    pub(super) gaps: Vec<CircleGapIn>,
+    pub(super) same_scale: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SetLegGaps {
+    pub(super) project: String,
+    pub(super) name: Name,
+    pub(super) from_start: Option<bool>,
+    pub(super) after: Option<u32>,
+    pub(super) gaps: Vec<LegGapIn>,
+}
+
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct SetCourseDetails {
