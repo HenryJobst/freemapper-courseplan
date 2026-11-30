@@ -670,6 +670,62 @@ fn mcp_describe_control_f_text() {
 }
 
 #[test]
+fn mcp_describe_special_start_and_finish() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    for (kind, id, f) in [("start", "S", 0.1), ("finish", "F", 0.9)] {
+        session.ok(
+            "add_special",
+            json!({ "project": project, "kind": kind, "id": id, "at": point(&extent, f, f) }),
+        );
+    }
+    let set = session.ok(
+        "describe_special",
+        json!({ "project": project, "id": "S", "d": "5.2", "f_text": " 5x5|3 " }),
+    );
+    assert_eq!(set["id"], "S", "{set}");
+    assert_eq!(set["description"]["d"], "5.2", "{set}");
+    assert_eq!(set["description"]["f_text"], "5x5|3", "{set}");
+    let listed = session.ok("list_specials", json!({ "project": project }));
+    let start = listed["specials"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == "S")
+        .unwrap();
+    assert_eq!(start["description"]["f_text"], "5x5|3", "{listed}");
+    // The other columns stay; clear empties the description first.
+    let kept = session.ok(
+        "describe_special",
+        json!({ "project": project, "id": "S", "e": "5.2" }),
+    );
+    assert_eq!(kept["description"]["d"], "5.2", "{kept}");
+    let cleared = session.ok(
+        "describe_special",
+        json!({ "project": project, "id": "S", "clear": true }),
+    );
+    assert_eq!(cleared["description"], json!({}), "{cleared}");
+    // A finish has one symbol; an object that is no start or finish has no description.
+    session.ok(
+        "describe_special",
+        json!({ "project": project, "id": "F", "c": "16.1" }),
+    );
+    session.refused(
+        "describe_special",
+        json!({ "project": project, "id": "F", "d": "5.2" }),
+    );
+    session.ok(
+        "add_special",
+        json!({ "project": project, "kind": "first_aid", "id": "H1", "at": point(&extent, 0.5, 0.5) }),
+    );
+    let text = session.refused(
+        "describe_special",
+        json!({ "project": project, "id": "H1", "d": "5.2" }),
+    );
+    assert!(text.contains("H1"), "{text}");
+}
+
+#[test]
 fn a_control_code_that_is_taken_or_a_course_name_that_is_taken_is_refused() {
     let mut session = Session::start();
     let (_dir, project, extent) = event(&mut session);

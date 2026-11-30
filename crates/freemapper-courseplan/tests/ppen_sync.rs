@@ -1256,3 +1256,58 @@ fn sync_f_text_does_not_touch_f_symbol() {
     assert_eq!(c.description.f.as_deref(), Some("10.1"));
     assert_eq!(c.description.f_text.as_deref(), Some("5x5"));
 }
+
+fn start(e: &mut Event) -> &mut freemapper_courseplan_model::ControlDescription {
+    match e
+        .specials
+        .iter_mut()
+        .find(|s| matches!(s, freemapper_courseplan_model::SpecialObject::Start { .. }))
+        .unwrap()
+    {
+        freemapper_courseplan_model::SpecialObject::Start { description, .. } => description,
+        _ => unreachable!(),
+    }
+}
+
+#[test]
+fn sync_keeps_start_description_changed_here() {
+    let s = setup();
+    let theirs = purple_pen_saves(&s.base, |_| {}, false);
+    let mut ours = s.project.clone();
+    start(&mut ours).d = Some("1.10".to_owned());
+    start(&mut ours).f_text = Some("2×3 m".to_owned());
+    let (mut project, ppen, _, _) = ready(s.run(&ours, &theirs, &[]));
+    assert_eq!(start(&mut project).d.as_deref(), Some("1.10"));
+    assert_eq!(start(&mut project).f_text.as_deref(), Some("2×3 m"));
+    let ppen = ppen.expect("the description goes to the Purple Pen file");
+    assert!(ppen.contains("2×3 m"), "{ppen}");
+}
+
+#[test]
+fn sync_takes_start_description_changed_in_purple_pen() {
+    let s = setup();
+    let theirs = purple_pen_saves(&s.base, |e| start(e).d = Some("1.10".to_owned()), false);
+    let (mut project, ppen, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    assert_eq!(start(&mut project).d.as_deref(), Some("1.10"));
+    assert!(report.conflicts.is_empty());
+    assert!(ppen.is_none());
+}
+
+#[test]
+fn sync_reports_a_conflict_when_both_changed_a_start_column() {
+    let s = setup();
+    let theirs = purple_pen_saves(&s.base, |e| start(e).d = Some("1.10".to_owned()), false);
+    let mut ours = s.project.clone();
+    start(&mut ours).d = Some("1.11".to_owned());
+    let SyncPlan::Conflicts(report) = s.run(&ours, &theirs, &[]).unwrap() else {
+        panic!("no conflict")
+    };
+    assert_eq!(report.conflicts.len(), 1, "{:?}", report.conflicts);
+    assert!(
+        report.conflicts[0].key.ends_with("/column/d"),
+        "{}",
+        report.conflicts[0].key
+    );
+    let (mut project, _, _, _) = ready(s.run(&ours, &theirs, &[Take::All(Side::Theirs)]));
+    assert_eq!(start(&mut project).d.as_deref(), Some("1.10"));
+}

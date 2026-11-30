@@ -1831,6 +1831,48 @@ mod ops {
     }
 
     #[tokio::test]
+    async fn describe_special_stores_a_start_description_and_refuses_a_marked_route() {
+        let (_dir, path, app, first) = setup().await;
+        let c = centre(&first);
+        let (_, added) = op(
+            &app,
+            "add_special",
+            first["revision"].as_str().unwrap(),
+            json!({"kind": "start", "id": "S1", "at": c}),
+        )
+        .await;
+        let revision = added["revision"].as_str().unwrap().to_owned();
+        let (status, set) = op(
+            &app,
+            "describe_special",
+            &revision,
+            json!({"id": "S1", "d": "5.2", "f_text": "5x5|3"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{set}");
+        let revision = set["revision"].as_str().unwrap().to_owned();
+        let shown = state(&app).await;
+        let start = shown["event"]["specials"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == "S1")
+            .unwrap();
+        assert_eq!(start["description"]["f_text"], "5x5|3", "{shown}");
+        assert_eq!(start["description"]["d"], "5.2", "{shown}");
+        let bytes = std::fs::read(&path).unwrap();
+        let (status, refused) = op(
+            &app,
+            "describe_special",
+            &revision,
+            json!({"id": "nope", "d": "5.2"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    }
+
+    #[tokio::test]
     async fn refused_edit_is_422_and_file_byte_identical() {
         let (_dir, path, app, first) = setup().await;
         let bytes = std::fs::read(&path).unwrap();

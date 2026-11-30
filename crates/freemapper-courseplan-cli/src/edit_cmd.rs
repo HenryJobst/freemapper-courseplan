@@ -138,6 +138,35 @@ pub enum SpecialCmd {
     },
     /// Remove a special object
     Remove { project: PathBuf, id: String },
+    /// Set the description of a start or finish
+    #[command(group(
+        ArgGroup::new("change")
+            .required(true)
+            .multiple(true)
+            .args(["c", "d", "e", "f", "g", "h", "f_text", "clear_f_text", "clear"])
+    ))]
+    Describe {
+        project: PathBuf,
+        id: String,
+        #[arg(long, value_name = "ID")]
+        c: Option<String>,
+        #[arg(long, value_name = "ID")]
+        d: Option<String>,
+        #[arg(long, value_name = "ID")]
+        e: Option<String>,
+        #[arg(long, value_name = "ID")]
+        f: Option<String>,
+        #[arg(long, value_name = "ID")]
+        g: Option<String>,
+        #[arg(long, value_name = "ID")]
+        h: Option<String>,
+        #[arg(long, value_name = "TEXT", conflicts_with = "clear_f_text")]
+        f_text: Option<String>,
+        #[arg(long)]
+        clear_f_text: bool,
+        #[arg(long)]
+        clear: bool,
+    },
     /// Set the courses a special object belongs to
     #[command(group(
         ArgGroup::new("target").required(true).args(["courses", "all"])
@@ -409,6 +438,32 @@ fn localize_subcommands(
     parent
 }
 
+/// The columns of a description for the confirmation line: `C 1.3, D 5.2, F text 5x5`, or the word for none.
+fn describe_columns(lang: &Lang, description: &ControlDescription) -> String {
+    let columns: Vec<String> = [
+        ("C", &description.c),
+        ("D", &description.d),
+        ("E", &description.e),
+        ("F", &description.f),
+        ("G", &description.g),
+        ("H", &description.h),
+    ]
+    .into_iter()
+    .filter_map(|(name, id)| id.as_ref().map(|id| format!("{name} {id}")))
+    .chain(
+        description
+            .f_text
+            .as_ref()
+            .map(|t| format!("{} {t}", text(lang, "word-f-text", &[]))),
+    )
+    .collect();
+    if columns.is_empty() {
+        text(lang, "word-empty", &[])
+    } else {
+        columns.join(", ")
+    }
+}
+
 fn v(value: impl Into<String>) -> FluentValue<'static> {
     FluentValue::from(value.into())
 }
@@ -658,28 +713,7 @@ pub fn control(lang: &Lang, cmd: ControlCmd) -> Outcome {
                 .find(|x| x.code == key)
                 .map_or(description, |x| x.description.clone());
             let description = stored;
-            let columns: Vec<String> = [
-                ("C", &description.c),
-                ("D", &description.d),
-                ("E", &description.e),
-                ("F", &description.f),
-                ("G", &description.g),
-                ("H", &description.h),
-            ]
-            .into_iter()
-            .filter_map(|(name, id)| id.as_ref().map(|id| format!("{name} {id}")))
-            .chain(
-                description
-                    .f_text
-                    .as_ref()
-                    .map(|t| format!("{} {t}", text(lang, "word-f-text", &[]))),
-            )
-            .collect();
-            let columns = if columns.is_empty() {
-                text(lang, "word-empty", &[])
-            } else {
-                columns.join(", ")
-            };
+            let columns = describe_columns(lang, &description);
             say(
                 lang,
                 "cli-edit-control-described",
@@ -837,6 +871,67 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
             edit::remove_special(&mut file.event, &id).map_err(|e| refused(lang, e))?;
             save(lang, &mut file)?;
             say(lang, "cli-edit-special-removed", &[("id", v(id))]);
+        }
+        SpecialCmd::Describe {
+            project,
+            id,
+            c,
+            d,
+            e,
+            f,
+            g,
+            h,
+            f_text,
+            clear_f_text,
+            clear,
+        } => {
+            let mut file = load(lang, &project)?;
+            let current = file
+                .event
+                .specials
+                .iter()
+                .find(|s| s.id() == id)
+                .and_then(|s| s.description().cloned());
+            // An unknown id, or an object without a description, is reported by the edit operation below.
+            let mut description = if clear {
+                ControlDescription::default()
+            } else {
+                current.unwrap_or_default()
+            };
+            for (slot, new) in [
+                (&mut description.c, c),
+                (&mut description.d, d),
+                (&mut description.e, e),
+                (&mut description.f, f),
+                (&mut description.g, g),
+                (&mut description.h, h),
+            ] {
+                if new.is_some() {
+                    *slot = new;
+                }
+            }
+            if clear_f_text {
+                description.f_text = None;
+            } else if f_text.is_some() {
+                description.f_text = f_text;
+            }
+            edit::describe_special(&mut file.event, &id, description.clone())
+                .map_err(|e| refused(lang, e))?;
+            save(lang, &mut file)?;
+            // The library trims the text and drops an empty one; show what is stored.
+            let description = file
+                .event
+                .specials
+                .iter()
+                .find(|s| s.id() == id)
+                .and_then(|s| s.description().cloned())
+                .unwrap_or(description);
+            let columns = describe_columns(lang, &description);
+            say(
+                lang,
+                "cli-edit-special-described",
+                &[("id", v(id)), ("columns", v(columns))],
+            );
         }
         SpecialCmd::Courses {
             project,

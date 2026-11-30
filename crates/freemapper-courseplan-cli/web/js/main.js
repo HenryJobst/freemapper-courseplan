@@ -651,6 +651,15 @@ async function describeControl(body, focusId) {
   redraw();
 }
 
+// One pick or text in the description of a start or finish: one describe_special operation.
+async function describeSpecial(body, focusId) {
+  const done = await runOp("describe_special", body);
+  if (!done) return;
+  props.focusAfter(focusId);
+  status.say("editor-status-described");
+  redraw();
+}
+
 // --- Findings ----------------------------------------------------------------------------------------------------------
 // Accepting and withdrawing are operations like any other: one accept_finding or remove_accepted_finding, one
 // undo step. Clicking a finding selects its place and fits the map to it.
@@ -783,6 +792,7 @@ sync.bind({
 
 const propActions = {
   describe: describeControl,
+  describeSpecial,
   rules: () => state.rules,
   placeNumbers,
   move: moveControl,

@@ -112,7 +112,8 @@ error-edit-too-many-bends = a leg of course { $course } may have at most { $limi
 error-edit-blank-rule-category = the rule category of class { $name } is empty; give a category or clear it
 error-edit-blank-organizer = the organizer is empty; give a name or clear it
 error-edit-bad-symbol = symbol { $id } cannot be used in column { $column } of a control description; pick a symbol that column offers
-error-edit-bad-column-text = the text of column F of control { $code } must be at most 200 characters, without line breaks or tabs; a crossing point takes no text
+error-edit-no-description = { $id } is not a start or finish, so it has no description
+error-edit-bad-column-text = the text of column F of { $code } must be at most 200 characters, without line breaks or tabs; a crossing point and a finish take no text
 
 ## Reading OOM maps (OmapError)
 
@@ -1210,6 +1211,7 @@ editor-status-special-deleted = Special object deleted.
 editor-status-special-courses = Courses of the special object changed.
 editor-symbols-bad-request = The column must be one letter from C to H.
 editor-desc-heading = Control description
+editor-desc-heading-special = Start and finish description
 editor-desc-hint = Arrow keys move, Enter picks a symbol, digits and dots jump to a number.
 editor-description-f-text = Text for column F
 editor-desc-none = No symbol
@@ -1847,3 +1849,23 @@ error-start-kind = { $path } is neither a map (.omap, .xmap) nor a project (.cou
 error-start-folder = The folder { $path } cannot be read: { $reason }
 cli-help-start = Open the start page in the browser: recent projects and a folder browser for maps and projects. Running the program without a command on a console does the same
 cli-start-stop-hint = The start page is running. End it with Ctrl+C or with "Quit" on the page.
+
+## Start and finish descriptions (ADR 0107)
+
+cli-edit-special-described = description of special object { $id }: { $columns }
+cli-help-special-describe = Set the description of a start or finish
+cli-arg-special-describe-id = Id of the start or finish
+cli-arg-special-describe-c = Column C symbol (IOF symbol id); a finish takes only this column
+cli-arg-special-describe-d = Column D symbol (IOF symbol id)
+cli-arg-special-describe-e = Column E symbol (IOF symbol id)
+cli-arg-special-describe-f = Column F symbol (IOF symbol id)
+cli-arg-special-describe-g = Column G symbol (IOF symbol id)
+cli-arg-special-describe-h = Column H symbol (IOF symbol id)
+cli-arg-special-describe-f-text = Text for column F, after the symbol of that column (at most 200 characters, no line breaks; a start only)
+cli-arg-special-describe-clear-f-text = Remove the text of column F
+cli-arg-special-describe-clear = Empty all columns first; columns given in the same call are set afterwards
+mcp-tool-describe-special = Set the description of a start or finish, as IOF symbol ids per column C to H. A start takes all six columns and the free text f_text of column F (at most 200 characters, no line breaks; an empty string clears it). A finish takes one symbol in column C, one that Purple Pen offers for a finish, and no text. Columns you leave out keep their symbol. clear empties the description first. Other special objects have no description.
+mcp-param-describe-special-id = Id of the start or finish
+mcp-param-describe-special-f-text = The text of column F, for example 5x5|3; a start only [default: keep the text; an empty string clears it]
+mcp-param-describe-special-clear = Empty all columns first; columns given in the same call are set afterwards [default: false]
+editor-op-describe-special = Describe start or finish

@@ -2158,3 +2158,88 @@ fn empty_f_text_clears() {
     describe_control(&mut e, &code("31"), with_f_text("  ")).unwrap();
     assert_eq!(e.controls[0].description.f_text, None);
 }
+
+#[test]
+fn describe_special_sets_a_start_description() {
+    let mut e = event();
+    let d = ControlDescription {
+        d: Some("5.2".to_owned()),
+        f_text: Some("  5x5|3 ".to_owned()),
+        ..Default::default()
+    };
+    describe_special(&mut e, "S1", d).unwrap();
+    let got = e.specials[0].description().unwrap();
+    assert_eq!(got.d.as_deref(), Some("5.2"));
+    assert_eq!(got.f_text.as_deref(), Some("5x5|3"));
+    describe_special(&mut e, "S1", ControlDescription::default()).unwrap();
+    assert!(e.specials[0].description().unwrap().is_empty());
+}
+
+#[test]
+fn describe_special_refuses_a_marked_route() {
+    let mut e = event();
+    e.specials.push(SpecialObject::MarkedRoute {
+        id: "M1".to_owned(),
+        ppen_id: None,
+        points: vec![pt(0.0, 0.0), pt(1.0, 1.0)],
+        courses: vec![],
+    });
+    let before = e.clone();
+    assert!(matches!(
+        describe_special(&mut e, "M1", ControlDescription::default()),
+        Err(EditError::NoDescription { id }) if id == "M1"
+    ));
+    assert!(matches!(
+        describe_special(&mut e, "nope", ControlDescription::default()),
+        Err(EditError::NotFound { .. })
+    ));
+    assert_eq!(e, before);
+}
+
+#[test]
+fn describe_special_checks_symbols_and_the_finish_column() {
+    let mut e = event();
+    let before = e.clone();
+    let bad = ControlDescription {
+        d: Some("1.3".to_owned()),
+        e: Some("zzz".to_owned()),
+        ..Default::default()
+    };
+    assert!(matches!(
+        describe_special(&mut e, "S1", bad),
+        Err(EditError::BadSymbol { column: 'E', .. })
+    ));
+    // A finish has one symbol, from Purple Pen's three, and no text.
+    let two = ControlDescription {
+        c: Some("16.3".to_owned()),
+        d: Some("5.2".to_owned()),
+        ..Default::default()
+    };
+    assert!(matches!(
+        describe_special(&mut e, "F1", two),
+        Err(EditError::BadSymbol { column: 'D', .. })
+    ));
+    let other = ControlDescription {
+        c: Some("13.3".to_owned()),
+        ..Default::default()
+    };
+    assert!(matches!(
+        describe_special(&mut e, "F1", other),
+        Err(EditError::BadSymbol { column: 'C', .. })
+    ));
+    let text = ControlDescription {
+        f_text: Some("x".to_owned()),
+        ..Default::default()
+    };
+    assert!(matches!(
+        describe_special(&mut e, "F1", text),
+        Err(EditError::BadColumnText { .. })
+    ));
+    assert_eq!(e, before);
+    let ok = ControlDescription {
+        c: Some("16.1".to_owned()),
+        ..Default::default()
+    };
+    describe_special(&mut e, "F1", ok.clone()).unwrap();
+    assert_eq!(e.specials[1].description(), Some(&ok));
+}

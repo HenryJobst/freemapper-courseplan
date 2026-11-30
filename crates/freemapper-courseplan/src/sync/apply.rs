@@ -10,8 +10,8 @@
 use std::collections::{HashMap, HashSet};
 
 use freemapper_courseplan_model::{
-    Control, ControlCode, Course, CourseControl, CourseKind, Event, MapPoint, NumberPlacement,
-    Side, SpecialObject, validate,
+    Control, ControlCode, ControlDescription, Course, CourseControl, CourseKind, Event, MapPoint,
+    NumberPlacement, Side, SpecialObject, validate,
 };
 
 use super::SyncError;
@@ -21,6 +21,19 @@ use super::merge3::Pick;
 use super::view::Views;
 use crate::edit::{rename_control, rename_course};
 use crate::ppen_export::{Deletions, ExportNote};
+
+/// Sets the symbol of one description column, `'c'` to `'h'`.
+fn set_column(d: &mut ControlDescription, letter: char, text: &Option<String>) {
+    let slot = match letter {
+        'c' => &mut d.c,
+        'd' => &mut d.d,
+        'e' => &mut d.e,
+        'f' => &mut d.f,
+        'g' => &mut d.g,
+        _ => &mut d.h,
+    };
+    slot.clone_from(text);
+}
 
 /// Something the sync did that the user should hear about.
 #[derive(Debug, Clone, PartialEq)]
@@ -842,21 +855,30 @@ pub fn apply(
                         };
                     }
                     (ControlField::Column(l), Some(FieldValue::Column(text))) => {
-                        let d = &mut c.description;
-                        let slot = match l {
-                            'c' => &mut d.c,
-                            'd' => &mut d.d,
-                            'e' => &mut d.e,
-                            'f' => &mut d.f,
-                            'g' => &mut d.g,
-                            _ => &mut d.h,
-                        };
-                        slot.clone_from(text);
+                        set_column(&mut c.description, l, text);
                     }
                     (ControlField::ColumnText, Some(FieldValue::Column(text))) => {
                         c.description.f_text.clone_from(text);
                     }
                     _ => {}
+                }
+            }
+            (FieldKey::SpecialColumn(id, field), Some(FieldValue::Column(text))) => {
+                let Some(name) = cx.sp.get(id).cloned().flatten() else {
+                    continue;
+                };
+                let d = cx
+                    .ev
+                    .specials
+                    .iter_mut()
+                    .find(|s| s.id() == name)
+                    .and_then(SpecialObject::description_mut);
+                if let Some(d) = d {
+                    match field {
+                        ControlField::Column(l) => set_column(d, l, text),
+                        ControlField::ColumnText => d.f_text.clone_from(text),
+                        _ => {}
+                    }
                 }
             }
             (FieldKey::Special(id), Some(FieldValue::Shape(points, courses))) => {

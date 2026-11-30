@@ -183,7 +183,7 @@ fn special<'a>(import: &'a PpenImport, id: &str) -> &'a freemapper_courseplan_mo
 
 #[test]
 fn start_description_is_kept() {
-    // The finish of lincoln-park has the symbol 14.3 in box "all", which is column C.
+    // The finish of lincoln-park has the Purple Pen symbol 14.3 in box "all", which is column C.
     let got = import("lincoln-park.ppen");
     let finish = got
         .specials
@@ -191,7 +191,7 @@ fn start_description_is_kept() {
         .find(|s| matches!(s, freemapper_courseplan_model::SpecialObject::Finish { .. }))
         .unwrap();
     let d = finish.description().unwrap();
-    assert!(d.c.is_some(), "{d:?}");
+    assert_eq!(d.c.as_deref(), Some("16.3"), "{d:?}");
     assert!(
         got.notes
             .iter()

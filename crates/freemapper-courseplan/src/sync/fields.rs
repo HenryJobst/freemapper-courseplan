@@ -17,7 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use freemapper_courseplan_model::{
-    Control, ControlKind, Course, CourseKind, Event, MapPoint, SpecialObject,
+    Control, ControlDescription, ControlKind, Course, CourseKind, Event, MapPoint, SpecialObject,
 };
 
 use super::matching::{Matching, Triple};
@@ -66,6 +66,9 @@ pub enum FieldKey {
     Control(usize, ControlField),
     /// The shape of a special object, a start or finish included.
     Special(usize),
+    /// One description column (`ControlField::Column`) or the text of column F (`ControlField::ColumnText`)
+    /// of a start or finish.
+    SpecialColumn(usize, ControlField),
     Course(usize, CourseField),
     /// The leg between two stop identities, event-wide.
     Leg(usize, usize),
@@ -194,7 +197,15 @@ fn control_fields(out: &mut BTreeMap<FieldKey, FieldValue>, identity: usize, c: 
     out.insert(key(ControlField::Kind), FieldValue::Kind(c.kind));
     let (x, y) = point(&c.map_mm);
     out.insert(key(ControlField::Position), FieldValue::Point(x, y));
-    let d = &c.description;
+    description_fields(out, &c.description, key);
+}
+
+/// The field of each description column and of the column F text, under the keys `key` makes.
+fn description_fields(
+    out: &mut BTreeMap<FieldKey, FieldValue>,
+    d: &ControlDescription,
+    key: impl Fn(ControlField) -> FieldKey,
+) {
     for (letter, column) in [
         ('c', &d.c),
         ('d', &d.d),
@@ -293,6 +304,9 @@ fn collect(side: &Side<'_>) -> BTreeMap<FieldKey, FieldValue> {
                 FieldKey::Special(identity),
                 FieldValue::Shape(special_points(s), courses),
             );
+            if let Some(d) = s.description() {
+                description_fields(&mut out, d, |f| FieldKey::SpecialColumn(identity, f));
+            }
         }
     }
     for (i, c) in side.imp.courses.iter().enumerate() {
@@ -307,7 +321,7 @@ fn collect(side: &Side<'_>) -> BTreeMap<FieldKey, FieldValue> {
 fn owner(key: &FieldKey) -> Option<(ObjectKind, usize)> {
     match *key {
         FieldKey::Control(i, _) => Some((ObjectKind::Control, i)),
-        FieldKey::Special(i) => Some((ObjectKind::Special, i)),
+        FieldKey::Special(i) | FieldKey::SpecialColumn(i, _) => Some((ObjectKind::Special, i)),
         FieldKey::Course(i, _) => Some((ObjectKind::Course, i)),
         FieldKey::Leg(..) | FieldKey::Object(..) => None,
     }

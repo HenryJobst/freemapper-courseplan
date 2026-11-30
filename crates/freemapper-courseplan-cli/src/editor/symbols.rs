@@ -232,6 +232,25 @@ pub(crate) fn symbols_json(index: usize, lang: &Lang) -> Value {
     )
 }
 
+/// The answer of `api/symbols?column=C&for=finish`: the one symbol of a finish, among the three Purple Pen
+/// offers for it (`FINISH_SYMBOLS`), as IOF 2024 ids.
+pub(crate) fn finish_symbols_json(lang: &Lang) -> Value {
+    Value::Array(
+        freemapper_courseplan::ppen_export::FINISH_SYMBOLS
+            .iter()
+            .filter_map(|ppen| {
+                let id = iof_2024(ppen)?.id;
+                let geometry = symbol(ppen, STANDARD)?;
+                Some(json!({
+                    "id": id,
+                    "text": text_of(ppen, &id, lang),
+                    "svg": symbol_svg(geometry),
+                }))
+            })
+            .collect(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -269,6 +288,20 @@ mod tests {
             .iter()
             .map(|e| e["id"].as_str().unwrap())
             .collect()
+    }
+
+    #[tokio::test]
+    async fn a_finish_offers_its_three_symbols() {
+        let (status, body) = get(&Lang::english(), "/tok/api/symbols?column=C&for=finish").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(ids(&body).len(), 3, "{body}");
+        for entry in body.as_array().unwrap() {
+            assert!(
+                entry["svg"].as_str().unwrap().starts_with("<svg"),
+                "{entry}"
+            );
+            assert!(!entry["text"].as_str().unwrap().is_empty());
+        }
     }
 
     #[test]

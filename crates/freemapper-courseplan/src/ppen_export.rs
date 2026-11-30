@@ -701,7 +701,7 @@ fn raw_points(points: &[MapPoint]) -> Vec<RawPoint> {
 }
 
 /// The symbols Purple Pen offers for the one description symbol of a finish (`14.3` is the default).
-pub(crate) const FINISH_SYMBOLS: [&str; 3] = ["14.3", "14.1", "14.2"];
+pub const FINISH_SYMBOLS: [&str; 3] = ["14.3", "14.1", "14.2"];
 
 /// The Purple Pen description of a control, start or finish (`kind` picks the column rules), `None` when no column has a symbol Purple Pen knows.
 fn description(

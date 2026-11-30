@@ -979,7 +979,7 @@ fn start_and_finish_descriptions_round_trip() {
 fn finish_keeps_column_c_only() {
     let (file, map, mut event) = imported("lincoln-park.ppen");
     let finish = freemapper_courseplan_model::ControlDescription {
-        c: Some("14.3".to_owned()),
+        c: Some("16.1".to_owned()),
         e: Some("5.2".to_owned()),
         f_text: Some("text".to_owned()),
         ..Default::default()
@@ -993,7 +993,7 @@ fn finish_keeps_column_c_only() {
         .find(|s| matches!(s, SpecialObject::Finish { .. }))
         .and_then(SpecialObject::description)
         .unwrap();
-    assert!(d.c.is_some());
+    assert_eq!(d.c.as_deref(), Some("16.1"));
     assert_eq!((&d.e, &d.f_text), (&None, &None), "{d:?}");
     assert!(
         out.notes

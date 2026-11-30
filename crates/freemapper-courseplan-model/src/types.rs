@@ -288,6 +288,14 @@ impl SpecialObject {
         }
     }
 
+    /// The description of a start or finish for changing, `None` for the other special objects.
+    pub fn description_mut(&mut self) -> Option<&mut ControlDescription> {
+        match self {
+            Self::Start { description, .. } | Self::Finish { description, .. } => Some(description),
+            _ => None,
+        }
+    }
+
     /// The courses the object is limited to; empty for all courses, and always empty for start and finish.
     pub fn courses(&self) -> &[String] {
         match self {

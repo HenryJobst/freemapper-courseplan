@@ -112,7 +112,8 @@ error-edit-too-many-bends = Eine Strecke der Bahn { $course } darf höchstens { 
 error-edit-blank-rule-category = Die Regelkategorie der Kategorie { $name } ist leer; gib eine an oder entferne sie
 error-edit-blank-organizer = Der Veranstalter ist leer; gib einen Namen an oder entferne ihn
 error-edit-bad-symbol = Das Symbol { $id } passt nicht in Spalte { $column } einer Kontrollbeschreibung; wähle ein Symbol, das diese Spalte anbietet
-error-edit-bad-column-text = Der Text der Spalte F von Kontrolle { $code } darf höchstens 200 Zeichen lang sein und keine Zeilenumbrüche oder Tabulatoren enthalten; ein Übergangspunkt nimmt keinen Text
+error-edit-no-description = { $id } ist weder Start noch Ziel und hat deshalb keine Beschreibung
+error-edit-bad-column-text = Der Text der Spalte F von { $code } darf höchstens 200 Zeichen lang sein und keine Zeilenumbrüche oder Tabulatoren enthalten; ein Übergangspunkt und ein Ziel nehmen keinen Text
 
 ## OOM-Karten lesen (OmapError)
 
@@ -1205,6 +1206,7 @@ editor-status-special-deleted = Sonderobjekt gelöscht.
 editor-status-special-courses = Bahnen des Sonderobjekts geändert.
 editor-symbols-bad-request = Die Spalte muss ein Buchstabe von C bis H sein.
 editor-desc-heading = Postenbeschreibung
+editor-desc-heading-special = Beschreibung von Start und Ziel
 editor-desc-hint = Pfeiltasten bewegen, Enter wählt ein Symbol, Ziffern und Punkt springen zu einer Nummer.
 editor-description-f-text = Text für Spalte F
 editor-desc-none = Kein Symbol
@@ -1842,3 +1844,23 @@ error-start-kind = { $path } ist weder eine Karte (.omap, .xmap) noch ein Projek
 error-start-folder = Der Ordner { $path } lässt sich nicht lesen: { $reason }
 cli-help-start = Die Startseite im Browser öffnen: zuletzt benutzte Projekte und ein Ordner-Browser für Karten und Projekte. Das Programm ohne Befehl auf einer Konsole zu starten tut dasselbe
 cli-start-stop-hint = Die Startseite läuft. Beende sie mit Strg+C oder mit „Beenden“ auf der Seite.
+
+## Beschreibungen von Start und Ziel (ADR 0107)
+
+cli-edit-special-described = Beschreibung des Sonderobjekts { $id }: { $columns }
+cli-help-special-describe = Die Beschreibung eines Starts oder Ziels setzen
+cli-arg-special-describe-id = ID des Starts oder Ziels
+cli-arg-special-describe-c = Symbol für Spalte C (IOF-Symbol-ID); ein Ziel nimmt nur diese Spalte
+cli-arg-special-describe-d = Symbol für Spalte D (IOF-Symbol-ID)
+cli-arg-special-describe-e = Symbol für Spalte E (IOF-Symbol-ID)
+cli-arg-special-describe-f = Symbol für Spalte F (IOF-Symbol-ID)
+cli-arg-special-describe-g = Symbol für Spalte G (IOF-Symbol-ID)
+cli-arg-special-describe-h = Symbol für Spalte H (IOF-Symbol-ID)
+cli-arg-special-describe-f-text = Text für Spalte F, nach dem Symbol dieser Spalte (höchstens 200 Zeichen, keine Zeilenumbrüche; nur für einen Start)
+cli-arg-special-describe-clear-f-text = Den Text der Spalte F entfernen
+cli-arg-special-describe-clear = Zuerst alle Spalten leeren; Spalten im selben Aufruf werden danach gesetzt
+mcp-tool-describe-special = Die Beschreibung eines Starts oder Ziels setzen, als IOF-Symbol-IDs für die Spalten C bis H. Ein Start nimmt alle sechs Spalten und den freien Text f_text der Spalte F (höchstens 200 Zeichen, keine Zeilenumbrüche; ein leerer Text löscht ihn). Ein Ziel nimmt ein Symbol in Spalte C, eines von denen, die Purple Pen für ein Ziel anbietet, und keinen Text. Spalten, die du weglässt, behalten ihr Symbol. clear leert zuerst die Beschreibung. Andere Sonderobjekte haben keine Beschreibung.
+mcp-param-describe-special-id = ID des Starts oder Ziels
+mcp-param-describe-special-f-text = Der Text der Spalte F, zum Beispiel 5x5|3; nur für einen Start [Standard: Text behalten; ein leerer Text löscht ihn]
+mcp-param-describe-special-clear = Zuerst alle Spalten leeren; Spalten im selben Aufruf werden danach gesetzt [Standard: false]
+editor-op-describe-special = Start oder Ziel beschreiben

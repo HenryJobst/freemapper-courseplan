@@ -155,9 +155,12 @@ pub enum EditError {
     BadSymbol { column: char, id: String },
     /// The text of column F is too long, holds control characters, or the control takes no text.
     #[error(
-        "the text of column F of control {control} must be at most 200 characters, without line breaks or tabs; a crossing point takes no text"
+        "the text of column F of {control} must be at most 200 characters, without line breaks or tabs; a crossing point and a finish take no text"
     )]
     BadColumnText { control: ControlCode },
+    /// The special object is no start or finish, so it has no description.
+    #[error("{id} is not a start or finish, so it has no description")]
+    NoDescription { id: String },
     /// The rule profile or an overlay cannot be loaded.
     #[error(transparent)]
     Rules(#[from] RulesError),
@@ -577,36 +580,96 @@ pub fn describe_control(
 ) -> Result<(), EditError> {
     apply(event, |e| {
         let control = control_mut(e, code)?;
-        let mut description = description;
-        description.f_text = check_f_text(control, description.f_text.take())?;
-        check_symbols(control, &description)?;
+        let description = check_description(
+            &control.code,
+            &control.description,
+            description,
+            control.kind,
+            false,
+        )?;
         control.description = description;
         Ok(())
     })
 }
 
+/// Replaces the description of a start or finish, by the same rules as [`describe_control`]. A start takes all six
+/// columns and the text of column F. A finish takes one symbol in column C, one of the three Purple Pen offers
+/// for it, and no text, as a crossing point does. Any other special object refuses with
+/// [`EditError::NoDescription`].
+pub fn describe_special(
+    event: &mut Event,
+    id: &str,
+    description: ControlDescription,
+) -> Result<(), EditError> {
+    apply(event, |e| {
+        let special = e
+            .specials
+            .iter_mut()
+            .find(|s| s.id() == id)
+            .ok_or_else(|| not_found("special object", id))?;
+        let finish = matches!(special, SpecialObject::Finish { .. });
+        let Some(old) = special.description().cloned() else {
+            return Err(EditError::NoDescription { id: id.to_owned() });
+        };
+        let kind = if finish {
+            ControlKind::CrossingPoint
+        } else {
+            ControlKind::Control
+        };
+        let description =
+            check_description(&ControlCode(id.to_owned()), &old, description, kind, finish)?;
+        if let Some(slot) = special.description_mut() {
+            *slot = description;
+        }
+        Ok(())
+    })
+}
+
+/// The new description with its text of column F trimmed (empty becomes `None`), after the checks of
+/// [`check_f_text`] and [`check_symbols`].
+fn check_description(
+    name: &ControlCode,
+    old: &ControlDescription,
+    mut new: ControlDescription,
+    kind: ControlKind,
+    finish: bool,
+) -> Result<ControlDescription, EditError> {
+    new.f_text = check_f_text(name, kind, new.f_text.take())?;
+    check_symbols(old, &new, kind, finish)?;
+    Ok(new)
+}
+
 /// Trims the text of column F; empty becomes `None`. Refuses more than 200 characters, control characters, and
-/// any text on a crossing point (it has one symbol).
-fn check_f_text(control: &Control, text: Option<String>) -> Result<Option<String>, EditError> {
+/// any text on a crossing point or finish (one symbol).
+fn check_f_text(
+    name: &ControlCode,
+    kind: ControlKind,
+    text: Option<String>,
+) -> Result<Option<String>, EditError> {
     let Some(text) = text else { return Ok(None) };
     let text = text.trim();
     if text.is_empty() {
         return Ok(None);
     }
-    if control.kind == ControlKind::CrossingPoint
+    if kind == ControlKind::CrossingPoint
         || text.chars().count() > 200
         || text.chars().any(char::is_control)
     {
         return Err(EditError::BadColumnText {
-            control: control.code.clone(),
+            control: name.clone(),
         });
     }
     Ok(Some(text.to_owned()))
 }
 
-/// Refuses the first changed symbol that the export would leave out of its column.
-fn check_symbols(control: &Control, new: &ControlDescription) -> Result<(), EditError> {
-    let old = &control.description;
+/// Refuses the first changed symbol that the export would leave out of its column. A `finish` takes only the
+/// symbols Purple Pen offers for it, and only in column C.
+fn check_symbols(
+    old: &ControlDescription,
+    new: &ControlDescription,
+    kind: ControlKind,
+    finish: bool,
+) -> Result<(), EditError> {
     let pairs = [
         ('C', &old.c, &new.c),
         ('D', &old.d, &new.d),
@@ -630,8 +693,11 @@ fn check_symbols(control: &Control, new: &ControlDescription) -> Result<(), Edit
             4 => probe.g = Some(id.clone()),
             _ => probe.h = Some(id.clone()),
         }
-        let mapped = crate::ppen_export::ppen_columns(&probe, "2018", control.kind);
-        if mapped.columns[i].is_none() {
+        let mapped = crate::ppen_export::ppen_columns(&probe, "2018", kind);
+        let allowed = mapped.columns[i].as_deref().is_some_and(|p| {
+            !finish || (i == 0 && crate::ppen_export::FINISH_SYMBOLS.contains(&p))
+        });
+        if !allowed {
             return Err(EditError::BadSymbol {
                 column,
                 id: id.clone(),

@@ -938,6 +938,9 @@ impl Localize for EditError {
             EditError::BadColumnText { control } => {
                 text(lang, "error-edit-bad-column-text", &[("code", v(control))])
             }
+            EditError::NoDescription { id } => {
+                text(lang, "error-edit-no-description", &[("id", v(id))])
+            }
             EditError::Rules(e) => e.localize(lang),
             EditError::ScoreCourse { course } => {
                 text(lang, "error-edit-score-course", &[("course", v(course))])
@@ -1883,6 +1886,7 @@ mod tests {
             EditError::BadColumnText {
                 control: ControlCode(s("31")),
             },
+            EditError::NoDescription { id: s("M1") },
             EditError::Rules(RulesError::NotABase(s("nor-bb-2021"))),
         ];
         let p = |x, y| MapPoint { x, y };
