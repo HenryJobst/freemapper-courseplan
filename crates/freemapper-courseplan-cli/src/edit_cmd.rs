@@ -279,6 +279,37 @@ pub enum CourseCmd {
         #[arg(long)]
         taped: bool,
     },
+    /// Set the circle gaps or the leg gaps of a course
+    #[command(group(
+        ArgGroup::new("target")
+            .required(true)
+            .args(["control", "at_finish", "leg_after", "leg_from_start"])
+    ))]
+    #[command(group(ArgGroup::new("what").required(true).args(["range", "clear"])))]
+    Gap {
+        project: PathBuf,
+        name: String,
+        #[arg(long, value_name = "N")]
+        control: Option<String>,
+        #[arg(long = "finish")]
+        at_finish: bool,
+        #[arg(long, value_name = "N")]
+        leg_after: Option<String>,
+        #[arg(long)]
+        leg_from_start: bool,
+        #[arg(
+            long,
+            value_name = "A,B",
+            num_args = 1,
+            action = clap::ArgAction::Append,
+            allow_hyphen_values = true,
+        )]
+        range: Vec<String>,
+        #[arg(long)]
+        clear: bool,
+        #[arg(long, conflicts_with_all = ["leg_after", "leg_from_start"])]
+        no_same_scale: bool,
+    },
     /// Change classes, climb or print scale of a course
     #[command(group(
         ArgGroup::new("change")
@@ -1028,6 +1059,8 @@ pub fn class(lang: &Lang, cmd: ClassCmd) -> Outcome {
 
 pub fn course_control(code: String) -> CourseControl {
     CourseControl {
+        circle_gaps: Vec::new(),
+        leg_gaps: Vec::new(),
         code: ControlCode(code),
         number: None,
         bends: vec![],
@@ -1121,6 +1154,8 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
                 codes(controls).into_iter().map(course_control).collect();
             let mut file = load(lang, &project)?;
             let course = Course {
+                start_leg_gaps: Vec::new(),
+                finish_circle_gaps: Vec::new(),
                 ppen_id: None,
                 name: name.clone(),
                 classes: codes(classes),
@@ -1241,6 +1276,146 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
                 }
                 _ => say(lang, "cli-edit-course-leg-start", &args),
             }
+        }
+        CourseCmd::Gap {
+            project,
+            name,
+            control,
+            at_finish,
+            leg_after,
+            leg_from_start,
+            range,
+            clear: _,
+            no_same_scale,
+        } => {
+            let same_scale = !no_same_scale;
+            // The command line counts from 1 as on the map; the library counts from 0.
+            let shown = control
+                .as_deref()
+                .or(leg_after.as_deref())
+                .map(|a| parse_count(lang, a))
+                .transpose()?;
+            let bad_index = |index: u32| {
+                refused(
+                    lang,
+                    edit::EditError::BadIndex {
+                        course: name.clone(),
+                        index: index as usize,
+                    },
+                )
+            };
+            let ranges = range
+                .iter()
+                .map(|r| {
+                    let parsed = r.split_once(',').and_then(|(a, b)| {
+                        Some((
+                            a.parse::<f64>().ok().filter(|x| x.is_finite())?,
+                            b.parse::<f64>().ok().filter(|x| x.is_finite())?,
+                        ))
+                    });
+                    parsed.ok_or_else(|| {
+                        Failure::Usage(text(
+                            lang,
+                            "cli-edit-bad-range",
+                            &[("value", v(r.as_str()))],
+                        ))
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let index = match shown {
+                Some(0) => return Err(bad_index(0)),
+                Some(n) => n as usize - 1,
+                None => 0,
+            };
+            let mut file = load(lang, &project)?;
+            let circle_site = if at_finish {
+                Some(edit::CircleSite::Finish)
+            } else if control.is_some() {
+                Some(edit::CircleSite::Control(index))
+            } else {
+                None
+            };
+            let find =
+                |file: &ProjectFile| file.event.courses.iter().find(|c| c.name == name).cloned();
+            let (stored, args): (usize, Vec<(&str, FluentValue)>) = if let Some(site) = circle_site
+            {
+                let scale = if same_scale {
+                    read_map(lang, &file)?.georef.scale_denominator
+                } else {
+                    0
+                };
+                let gaps = ranges
+                    .iter()
+                    .map(|&(start, end)| freemapper_courseplan_model::CircleGap { start, end })
+                    .collect();
+                edit::set_circle_gaps(&mut file.event, scale, &name, site, gaps, same_scale)
+                    .map_err(|e| match e {
+                        edit::EditError::BadIndex { .. } => bad_index(shown.unwrap_or(0)),
+                        other => refused(lang, other),
+                    })?;
+                let course = find(&file);
+                let stored = match (&course, site) {
+                    (Some(c), edit::CircleSite::Finish) => c.finish_circle_gaps.len(),
+                    (Some(c), edit::CircleSite::Control(i)) => match &c.kind {
+                        freemapper_courseplan_model::CourseKind::Individual { controls } => {
+                            controls.get(i).map_or(0, |cc| cc.circle_gaps.len())
+                        }
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                let site_word = if at_finish { "finish" } else { "control" };
+                (
+                    stored,
+                    vec![
+                        ("site", v(site_word)),
+                        ("index", v(shown.unwrap_or(0).to_string())),
+                    ],
+                )
+            } else {
+                let leg = if leg_from_start {
+                    LegStart::Start
+                } else {
+                    LegStart::After(index)
+                };
+                let gaps = ranges
+                    .iter()
+                    .map(|&(from, to)| freemapper_courseplan_model::LegGap { from, to })
+                    .collect();
+                edit::set_leg_gaps(&mut file.event, &name, leg, gaps).map_err(|e| match e {
+                    edit::EditError::BadIndex { .. } => bad_index(shown.unwrap_or(0)),
+                    other => refused(lang, other),
+                })?;
+                let course = find(&file);
+                let stored = match (&course, leg) {
+                    (Some(c), LegStart::Start) => c.start_leg_gaps.len(),
+                    (Some(c), LegStart::After(i)) => match &c.kind {
+                        freemapper_courseplan_model::CourseKind::Individual { controls } => {
+                            controls.get(i).map_or(0, |cc| cc.leg_gaps.len())
+                        }
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                let site_word = if leg_from_start { "start" } else { "after" };
+                (
+                    stored,
+                    vec![
+                        ("site", v(site_word)),
+                        ("index", v(shown.unwrap_or(0).to_string())),
+                    ],
+                )
+            };
+            save(lang, &mut file)?;
+            let mut args = args;
+            args.push(("name", v(name)));
+            args.push(("count", v(stored.to_string())));
+            let id = if circle_site.is_some() {
+                "cli-edit-course-gap-circle"
+            } else {
+                "cli-edit-course-gap-leg"
+            };
+            say(lang, id, &args);
         }
         CourseCmd::Set {
             project,

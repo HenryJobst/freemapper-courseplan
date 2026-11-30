@@ -48,6 +48,12 @@ error-model-too-few-points = { $kind } { $id } braucht mindestens { $needed ->
    *[other] { $needed } Punkte
 }
 error-model-date-not-a-date = Das Veranstaltungsdatum { $date } ist kein Datum. Schreibe es als JJJJ-MM-TT, ohne Uhrzeit und Zeitzone
+error-model-bad-gap = Bahn { $course } hat eine ungültige Lücke bei { $site }: { $reason }
+error-gap-empty = eine Lücke hat keine Ausdehnung
+error-gap-not-finite = eine Lücke enthält eine Zahl, die nicht endlich ist
+error-gap-out-of-range = eine Lücke liegt außerhalb des erlaubten Bereichs
+error-gap-too-many = mehr als { $limit } Lücken an einer Stelle
+error-gap-beyond-leg = eine Lücke endet bei { $to } mm, hinter dem Ende der Strecke von { $length } mm
 error-model-unsupported-format = Das Format { $format } der Projektdatei ist neuer, als dieses Programm versteht
 error-model-unknown-key-top = Unbekannter Schlüssel { $key } auf oberster Ebene
 error-model-unknown-key-in = Unbekannter Schlüssel { $key } in { $table }
@@ -110,6 +116,8 @@ error-edit-accepted-not-found = An diesem Ort gibt es keinen akzeptierten Befund
 error-edit-start-window-zero = Das Startfenster muss mindestens 1 Minute lang sein
 error-edit-too-many-bends = Eine Strecke der Bahn { $course } darf höchstens { $limit } Knickpunkte haben
 error-edit-blank-rule-category = Die Regelkategorie der Kategorie { $name } ist leer; gib eine an oder entferne sie
+error-gap = Die Bahn { $course } kann diese Lücken nicht übernehmen: { $reason }
+error-no-circle-gaps = Kontrolle { $code } ist eine Querungsstelle und hat keine Kreislücken
 error-edit-blank-organizer = Der Veranstalter ist leer; gib einen Namen an oder entferne ihn
 error-edit-bad-symbol = Das Symbol { $id } passt nicht in Spalte { $column } einer Kontrollbeschreibung; wähle ein Symbol, das diese Spalte anbietet
 error-edit-no-description = { $id } ist weder Start noch Ziel und hat deshalb keine Beschreibung
@@ -650,7 +658,8 @@ mcp-error-sync-ppen-invalid = Die Purple-Pen-Datei { $path } lässt sich nicht a
 mcp-error-sync-invalid = Das zusammengeführte Projekt wäre ungültig, deshalb wurde nichts geschrieben. Führe den Abgleich auf der Kommandozeile aus, um die Einzelheiten zu sehen.
 import-ppen-note-unknown-element = unbekannt und ausgelassen: { $what }
 import-ppen-note-skipped = Bahn { $course } ausgelassen: { $why }
-import-ppen-note-gaps = Bahn { $course } hat Lücken in Kreisen oder Strecken; das Modell kennt keine Lücken, Kreise und Strecken bleiben ganz
+import-ppen-note-leg-gaps-exchange = Bahn { $course }: die Lücken der Strecken am Kartenwechsel { $control } entfallen, weil der Kartenwechsel zu einem Knickpunkt einer Strecke wurde
+import-ppen-note-gaps-limited = Bahn { $course }: ein Kreis oder eine Strecke hatte mehr als { $limit } Lücken; die übrigen entfallen
 import-ppen-note-unmapped-symbol = Posten { $control }, Spalte { $column }: Symbol { $id } gibt es im Standard 2024 nicht und wird ausgelassen
 import-ppen-note-number-into-circle = Posten { $control }: die Nummer berührt den Kreis oder reicht hinein; die Editoren verlangen einen Abstand über 0, die Platzierung bleibt wie in der Datei
 import-ppen-note-fit-scale-unchecked = das Event nennt keinen Kartenmaßstab und wurde deshalb nicht mit dem der Karte verglichen
@@ -1169,6 +1178,12 @@ editor-status-bend-added = Knickpunkt eingefügt.
 editor-status-bend-moved = Knickpunkt verschoben.
 editor-status-bend-removed = Knickpunkt gelöscht.
 editor-status-taped-changed = Abflaggung der Strecke geändert.
+editor-prop-gaps = Lücken
+editor-gap-add = Lücke hinzufügen
+editor-gap-same-scale = Gleicher Maßstab
+editor-status-gap-added = Lücke hinzugefügt. Ziehe ein Ende, um sie zu ändern. Entf löscht die gewählte Lücke.
+editor-status-gap-changed = Lücke geändert.
+editor-status-gap-removed = Lücke gelöscht.
 editor-number-bad-request = Die Anfrage zur Nummernlage ist ungültig.
 editor-number-not-found = Die Bahn oder die Nummer gibt es nicht.
 editor-numbers-heading = Postennummern
@@ -1865,3 +1880,38 @@ mcp-param-describe-special-id = ID des Starts oder Ziels
 mcp-param-describe-special-f-text = Der Text der Spalte F, zum Beispiel 5x5|3; nur für einen Start [Standard: Text behalten; ein leerer Text löscht ihn]
 mcp-param-describe-special-clear = Zuerst alle Spalten leeren; Spalten im selben Aufruf werden danach gesetzt [Standard: false]
 editor-op-describe-special = Start oder Ziel beschreiben
+
+## Kreislücken und Streckenlücken
+
+cli-help-course-gap = Die Kreislücken eines Postens oder des Ziels oder die Lücken einer Strecke setzen. Die Bereiche ersetzen die alten; --clear entfernt sie
+cli-arg-course-gap-control = Die Kreislücken des Postens an dieser Position setzen, ab 1 gezählt wie auf der Karte; Querungsstellen zählen als Positionen, haben aber keine Kreislücken
+cli-arg-course-gap-at-finish = Die Kreislücken des Ziels setzen
+cli-arg-course-gap-leg-after = Die Lücken der Strecke nach dieser Position setzen, ab 1 gezählt wie auf der Karte
+cli-arg-course-gap-leg-from-start = Die Lücken der Strecke vom Start zum ersten Posten setzen
+cli-arg-course-gap-range = Eine Lücke als A,B. Beim Kreis in Grad im Uhrzeigersinn ab Osten, wie der Editor sie zeigt; bei einer Strecke in Kartenmillimetern ab der Mitte des ersten Postens. Die Option für weitere Lücken wiederholen
+cli-arg-course-gap-clear = Alle Lücken des gewählten Kreises oder der gewählten Strecke entfernen
+cli-arg-course-gap-no-same-scale = Nur die genannte Bahn ändern. Standardmäßig bekommen die anderen Bahnen im selben Druckmaßstab, die den Posten besuchen oder im Ziel enden, dieselben Kreislücken, weil Purple Pen sie teilt; der Export lehnt Bahnen ab, die sich widersprechen
+cli-edit-course-gap-circle = { $site ->
+    [finish] Kreislücken am Ziel der Bahn { $name } gesetzt, Bereiche: { $count }
+   *[control] Kreislücken an Position { $index } der Bahn { $name } gesetzt, Bereiche: { $count }
+}
+cli-edit-course-gap-leg = { $site ->
+    [start] Lücken der Strecke ab dem Start der Bahn { $name } gesetzt, Bereiche: { $count }
+   *[after] Lücken der Strecke nach Position { $index } der Bahn { $name } gesetzt, Bereiche: { $count }
+}
+cli-edit-bad-range = { $value } ist kein Bereich. Schreibe A,B mit Punkt als Dezimaltrenner, zum Beispiel 100,140
+
+mcp-error-gap-target = Gib entweder control oder finish an, nicht beides und nicht keins
+mcp-tool-set-circle-gaps = Die Kreislücken eines Postenbesuchs oder des Ziels einer Einzelbahn setzen: der Posten an einer Position (control, ab 1 gezählt wie auf der Karte, Querungsstellen eingeschlossen, eine Querungsstelle nimmt aber keine) oder das Ziel (finish: true). Die Lücken sind Winkelbereiche in Grad, auf der Karte im Uhrzeigersinn ab Osten, wie der Editor sie zeigt. Die Liste ersetzt die alte; eine leere Liste entfernt alle. Solange same_scale nicht false ist, bekommen die anderen Bahnen im selben Druckmaßstab, die den Posten besuchen oder im Ziel enden, dieselben Bereiche, weil Purple Pen Kreislücken je Posten und Maßstab teilt. Jeder Besuch des Postens in der genannten Bahn bekommt sie ebenfalls. Die Antwort nennt diese Bahnen.
+mcp-tool-set-leg-gaps = Die Lücken einer Strecke einer Einzelbahn setzen: die Strecke ab dem Start (from_start) oder die nach einer Position (after, ab 1 gezählt wie auf der Karte, Querungsstellen eingeschlossen). Jede Lücke ist ein Bereich in Kartenmillimetern entlang der Strecke, von der Mitte ihres ersten Postens gemessen. Die Liste ersetzt die alte; eine leere Liste entfernt alle.
+mcp-param-set-circle-gaps-control = Position des Postens in der Bahn, ab 1 gezählt wie auf der Karte; Querungsstellen zählen als Positionen, nehmen aber keine Lücken. Weglassen, wenn finish true ist
+mcp-param-set-circle-gaps-finish = Die Lücken des Zielkreises statt eines Postens setzen [Standard: false]
+mcp-param-set-circle-gaps-gaps = Die Lücken, jede ein Objekt mit start und end in Grad. Überlappende Bereiche werden verbunden. Eine leere Liste entfernt alle Lücken
+mcp-param-set-circle-gaps-start = Anfang der Lücke in Grad, auf der Karte im Uhrzeigersinn ab Osten
+mcp-param-set-circle-gaps-end = Ende der Lücke in Grad, nach start und höchstens 360 Grad dahinter; eine Lücke über Osten endet über 360
+mcp-param-same-scale = Dieselben Bereiche allen anderen Bahnen im selben Druckmaßstab geben, die den Posten besuchen oder im Ziel enden; false ändert nur die genannte Bahn, und der Export lehnt dann Bahnen ab, die sich widersprechen [Standard: true]
+mcp-param-set-leg-gaps-gaps = Die Lücken, jede ein Objekt mit from und to in Kartenmillimetern entlang der Strecke. Überlappende Bereiche werden verbunden. Eine leere Liste entfernt alle Lücken
+mcp-param-set-leg-gaps-from = Anfang der Lücke in Kartenmillimetern ab der Mitte des ersten Postens der Strecke
+mcp-param-set-leg-gaps-to = Ende der Lücke in Kartenmillimetern ab der Mitte des ersten Postens, nach from und nicht hinter dem Ende der Strecke
+editor-op-set-circle-gaps = Kreislücken ändern
+editor-op-set-leg-gaps = Streckenlücken ändern

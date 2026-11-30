@@ -7,6 +7,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
+use crate::{CircleGap, LegGap};
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -322,6 +323,26 @@ pub struct CourseControl {
     /// The leg leaving this control is a marked route.
     #[serde(default, skip_serializing_if = "is_false")]
     pub taped: bool,
+    /// Parts of the circle of this visit that are not drawn.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub circle_gaps: Vec<CircleGap>,
+    /// Parts of the leg leaving this control that are not drawn.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub leg_gaps: Vec<LegGap>,
+}
+
+impl CourseControl {
+    /// A course control with no number placement, bends or gaps.
+    pub fn new(code: ControlCode) -> Self {
+        Self {
+            code,
+            number: None,
+            bends: Vec::new(),
+            taped: false,
+            circle_gaps: Vec::new(),
+            leg_gaps: Vec::new(),
+        }
+    }
 }
 
 fn is_false(value: &bool) -> bool {
@@ -402,6 +423,12 @@ pub struct Course {
     /// The leg from the start to the first control is a marked route.
     #[serde(default, skip_serializing_if = "is_false")]
     pub start_taped: bool,
+    /// Parts of the leg from the start to the first control that are not drawn.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub start_leg_gaps: Vec<LegGap>,
+    /// Parts of the finish circle that are not drawn.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub finish_circle_gaps: Vec<CircleGap>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub print_area: Option<PrintArea>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -817,6 +844,8 @@ mod tests {
 
     fn cc(s: &str) -> CourseControl {
         CourseControl {
+            circle_gaps: Vec::new(),
+            leg_gaps: Vec::new(),
             code: code(s),
             number: None,
             bends: vec![],
@@ -898,6 +927,8 @@ mod tests {
     #[test]
     fn every_course_kind_round_trips() {
         let course = |name: &str, kind| Course {
+            start_leg_gaps: Vec::new(),
+            finish_circle_gaps: Vec::new(),
             ppen_id: Some(3),
             name: name.to_owned(),
             classes: vec!["H21".to_owned()],
@@ -1259,6 +1290,8 @@ controls = [
 "#;
         let got: Course = toml::from_str(text).unwrap();
         let want = Course {
+            start_leg_gaps: Vec::new(),
+            finish_circle_gaps: Vec::new(),
             ppen_id: None,
             name: "A".to_owned(),
             classes: vec!["H21".to_owned(), "D21".to_owned()],
@@ -1272,6 +1305,8 @@ controls = [
             kind: CourseKind::Individual {
                 controls: vec![
                     CourseControl {
+                        circle_gaps: Vec::new(),
+                        leg_gaps: Vec::new(),
                         code: code("31"),
                         number: Some(NumberPlacement {
                             direction: 270.0,
@@ -1281,6 +1316,8 @@ controls = [
                         taped: false,
                     },
                     CourseControl {
+                        circle_gaps: Vec::new(),
+                        leg_gaps: Vec::new(),
                         code: code("32"),
                         number: None,
                         bends: vec![MapPoint { x: 20.0, y: -30.0 }],

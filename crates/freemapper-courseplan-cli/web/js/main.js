@@ -9,6 +9,7 @@ import * as tools from "./tools.js";
 import * as keys from "./keys.js";
 import * as course from "./course.js";
 import * as bends from "./bends.js";
+import * as gaps from "./gaps.js";
 import * as numbers from "./numbers.js";
 import * as specials from "./specials.js";
 import * as findings from "./findings.js";
@@ -389,6 +390,10 @@ function requestDelete() {
     removeBend();
     return;
   }
+  if (selected?.kind === "circle-gap" || selected?.kind === "leg-gap") {
+    removeGap();
+    return;
+  }
   if (selected?.kind !== "control" || !controlOf(selected.id) || busy) return;
   if (!fillConfirm(selected.id)) {
     deleteControl(selected.id);
@@ -608,6 +613,73 @@ function removeBend() {
   setLeg(leg.after, bends.withoutBend(leg.bends, selected.index), leg.taped, "editor-status-bend-removed");
 }
 
+// --- Circle gaps and leg gaps ---------------------------------------------------------------------------------
+// Every change sends the whole new list of one circle or one leg (set_circle_gaps, set_leg_gaps): one undo step.
+
+const SAME_SCALE_KEY = "courseplan.gaps.same-scale";
+
+// Whether a circle gap goes to the other courses of the same print scale too (Purple Pen shares them); on by default.
+function sameScale() {
+  try {
+    return localStorage.getItem(SAME_SCALE_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+function setSameScale(on) {
+  try {
+    localStorage.setItem(SAME_SCALE_KEY, on ? "1" : "0");
+  } catch {
+    // The choice then lasts until the page is loaded again.
+  }
+}
+
+const controlAt = (code) => state.overlay?.controls.find((c) => c.code === String(code) && c.index != null);
+
+async function setCircleGaps(c, list, messageId) {
+  const done = await runOp("set_circle_gaps", gaps.circleBody(state.course, c.index, list, sameScale()));
+  if (done) status.say(messageId);
+  return done;
+}
+
+async function setLegGaps(after, list, messageId) {
+  const done = await runOp("set_leg_gaps", gaps.legBody(state.course, after, list));
+  if (done) status.say(messageId);
+  return done;
+}
+
+function addCircleGap(code) {
+  const c = controlAt(code);
+  if (!c || busy) return;
+  // Towards the next stop: the first point of the leg that leaves the control.
+  const leg = legOf(c.index + 1);
+  const towards = leg?.points[1] ?? [c.at[0] + 1, c.at[1]];
+  setCircleGaps(c, [...(c.gaps ?? []), gaps.defaultCircleGap(c.at, towards)], "editor-status-gap-added");
+}
+
+function addLegGap(after) {
+  const leg = legOf(after);
+  if (!leg || busy) return;
+  setLegGaps(after, [...(leg.gaps ?? []), gaps.defaultLegGap(gaps.lengthOf(leg.points))], "editor-status-gap-added");
+}
+
+function removeGap() {
+  const sel = state.selection;
+  if (busy || !sel) return;
+  if (sel.kind === "circle-gap") {
+    const c = controlAt(sel.code);
+    if (!c) return;
+    state.selection = { kind: "control", id: c.code };
+    setCircleGaps(c, gaps.withoutGap(c.gaps ?? [], sel.gap), "editor-status-gap-removed");
+  } else if (sel.kind === "leg-gap") {
+    const leg = legOf(sel.after);
+    if (!leg) return;
+    state.selection = legSelection(leg.after);
+    setLegGaps(leg.after, gaps.withoutGap(leg.gaps ?? [], sel.gap), "editor-status-gap-removed");
+  }
+}
+
 // Drops a dragged number box: the server turns the centre into direction and gap, then one operation stores it.
 async function dropNumber(n, centre) {
   if (busy || state.closed) return;
@@ -809,6 +881,10 @@ const propActions = {
   setEvent,
   setTaped,
   setSpecialCourses,
+  addCircleGap,
+  addLegGap,
+  sameScale,
+  setSameScale,
 };
 
 function updateHistoryButtons() {
@@ -950,7 +1026,7 @@ const BEND_HIT_PX = 7;
 // The leg selected, or null. A bend counts as its leg.
 function selectedLeg() {
   const sel = state.selection;
-  return sel?.kind === "leg" || sel?.kind === "bend" ? legOf(sel.after) : null;
+  return sel?.kind === "leg" || sel?.kind === "bend" || sel?.kind === "leg-gap" ? legOf(sel.after) : null;
 }
 
 // What a press at a map point hits on the selected leg: { bend } (index), { line } (segment index) or null.
@@ -1048,6 +1124,19 @@ async function loadState(announce) {
 // A selected leg or bend stays only while the overlay still has it; a bend that is gone falls back to its leg.
 function keepLegSelection() {
   const sel = state.selection;
+  // A gap that is gone falls back to its control or leg; the server may have merged or reordered the gaps.
+  if (sel?.kind === "circle-gap") {
+    const c = controlAt(sel.code);
+    if (!c) state.selection = null;
+    else if (sel.gap >= (c.gaps ?? []).length) state.selection = { kind: "control", id: c.code };
+    return;
+  }
+  if (sel?.kind === "leg-gap") {
+    const leg = sel.course === state.course ? legOf(sel.after) : null;
+    if (!leg) state.selection = null;
+    else if (sel.gap >= (leg.gaps ?? []).length) state.selection = legSelection(leg.after);
+    return;
+  }
   if (sel?.kind !== "leg" && sel?.kind !== "bend") return;
   const leg = sel.course === state.course ? legOf(sel.after) : null;
   if (!leg) state.selection = null;
@@ -1110,7 +1199,20 @@ let legDrag = null;
 // moved }.
 let numberDrag = null;
 
+// A gap handle being dragged, or null: { kind: "circle"|"leg", code | after, gap, end, orig (the pairs before),
+// moved }. The overlay's own list follows the pointer; the drop sends one operation.
+let gapDrag = null;
+
+const gapOwner = (g) => (g.kind === "circle" ? controlAt(g.code) : legOf(g.after));
+
 function cancelDrag() {
+  if (gapDrag?.moved) {
+    const owner = gapOwner(gapDrag);
+    if (owner) owner.gaps = gapDrag.orig;
+    state.selection = gapDrag.kind === "circle" ? { kind: "control", id: gapDrag.code } : legSelection(gapDrag.after);
+    redraw();
+  }
+  gapDrag = null;
   if (numberDrag?.moved) {
     numberDrag.number.centre = numberDrag.orig;
     showOverlay();
@@ -1180,6 +1282,65 @@ async function commitNudge() {
   const x = mmValue(done.orig[0] + done.dx);
   const y = mmValue(done.orig[1] + done.dy);
   await moveControl(done.code, x, y);
+}
+
+const GAP_HIT_PX = 8;
+
+// The handle of a gap of the selected control or leg under a map point: { kind, code | after, gap, end } or null.
+function gapHandleAt(at) {
+  const sel = state.selection;
+  const o = state.overlay;
+  if (!sel || !o || !state.course || !state.view) return null;
+  const reach = GAP_HIT_PX / state.view.scale;
+  if (sel.kind === "control" || sel.kind === "circle-gap") {
+    const c = controlAt(sel.kind === "control" ? sel.id : sel.code);
+    if (!c) return null;
+    const hit = gaps.handleNear(
+      gaps.handlesOf(c.gaps ?? [], (deg) => gaps.pointOnCircle(c.at, o.sizes.circle_r, deg)), at, reach);
+    return hit && { kind: "circle", code: c.code, gap: hit.gap, end: hit.end };
+  }
+  const leg = sel.kind === "leg" || sel.kind === "bend" || sel.kind === "leg-gap" ? legOf(sel.after) : null;
+  if (!leg) return null;
+  const hit = gaps.handleNear(gaps.handlesOf(leg.gaps ?? [], (d) => gaps.pointAlong(leg.points, d)), at, reach);
+  return hit && { kind: "leg", after: leg.after, gap: hit.gap, end: hit.end };
+}
+
+const gapSelection = (g) => g.kind === "circle"
+  ? { kind: "circle-gap", id: `${g.code}:${g.gap}:${g.end}`, code: g.code, gap: g.gap, end: g.end }
+  : { kind: "leg-gap", id: `${g.after}:${g.gap}:${g.end}`, after: g.after, gap: g.gap, end: g.end, course: state.course };
+
+function dragGap(at) {
+  const owner = gapOwner(gapDrag);
+  if (!owner) return;
+  if (!gapDrag.moved) {
+    gapDrag.moved = true;
+    state.selection = gapSelection(gapDrag);
+  }
+  owner.gaps = gapDrag.kind === "circle"
+    ? gaps.withMovedEnd(gapDrag.orig, gapDrag.gap, gapDrag.end, gaps.angleAt(owner.at, at))
+    : gaps.withMovedLegEnd(gapDrag.orig, gapDrag.gap, gapDrag.end, gaps.distanceAlong(owner.points, at), gaps.lengthOf(owner.points));
+  showOverlay();
+}
+
+// The drop: one operation with the whole new list, or nothing when the end is back where it was.
+function dropGap() {
+  const done = gapDrag;
+  gapDrag = null;
+  const owner = gapOwner(done);
+  if (!owner) return;
+  const list = owner.gaps;
+  if (gaps.sameGaps(list, done.orig)) {
+    owner.gaps = done.orig;
+    redraw();
+    return;
+  }
+  if (done.kind === "circle") {
+    state.selection = { kind: "control", id: owner.code };
+    setCircleGaps(owner, list, "editor-status-gap-changed");
+  } else {
+    state.selection = legSelection(done.after);
+    setLegGaps(done.after, list, "editor-status-gap-changed");
+  }
 }
 
 // --- Course mode -------------------------------------------------------------------------------------------------
@@ -1259,7 +1420,8 @@ function bindMapInput() {
   svg.addEventListener("pointerdown", (evt) => {
     if (!evt.isPrimary || evt.button !== 0 || busy) return;
     const at = view.screenToMap(evt);
-    const hit = tools.getTool() === "select" && !state.preview ? hitControl(at) : null;
+    const handle = tools.getTool() === "select" && !state.preview ? gapHandleAt(at) : null;
+    const hit = tools.getTool() === "select" && !state.preview && !handle ? hitControl(at) : null;
     if (tools.getTool() === "course" && state.overlay && !state.preview) {
       const box = numbers.numberAt(state.overlay.numbers, at, 0);
       if (box) numberDrag = { number: box, start: at, orig: [...box.centre], moved: false };
@@ -1274,7 +1436,10 @@ function bindMapInput() {
       }
       return;
     }
-    if (hit) {
+    if (handle) {
+      const owner = gapOwner(handle);
+      gapDrag = { ...handle, orig: (owner.gaps ?? []).map((g) => [...g]), moved: false };
+    } else if (hit) {
       const c = state.overlay.controls.find((x) => x.code === hit);
       drag = { code: hit, start: at, orig: [...c.at], moved: false };
     } else if (tools.getTool() === "select") {
@@ -1309,6 +1474,10 @@ function bindMapInput() {
     const dy = evt.clientY - press.y;
     if (!press.moved && Math.hypot(dx, dy) < DRAG_PIXELS) return;
     press.moved = true;
+    if (gapDrag) {
+      dragGap(view.screenToMap(evt));
+      return;
+    }
     if (legDrag) {
       dragBend(view.screenToMap(evt));
       return;
@@ -1344,9 +1513,23 @@ function bindMapInput() {
     const dragged = drag;
     const bending = legDrag;
     const carried = numberDrag;
+    const gapping = gapDrag;
     press = null;
     drag = null;
     numberDrag = null;
+    gapDrag = null;
+    if (gapping) {
+      if (svg.hasPointerCapture(evt.pointerId)) svg.releasePointerCapture(evt.pointerId);
+      if (gapping.moved) {
+        gapDrag = gapping;
+        dropGap();
+      } else {
+        // A click on a handle chooses its gap, so Delete removes it.
+        state.selection = gapSelection(gapping);
+        redraw();
+      }
+      return;
+    }
     if (carried) {
       if (svg.hasPointerCapture(evt.pointerId)) svg.releasePointerCapture(evt.pointerId);
       if (carried.moved) {
@@ -1416,7 +1599,7 @@ function bindMapInput() {
     redo: () => history(true),
     remove: requestDelete,
     cancel: () => {
-      if (drag || nudge || legDrag || numberDrag) {
+      if (drag || nudge || legDrag || numberDrag || gapDrag) {
         if (nudge) {
           setCircle(nudge.code, nudge.orig);
           nudge = null;
@@ -1450,7 +1633,7 @@ function bindMapInput() {
 // Polling (plan D8): every two seconds while the page is visible, and at once when it gets the focus.
 let polling = false;
 // Whether a press holds map data of the loaded state: a reload would replace what the gesture moves.
-const gestureActive = () => !!(drag || nudge || legDrag || numberDrag);
+const gestureActive = () => !!(drag || nudge || legDrag || numberDrag || gapDrag);
 
 async function poll() {
   if (polling || document.hidden || state.closed || gestureActive() || busy) return;

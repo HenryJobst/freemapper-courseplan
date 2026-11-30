@@ -7,9 +7,10 @@
 //! edited in M2a; score courses have their own operations (ADR 0067). Terms follow `docs/glossary.md`.
 
 use freemapper_courseplan_model::{
-    AcceptedFinding, Class, Control, ControlCode, ControlDescription, ControlKind, Course,
-    CourseControl, CourseKind, Event, FindingKey, LegRef, MapPoint, ModelError, NumberPlacement,
-    SpecialObject, validate,
+    AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
+    Course, CourseControl, CourseKind, Event, FindingKey, GapError, LegGap, LegRef, MapPoint,
+    ModelError, NumberPlacement, SpecialObject, normalise_circle_gaps, normalise_leg_gaps,
+    validate,
 };
 
 mod score;
@@ -161,6 +162,12 @@ pub enum EditError {
     /// The special object is no start or finish, so it has no description.
     #[error("{id} is not a start or finish, so it has no description")]
     NoDescription { id: String },
+    /// A list of circle gaps or leg gaps that cannot be stored.
+    #[error("course {course} cannot take these gaps: {reason}")]
+    BadGap { course: String, reason: GapError },
+    /// A crossing point has no control circle, so no circle gaps.
+    #[error("{code} is a crossing point and has no circle gaps")]
+    NoCircleGaps { code: String },
     /// The rule profile or an overlay cannot be loaded.
     #[error(transparent)]
     Rules(#[from] RulesError),
@@ -296,6 +303,7 @@ fn clear_changed_legs(
         name,
         start_bends,
         start_taped,
+        start_leg_gaps,
         kind,
         ..
     } = course;
@@ -303,25 +311,27 @@ fn clear_changed_legs(
         return Vec::new();
     };
     let mut cleared = Vec::new();
-    let mut clear = |bends: &mut Vec<MapPoint>, taped: &mut bool, after: usize| {
-        if !bends.is_empty() || *taped {
-            bends.clear();
-            *taped = false;
-            cleared.push(ClearedLeg {
-                course: name.clone(),
-                after,
-            });
-        }
-    };
+    let mut clear =
+        |bends: &mut Vec<MapPoint>, taped: &mut bool, gaps: &mut Vec<LegGap>, after: usize| {
+            if !bends.is_empty() || *taped || !gaps.is_empty() {
+                bends.clear();
+                *taped = false;
+                gaps.clear();
+                cleared.push(ClearedLeg {
+                    course: name.clone(),
+                    after,
+                });
+            }
+        };
     if controls.first().map(|c| &c.code) != old_first.as_ref() {
-        clear(start_bends, start_taped, 0);
+        clear(start_bends, start_taped, start_leg_gaps, 0);
     }
     let next: Vec<Option<ControlCode>> = (0..controls.len())
         .map(|j| controls.get(j + 1).map(|c| c.code.clone()))
         .collect();
     for (j, cc) in controls.iter_mut().enumerate() {
         if next[j] != old_next.get(j).cloned().flatten() {
-            clear(&mut cc.bends, &mut cc.taped, j + 1);
+            clear(&mut cc.bends, &mut cc.taped, &mut cc.leg_gaps, j + 1);
         }
     }
     cleared
@@ -860,6 +870,8 @@ pub fn set_course_controls(
                 previous
                     .map(|(_, c)| c.clone())
                     .unwrap_or_else(|| CourseControl {
+                        circle_gaps: Vec::new(),
+                        leg_gaps: Vec::new(),
                         code: code.clone(),
                         number: None,
                         bends: vec![],
@@ -913,6 +925,198 @@ pub fn set_leg(
                 cc.bends = bends;
                 cc.taped = taped;
             }
+        }
+        Ok(())
+    })
+}
+
+/// Where circle gaps sit: at a control visit of an individual course (0-based index into its controls), or
+/// at its finish.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CircleSite {
+    Control(usize),
+    Finish,
+}
+
+fn bad_gap(course: &str, reason: GapError) -> EditError {
+    EditError::BadGap {
+        course: course.to_owned(),
+        reason,
+    }
+}
+
+/// The other individual courses that `same_scale` copies circle gaps to: those at the same effective print
+/// scale that visit the control of `site`, or end at the same finish.
+///
+/// # Errors
+/// The course is unknown, not an individual course, or `site` does not exist in it.
+pub fn same_scale_courses(
+    event: &Event,
+    map_scale: u32,
+    name: &str,
+    site: CircleSite,
+) -> Result<Vec<String>, EditError> {
+    let course = event
+        .courses
+        .iter()
+        .find(|c| c.name == name)
+        .ok_or_else(|| not_found("course", name))?;
+    let CourseKind::Individual { controls } = &course.kind else {
+        return Err(individual_error(course));
+    };
+    let target = match site {
+        CircleSite::Control(index) => Some(
+            controls
+                .get(index)
+                .ok_or(EditError::BadIndex {
+                    course: name.to_owned(),
+                    index,
+                })?
+                .code
+                .clone(),
+        ),
+        CircleSite::Finish => None,
+    };
+    let scale = crate::rules::print_scale_of(course, map_scale);
+    Ok(event
+        .courses
+        .iter()
+        .filter(|other| {
+            other.name != name && crate::rules::print_scale_of(other, map_scale) == scale
+        })
+        .filter(|other| match (&other.kind, &target) {
+            (CourseKind::Individual { controls }, Some(code)) => {
+                controls.iter().any(|c| &c.code == code)
+            }
+            (CourseKind::Individual { .. }, None) => other.finish == course.finish,
+            _ => false,
+        })
+        .map(|other| other.name.clone())
+        .collect())
+}
+
+fn individual_error(course: &Course) -> EditError {
+    match course.kind {
+        CourseKind::Score { .. } => EditError::ScoreCourse {
+            course: course.name.clone(),
+        },
+        _ => EditError::NotSupported {
+            course: course.name.clone(),
+        },
+    }
+}
+
+/// Replaces the circle gaps at a control visit or at the finish of an individual course; an empty list clears
+/// them. The list is stored in normal form. With `same_scale` the same ranges go to every other individual
+/// course at the same print scale that visits the control (every visit) or ends at the finish, because Purple
+/// Pen shares circle gaps by control and scale.
+pub fn set_circle_gaps(
+    event: &mut Event,
+    map_scale: u32,
+    name: &str,
+    site: CircleSite,
+    gaps: Vec<CircleGap>,
+    same_scale: bool,
+) -> Result<(), EditError> {
+    apply(event, |e| {
+        let gaps = normalise_circle_gaps(&gaps).map_err(|reason| bad_gap(name, reason))?;
+        let others = if same_scale {
+            same_scale_courses(e, map_scale, name, site)?
+        } else {
+            Vec::new()
+        };
+        let code = match site {
+            CircleSite::Finish => {
+                individual_mut(course_mut(e, name)?)?;
+                None
+            }
+            CircleSite::Control(index) => {
+                let course = course_mut(e, name)?;
+                let course_name = course.name.clone();
+                let code = individual_mut(course)?
+                    .get(index)
+                    .ok_or(EditError::BadIndex {
+                        course: course_name,
+                        index,
+                    })?
+                    .code
+                    .clone();
+                if e.controls
+                    .iter()
+                    .any(|c| c.code == code && c.kind == ControlKind::CrossingPoint)
+                {
+                    return Err(EditError::NoCircleGaps { code: code.0 });
+                }
+                Some(code)
+            }
+        };
+        let course = course_mut(e, name)?;
+        match site {
+            CircleSite::Finish => course.finish_circle_gaps = gaps.clone(),
+            CircleSite::Control(_) => {
+                // Purple Pen shares circle gaps by control and scale, so every visit of the control in
+                // this course gets them, or the export would see two lists for one circle.
+                if let Some(code) = &code {
+                    for cc in individual_mut(course)?
+                        .iter_mut()
+                        .filter(|c| &c.code == code)
+                    {
+                        cc.circle_gaps = gaps.clone();
+                    }
+                }
+            }
+        }
+        for other in others {
+            let other = course_mut(e, &other)?;
+            match &code {
+                None => other.finish_circle_gaps = gaps.clone(),
+                Some(code) => {
+                    for cc in individual_mut(other)?
+                        .iter_mut()
+                        .filter(|c| &c.code == code)
+                    {
+                        cc.circle_gaps = gaps.clone();
+                    }
+                }
+            }
+        }
+        Ok(())
+    })
+}
+
+/// Replaces the gaps of one leg of an individual course (distances in map millimetres along the leg from the
+/// centre of its first control); an empty list clears them. The list is stored in normal form, and a gap that
+/// ends beyond the leg is refused. Bends and the marked-route flag stay as they are.
+pub fn set_leg_gaps(
+    event: &mut Event,
+    name: &str,
+    leg: LegStart,
+    gaps: Vec<LegGap>,
+) -> Result<(), EditError> {
+    apply(event, |e| {
+        let course = course_mut(e, name)?;
+        let count = individual_mut(course)?.len();
+        let position = match leg {
+            LegStart::Start => 0,
+            LegStart::After(index) if index < count => index + 1,
+            LegStart::After(index) => {
+                return Err(EditError::BadIndex {
+                    course: name.to_owned(),
+                    index,
+                });
+            }
+        };
+        let length = e
+            .courses
+            .iter()
+            .find(|c| c.name == name)
+            .and_then(|c| crate::course::course_legs(e, c).ok())
+            .and_then(|legs| legs.get(position).map(|l| l.length_mm));
+        let gaps = normalise_leg_gaps(&gaps, length).map_err(|reason| bad_gap(name, reason))?;
+        let course = course_mut(e, name)?;
+        match leg {
+            LegStart::Start => course.start_leg_gaps = gaps,
+            LegStart::After(index) => individual_mut(course)?[index].leg_gaps = gaps,
         }
         Ok(())
     })
@@ -1311,8 +1515,8 @@ fn rename_decision_keys(event: &mut Event, is_control: bool, from: &str, to: &st
         match parts.as_slice() {
             ["control", name, ..] if is_control => out[1] = swap(name),
             ["course", name, ..] if !is_control => out[1] = swap(name),
-            ["course", _, "number", c] if is_control => out[3] = swap(c),
-            ["leg", ends] if is_control => {
+            ["course", _, "number" | "circle-gaps", c] if is_control => out[3] = swap(c),
+            ["leg", ends] | ["leg", ends, "gaps"] if is_control => {
                 if let Some((a, b)) = ends.split_once('-') {
                     out[1] = format!("{}-{}", swap(a), swap(b));
                 }
@@ -1436,6 +1640,8 @@ mod tests {
 
     fn cc(s: &str) -> CourseControl {
         CourseControl {
+            circle_gaps: Vec::new(),
+            leg_gaps: Vec::new(),
             code: code(s),
             number: None,
             bends: vec![],
@@ -1445,6 +1651,8 @@ mod tests {
 
     fn course(name: &str, kind: CourseKind) -> Course {
         Course {
+            start_leg_gaps: Vec::new(),
+            finish_circle_gaps: Vec::new(),
             name: name.to_owned(),
             classes: vec!["Offen".to_owned()],
             start: "S".to_owned(),

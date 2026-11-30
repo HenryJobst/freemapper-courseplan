@@ -216,10 +216,22 @@ pub fn conflict_key(o: &FieldOutcome, v: &Views, m: &Matching) -> String {
                 CourseField::Number { control: c, .. } => {
                     format!("course/{name}/number/{}", control(c))
                 }
+                CourseField::CircleGaps { control: c, visit } if visit > 1 => {
+                    format!("course/{name}/circle-gaps/{}#{visit}", control(c))
+                }
+                CourseField::CircleGaps { control: c, .. } => {
+                    format!("course/{name}/circle-gaps/{}", control(c))
+                }
+                CourseField::FinishCircleGaps => format!("course/{name}/finish-circle-gaps"),
             }
         }
         FieldKey::Leg(a, b) => format!(
             "leg/{}-{}",
+            escape(&stop_name(a, v, m)),
+            escape(&stop_name(b, v, m))
+        ),
+        FieldKey::LegGaps(a, b) => format!(
+            "leg/{}-{}/gaps",
             escape(&stop_name(a, v, m)),
             escape(&stop_name(b, v, m))
         ),
@@ -325,6 +337,12 @@ fn render_value(value: &FieldValue, v: &Views, m: &Matching) -> String {
             *direction as f64 / 100.0,
             *gap as f64 / 100.0
         ),
+        FieldValue::Ranges(ranges) if ranges.is_empty() => "none".to_owned(),
+        FieldValue::Ranges(ranges) => ranges
+            .iter()
+            .map(|&(a, b)| format!("{} - {}", mm(a), mm(b)))
+            .collect::<Vec<_>>()
+            .join(", "),
         FieldValue::Scale(s) => scale(*s),
         FieldValue::Object(parts) => parts
             .iter()
@@ -512,6 +530,8 @@ mod tests {
 
         use crate::ppen_import::PpenImport;
         let course = Course {
+            start_leg_gaps: Vec::new(),
+            finish_circle_gaps: Vec::new(),
             name: "A/B".to_owned(),
             classes: vec![],
             start: "S".to_owned(),

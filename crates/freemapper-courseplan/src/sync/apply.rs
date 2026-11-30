@@ -10,8 +10,8 @@
 use std::collections::{HashMap, HashSet};
 
 use freemapper_courseplan_model::{
-    Control, ControlCode, ControlDescription, Course, CourseControl, CourseKind, Event, MapPoint,
-    NumberPlacement, Side, SpecialObject, validate,
+    CircleGap, Control, ControlCode, ControlDescription, Course, CourseControl, CourseKind, Event,
+    LegGap, MapPoint, NumberPlacement, Side, SpecialObject, validate,
 };
 
 use super::SyncError;
@@ -83,6 +83,26 @@ fn map_points(points: &[(i64, i64)]) -> Vec<MapPoint> {
     points
         .iter()
         .map(|&(x, y)| MapPoint { x: mm(x), y: mm(y) })
+        .collect()
+}
+
+fn circle_gaps_of(ranges: &[(i64, i64)]) -> Vec<CircleGap> {
+    ranges
+        .iter()
+        .map(|&(a, b)| CircleGap {
+            start: mm(a),
+            end: mm(b),
+        })
+        .collect()
+}
+
+fn leg_gaps_of(ranges: &[(i64, i64)]) -> Vec<LegGap> {
+    ranges
+        .iter()
+        .map(|&(a, b)| LegGap {
+            from: mm(a),
+            to: mm(b),
+        })
         .collect()
 }
 
@@ -477,6 +497,8 @@ impl<'a> Ctx<'a> {
         let old_start = course.start.clone();
         let old_finish = course.finish.clone();
         let mut old_legs: HashMap<(String, String), (Vec<MapPoint>, bool)> = HashMap::new();
+        let mut old_leg_gaps: HashMap<(String, String), Vec<LegGap>> = HashMap::new();
+        let mut old_circle_gaps: HashMap<(String, u32), Vec<CircleGap>> = HashMap::new();
         let mut old_numbers: HashMap<(String, u32), Option<NumberPlacement>> = HashMap::new();
         let mut visits: HashMap<&str, u32> = HashMap::new();
         for (k, cc) in controls.iter().enumerate() {
@@ -491,18 +513,24 @@ impl<'a> Ctx<'a> {
                 (cc.code.0.clone(), to.clone()),
                 (cc.bends.clone(), cc.taped),
             );
+            old_leg_gaps.insert((cc.code.0.clone(), to.clone()), cc.leg_gaps.clone());
             let visit = visits.entry(cc.code.0.as_str()).or_insert(0);
             *visit += 1;
             old_numbers.insert((cc.code.0.clone(), *visit), cc.number.clone());
+            old_circle_gaps.insert((cc.code.0.clone(), *visit), cc.circle_gaps.clone());
         }
         let first = codes.first().cloned().unwrap_or_else(|| old_finish.clone());
         let old_first = controls
             .first()
             .map_or_else(|| old_finish.clone(), |c| c.code.0.clone());
-        let (start_bends, start_taped) = if old_first == first {
-            (course.start_bends.clone(), course.start_taped)
+        let (start_bends, start_taped, start_leg_gaps) = if old_first == first {
+            (
+                course.start_bends.clone(),
+                course.start_taped,
+                course.start_leg_gaps.clone(),
+            )
         } else {
-            (Vec::new(), false)
+            (Vec::new(), false, Vec::new())
         };
         let new_finish = finish.unwrap_or(old_finish);
         let mut seen: HashMap<String, u32> = HashMap::new();
@@ -515,7 +543,17 @@ impl<'a> Ctx<'a> {
                 .get(&(code.clone(), next.clone()))
                 .cloned()
                 .unwrap_or_default();
+            let leg_gaps = old_leg_gaps
+                .get(&(code.clone(), next.clone()))
+                .cloned()
+                .unwrap_or_default();
+            let circle_gaps = old_circle_gaps
+                .get(&(code.clone(), *visit))
+                .cloned()
+                .unwrap_or_default();
             out.push(CourseControl {
+                circle_gaps,
+                leg_gaps,
                 code: ControlCode(code.clone()),
                 number: old_numbers.get(&(code.clone(), *visit)).cloned().flatten(),
                 bends,
@@ -525,6 +563,7 @@ impl<'a> Ctx<'a> {
         *controls = out;
         course.start_bends = start_bends;
         course.start_taped = start_taped;
+        course.start_leg_gaps = start_leg_gaps;
         if let Some(s) = start {
             course.start = s;
         }
@@ -746,6 +785,34 @@ impl<'a> Ctx<'a> {
     }
 }
 
+impl Ctx<'_> {
+    /// Gives a leg its gaps on every course that runs between the two stops; `only_added` limits it to the
+    /// courses this sync added.
+    fn set_leg_gaps(
+        &mut self,
+        index: &LegIndex,
+        (a, b): (String, String),
+        ranges: &[(i64, i64)],
+        only_added: bool,
+    ) {
+        let gaps = leg_gaps_of(ranges);
+        for &(ci, k) in index.get(&(a, b)).into_iter().flatten() {
+            let course = &mut self.ev.courses[ci];
+            if only_added && !self.added_courses.contains(&course.name) {
+                continue;
+            }
+            let CourseKind::Individual { controls } = &mut course.kind else {
+                continue;
+            };
+            if k == 0 {
+                course.start_leg_gaps.clone_from(&gaps);
+            } else {
+                controls[k - 1].leg_gaps.clone_from(&gaps);
+            }
+        }
+    }
+}
+
 /// Legs to the courses and chain positions that run them.
 type LegIndex = HashMap<(String, String), Vec<(usize, usize)>>;
 
@@ -954,6 +1021,25 @@ pub fn apply(
                             cc.number = value;
                         }
                     }
+                    (
+                        CourseField::CircleGaps { control, visit },
+                        Some(FieldValue::Ranges(ranges)),
+                    ) => {
+                        let Some(code) = cx.ctl[control].clone() else {
+                            continue;
+                        };
+                        if let CourseKind::Individual { controls } = &mut cx.ev.courses[ci].kind
+                            && let Some(cc) = controls
+                                .iter_mut()
+                                .filter(|c| c.code.0 == code)
+                                .nth(visit as usize - 1)
+                        {
+                            cc.circle_gaps = circle_gaps_of(ranges);
+                        }
+                    }
+                    (CourseField::FinishCircleGaps, Some(FieldValue::Ranges(ranges))) => {
+                        cx.ev.courses[ci].finish_circle_gaps = circle_gaps_of(ranges);
+                    }
                     _ => {}
                 }
             }
@@ -971,6 +1057,17 @@ pub fn apply(
         if let Some(FieldValue::Leg(bends, taped)) = winner(o, t) {
             // Purple Pen's value wins on every drawing; the project's own value only reaches new courses.
             cx.set_leg(&leg_index, (a, b), bends, *taped, !t);
+        }
+    }
+    for (o, &t) in outcomes.iter().zip(&take) {
+        let FieldKey::LegGaps(a, b) = o.key else {
+            continue;
+        };
+        let (Some(a), Some(b)) = (cx.stop_name(a), cx.stop_name(b)) else {
+            continue;
+        };
+        if let Some(FieldValue::Ranges(ranges)) = winner(o, t) {
+            cx.set_leg_gaps(&leg_index, (a, b), ranges, !t);
         }
     }
 
@@ -1088,7 +1185,7 @@ pub fn apply(
         }
     }
     for (o, &t) in outcomes.iter().zip(&take) {
-        let FieldKey::Leg(a, b) = o.key else {
+        let (FieldKey::Leg(a, b) | FieldKey::LegGaps(a, b)) = o.key else {
             continue;
         };
         // A leg the winner removed counts with the other side's value: that one is dropped with the note.
@@ -1096,6 +1193,7 @@ pub fn apply(
         let changed = value.is_some_and(|w| {
             Some(w) != o.base.as_ref()
                 && !matches!(w, FieldValue::Leg(bends, false) if bends.is_empty())
+                && !matches!(w, FieldValue::Ranges(ranges) if ranges.is_empty())
         });
         if !changed {
             continue;
@@ -1160,6 +1258,8 @@ mod tests {
 
     fn course(name: &str, id: u32, codes: &[&str]) -> Course {
         Course {
+            start_leg_gaps: Vec::new(),
+            finish_circle_gaps: Vec::new(),
             name: name.to_owned(),
             classes: vec![],
             start: "S".to_owned(),
@@ -1174,6 +1274,8 @@ mod tests {
                 controls: codes
                     .iter()
                     .map(|c| CourseControl {
+                        circle_gaps: Vec::new(),
+                        leg_gaps: Vec::new(),
                         code: ControlCode((*c).to_owned()),
                         number: None,
                         bends: vec![],
@@ -1454,6 +1556,8 @@ mod tests {
         team.kind = CourseKind::Team {
             team_size: 2,
             mandatory: vec![CourseControl {
+                circle_gaps: Vec::new(),
+                leg_gaps: Vec::new(),
                 code: ControlCode("31".to_owned()),
                 number: None,
                 bends: vec![],

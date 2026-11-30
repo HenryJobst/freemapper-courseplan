@@ -20,10 +20,15 @@
 //!   scale is the imported one; the climb if it is the imported one; per stop its map exchange and map
 //!   flip. A leg whose bends and tape did not change is the base file's, with its gaps (and partial
 //!   flagging, which the writer keeps for unchanged bends) and with the map exchange controls the import
-//!   turned into bends. A leg whose bends did not change but whose tape did keeps its gaps.
-//! - Circle gaps belong to a control and a scale in Purple Pen, shared by every course: each stop gets the
-//!   base file's gaps of its control at the scale its course uses them at. They are angles around the
-//!   circle, so they stay when the control moves *(Claude's call)*.
+//!   turned into bends. A leg whose bends did not change but whose tape or gaps did keeps the base leg and
+//!   takes the project's tape and gaps: what changed comes from the project, what did not, from the file.
+//! - Circle gaps belong to a control and a scale in Purple Pen, shared by every course. A stop whose gaps
+//!   are the ones the import made of its visit gets the base file's gaps of its control at the scale its
+//!   course uses them at; a stop whose gaps the project changed (also to none) keeps the project's; a stop
+//!   with no imported counterpart keeps its own gaps, and when it has none it takes the base file's, so a
+//!   new course next to a gapped one does not disagree with it. A control that is cleared in one course
+//!   and not in another then shows as the writer's shared-gaps error. They are angles around the circle,
+//!   so they stay when the control moves *(Claude's call)*.
 //! - Special objects: the base file's when unchanged.
 //!
 //! Map exchange controls that a course of the event visits are taken from the base file, since the project
@@ -36,13 +41,13 @@ use freemapper_course::{
     RawPoint, Special, Stop,
 };
 use freemapper_courseplan_model::{
-    Control, ControlCode, ControlKind, Course, CourseKind, Event, MapPoint, NumberPlacement,
-    SpecialObject,
+    CircleGap, Control, ControlCode, ControlKind, Course, CourseControl, CourseKind, Event, LegGap,
+    MapPoint, NumberPlacement, SpecialObject, normalise_circle_gaps, normalise_leg_gaps,
 };
 
 use freemapper_course::model::MAX_TOTAL_POINTS;
 
-use super::{PpenExportError, PrintScale, ToRaw, raw_course};
+use super::{PpenExportError, PrintScale, ToRaw, file_circle_gaps, leg_lengths, raw_course};
 use crate::map::MapKind;
 use crate::ppen_import::PpenImport;
 
@@ -258,6 +263,7 @@ impl<'a> Sides<'a> {
 struct Segment<'a> {
     bends: &'a [MapPoint],
     taped: bool,
+    gaps: &'a [LegGap],
     legs: &'a [Leg<RawPoint>],
     inner: &'a [Stop],
 }
@@ -290,9 +296,17 @@ fn segments<'a>(
     }
     let mut out = Vec::with_capacity(codes.len().saturating_sub(1));
     for k in 0..codes.len() - 1 {
-        let (bends, taped) = match k {
-            0 => (imported.start_bends.as_slice(), imported.start_taped),
-            _ => (ccs[k - 1].bends.as_slice(), ccs[k - 1].taped),
+        let (bends, taped, gaps) = match k {
+            0 => (
+                imported.start_bends.as_slice(),
+                imported.start_taped,
+                imported.start_leg_gaps.as_slice(),
+            ),
+            _ => (
+                ccs[k - 1].bends.as_slice(),
+                ccs[k - 1].taped,
+                ccs[k - 1].leg_gaps.as_slice(),
+            ),
         };
         let (from, to) = (at[k], at[k + 1]);
         out.push((
@@ -301,6 +315,7 @@ fn segments<'a>(
             Segment {
                 bends,
                 taped,
+                gaps,
                 legs: &b.legs[from..to],
                 inner: &b.stops[from + 1..to],
             },
@@ -348,13 +363,31 @@ fn same_course(
         && p.finish == i.finish
         && p.start_bends == i.start_bends
         && p.start_taped == i.start_taped
+        && same_leg_gaps(&p.start_leg_gaps, &i.start_leg_gaps)
+        && same_circle_gaps(&p.finish_circle_gaps, &i.finish_circle_gaps)
         && p.climb_m == i.climb_m
         && p.planned_print_scale == i.planned_print_scale
         && a.len() == b.len()
-        && a.iter()
-            .zip(b)
-            .all(|(x, y)| x.code == y.code && x.bends == y.bends && x.taped == y.taped)
+        && a.iter().zip(b).all(|(x, y)| {
+            x.code == y.code
+                && x.bends == y.bends
+                && x.taped == y.taped
+                && same_leg_gaps(&x.leg_gaps, &y.leg_gaps)
+                && same_circle_gaps(&x.circle_gaps, &y.circle_gaps)
+        })
         && shown_numbers(p, p_controls) == shown_numbers(i, i_controls)
+}
+
+/// Two lists of circle gaps are the same gaps, whatever order or overlap they are written in.
+fn same_circle_gaps(a: &[CircleGap], b: &[CircleGap]) -> bool {
+    normalise_circle_gaps(a).unwrap_or_else(|_| a.to_vec())
+        == normalise_circle_gaps(b).unwrap_or_else(|_| b.to_vec())
+}
+
+/// As [`same_circle_gaps`] for leg gaps.
+fn same_leg_gaps(a: &[LegGap], b: &[LegGap]) -> bool {
+    normalise_leg_gaps(a, None).unwrap_or_else(|_| a.to_vec())
+        == normalise_leg_gaps(b, None).unwrap_or_else(|_| b.to_vec())
 }
 
 /// The geometry and course list of two special objects of the same kind are equal; ids aside.
@@ -466,9 +499,11 @@ pub(super) fn overlay(
     for (ci, out) in event.courses.iter_mut().enumerate() {
         let p = by_name[course_names[ci].as_str()];
         let Some(imported) = sides.import_course(p) else {
+            share_legs(out, p, &direct);
             continue;
         };
         let Some(bi) = sides.base_course(imported) else {
+            share_legs(out, p, &direct);
             continue;
         };
         let b = &base.courses[bi];
@@ -483,6 +518,7 @@ pub(super) fn overlay(
             own.entry((f, t)).or_default().push(s);
         }
         let course = Changed {
+            project,
             p,
             imported,
             b,
@@ -494,13 +530,47 @@ pub(super) fn overlay(
         };
         *out = course.write(out);
     }
-    // Every stop at a control gets its gaps, so the copies are counted against the reader's budget
-    // before they are made: the reader charged the base file's stops, not the project's visits.
+    // Circle gaps: a stop whose project value is the one the import made of it gets the base file's gaps of
+    // its control at its scale; a stop the project changed keeps the project's value, also when that is none,
+    // and a stop with no imported counterpart does when it has gaps of its own. Every other stop copies the
+    // base file's gaps, so the copies are counted against the reader's budget before they are made: the
+    // reader charged the base file's stops, not the project's visits.
     let mut copied = 0usize;
-    for out in &mut event.courses {
+    for (ci, out) in event.courses.iter_mut().enumerate() {
+        let p = by_name[course_names[ci].as_str()];
+        let imported = sides.import_course(p);
         let scale = gap_key(base, out.print_scale_hint);
-        for s in &mut out.stops {
-            if let Some(g) = circle_gaps.get(&(s.control.as_str(), scale)) {
+        let mine = visits(p);
+        let theirs = imported.map(visits);
+        let last = out.stops.len().saturating_sub(1);
+        let mut seen: HashMap<String, usize> = HashMap::new();
+        for (j, s) in out.stops.iter_mut().enumerate() {
+            let visit = {
+                let count = seen.entry(s.control.clone()).or_insert(0);
+                *count += 1;
+                *count - 1
+            };
+            let at = |list: &HashMap<&str, Vec<&CourseControl>>| {
+                list.get(s.control.as_str())
+                    .and_then(|v| v.get(visit))
+                    .map(|cc| cc.circle_gaps.clone())
+            };
+            let (own, was) = match j {
+                0 => (None, None),
+                j if j == last => (
+                    Some(p.finish_circle_gaps.clone()),
+                    imported.map(|i| i.finish_circle_gaps.clone()),
+                ),
+                _ => (at(&mine), theirs.as_ref().and_then(at)),
+            };
+            let keep_own = match (&own, &was) {
+                (Some(o), Some(w)) => !same_circle_gaps(o, w),
+                (Some(o), None) => !o.is_empty(),
+                (None, _) => false,
+            };
+            if keep_own {
+                s.circle_gaps = file_circle_gaps(own.as_deref().unwrap_or_default());
+            } else if let Some(g) = circle_gaps.get(&(s.control.as_str(), scale)) {
                 copied = copied.saturating_add(g.len());
                 if copied > MAX_TOTAL_POINTS {
                     return Err(PpenExportError::CircleGapLimit {
@@ -568,6 +638,55 @@ pub(super) fn overlay(
     })
 }
 
+/// A course with no counterpart in the base file draws the legs that another course already draws between the
+/// same controls exactly as the base file has them: Purple Pen keeps one leg per pair of controls, and the
+/// writer refuses two courses that differ in it, also by the rounding of a number.
+fn share_legs(
+    out: &mut PCourse<RawPoint>,
+    p: &Course,
+    direct: &HashMap<(String, String), Segment<'_>>,
+) {
+    let CourseKind::Individual { controls: ccs } = &p.kind else {
+        return;
+    };
+    for k in 0..out.legs.len().min(out.stops.len().saturating_sub(1)) {
+        let (bends, taped, gaps) = match k {
+            0 => (
+                p.start_bends.as_slice(),
+                p.start_taped,
+                p.start_leg_gaps.as_slice(),
+            ),
+            _ => (
+                ccs[k - 1].bends.as_slice(),
+                ccs[k - 1].taped,
+                ccs[k - 1].leg_gaps.as_slice(),
+            ),
+        };
+        let key = (
+            out.stops[k].control.clone(),
+            out.stops[k + 1].control.clone(),
+        );
+        if let Some(seg) = direct.get(&key)
+            && seg.bends == bends
+            && seg.taped == taped
+            && same_leg_gaps(seg.gaps, gaps)
+        {
+            out.legs[k] = seg.legs[0].clone();
+        }
+    }
+}
+
+/// The course controls of an individual course by code, every visit in course order.
+fn visits(course: &Course) -> HashMap<&str, Vec<&CourseControl>> {
+    let mut out: HashMap<&str, Vec<&CourseControl>> = HashMap::new();
+    if let CourseKind::Individual { controls } = &course.kind {
+        for cc in controls {
+            out.entry(cc.code.0.as_str()).or_default().push(cc);
+        }
+    }
+    out
+}
+
 /// A start or finish: the base file's when unchanged, else the base control with the project's code and
 /// position (its description is the project's if that changed, see the caller).
 fn start_or_finish(
@@ -633,6 +752,7 @@ fn control(
 
 /// A course that differs from the import, with the base file's values for what did not change.
 struct Changed<'a, 'b> {
+    project: &'b Event,
     p: &'a Course,
     imported: &'a Course,
     b: &'a PCourse<RawPoint>,
@@ -654,7 +774,14 @@ impl Changed<'_, '_> {
         };
         let same_print = p.planned_print_scale == imported.planned_print_scale;
         let mapped = if same_print {
-            raw_course(self.p_controls, p, self.frame.kind, base_print, mapped.id)
+            raw_course(
+                self.p_controls,
+                p,
+                self.frame.kind,
+                base_print,
+                mapped.id,
+                &leg_lengths(self.project, p),
+            )
         } else {
             mapped.clone()
         };
@@ -714,9 +841,17 @@ impl Changed<'_, '_> {
             out_stops.push(first);
         }
         for (k, stop) in stops.enumerate() {
-            let (bends, taped) = match k {
-                0 => (p.start_bends.as_slice(), p.start_taped),
-                _ => (ccs[k - 1].bends.as_slice(), ccs[k - 1].taped),
+            let (bends, taped, gaps) = match k {
+                0 => (
+                    p.start_bends.as_slice(),
+                    p.start_taped,
+                    p.start_leg_gaps.as_slice(),
+                ),
+                _ => (
+                    ccs[k - 1].bends.as_slice(),
+                    ccs[k - 1].taped,
+                    ccs[k - 1].leg_gaps.as_slice(),
+                ),
             };
             let key = (codes[k].to_owned(), codes[k + 1].to_owned());
             let mapped_leg = &mapped.legs[k];
@@ -725,9 +860,9 @@ impl Changed<'_, '_> {
                 Some(visits) if !visits.is_empty() => visits.iter().collect(),
                 _ => self.direct.get(&key).into_iter().collect(),
             };
-            let exact = candidates
-                .iter()
-                .find(|seg| seg.bends == bends && seg.taped == taped);
+            let exact = candidates.iter().find(|seg| {
+                seg.bends == bends && seg.taped == taped && same_leg_gaps(seg.gaps, gaps)
+            });
             let retaped = candidates
                 .iter()
                 .find(|seg| seg.bends == bends && seg.inner.is_empty());
@@ -743,6 +878,9 @@ impl Changed<'_, '_> {
                 (None, Some(seg)) => {
                     let mut leg = seg.legs[0].clone();
                     leg.marked_route = mapped_leg.marked_route;
+                    if !same_leg_gaps(seg.gaps, gaps) {
+                        leg.gaps = mapped_leg.gaps.clone();
+                    }
                     legs.push(leg);
                 }
                 (None, None) => legs.push(mapped_leg.clone()),

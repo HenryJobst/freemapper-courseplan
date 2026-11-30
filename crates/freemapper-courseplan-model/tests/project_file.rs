@@ -3,9 +3,9 @@
 use std::path::{Path, PathBuf};
 
 use freemapper_courseplan_model::{
-    AcceptedFinding, ControlCode, ControlKind, CourseKind, Event, LegRef, MapPoint, ModelError,
-    PrintArea, ProjectError, ProjectFile, ScoreControl, ScoreSettings, Side, SpecialObject,
-    SyncDecision, SyncState, default_penalty, score_penalty,
+    AcceptedFinding, CircleGap, ControlCode, ControlKind, CourseKind, Event, GapError, LegGap,
+    LegRef, MapPoint, ModelError, PrintArea, ProjectError, ProjectFile, ScoreControl,
+    ScoreSettings, Side, SpecialObject, SyncDecision, SyncState, default_penalty, score_penalty,
 };
 
 fn fixture(name: &str) -> PathBuf {
@@ -1440,5 +1440,141 @@ fn rejected_sites_round_trip_and_older_files_load() {
             .event
             .rejected_sites
             .is_empty()
+    );
+}
+
+fn with_gaps(dir: &Path, controls: &str) -> PathBuf {
+    edited_minimal(
+        dir,
+        "controls = [{ code = 31 }, { code = 32 }]",
+        &format!("controls = [{controls}]"),
+    )
+}
+
+#[test]
+fn old_file_without_gap_keys_round_trips_without_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = edited_minimal(dir.path(), "title = \"Test\"\n", "title = \"Changed\"\n");
+    let mut project = ProjectFile::load(&file).unwrap();
+    project.event.event.title = "Test".into();
+    project.save().unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+    for key in [
+        "circle_gaps",
+        "leg_gaps",
+        "start_leg_gaps",
+        "finish_circle_gaps",
+    ] {
+        assert!(!text.contains(key), "{key} in {text}");
+    }
+}
+
+#[test]
+fn gaps_round_trip_as_pairs() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = with_gaps(
+        dir.path(),
+        "{ code = 31, circle_gaps = [[30.0, 70.0]], leg_gaps = [[1.5, 3.0]] }, { code = 32 }",
+    );
+    let mut project = ProjectFile::load(&file).unwrap();
+    let CourseKind::Individual { controls } = &mut project.event.courses[0].kind else {
+        panic!("not individual");
+    };
+    assert_eq!(
+        controls[0].circle_gaps,
+        vec![CircleGap {
+            start: 30.0,
+            end: 70.0
+        }]
+    );
+    assert_eq!(controls[0].leg_gaps, vec![LegGap { from: 1.5, to: 3.0 }]);
+    controls[1].circle_gaps = vec![CircleGap {
+        start: 330.0,
+        end: 390.0,
+    }];
+    project.event.courses[0].start_leg_gaps = vec![LegGap { from: 0.0, to: 2.0 }];
+    project.event.courses[0].finish_circle_gaps = vec![CircleGap {
+        start: 0.0,
+        end: 360.0,
+    }];
+    project.save().unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("circle_gaps = [[30.0, 70.0]]"), "{text}");
+    assert!(text.contains("circle_gaps = [[330.0, 390.0]]"), "{text}");
+    assert!(text.contains("start_leg_gaps = [[0.0, 2.0]]"), "{text}");
+    assert!(
+        text.contains("finish_circle_gaps = [[0.0, 360.0]]"),
+        "{text}"
+    );
+    let back = ProjectFile::load(&file).unwrap().event;
+    assert_eq!(back, project.event);
+}
+
+#[test]
+fn empty_gap_arrays_are_known_keys_on_a_score_course() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = edited_minimal(
+        dir.path(),
+        "controls = [{ code = 31 }, { code = 32 }]",
+        "controls = [{ code = 31, circle_gaps = [], leg_gaps = [] }, { code = 32 }]\nstart_leg_gaps = []\nfinish_circle_gaps = []",
+    );
+    let before = std::fs::read_to_string(&file).unwrap();
+    let mut project = ProjectFile::load(&file).unwrap();
+    project.save().unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+}
+
+#[test]
+fn file_with_a_bad_gap_is_refused_with_the_site_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = with_gaps(
+        dir.path(),
+        "{ code = 31, circle_gaps = [[40.0, 40.0]] }, { code = 32 }",
+    );
+    assert_eq!(
+        load_errors(&file),
+        vec![ModelError::BadGap {
+            course: "A".into(),
+            site: "31".into(),
+            reason: GapError::Empty,
+        }]
+    );
+    let file = with_gaps(
+        dir.path(),
+        "{ code = 31, leg_gaps = [[-1.0, 4.0]] }, { code = 32 }",
+    );
+    assert_eq!(
+        load_errors(&file),
+        vec![ModelError::BadGap {
+            course: "A".into(),
+            site: "31".into(),
+            reason: GapError::OutOfRange,
+        }]
+    );
+    let file = edited_minimal(
+        dir.path(),
+        "finish = \"F1\"\n",
+        "finish = \"F1\"\nfinish_circle_gaps = [[5.0, 1.0]]\n",
+    );
+    assert_eq!(
+        load_errors(&file),
+        vec![ModelError::BadGap {
+            course: "A".into(),
+            site: "F1".into(),
+            reason: GapError::Empty,
+        }]
+    );
+}
+
+#[test]
+fn unknown_key_next_to_gaps_is_still_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = with_gaps(
+        dir.path(),
+        "{ code = 31, circle_gaps = [[30.0, 70.0]], gaps = [] }, { code = 32 }",
+    );
+    assert_eq!(
+        load_errors(&file),
+        vec![unknown_key("courses[0].controls[0]", "gaps")]
     );
 }

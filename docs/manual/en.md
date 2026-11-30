@@ -178,8 +178,30 @@ there.
   `wkb2026.number.gap`). Automatic placement starts at 0.5 mm and moves outward in steps of 0.5 mm before it turns
   away from the preferred direction. `check` warns when a stored gap lies outside the range, for example a number
   set by hand at 6 mm.
-- When the order of a course changes, every leg that now runs to another stop loses its bends and its taped
-  flag. The assistant gets a list of these legs.
+- When the order of a course changes, every leg that now runs to another stop loses its bends, its taped
+  flag and its gaps. The assistant gets a list of these legs.
+- A gap leaves part of a control circle or of a leg undrawn, so that a symbol of the map stays readable. The
+  assistant sets them with `set_circle_gaps` and `set_leg_gaps`, on the command line it is `course gap`. Positions
+  count from 1 as on the map, crossing points included. A circle gap is a range of degrees, clockwise from east as
+  on the map; a leg gap is a range in map millimetres along the leg, measured from the centre of its first control.
+  Each call replaces the whole list; `--clear` or an empty list removes it:
+
+  ```sh
+  freemapper-courseplan course gap hall.courseplan.toml Short --control 2 --range 20,60 --range 200,240
+  freemapper-courseplan course gap hall.courseplan.toml Short --leg-after 1 --range 2,4.5
+  freemapper-courseplan course gap hall.courseplan.toml Short --leg-from-start --clear
+  freemapper-courseplan course gap hall.courseplan.toml Short --finish --range 0,90
+  ```
+
+  Overlapping ranges are merged. A range with no extent, a range longer than a full circle and a leg gap that ends
+  beyond the leg are refused. Purple Pen shares the circle gaps of a control between all courses at one print
+  scale, the project keeps them per course. The command copies the ranges to every other course that visits the
+  control, or ends at the finish, at the same print scale, and to every visit of the control in the named course;
+  `--no-same-scale` leaves the other courses alone. If courses at one scale disagree, the Purple Pen export refuses
+  and names the control. Leg gaps belong to the named course only, as bends do; give the same leg in another course
+  the same gaps with another call. The editor draws the circle gaps of a finish but has no handles for them, so
+  set those on the command line or through MCP. When you drag a handle in the editor, the arcs are redrawn after
+  you drop it.
 - Individual and score courses can be edited (see Score courses below). `info` gives the length of individual
   courses; for a score course it gives controls, points and time limit, and `score length` measures it. Team and
   relay courses cannot be edited yet; the program says so.
@@ -458,6 +480,24 @@ A leg is the straight line from control to control until you bend it. Click it w
 
 Each gesture is one step for undo, and the course length in the properties changes with it. A leg that a change to
 the stops sends to another stop loses its bends and tape.
+
+### Gaps in circles and legs
+
+A gap leaves part of a circle or a leg undrawn. The overlay and the print preview draw the cut.
+
+- **Circle.** Choose a control in a course. Handles sit at the ends of its gaps. "Add gap" in the properties makes a
+  gap of 40 degrees on the side of the next stop. Drag a handle to move one end, and Esc during the drag cancels it.
+  A click on a handle chooses it, and Delete removes that gap. The box "Same scale" is on at first and gives the
+  change to every other course at the same print scale that visits the control, as Purple Pen shares circle gaps. The
+  box is a setting of the editor and is not stored in the project. The finish has gaps in the same way.
+- **Leg.** Choose a leg. "Add gap" makes a gap of 4 mm around its middle, and the handles on the line change it the
+  same way.
+
+Each drop is one step for undo. A control that a course visits twice shows and edits the gaps of its first visit;
+the command line and the assistant address each visit. A gap on a leg is a distance, so after you move a control it
+can reach beyond the shorter leg. The cut is clipped, and the stored value stays until you change it. Gaps that
+Purple Pen computes while it draws, where one leg crosses another or circles touch, are not stored and not drawn here.
+`check` and the automatic number placement treat circles and legs as whole.
 
 ### The Score panel
 
@@ -1005,7 +1045,7 @@ aid and water points. Purple Pen counts the y axis upward; the import flips it. 
 the map, the import stops. A special object with a point outside the map is left out and noted.
 
 What does not arrive is listed as notes on the terminal after the import: variations and alternative controls,
-score courses, and gaps in circles and legs.
+score courses, and the gaps of a leg that runs across a map exchange. All other gaps in circles and legs arrive.
 Boundaries, lines, texts, white-outs and the secondary title of a course do not arrive either. A map exchange becomes a bend. Courses with equal names get a number. The distance of a number from its circle is
 only approximate, the direction is exact. A symbol with no counterpart in the 2024 standard, such as the radio
 control, is missing from the description and named in the note.
@@ -1021,8 +1061,10 @@ freemapper-courseplan export project.courseplan.toml --ppen event.ppen --new
 ```
 
 The export writes the individual courses as a Purple Pen event. If the file exists, the export changes it in place.
-What the project does not know stays: gaps in circles and legs, map exchange and the
-length of a changed course. Only lines that differ are rewritten. With `--new` the file is written from scratch and
+What the project does not know stays: map exchange and the
+length of a changed course. Circle gaps and leg gaps are written; a leg gap across a map exchange stays as long as the
+project leaves that leg alone. The gaps that Purple Pen computes itself, where one leg crosses another or circles
+touch, are not stored, and Purple Pen draws them again. Only lines that differ are rewritten. With `--new` the file is written from scratch and
 the old one is lost. If there is no file, the export creates it, with descriptions in the 2018 standard. An existing
 event keeps its standard.
 
@@ -1041,6 +1083,9 @@ The program names on the terminal what it writes differently or not at all:
 - Team, relay and score courses are left out, each with its kind.
 - A symbol with no counterpart in Purple Pen is missing from the description.
 - If the bends of a leg change, its partial flagging loses the marking.
+- Courses at one scale that give a control different circle gaps, or courses that give one leg different gaps, stop
+  the export: Purple Pen draws one version, so the message names the control or the leg. Give the courses the same
+  gaps, for example with `course gap` (it shares circle gaps by default) and the same call for each course's leg.
 - A changed event title does not reach an existing file.
 - If Purple Pen flags a leg by itself that the project does not mark, a note says so.
 
@@ -1087,7 +1132,7 @@ not match its hash; the note names the reason.
 nothing, not even decisions.
 
 **What gets merged.** Each field on its own: a control's code, kind, position, each description column and the text of column F; a course's
-name, controls, climb, print scale and the position of each number; the bends and marking of a leg; the shape of a
+name, controls, climb, print scale and the position of each number; the bends and marking of a leg; the circle gaps of each stop and the gaps of each leg; the shape of a
 special object. A field changed on one side goes to the other. If both sides made the same change, it counts once.
 If you moved control 34 in the project and someone moved 31 in Purple Pen, both moves land. A deletion is a change
 too: deleted on one side and untouched on the other is deleted on both. If two people insert different controls into a
@@ -1134,7 +1179,7 @@ a note says so.
 courses, marked routes in special objects and forbidden routes with several points never reach Purple Pen, and
 `sync` never touches them. A note names each team, relay and score course, for example `note: not written to Purple
 Pen: left out T: team courses are not exported to Purple Pen`. The reverse also holds: what the import skips, such as
-variations and gaps in circles, stays in the `.ppen` as it is. A renamed control or course in Purple Pen is carried
+variations and the gaps of a leg across a map exchange, stays in the `.ppen` as it is. A renamed control or course in Purple Pen is carried
 along into accepted findings, legs and the course lists of special objects. If Purple Pen leaves a number position
 automatic or resets it to automatic, that stays automatic in the project. If one side removes a leg while the other
 bends it, the removal wins and a note says so.

@@ -39,8 +39,9 @@ use freemapper_course::{
     FitError, FitNote, FittedEvent, RawEvent, Special, fit, placement_from_offset, read_ppen,
 };
 use freemapper_courseplan_model::{
-    Control, ControlCode, ControlDescription, ControlKind, Course, CourseControl, CourseKind,
-    MapPoint, NumberPlacement, SpecialObject,
+    CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course, CourseControl,
+    CourseKind, LegGap, MAX_GAPS_PER_SITE, MapPoint, NumberPlacement, SpecialObject,
+    normalise_circle_gaps, normalise_leg_gaps,
 };
 
 use crate::map::{MapKind, map_kind};
@@ -65,8 +66,11 @@ pub enum ImportNote {
     /// The course was left out, and why: "variations", "alternative controls", "score course",
     /// "no start", "no finish", "start or finish inside the course", "no name".
     Skipped { course: String, why: &'static str },
-    /// The course has circle gaps or leg gaps; the model has none, so its circles and legs are whole.
-    GapsNotSupported { course: String },
+    /// A leg of the course runs through a map exchange, which the import turns into a bend of one leg; the
+    /// gaps of the legs on both sides of it are dropped.
+    LegGapsAcrossMapExchange { course: String, control: String },
+    /// A circle or a leg of the course had more than `limit` gaps; the rest are dropped.
+    GapsLimited { course: String, limit: usize },
     /// A description symbol id without an IOF 2024 number, left out of the description.
     UnmappedSymbol {
         control: String,
@@ -478,6 +482,15 @@ impl Builder {
         let leg = |i: usize| pc.legs.get(i);
         let mut bends: Vec<MapPoint> = leg(0).map(|l| points(l.bends.clone())).unwrap_or_default();
         let mut taped = leg(0).is_some_and(|l| l.marked_route);
+        let mut limited = false;
+        let take_leg_gaps = |leg: Option<&freemapper_course::Leg<MapCoord>>, limited: &mut bool| {
+            let (gaps, cut) = leg.map(|l| import_leg_gaps(&l.gaps)).unwrap_or_default();
+            *limited |= cut;
+            gaps
+        };
+        let mut leg_gaps_now = take_leg_gaps(leg(0), &mut limited);
+        let mut start_leg_gaps: Vec<LegGap> = Vec::new();
+        let mut exchange_noted = false;
         let mut number = 0;
         for (j, stop) in pc.stops.iter().enumerate().take(pc.stops.len() - 1).skip(1) {
             let out = leg(j);
@@ -489,9 +502,26 @@ impl Builder {
                     course: name.clone(),
                     control: stop.control.clone(),
                 });
+                // The legs on both sides become one leg with bends, which has no gaps.
+                if !exchange_noted
+                    && (!leg_gaps_now.is_empty() || out.is_some_and(|l| !l.gaps.is_empty()))
+                {
+                    exchange_noted = true;
+                    self.notes.push(ImportNote::LegGapsAcrossMapExchange {
+                        course: name.clone(),
+                        control: stop.control.clone(),
+                    });
+                }
+                leg_gaps_now = Vec::new();
                 continue;
             }
-            close_leg(&mut ccs, &mut start_bends, &mut start_taped, bends, taped);
+            close_leg(
+                &mut ccs,
+                &mut start_bends,
+                &mut start_taped,
+                &mut start_leg_gaps,
+                (bends, taped, std::mem::take(&mut leg_gaps_now)),
+            );
             if stop.kind == Some(PKind::MapExchange) {
                 self.notes.push(ImportNote::MapExchangeAtControl {
                     course: name.clone(),
@@ -518,22 +548,34 @@ impl Builder {
                         placement,
                     });
             }
-            ccs.push(CourseControl {
-                code: ControlCode(stop.control.clone()),
-                number: None,
-                bends: Vec::new(),
-                taped: false,
-            });
+            let mut cc = CourseControl::new(ControlCode(stop.control.clone()));
+            if kinds[j] == PKind::Control {
+                let (gaps, cut) = import_circle_gaps(&stop.circle_gaps);
+                cc.circle_gaps = gaps;
+                limited |= cut;
+            }
+            ccs.push(cc);
             bends = out.map(|l| points(l.bends.clone())).unwrap_or_default();
             taped = out.is_some_and(|l| l.marked_route);
+            leg_gaps_now = take_leg_gaps(out, &mut limited);
         }
-        close_leg(&mut ccs, &mut start_bends, &mut start_taped, bends, taped);
-
-        let gaps = pc.legs.iter().any(|l| !l.gaps.is_empty())
-            || pc.stops.iter().any(|s| !s.circle_gaps.is_empty());
-        if gaps {
-            self.notes.push(ImportNote::GapsNotSupported {
+        close_leg(
+            &mut ccs,
+            &mut start_bends,
+            &mut start_taped,
+            &mut start_leg_gaps,
+            (bends, taped, leg_gaps_now),
+        );
+        let (finish_circle_gaps, cut) = pc
+            .stops
+            .last()
+            .map(|s| import_circle_gaps(&s.circle_gaps))
+            .unwrap_or_default();
+        limited |= cut;
+        if limited {
+            self.notes.push(ImportNote::GapsLimited {
                 course: name.clone(),
+                limit: MAX_GAPS_PER_SITE,
             });
         }
         if let Some(title) = &pc.secondary_title {
@@ -546,6 +588,8 @@ impl Builder {
             return None;
         };
         self.courses.push(Course {
+            start_leg_gaps,
+            finish_circle_gaps,
             name: name.clone(),
             classes: Vec::new(),
             start: start.control.clone(),
@@ -759,18 +803,54 @@ fn close_leg(
     ccs: &mut [CourseControl],
     start_bends: &mut Vec<MapPoint>,
     start_taped: &mut bool,
-    bends: Vec<MapPoint>,
-    taped: bool,
+    start_leg_gaps: &mut Vec<LegGap>,
+    (bends, taped, gaps): (Vec<MapPoint>, bool, Vec<LegGap>),
 ) {
     match ccs.last_mut() {
         Some(cc) => {
             cc.bends = bends;
             cc.taped = taped;
+            cc.leg_gaps = gaps;
         }
         None => {
             *start_bends = bends;
             *start_taped = taped;
+            *start_leg_gaps = gaps;
         }
+    }
+}
+
+/// The circle gaps of a stop as the model holds them. A range that is not valid is dropped; more than
+/// [`MAX_GAPS_PER_SITE`] ranges are cut, and the flag says so. The input is the fitted event's, in the
+/// map frame.
+fn import_circle_gaps(raw: &[(f64, f64)]) -> (Vec<CircleGap>, bool) {
+    let valid: Vec<CircleGap> = raw
+        .iter()
+        .map(|&(start, end)| CircleGap { start, end })
+        .filter(|g| normalise_circle_gaps(&[*g]).is_ok())
+        .collect();
+    match normalise_circle_gaps(&valid) {
+        Ok(gaps) => (gaps, false),
+        Err(_) => (
+            normalise_circle_gaps(&valid[..MAX_GAPS_PER_SITE]).unwrap_or_default(),
+            true,
+        ),
+    }
+}
+
+/// The leg gaps of a leg as the model holds them, with the rules of [`import_circle_gaps`].
+fn import_leg_gaps(raw: &[(f64, f64)]) -> (Vec<LegGap>, bool) {
+    let valid: Vec<LegGap> = raw
+        .iter()
+        .map(|&(from, to)| LegGap { from, to })
+        .filter(|g| normalise_leg_gaps(&[*g], None).is_ok())
+        .collect();
+    match normalise_leg_gaps(&valid, None) {
+        Ok(gaps) => (gaps, false),
+        Err(_) => (
+            normalise_leg_gaps(&valid[..MAX_GAPS_PER_SITE], None).unwrap_or_default(),
+            true,
+        ),
     }
 }
 

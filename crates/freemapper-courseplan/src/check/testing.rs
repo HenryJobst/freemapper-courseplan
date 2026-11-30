@@ -155,6 +155,8 @@ pub(crate) fn pt(x: f64, y: f64) -> MapPoint {
 
 pub(crate) fn course_control(s: &str) -> CourseControl {
     CourseControl {
+        circle_gaps: Vec::new(),
+        leg_gaps: Vec::new(),
         code: code(s),
         number: None,
         bends: vec![],
@@ -165,6 +167,8 @@ pub(crate) fn course_control(s: &str) -> CourseControl {
 /// An individual course from start S1 to finish F1 over `codes`.
 pub(crate) fn course(name: &str, codes: &[&str]) -> Course {
     Course {
+        start_leg_gaps: Vec::new(),
+        finish_circle_gaps: Vec::new(),
         ppen_id: None,
         name: name.to_owned(),
         classes: vec![],

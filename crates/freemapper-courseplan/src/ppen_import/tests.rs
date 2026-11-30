@@ -2,8 +2,8 @@
 
 use freemapper_course::{FitError, Special};
 use freemapper_courseplan_model::{
-    Control, ControlDescription, ControlKind, Course, CourseControl, CourseKind, MapPoint,
-    NumberPlacement, SpecialObject,
+    CircleGap, Control, ControlDescription, ControlKind, Course, CourseControl, CourseKind, LegGap,
+    MapPoint, NumberPlacement, SpecialObject,
 };
 
 use super::*;
@@ -605,53 +605,187 @@ fn map_exchange_control_becomes_a_bend() {
     );
 }
 
+fn cg(start: f64, end: f64) -> CircleGap {
+    CircleGap { start, end }
+}
+
+fn lg(from: f64, to: f64) -> LegGap {
+    LegGap { from, to }
+}
+
+/// A leg element of the test files with one gap `start`, `length`.
+fn leg_with_gap(id: u32, from: u32, to: u32, start: f64, length: f64) -> String {
+    format!(
+        r#"  <leg id="{id}" start-control="{from}" end-control="{to}"><gaps><gap start="{start}" length="{length}" /></gaps></leg>
+"#
+    )
+}
+
 #[test]
-fn circle_gaps_are_noted_per_course() {
-    let gap = r#"<circle-gaps scale="4000">10:20</circle-gaps>"#;
-    let leg_gap = r#"  <leg id="1" start-control="3" end-control="4"><gaps><gap start="1" length="2" /></gaps></leg>
-"#;
+fn circle_gaps_of_a_stop_go_to_its_course_control() {
+    // The file has y up, so its angles turn into -b, -a on the map.
     let body = format!(
-        "{}{}{}{leg_gap}",
-        controls(&[(4, gap)]),
+        "{}{}",
+        controls(&[
+            (3, r#"<circle-gaps scale="4000">10:20</circle-gaps>"#),
+            (
+                4,
+                r#"<circle-gaps scale="4000">100:130,200:210</circle-gaps>"#
+            ),
+        ]),
+        plain_course()
+    );
+    let got = import(&body);
+    let ccs = course_controls(course_named(&got, "A"));
+    assert_eq!(ccs[0].circle_gaps, vec![cg(340.0, 350.0)]);
+    assert_eq!(ccs[1].circle_gaps, vec![cg(150.0, 160.0), cg(230.0, 260.0)]);
+    assert!(ccs.iter().all(|c| c.leg_gaps.is_empty()));
+    assert!(got.notes.is_empty(), "{:?}", got.notes);
+}
+
+#[test]
+fn circle_gap_across_east_is_normalised() {
+    let body = format!(
+        "{}{}",
+        controls(&[(3, r#"<circle-gaps scale="4000">-30:30</circle-gaps>"#)]),
+        plain_course()
+    );
+    let got = import(&body);
+    let ccs = course_controls(course_named(&got, "A"));
+    assert_eq!(ccs[0].circle_gaps, vec![cg(330.0, 390.0)]);
+}
+
+#[test]
+fn finish_circle_gaps_go_to_the_course() {
+    let body = format!(
+        "{}{}",
+        controls(&[(2, r#"<circle-gaps scale="4000">10:20</circle-gaps>"#)]),
+        plain_course()
+    );
+    let got = import(&body);
+    let a = course_named(&got, "A");
+    assert_eq!(a.finish_circle_gaps, vec![cg(340.0, 350.0)]);
+    assert!(a.start_leg_gaps.is_empty());
+}
+
+#[test]
+fn start_and_crossing_point_gaps_are_ignored() {
+    let body = format!(
+        r#"{}  <control id="5" kind="crossing-point"><location x="45" y="45" /><description box="all" iof-2004-ref="13.3" /><circle-gaps scale="4000">10:20</circle-gaps></control>
+{}"#,
+        controls(&[(1, r#"<circle-gaps scale="4000">10:20</circle-gaps>"#)]),
         course(
             1,
             "A",
             1,
-            &[1, 4, 2],
+            &[1, 3, 5, 4, 2],
             r#"<options print-scale="4000" />"#,
             &[]
-        ),
-        course(
-            2,
-            "B",
-            11,
-            &[1, 3, 4, 2],
-            r#"<options print-scale="10000" />"#,
-            &[]
-        ),
+        )
     );
     let got = import(&body);
-    assert_eq!(got.courses.len(), 2);
-    let codes = |name: &str| -> Vec<String> {
-        course_controls(course_named(&got, name))
-            .iter()
-            .map(|cc| cc.code.0.clone())
-            .collect()
-    };
-    assert_eq!(codes("A"), ["32"]);
-    assert_eq!(codes("B"), ["31", "32"]);
-    assert_eq!(control(&got, "32").map_mm, pt(60.0, -60.0));
+    let a = course_named(&got, "A");
+    assert!(
+        course_controls(a).iter().all(|c| c.circle_gaps.is_empty()),
+        "{a:?}"
+    );
+    assert!(a.finish_circle_gaps.is_empty());
+    assert!(got.notes.is_empty(), "{:?}", got.notes);
+}
+
+#[test]
+fn leg_gaps_go_to_the_leg_that_leaves_the_control() {
+    let legs = format!(
+        "{}{}",
+        leg_with_gap(1, 3, 4, 1.0, 2.0),
+        leg_with_gap(2, 4, 2, 5.5, 1.25)
+    );
+    let got = import(&format!("{}{}{legs}", controls(&[]), plain_course()));
+    let ccs = course_controls(course_named(&got, "A"));
+    assert_eq!(ccs[0].leg_gaps, vec![lg(1.0, 3.0)]);
+    assert_eq!(ccs[1].leg_gaps, vec![lg(5.5, 6.75)]);
+    assert!(course_named(&got, "A").start_leg_gaps.is_empty());
+    assert!(got.notes.is_empty(), "{:?}", got.notes);
+}
+
+#[test]
+fn start_leg_gaps_go_to_the_course() {
+    let legs = leg_with_gap(1, 1, 3, 4.0, 3.0);
+    let got = import(&format!("{}{}{legs}", controls(&[]), plain_course()));
+    let a = course_named(&got, "A");
+    assert_eq!(a.start_leg_gaps, vec![lg(4.0, 7.0)]);
+    assert!(
+        course_controls(a).iter().all(|c| c.leg_gaps.is_empty()),
+        "{a:?}"
+    );
+}
+
+#[test]
+fn leg_gaps_across_a_map_exchange_are_dropped_with_a_note() {
+    let body = format!(
+        r#"{}  <control id="5" kind="map-exchange"><location x="45" y="45" /></control>
+{}{}{}"#,
+        controls(&[]),
+        course(1, "A", 1, &[1, 3, 5, 4, 2], "", &[]),
+        leg_with_gap(1, 3, 5, 1.0, 2.0),
+        leg_with_gap(2, 5, 4, 3.0, 1.0),
+    );
+    let got = import(&body);
+    let ccs = course_controls(course_named(&got, "A"));
+    assert!(ccs.iter().all(|c| c.leg_gaps.is_empty()), "{ccs:?}");
     assert_eq!(
         got.notes,
         vec![
-            ImportNote::GapsNotSupported {
-                course: "A".to_owned()
+            ImportNote::MapExchange {
+                course: "A".to_owned(),
+                control: "XCHG1".to_owned(),
             },
-            ImportNote::GapsNotSupported {
-                course: "B".to_owned()
+            ImportNote::LegGapsAcrossMapExchange {
+                course: "A".to_owned(),
+                control: "XCHG1".to_owned(),
             },
         ]
     );
+}
+
+#[test]
+fn gaps_beyond_the_limit_are_cut_with_a_note() {
+    let many: Vec<String> = (0..65)
+        .map(|i| format!("{}:{}", i * 5, i * 5 + 2))
+        .collect();
+    let gaps = format!(
+        r#"<circle-gaps scale="4000">{}</circle-gaps>"#,
+        many.join(",")
+    );
+    let body = format!("{}{}", controls(&[(3, &gaps), (4, &gaps)]), plain_course());
+    let got = import(&body);
+    let ccs = course_controls(course_named(&got, "A"));
+    assert_eq!(ccs[0].circle_gaps.len(), 64);
+    assert_eq!(ccs[1].circle_gaps.len(), 64);
+    assert_eq!(
+        got.notes,
+        vec![ImportNote::GapsLimited {
+            course: "A".to_owned(),
+            limit: 64,
+        }]
+    );
+}
+
+#[test]
+fn import_values_are_rounded() {
+    let body = format!(
+        "{}{}{}",
+        controls(&[(
+            3,
+            r#"<circle-gaps scale="4000">224.4232:330.1188</circle-gaps>"#
+        )]),
+        plain_course(),
+        leg_with_gap(1, 3, 4, 1.00049, 2.0006),
+    );
+    let got = import(&body);
+    let ccs = course_controls(course_named(&got, "A"));
+    assert_eq!(ccs[0].circle_gaps, vec![cg(29.88, 135.58)]);
+    assert_eq!(ccs[0].leg_gaps, vec![lg(1.0, 3.001)]);
 }
 
 #[test]

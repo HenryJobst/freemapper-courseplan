@@ -16,7 +16,7 @@ use freemapper_courseplan::numbers::GapRange;
 pub(super) use freemapper_courseplan::numbers::course_factor;
 use freemapper_courseplan::omap::MapCoord;
 use freemapper_courseplan_model::{
-    ControlKind, Course, CourseKind, Event, MapPoint, SpecialObject,
+    CircleGap, ControlKind, Course, CourseKind, Event, MapPoint, SpecialObject,
 };
 use freemapper_printrules::scale::course_symbols;
 use freemapper_render::overprint::{CourseSymbolSizes, overprint};
@@ -159,23 +159,32 @@ fn fitted(
             description: None,
         });
     }
-    let stop = |code: &str| Stop {
+    let stop = |code: &str, gaps: &[CircleGap]| Stop {
         control: code.to_owned(),
         kind: None,
         number: None,
         number_text_at: None,
-        circle_gaps: Vec::new(),
+        circle_gaps: gaps.iter().map(|g| (g.start, g.end)).collect(),
         map_flip: false,
     };
-    let stops = std::iter::once(stop(&start))
-        .chain(visits.iter().map(|v| stop(&v.code.0)))
-        .chain(std::iter::once(stop(&finish)))
+    let stops = std::iter::once(stop(&start, &[]))
+        .chain(visits.iter().map(|v| stop(&v.code.0, &v.circle_gaps)))
+        .chain(std::iter::once(stop(&finish, &course.finish_circle_gaps)))
         .collect();
+    // The gaps of the leg `after` stops into the course: the start's, then those of the control that leaves.
+    let leg_gaps = |after: usize| -> Vec<(f64, f64)> {
+        let gaps = match after.checked_sub(1) {
+            None => &course.start_leg_gaps[..],
+            Some(k) => visits.get(k).map_or(&[][..], |v| &v.leg_gaps[..]),
+        };
+        gaps.iter().map(|g| (g.from, g.to)).collect()
+    };
     let fit_legs = legs
         .iter()
-        .map(|leg| Leg {
+        .enumerate()
+        .map(|(after, leg)| Leg {
             bends: coords(&leg.points[1..leg.points.len().saturating_sub(1).max(1)]),
-            gaps: Vec::new(),
+            gaps: leg_gaps(after),
             marked_route: leg.taped,
         })
         .collect();
@@ -313,6 +322,8 @@ mod tests {
         controls.insert(
             1,
             CourseControl {
+                circle_gaps: Vec::new(),
+                leg_gaps: Vec::new(),
                 code: ControlCode("X1".into()),
                 number: None,
                 bends: vec![p(-45.0, -20.0)],
@@ -321,6 +332,28 @@ mod tests {
         );
         controls[0].bends = vec![p(-60.0, -20.0), p(-55.0, -30.0)];
         controls[3].taped = true;
+        controls[0].circle_gaps = vec![
+            CircleGap {
+                start: 30.0,
+                end: 90.0,
+            },
+            CircleGap {
+                start: 180.0,
+                end: 200.0,
+            },
+        ];
+        controls[0].leg_gaps = vec![freemapper_courseplan_model::LegGap {
+            from: 8.0,
+            to: 10.0,
+        }];
+        controls[2].circle_gaps = vec![CircleGap {
+            start: 330.0,
+            end: 390.0,
+        }];
+        event.courses[0].finish_circle_gaps = vec![CircleGap {
+            start: 100.0,
+            end: 150.0,
+        }];
         event.courses[0].start_bends = vec![p(-80.0, 0.0)];
         for s in [
             SpecialObject::MarkedRoute {
@@ -444,6 +477,31 @@ mod tests {
         dist(a, b) <= TOLERANCE_MM
     }
 
+    /// Each kept arc of a circle at `centre` with radius `r` is one open stroke that starts and ends where the
+    /// overlay's arc does.
+    fn arc_mismatches(
+        lines: &[Vec<Pt>],
+        centre: Pt,
+        r: f64,
+        arcs: &[[f64; 2]],
+        miss: &mut impl FnMut(String),
+    ) {
+        let at = |deg: f64| {
+            (
+                centre.0 + r * deg.to_radians().cos(),
+                centre.1 + r * deg.to_radians().sin(),
+            )
+        };
+        for &[a, b] in arcs {
+            let found = lines
+                .iter()
+                .any(|l| near(l[0], at(a)) && near(l[l.len() - 1], at(b)));
+            if !found {
+                miss(format!("no arc from {a} to {b} degrees at r {r:.3}"));
+            }
+        }
+    }
+
     fn compare(s: &Setup, name: &str, mismatches: &mut Vec<String>) -> CourseOverlay {
         let map = s.map.mapping();
         let page = |p: &MapPoint| map.to_page(p.clone());
@@ -477,6 +535,12 @@ mod tests {
         // Control circles: centre and radius.
         for c in overlay.controls.iter().filter(|c| c.kind == "control") {
             let at = page(&c.at);
+            if let Some(arcs) = &c.arcs {
+                arc_mismatches(&got.lines, at, overlay.sizes.circle_r, arcs, &mut |m| {
+                    miss(format!("control {}: {m}", c.code));
+                });
+                continue;
+            }
             match got.circles.iter().find(|(m, _)| near(*m, at)) {
                 None => miss(format!("control {}: no circle at {at:?}", c.code)),
                 Some((m, r)) => {
@@ -515,6 +579,14 @@ mod tests {
         // Finish: two circles at the centre.
         for f in &overlay.finishes {
             let at = page(&f.at);
+            if let Some(arcs) = &f.arcs {
+                for r in [overlay.sizes.finish_inner_r, overlay.sizes.finish_outer_r] {
+                    arc_mismatches(&got.lines, at, r, arcs, &mut |m| {
+                        miss(format!("finish {}: {m}", f.id));
+                    });
+                }
+                continue;
+            }
             let mut radii: Vec<f64> = got
                 .circles
                 .iter()
@@ -538,6 +610,24 @@ mod tests {
         // Legs: the drawn part. An unmarked leg is one open stroke whose points are the drawn part's; a marked leg is
         // dashes, the first of each period starting where the overlay's dashes start. Every leg is compared.
         for leg in &overlay.legs {
+            if let (Some(pieces), false) = (&leg.pieces, leg.taped) {
+                if pieces.is_empty() {
+                    miss(format!(
+                        "leg after {}: the overlay draws no piece",
+                        leg.after
+                    ));
+                }
+                for piece in pieces {
+                    let want: Vec<Pt> = piece.iter().map(page).collect();
+                    let found = got.lines.iter().any(|l| {
+                        l.len() == want.len() && l.iter().zip(&want).all(|(a, b)| near(*a, *b))
+                    });
+                    if !found {
+                        miss(format!("leg after {}: piece {want:?} not drawn", leg.after));
+                    }
+                }
+                continue;
+            }
             let want: Vec<Pt> = leg.drawn.iter().map(page).collect();
             if want.len() < 2 {
                 miss(format!(
@@ -759,6 +849,13 @@ mod tests {
                 .all(|c| c.angle_deg.is_some())
         );
         assert!(o.legs.iter().all(|l| l.drawn.len() >= 2));
+        assert!(o.controls.iter().any(|c| c.arcs.is_some()));
+        assert!(o.finishes.iter().all(|f| f.arcs.is_some()));
+        assert!(
+            o.legs
+                .iter()
+                .any(|l| l.pieces.as_ref().is_some_and(|p| p.len() == 2))
+        );
     }
 
     /// ADR 0057: the overlay cuts a leg at the start triangle's corner and the outer finish circle, the checks

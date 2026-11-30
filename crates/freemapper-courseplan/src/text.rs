@@ -37,7 +37,7 @@
 use freemapper_text::Catalog;
 pub use freemapper_text::{FluentValue, Lang};
 
-use freemapper_courseplan_model::{ModelError, ProjectError};
+use freemapper_courseplan_model::{GapError, ModelError, ProjectError};
 
 use crate::check::Place;
 use crate::course::CourseError;
@@ -102,6 +102,21 @@ fn word(lang: &Lang, prefix: &str, raw: &str) -> String {
     let id = format!("{prefix}-{}", raw.replace(' ', "-"));
     let found = text(lang, &id, &[]);
     if found == id { raw.to_owned() } else { found }
+}
+
+/// The reason a gap list is refused, as a sentence part.
+fn gap_reason(lang: &Lang, reason: &GapError) -> String {
+    match reason {
+        GapError::Empty => text(lang, "error-gap-empty", &[]),
+        GapError::NotFinite => text(lang, "error-gap-not-finite", &[]),
+        GapError::OutOfRange => text(lang, "error-gap-out-of-range", &[]),
+        GapError::TooMany { limit } => text(lang, "error-gap-too-many", &[("limit", v(limit))]),
+        GapError::BeyondLeg { to, length_mm } => text(
+            lang,
+            "error-gap-beyond-leg",
+            &[("to", v(to)), ("length", v(length_mm))],
+        ),
+    }
 }
 
 impl Localize for ModelError {
@@ -244,6 +259,19 @@ impl Localize for ModelError {
             ModelError::DateNotADate(date) => {
                 text(lang, "error-model-date-not-a-date", &[("date", v(date))])
             }
+            ModelError::BadGap {
+                course,
+                site,
+                reason,
+            } => text(
+                lang,
+                "error-model-bad-gap",
+                &[
+                    ("course", v(course)),
+                    ("site", v(site)),
+                    ("reason", v(gap_reason(lang, reason))),
+                ],
+            ),
             ModelError::UnsupportedFormat(format) => text(
                 lang,
                 "error-model-unsupported-format",
@@ -434,9 +462,14 @@ impl Localize for ImportNote {
                     ("why", v(word(lang, "word-import-why", why))),
                 ],
             ),
-            ImportNote::GapsNotSupported { course } => {
-                t("import-ppen-note-gaps", &[("course", v(course))])
-            }
+            ImportNote::LegGapsAcrossMapExchange { course, control } => t(
+                "import-ppen-note-leg-gaps-exchange",
+                &[("course", v(course)), ("control", v(control))],
+            ),
+            ImportNote::GapsLimited { course, limit } => t(
+                "import-ppen-note-gaps-limited",
+                &[("course", v(course)), ("limit", v(limit))],
+            ),
             ImportNote::UnmappedSymbol {
                 control,
                 column,
@@ -928,6 +961,17 @@ impl Localize for EditError {
                 "error-edit-too-many-bends",
                 &[("course", v(course)), ("limit", v(limit))],
             ),
+            EditError::BadGap { course, reason } => text(
+                lang,
+                "error-gap",
+                &[
+                    ("course", v(course)),
+                    ("reason", v(gap_reason(lang, reason))),
+                ],
+            ),
+            EditError::NoCircleGaps { code } => {
+                text(lang, "error-no-circle-gaps", &[("code", v(code))])
+            }
             EditError::BlankOrganizer => text(lang, "error-edit-blank-organizer", &[]),
             EditError::BlankRuleCategory { class } => text(
                 lang,
@@ -1368,6 +1412,9 @@ mod tests {
             "scales",
             "needed",
             "found",
+            "site",
+            "reason",
+            "to",
         ]
         .iter()
         .map(|n| (*n, v("sample")))
@@ -1704,6 +1751,24 @@ mod tests {
                 needed: 1,
             },
             ModelError::DateNotADate(s("2026-13-45")),
+            ModelError::BadGap {
+                course: s("A"),
+                site: s("31"),
+                reason: GapError::Empty,
+            },
+            ModelError::BadGap {
+                course: s("A"),
+                site: s("31"),
+                reason: GapError::TooMany { limit: 64 },
+            },
+            ModelError::BadGap {
+                course: s("A"),
+                site: s("31"),
+                reason: GapError::BeyondLeg {
+                    to: 12.5,
+                    length_mm: 12.0,
+                },
+            },
             ModelError::UnsupportedFormat(7),
             ModelError::UnknownKey {
                 table: s(""),
@@ -1882,6 +1947,11 @@ mod tests {
                 limit: 200,
             },
             EditError::BlankOrganizer,
+            EditError::BadGap {
+                course: s("A"),
+                reason: GapError::Empty,
+            },
+            EditError::NoCircleGaps { code: s("31") },
             EditError::BlankRuleCategory { class: s("H21") },
             EditError::BadSymbol {
                 column: 'D',
@@ -2083,8 +2153,18 @@ mod tests {
                 vec!["KURS7"],
             ),
             (
-                ImportNote::GapsNotSupported { course: s("KURS7") },
-                vec!["KURS7"],
+                ImportNote::LegGapsAcrossMapExchange {
+                    course: s("KURS7"),
+                    control: s("XCHG1"),
+                },
+                vec!["KURS7", "XCHG1"],
+            ),
+            (
+                ImportNote::GapsLimited {
+                    course: s("KURS7"),
+                    limit: 64,
+                },
+                vec!["KURS7", "64"],
             ),
             (
                 ImportNote::UnmappedSymbol {

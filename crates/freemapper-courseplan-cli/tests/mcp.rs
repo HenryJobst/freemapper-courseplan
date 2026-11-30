@@ -8,7 +8,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use serde_json::{Value, json};
 
-const TOOLS: [&str; 57] = [
+const TOOLS: [&str; 59] = [
     "event_info",
     "list_controls",
     "list_courses",
@@ -32,6 +32,8 @@ const TOOLS: [&str; 57] = [
     "remove_course",
     "set_course_controls",
     "set_leg",
+    "set_circle_gaps",
+    "set_leg_gaps",
     "set_course_details",
     "add_score_course",
     "set_score_controls",
@@ -1545,9 +1547,17 @@ fn import_ppen_takes_over_the_event_and_returns_counts_and_notes() {
     let map = dir.path().join("park.omap");
     std::fs::write(&map, PARK_MAP).unwrap();
     let ppen = dir.path().join("park.ppen");
-    std::fs::copy(
+    let fixture = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/ppen/lincoln-park.ppen"),
+    )
+    .unwrap();
+    // A secondary title is left out and noted.
+    std::fs::write(
         &ppen,
+        fixture.replace(
+            "<name>Short</name>",
+            "<name>Short</name><secondary-title>Second</secondary-title>",
+        ),
     )
     .unwrap();
     let project = dir.path().join("park.courseplan.toml");
@@ -1564,7 +1574,7 @@ fn import_ppen_takes_over_the_event_and_returns_counts_and_notes() {
         notes.iter().any(|n| n
             .as_str()
             .unwrap()
-            .contains("course Short has circle or leg gaps")),
+            .contains("course Short: the secondary title")),
         "{done}"
     );
     let before = std::fs::read_to_string(&project).unwrap();
@@ -1997,5 +2007,20 @@ mod print {
         let done = session.ok("print_courses", json!({ "project": project }));
         assert_eq!(done["pdfs"].as_array().unwrap().len(), 1, "{done}");
         assert!(stale.exists());
+    }
+}
+
+#[test]
+fn mcp_gap_tools_are_listed_and_counted() {
+    let mut session = Session::start();
+    let tools = session.request("tools/list", json!({}));
+    let listed = tools["tools"].as_array().unwrap();
+    assert_eq!(listed.len(), 59);
+    for name in ["set_circle_gaps", "set_leg_gaps"] {
+        let tool = listed.iter().find(|t| t["name"] == name).unwrap();
+        assert!(
+            tool["inputSchema"]["properties"]["gaps"].is_object(),
+            "{tool}"
+        );
     }
 }

@@ -236,6 +236,8 @@ dialog button { font: inherit; }
 #name-input { width: 100%; font: inherit; padding: 0.1rem 0.3rem; background: var(--bg); color: var(--fg); border: 1px solid var(--line); }
 #layer-overlay .bend { fill: var(--map-bg); stroke: var(--sel); pointer-events: none; }
 #layer-overlay .bend.selected { fill: var(--sel); }
+#layer-overlay .gap-handle { fill: var(--map-bg); stroke: var(--sel); pointer-events: none; }
+#layer-overlay .gap-handle.selected { fill: var(--sel); }
 
 /* Findings: the glyph and the word tell the severity, the colour only adds to them. */
 #layer-findings { pointer-events: none; }

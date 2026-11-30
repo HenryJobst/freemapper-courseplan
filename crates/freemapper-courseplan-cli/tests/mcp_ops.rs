@@ -766,3 +766,124 @@ fn a_control_code_that_is_taken_or_a_course_name_that_is_taken_is_refused() {
         .collect();
     assert_eq!(codes, ["31", "32"]);
 }
+
+#[test]
+fn mcp_set_circle_gaps() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    course_a(&mut session, &project, &extent);
+    let set = session.ok(
+        "set_circle_gaps",
+        json!({ "project": project, "name": "A", "control": 1,
+                "gaps": [{ "start": 100, "end": 120 }, { "start": -30, "end": 30 }] }),
+    );
+    assert_eq!(set["gaps"], 2);
+    assert_eq!(set["same_scale_courses"], json!([]));
+    let courses = session.ok("list_courses", json!({ "project": project }));
+    assert_eq!(
+        courses["courses"][0]["gaps"]["stops"][0],
+        json!({ "after": 1, "code": "31", "circle": [[100.0, 120.0], [330.0, 390.0]] })
+    );
+    let set = session.ok(
+        "set_circle_gaps",
+        json!({ "project": project, "name": "A", "finish": true, "gaps": [{ "start": 0, "end": 10 }] }),
+    );
+    assert_eq!(set["gaps"], 1);
+    let courses = session.ok("list_courses", json!({ "project": project }));
+    assert_eq!(
+        courses["courses"][0]["gaps"]["finish_circle"],
+        json!([[0.0, 10.0]])
+    );
+    session.ok(
+        "set_circle_gaps",
+        json!({ "project": project, "name": "A", "control": 1, "gaps": [] }),
+    );
+    let courses = session.ok("list_courses", json!({ "project": project }));
+    assert!(courses["courses"][0]["gaps"]["stops"].is_null());
+}
+
+#[test]
+fn mcp_set_leg_gaps() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    course_a(&mut session, &project, &extent);
+    let set = session.ok(
+        "set_leg_gaps",
+        json!({ "project": project, "name": "A", "from_start": true, "gaps": [{ "from": 0.5, "to": 1.0 }] }),
+    );
+    assert_eq!(set["gaps"], 1);
+    session.ok(
+        "set_leg_gaps",
+        json!({ "project": project, "name": "A", "after": 1, "gaps": [{ "from": 0.2, "to": 0.4 }] }),
+    );
+    let courses = session.ok("list_courses", json!({ "project": project }));
+    let gaps = &courses["courses"][0]["gaps"];
+    assert_eq!(gaps["start_leg"], json!([[0.5, 1.0]]));
+    assert_eq!(gaps["stops"][0]["leg"], json!([[0.2, 0.4]]));
+    let text = session.refused(
+        "set_leg_gaps",
+        json!({ "project": project, "name": "A", "after": 1, "gaps": [{ "from": 0.2, "to": 1.0e6 }] }),
+    );
+    assert!(text.contains("beyond the leg"), "{text}");
+}
+
+#[test]
+fn mcp_set_circle_gaps_needs_exactly_one_target() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    course_a(&mut session, &project, &extent);
+    let gaps = json!([{ "start": 0, "end": 10 }]);
+    for args in [
+        json!({ "project": project, "name": "A", "gaps": gaps }),
+        json!({ "project": project, "name": "A", "control": 1, "finish": true, "gaps": gaps }),
+    ] {
+        let text = session.refused("set_circle_gaps", args);
+        assert!(text.contains("control or finish"), "{text}");
+    }
+    let text = session.refused(
+        "set_circle_gaps",
+        json!({ "project": project, "name": "A", "control": 0, "gaps": gaps }),
+    );
+    assert!(text.contains("no control at position"), "{text}");
+}
+
+#[test]
+fn mcp_gap_errors_are_localised() {
+    let mut session = Session::spawn("de", &[]);
+    let (_dir, project, extent) = event(&mut session);
+    course_a(&mut session, &project, &extent);
+    let text = session.refused(
+        "set_circle_gaps",
+        json!({ "project": project, "name": "A", "control": 1, "gaps": [{ "start": 5, "end": 5 }] }),
+    );
+    assert!(text.contains("Lücke"), "{text}");
+    let text = session.refused(
+        "set_circle_gaps",
+        json!({ "project": project, "name": "A", "gaps": [] }),
+    );
+    assert!(text.contains("control oder finish"), "{text}");
+}
+
+#[test]
+fn mcp_set_circle_gaps_shares_by_default_and_opts_out() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    course_a(&mut session, &project, &extent);
+    session.ok(
+        "add_course",
+        json!({ "project": project, "name": "B", "start": "S", "finish": "F", "controls": ["31"] }),
+    );
+    let set = session.ok(
+        "set_circle_gaps",
+        json!({ "project": project, "name": "A", "control": 1, "gaps": [{ "start": 10, "end": 40 }] }),
+    );
+    assert_eq!(set["same_scale_courses"], json!(["B"]));
+    let set = session.ok(
+        "set_circle_gaps",
+        json!({ "project": project, "name": "A", "control": 1, "gaps": [{ "start": 50, "end": 60 }], "same_scale": false }),
+    );
+    assert_eq!(set["same_scale_courses"], json!([]));
+    let courses = session.ok("list_courses", json!({ "project": project }));
+    let b = &courses["courses"][1];
+    assert_eq!(b["gaps"]["stops"][0]["circle"], json!([[10.0, 40.0]]));
+}

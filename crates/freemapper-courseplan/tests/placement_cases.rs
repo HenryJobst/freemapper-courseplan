@@ -230,6 +230,8 @@ fn event_of(stops: &[Stop], start: Pt, finish: Pt, start_bends: &[Pt]) -> Event 
             },
         ],
         courses: vec![Course {
+            start_leg_gaps: Vec::new(),
+            finish_circle_gaps: Vec::new(),
             ppen_id: None,
             name: "A".to_owned(),
             classes: vec![],
@@ -245,6 +247,8 @@ fn event_of(stops: &[Stop], start: Pt, finish: Pt, start_bends: &[Pt]) -> Event 
                     .iter()
                     .enumerate()
                     .map(|(i, s)| CourseControl {
+                        circle_gaps: Vec::new(),
+                        leg_gaps: Vec::new(),
                         code: code(i),
                         number: s.kept.map(|k| NumberPlacement {
                             direction: k.direction,

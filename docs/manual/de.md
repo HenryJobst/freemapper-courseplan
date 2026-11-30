@@ -188,7 +188,31 @@ dort an.
   außen, bevor sie von der bevorzugten Richtung abweicht. `check` warnt, wenn ein gespeicherter Abstand außerhalb
   liegt, etwa bei einer von Hand gesetzten Nummer mit 6 mm.
 - Ändert sich die Reihenfolge einer Bahn, verliert jede Strecke, die jetzt zu einem anderen Bahnpunkt führt, ihre
-  Knickpunkte und ihre Abflaggung. Der Assistent bekommt eine Liste dieser Strecken.
+  Knickpunkte, ihre Abflaggung und ihre Lücken. Der Assistent bekommt eine Liste dieser Strecken.
+- Eine Lücke lässt einen Teil eines Postenkreises oder einer Strecke ungezeichnet, damit ein Kartensymbol lesbar
+  bleibt. Der Assistent setzt sie mit `set_circle_gaps` und `set_leg_gaps`, auf der Kommandozeile heißt der Befehl
+  `course gap`. Positionen zählen ab 1 wie auf der Karte, Durchlaufpunkte eingeschlossen. Eine Kreislücke ist ein
+  Bereich in Grad, im Uhrzeigersinn von Osten aus wie auf der Karte; eine Streckenlücke ist ein Bereich in
+  Kartenmillimetern entlang der Strecke, gemessen vom Mittelpunkt ihres ersten Postens. Jeder Aufruf ersetzt die
+  ganze Liste; `--clear` oder eine leere Liste entfernt sie:
+
+  ```sh
+  freemapper-courseplan course gap halle.courseplan.toml Kurz --control 2 --range 20,60 --range 200,240
+  freemapper-courseplan course gap halle.courseplan.toml Kurz --leg-after 1 --range 2,4.5
+  freemapper-courseplan course gap halle.courseplan.toml Kurz --leg-from-start --clear
+  freemapper-courseplan course gap halle.courseplan.toml Kurz --finish --range 0,90
+  ```
+
+  Überlappende Bereiche werden zusammengelegt. Ein Bereich ohne Ausdehnung, ein Bereich über mehr als einen
+  Vollkreis und eine Streckenlücke, die hinter dem Ende der Strecke liegt, werden abgelehnt. Purple Pen teilt die
+  Kreislücken eines Postens zwischen allen Bahnen in einem Druckmaßstab, das Projekt hält sie je Bahn.
+  Der Befehl kopiert die Bereiche in jede andere Bahn, die den Posten besucht oder dort ins Ziel läuft, im selben
+  Druckmaßstab, und in jeden Besuch des Postens in der genannten Bahn; `--no-same-scale` lässt die anderen Bahnen
+  in Ruhe. Weichen Bahnen eines Maßstabs voneinander ab, verweigert der Purple-Pen-Export und nennt den Posten.
+  Streckenlücken gehören nur zur genannten Bahn, wie Knickpunkte; dieselbe Strecke in einer anderen Bahn bekommt
+  dieselben Lücken mit einem weiteren Aufruf. Der Editor zeichnet die Kreislücken eines Ziels, hat dafür aber keine
+  Griffe; setze sie auf der Kommandozeile oder über MCP. Ziehst du einen Griff im Editor, werden die Bögen nach dem
+  Loslassen neu gezeichnet.
 - Einzel- und Score-Bahnen lassen sich bearbeiten (siehe Score-Bahnen unten). `info` nennt die Länge von
   Einzelbahnen; bei einer Score-Bahn nennt es Posten, Punkte und Zeitlimit, und `score length` misst sie.
   Mannschafts- und Staffelbahnen lassen sich noch nicht bearbeiten; das Programm sagt das.
@@ -477,6 +501,27 @@ Eine Strecke ist die gerade Linie von Posten zu Posten, bis du sie knickst. Klic
 
 Jede Geste ist ein Schritt für Rückgängig, und die Bahnlänge in den Eigenschaften ändert sich mit. Läuft eine Strecke
 nach einer Änderung der Posten zu einem anderen Posten, verliert sie ihre Knicke und ihr Absperrband.
+
+### Lücken in Kreisen und Strecken
+
+Eine Lücke lässt einen Teil eines Kreises oder einer Strecke ungezeichnet. Die Überlagerung und die Druckvorschau
+zeichnen den Schnitt.
+
+- **Kreis.** Wähle einen Posten in einer Bahn. An den Enden seiner Lücken sitzen Griffe. „Lücke hinzufügen“ in den
+  Eigenschaften legt eine Lücke von 40 Grad auf der Seite des nächsten Postens an. Ziehe einen Griff, um ein Ende zu
+  verschieben; Esc bricht das Ziehen ab. Ein Klick wählt einen Griff, Entf löscht diese Lücke. Das Kästchen „Gleicher
+  Maßstab“ ist zuerst gesetzt und gibt die Änderung jeder anderen Bahn im selben Druckmaßstab, die den Posten besucht,
+  wie Purple Pen die Kreislücken teilt. Das Kästchen ist eine Einstellung des Editors und steht nicht im Projekt. Das
+  Ziel hat Lücken auf dieselbe Weise.
+- **Strecke.** Wähle eine Strecke. „Lücke hinzufügen“ legt eine Lücke von 4 mm um ihre Mitte an, und die Griffe auf der
+  Linie ändern sie auf dieselbe Weise.
+
+Jedes Loslassen ist ein Schritt für Rückgängig. Ein Posten, den eine Bahn zweimal besucht, zeigt und bearbeitet die
+Lücken seines ersten Besuchs; die Kommandozeile und der Assistent sprechen jeden Besuch an. Eine Lücke auf einer
+Strecke ist eine Entfernung. Verschiebst du einen Posten, kann sie über die kürzere Strecke hinausreichen. Der Schnitt
+wird dann gekürzt, und der gespeicherte Wert bleibt, bis du ihn änderst. Lücken, die Purple Pen beim Zeichnen selbst
+berechnet, wo eine Strecke eine andere kreuzt oder sich Kreise berühren, speichert das Programm nicht, und der Editor
+zeichnet sie nicht. `check` und die automatische Nummernplatzierung behandeln Kreise und Strecken als ganz.
 
 ### Nummern
 
@@ -1053,7 +1098,8 @@ Liegen die Posten dann nicht auf der Karte, bricht er ab. Ein Sonderobjekt mit e
 entfällt mit einem Hinweis.
 
 Was nicht ankommt, steht nach dem Import als Hinweis auf dem Terminal: Varianten und alternative Posten,
-Score-Bahnen, Lücken in Kreisen und Strecken.
+Score-Bahnen und die Lücken einer Strecke, die über einen Kartenwechsel läuft. Alle anderen Lücken in Kreisen und
+Strecken kommen an.
 Auch Begrenzungen, Linien, Texte, Weißflächen und der Untertitel einer Bahn kommen nicht an. Ein Kartenwechsel wird zum Knickpunkt. Gleiche Bahnnamen bekommen eine Nummer. Der Abstand einer Nummer zum Kreis
 ist nur ungefähr richtig, die Richtung stimmt. Ein Symbol ohne Gegenstück im Standard 2024, etwa die Funkstelle,
 fehlt in der Beschreibung und steht im Hinweis.
@@ -1069,8 +1115,11 @@ freemapper-courseplan export projekt.courseplan.toml --ppen event.ppen --new
 ```
 
 Der Export schreibt die Einzelbahnen als Purple-Pen-Event. Gibt es die Datei schon, ändert er sie an Ort und
-Stelle: Was das Projekt nicht kennt, bleibt stehen, nämlich Lücken in Kreisen und Strecken, Kartenwechsel
-und die Länge einer geänderten Bahn. Nur Zeilen, die sich unterscheiden, werden neu
+Stelle: Was das Projekt nicht kennt, bleibt stehen, nämlich Kartenwechsel
+und die Länge einer geänderten Bahn. Kreis- und Streckenlücken schreibt der Export; eine Streckenlücke über einen
+Kartenwechsel bleibt, solange das Projekt diese Strecke nicht anfasst. Die Lücken, die Purple Pen selbst berechnet, wo
+eine Strecke eine andere kreuzt oder sich Kreise berühren, speichert das Programm nicht, und Purple Pen zeichnet sie
+neu. Nur Zeilen, die sich unterscheiden, werden neu
 geschrieben. Mit `--new` entsteht die Datei neu, und die alte geht verloren. Ohne vorhandene Datei legt der Export
 sie an; die Beschreibungen folgen dann dem Standard 2018. Ein vorhandenes Event behält seinen Standard.
 
@@ -1090,6 +1139,9 @@ Das Programm nennt auf dem Terminal, was es nicht oder anders schreibt:
 - Mannschafts-, Staffel- und Score-Bahnen entfallen, jede mit ihrer Art.
 - Ein Symbol ohne Gegenstück in Purple Pen fehlt in der Beschreibung.
 - Ändern sich die Knickpunkte einer Strecke, verliert ihre teilweise abgeflaggte Strecke die Markierung.
+- Geben Bahnen eines Maßstabs einem Posten verschiedene Kreislücken, oder geben Bahnen einer Strecke verschiedene
+  Lücken, bricht der Export ab: Purple Pen zeichnet nur eine Fassung, deshalb nennt die Meldung den Posten oder die
+  Strecke. Gib den Bahnen dieselben Lücken, zum Beispiel mit `course gap` (es teilt Kreislücken standardmäßig) und demselben Aufruf für die Strecke jeder Bahn.
 - Ein geänderter Titel der Veranstaltung gelangt nicht in eine vorhandene Datei.
 - Hat Purple Pen eine Strecke selbst abgeflaggt, die das Projekt nicht kennzeichnet, steht das als Hinweis da.
 
@@ -1138,8 +1190,8 @@ Datei gehört oder nicht zu ihrem Hashwert passt; der Hinweis nennt den Grund.
 sind. Er schreibt nichts, auch keine Entscheidungen.
 
 **Was zusammengeführt wird.** Jedes Feld für sich: bei einem Posten Code, Art, Position, jede Spalte der
-Beschreibung und der Text der Spalte F; bei einer Bahn Name, Posten, Anstieg, Druckmaßstab und die Lage jeder Nummer; bei einer Strecke
-Knickpunkte und Abflaggung; bei einem Sonderobjekt seine Form. Ein Feld, das nur eine Seite geändert hat, geht auf
+Beschreibung und der Text der Spalte F; bei einer Bahn Name, Posten, Anstieg, Druckmaßstab und die Lage jeder Nummer, die Kreislücken jedes Postens; bei einer Strecke
+Knickpunkte, Abflaggung und Lücken; bei einem Sonderobjekt seine Form. Ein Feld, das nur eine Seite geändert hat, geht auf
 die andere. Haben beide Seiten dieselbe Änderung gemacht, zählt sie einmal. Hast du im Projekt Posten 34 verschoben
 und jemand in Purple Pen Posten 31, kommen beide Verschiebungen an. Auch ein Löschen ist eine Änderung: auf der einen
 Seite gelöscht und auf der anderen unberührt heißt auf beiden gelöscht. Fügen zwei Leute an verschiedenen Stellen
@@ -1187,8 +1239,7 @@ der `.ppen`, wenn eine Bahn dort ihn noch anläuft, auch wenn das Projekt ihn ge
 Staffel- und Score-Bahnen, abgeflaggte Strecken als Sonderobjekte und verbotene Routen mit mehreren Punkten kommen nie
 nach Purple Pen, und `sync` rührt sie nicht an. Ein Hinweis nennt jede Mannschafts-, Staffel- und Score-Bahn, zum
 Beispiel `Hinweis: nicht nach Purple Pen geschrieben: T ausgelassen: Bahnart Mannschaftsbahn wird nicht nach Purple
-Pen exportiert`. Umgekehrt bleibt in der `.ppen` unverändert, was der Import auslässt, etwa Varianten und Lücken in
-Kreisen. Ein in Purple Pen umbenannter Posten oder eine umbenannte Bahn wird in akzeptierten Befunden, Strecken und
+Pen exportiert`. Umgekehrt bleibt in der `.ppen` unverändert, was der Import auslässt, etwa Varianten und die Lücken einer Strecke über einen Kartenwechsel. Ein in Purple Pen umbenannter Posten oder eine umbenannte Bahn wird in akzeptierten Befunden, Strecken und
 den Bahnlisten der Sonderobjekte nachgezogen. Lässt Purple Pen eine Nummernlage automatisch oder setzt sie auf
 automatisch zurück, bleibt sie auch im Projekt automatisch. Entfernt eine Seite eine Strecke, deren Verlauf die andere
 ändert, gewinnt das Entfernen, und ein Hinweis sagt das.
