@@ -669,3 +669,84 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod message_tests {
+    use super::*;
+    use freemapper_courseplan::text::available;
+
+    fn version(minor: u32) -> Version {
+        Version {
+            major: 0,
+            minor,
+            patch: 0,
+        }
+    }
+
+    /// Every error has a sentence in every language, and the ones with a value name it.
+    #[test]
+    fn every_error_has_a_text_that_names_its_value() {
+        type Case = (fn() -> PrintError, &'static str);
+        let cases: [Case; 12] = [
+            (|| PrintError::NotFound, "releases/latest"),
+            (|| PrintError::Missing("/x/print".into()), "/x/print"),
+            (|| PrintError::RelativePath("rel/print".into()), "rel/print"),
+            (|| PrintError::NotExecutable("/x/p".into()), "/x/p"),
+            (|| PrintError::VersionUnreadable("/x/q".into()), "/x/q"),
+            (
+                || PrintError::TooOld {
+                    found: version(14),
+                    needed: version(15),
+                },
+                "0.14.0",
+            ),
+            (|| PrintError::NothingToPrint, " "),
+            (|| PrintError::UnknownCourse("Nope".into()), "Nope"),
+            (|| PrintError::ResetNeedsYes, "--yes"),
+            (|| PrintError::EditorNoAddress, " "),
+            (|| PrintError::Io("/x/dir: denied".into()), "denied"),
+            (
+                || PrintError::Init {
+                    exit: 3,
+                    stdout: "out text".into(),
+                    stderr: "err text".into(),
+                },
+                "err text",
+            ),
+        ];
+        for lang in available() {
+            for (make, needle) in &cases {
+                let text = make().message(&lang);
+                assert!(
+                    text.contains(needle) && !text.starts_with("print-"),
+                    "{}: {text}",
+                    lang.code()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_load_error_is_worded_by_the_caller() {
+        let error = PrintError::Load(Load::Project(ProjectError::Parse {
+            path: "/x/event.courseplan.toml".into(),
+            message: "bad".into(),
+        }));
+        let text = error.message_with(
+            &Lang::english(),
+            |_| "worded by the caller".into(),
+            |_, _| String::new(),
+        );
+        assert_eq!(text, "worded by the caller");
+        assert_ne!(
+            Load::Project(ProjectError::Parse {
+                path: "p".into(),
+                message: String::new()
+            }),
+            Load::Project(ProjectError::Parse {
+                path: "p".into(),
+                message: String::new()
+            })
+        );
+    }
+}
