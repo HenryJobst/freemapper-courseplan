@@ -1199,3 +1199,33 @@ Was du wissen solltest:
 
 Der KI-Assistent hat dafür das Werkzeug `export_iof_xml` mit `project` und `path`; der Pfad muss auf `.xml` enden.
 Die Entscheidungen dahinter stehen in ADR 0033.
+
+### Drucken mit freemapper-print
+
+courseplan druckt nicht selbst. Das Drucken übernimmt [freemapper-print](https://github.com/HenryJobst/freemapper-print)
+(ab Version 0.15.0), das eine Bahndatei liest und je Bahn ein PDF im gewählten Maßstab schreibt. Es braucht dieselbe
+Karte (`.omap`) und eine Datei, die courseplan schreibt: IOF-XML oder eine Purple-Pen-Datei. Die `.courseplan.toml` liest
+freemapper-print nicht.
+
+```sh
+freemapper-courseplan export rummelsburg-sprint.courseplan.toml --ppen rummelsburg-sprint.ppen --new
+freemapper-print init druck --map rummelsburg.omap --courses rummelsburg-sprint.ppen
+freemapper-print check druck
+freemapper-print export druck
+```
+
+`init` legt `druck/freemapper-print.toml` an, `check` zeichnet jede Bahn und listet Hinweise auf, `export` schreibt die
+PDFs nach `druck/out/`, eines je Bahn und benannt nach der Bahn. Blattgröße (A6 bis A2), Druckmaßstab und Passepartout
+stehen in `freemapper-print.toml`. Drucke mit 100 Prozent und ohne „An Seite anpassen“, sonst stimmt der Maßstab nicht.
+
+Die beiden Dateiarten unterscheiden sich:
+
+- Mit der Purple-Pen-Datei legt freemapper-print je Druckmaßstab der Datei ein Layout an und setzt einen Kasten für die
+  Postenbeschreibung in die Ecke der Karte.
+- Mit IOF-XML entsteht ein Layout im Kartenmaßstab ohne Kasten für die Postenbeschreibung, weil die Datei keine
+  Beschreibungen trägt. Abgeflaggte Strecken fehlen dort auch (siehe oben).
+
+Der Weg ist einmal mit dem Beispiel `rummelsburg-sprint` durchgespielt (freemapper-print 0.15.0, beide Dateiarten).
+Beide schreiben ein PDF im Maßstab 1:4000. Das Blatt A4 zeigt nur einen Ausschnitt der Karte, und freemapper-print
+meldet das als Hinweis. Bahnen mit Gabelungen oder Schleifen lässt freemapper-print aus. courseplan baut solche Bahnen
+nicht, eine übernommene Purple-Pen-Datei kann sie aber enthalten.

@@ -64,8 +64,11 @@ Tell the person these limits before you start:
 - The editor draws score courses with their mandatory links and has a Score panel for suggest, draft and length;
   candidates and drafts stay in the page until accepted or applied. The editor draws the real map, but a map
   larger than one A3 sheet at map scale is clipped to its middle part; courses outside it stay on the overlay.
-- The editor has a read-only print preview of a course, but the program does not print courses yet; printing waits
-  for freemapper-print.
+- The program does not print. The editor has a read-only print preview of a course. To print, export a `.ppen` or IOF
+  XML and give it to freemapper-print (0.15.0 and later: `freemapper-print init DIR --map MAP --courses FILE`, then
+  `check DIR` and `export DIR`, one PDF per course). With the `.ppen` the sheet gets a description box and the print
+  scale of the file; IOF XML gives one layout at the map scale without a box and without marked legs. freemapper-print
+  skips courses with forks or loops, which courseplan does not build.
 - The route analysis is missing. The rule that the best route must not lead through an out-of-bounds area is not
   checked and shows among the rules that were not checked. A straight leg across such an area gets no finding: the
   line between controls is not the running route (ADR 0080). `check` does report a control that stands inside an

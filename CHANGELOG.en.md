@@ -8,6 +8,7 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ### Added
 
+- The manual has a section "Printing with freemapper-print" (from 0.15.0): export courses as a Purple Pen file or IOF XML, write one PDF per course with `init --courses`, `check` and `export`, and how the two file types differ (description box, print scale, marked legs). README and AGENTS.md no longer say that printing is missing. The route has been run with the example `rummelsburg-sprint`.
 - The README shows version, downloads, commits and CI as badges in three groups, like freemapper. A daily workflow counts the downloads of the program archives (not the checksums or update files) and keeps the result on the branch `badges` (as in freemapper, ADR 0177).
 - Issues of users stand out: a workflow sets the label `von-nutzer` on every issue that does not come from the owner or a collaborator; two forms (bug, request) ask for the version, the map and what happened (ADR 0103).
 - ADR 0102 records the findings on running tests and mutation tests: how the `mutants` gate ends, why a calculation needs a test that fixes its value, and why part of the coverage rise is a measurement artefact (two test servers are still ended with a kill).
