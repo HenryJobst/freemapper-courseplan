@@ -42,8 +42,8 @@ to freemapper-core where it turns out to be needed in both programs *(user: "ggf
   only, so the integration always hands print a `.ppen` *(Claude's call)*.
 - `export --ppen` links the project to the file it writes, and `sync` then merges with that file. The print copy must not
   change the link, so the integration uses the exporter without linking *(Claude's call)*.
-- print has no `--json` output yet. `export` writes `Wrote <path> for course "<name>" ...` lines and notes on stdout, and ends
-  with 0, 1 or 2 (print help). Parsing those lines would tie us to their wording and to the language.
+- print has no `--json` output. Its text is translated and no contract, so we do not parse it. Its exit codes are 0, 1 and 2
+  (print help).
 - Dependencies must be two weeks old (ADR 0006). freemapper-print 0.15.0 is from 2026-11-28, so a CI smoke test against a real
   print waits until 2026-12-12; until then a stub stands in.
 - Texts in Fluent files, German and English in the same commit (ADR 0022). Source and ADRs in English.
