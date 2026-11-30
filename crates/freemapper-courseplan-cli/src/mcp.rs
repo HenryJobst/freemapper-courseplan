@@ -1493,8 +1493,18 @@ impl CoursePlanServer {
                     *slot = new;
                 }
             }
+            if let Some(text) = req.f_text {
+                description.f_text = Some(text);
+            }
             edit::describe_control(&mut file.event, &key, description.clone())
                 .map_err(|e| self.refused(e))?;
+            // The answer shows what is stored: the library trims the text and drops an empty one.
+            let description = file
+                .event
+                .controls
+                .iter()
+                .find(|c| c.code == key)
+                .map_or(description, |c| c.description.clone());
             Ok(json!({
                 "code": req.code.0,
                 "description": serde_json::to_value(&description).unwrap_or(Value::Null),

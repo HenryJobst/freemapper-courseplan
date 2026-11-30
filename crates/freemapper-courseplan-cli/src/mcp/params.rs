@@ -250,6 +250,7 @@ pub(super) struct DescribeControl {
     pub(super) f: Option<String>,
     pub(super) g: Option<String>,
     pub(super) h: Option<String>,
+    pub(super) f_text: Option<String>,
     pub(super) clear: Option<bool>,
 }
 

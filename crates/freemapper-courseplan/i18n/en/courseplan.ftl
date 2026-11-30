@@ -112,6 +112,7 @@ error-edit-too-many-bends = a leg of course { $course } may have at most { $limi
 error-edit-blank-rule-category = the rule category of class { $name } is empty; give a category or clear it
 error-edit-blank-organizer = the organizer is empty; give a name or clear it
 error-edit-bad-symbol = symbol { $id } cannot be used in column { $column } of a control description; pick a symbol that column offers
+error-edit-bad-column-text = the text of column F of control { $code } must be at most 200 characters, without line breaks or tabs; a crossing point takes no text
 
 ## Reading OOM maps (OmapError)
 
@@ -350,6 +351,7 @@ cli-edit-kind-needs-points = a { $kind } is drawn through points; give --point X
 cli-edit-no-courses-for-kind = a { $kind } applies to every course; leave out --courses
 
 word-empty = none
+word-f-text = F text
 word-special-start = start
 word-special-finish = finish
 word-special-marked-route = marked route
@@ -390,6 +392,8 @@ cli-arg-control-describe-e = Column E symbol (IOF symbol id)
 cli-arg-control-describe-f = Column F symbol (IOF symbol id)
 cli-arg-control-describe-g = Column G symbol (IOF symbol id)
 cli-arg-control-describe-h = Column H symbol (IOF symbol id)
+cli-arg-control-describe-f-text = Text for column F, after the symbol of that column (at most 200 characters, no line breaks)
+cli-arg-control-describe-clear-f-text = Remove the text of column F
 cli-arg-control-describe-clear = Empty all columns first; columns given in the same call are set afterwards
 cli-arg-control-number-direction = Degrees, 0 = east, counter-clockwise; any value is brought into 0 to 360
 cli-arg-control-number-gap = Gap between circle line and number in print millimetres, more than 0 and at most 10
@@ -821,7 +825,7 @@ mcp-tool-add-control = Add a control at a position in map mm. Without code the l
 mcp-tool-move-control = Move a control to a new position in map mm. The position must lie on the map.
 mcp-tool-set-control-code = Change the code of a control. The courses, the accepted findings and every other place that names the control follow. In a score course the control takes the value its new code carries; a code that carries none keeps the old value. The new code must be free, not empty and at most 64 characters long.
 mcp-tool-remove-control = Remove a control and its visits in individual courses. The result lists the courses it left, and in cleared_legs the legs that lost their bends and marked-route flag because they now run to another stop.
-mcp-tool-describe-control = Set the description symbols of a control, column C to H, as IOF symbol ids. Columns you leave out keep their symbol. clear empties all columns first.
+mcp-tool-describe-control = Set the description symbols of a control, column C to H, as IOF symbol ids. Columns you leave out keep their symbol. f_text sets the free text of column F (at most 200 characters, no line breaks; an empty string clears it); it is separate from the symbol of column F. clear empties all columns and the text first.
 mcp-tool-set-control-number = Set where the number of a control is drawn, as direction in degrees (0 = east, counter-clockwise) and gap between circle line and number in print mm. clear goes back to the default placement.
 mcp-tool-add-special = Add a special object. A start, finish, first aid post or water point is a single point (at). A marked route, forbidden route, out-of-bounds area or dangerous area is drawn through points. Its id must be new.
 mcp-tool-remove-special = Remove a special object by id. A start or finish that a course uses cannot be removed.
@@ -879,6 +883,7 @@ mcp-param-e = Symbol for column E (IOF symbol id)
 mcp-param-f = Symbol for column F (IOF symbol id)
 mcp-param-g = Symbol for column G (IOF symbol id)
 mcp-param-h = Symbol for column H (IOF symbol id)
+mcp-param-describe-control-f-text = The text of column F, for example 5x5|3 [default: keep the text; an empty string clears it]
 mcp-param-set-control-number-clear = Go back to the default placement; then leave out direction and gap_mm [default: false]
 mcp-param-describe-control-clear = Empty all columns first; columns given in the same call are set afterwards [default: false]
 mcp-param-direction = Degrees, 0 = east, counter-clockwise; any value is brought into 0 to 360

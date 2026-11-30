@@ -939,6 +939,9 @@ impl Localize for EditError {
                 "error-edit-bad-symbol",
                 &[("column", v(column)), ("id", v(id))],
             ),
+            EditError::BadColumnText { control } => {
+                text(lang, "error-edit-bad-column-text", &[("code", v(control))])
+            }
             EditError::Rules(e) => e.localize(lang),
             EditError::ScoreCourse { course } => {
                 text(lang, "error-edit-score-course", &[("course", v(course))])
@@ -1880,6 +1883,9 @@ mod tests {
             EditError::BadSymbol {
                 column: 'D',
                 id: s("12.1N"),
+            },
+            EditError::BadColumnText {
+                control: ControlCode(s("31")),
             },
             EditError::Rules(RulesError::NotABase(s("nor-bb-2021"))),
         ];

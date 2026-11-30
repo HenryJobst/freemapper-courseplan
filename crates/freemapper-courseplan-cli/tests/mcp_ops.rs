@@ -637,6 +637,39 @@ fn controls_list_their_kind_and_the_description_columns_merge() {
 }
 
 #[test]
+fn mcp_describe_control_f_text() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    session.ok(
+        "add_control",
+        json!({ "project": project, "code": "31", "at": point(&extent, 0.4, 0.4) }),
+    );
+    let set = session.ok(
+        "describe_control",
+        json!({ "project": project, "code": "31", "f_text": " 5x5|3 " }),
+    );
+    assert_eq!(set["description"]["f_text"], "5x5|3", "{set}");
+    let listed = session.ok("list_controls", json!({ "project": project }));
+    assert_eq!(listed["controls"][0]["description"]["f_text"], "5x5|3");
+    // Other columns keep the text; an empty string clears it.
+    let set = session.ok(
+        "describe_control",
+        json!({ "project": project, "code": "31", "d": "1.1" }),
+    );
+    assert_eq!(set["description"]["f_text"], "5x5|3", "{set}");
+    let cleared = session.ok(
+        "describe_control",
+        json!({ "project": project, "code": "31", "f_text": "" }),
+    );
+    assert_eq!(cleared["description"]["f_text"], Value::Null, "{cleared}");
+    let text = session.refused(
+        "describe_control",
+        json!({ "project": project, "code": "31", "f_text": "a\nb" }),
+    );
+    assert!(text.contains("200"), "{text}");
+}
+
+#[test]
 fn a_control_code_that_is_taken_or_a_course_name_that_is_taken_is_refused() {
     let mut session = Session::start();
     let (_dir, project, extent) = event(&mut session);

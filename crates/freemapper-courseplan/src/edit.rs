@@ -153,6 +153,11 @@ pub enum EditError {
         "symbol {id} cannot be used in column {column} of a control description; pick a symbol that column offers"
     )]
     BadSymbol { column: char, id: String },
+    /// The text of column F is too long, holds control characters, or the control takes no text.
+    #[error(
+        "the text of column F of control {control} must be at most 200 characters, without line breaks or tabs; a crossing point takes no text"
+    )]
+    BadColumnText { control: ControlCode },
     /// The rule profile or an overlay cannot be loaded.
     #[error(transparent)]
     Rules(#[from] RulesError),
@@ -572,10 +577,31 @@ pub fn describe_control(
 ) -> Result<(), EditError> {
     apply(event, |e| {
         let control = control_mut(e, code)?;
+        let mut description = description;
+        description.f_text = check_f_text(control, description.f_text.take())?;
         check_symbols(control, &description)?;
         control.description = description;
         Ok(())
     })
+}
+
+/// Trims the text of column F; empty becomes `None`. Refuses more than 200 characters, control characters, and
+/// any text on a crossing point (it has one symbol).
+fn check_f_text(control: &Control, text: Option<String>) -> Result<Option<String>, EditError> {
+    let Some(text) = text else { return Ok(None) };
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    if control.kind == ControlKind::CrossingPoint
+        || text.chars().count() > 200
+        || text.chars().any(char::is_control)
+    {
+        return Err(EditError::BadColumnText {
+            control: control.code.clone(),
+        });
+    }
+    Ok(Some(text.to_owned()))
 }
 
 /// Refuses the first changed symbol that the export would leave out of its column.

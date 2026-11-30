@@ -112,6 +112,7 @@ error-edit-too-many-bends = Eine Strecke der Bahn { $course } darf höchstens { 
 error-edit-blank-rule-category = Die Regelkategorie der Kategorie { $name } ist leer; gib eine an oder entferne sie
 error-edit-blank-organizer = Der Veranstalter ist leer; gib einen Namen an oder entferne ihn
 error-edit-bad-symbol = Das Symbol { $id } passt nicht in Spalte { $column } einer Kontrollbeschreibung; wähle ein Symbol, das diese Spalte anbietet
+error-edit-bad-column-text = Der Text der Spalte F von Kontrolle { $code } darf höchstens 200 Zeichen lang sein und keine Zeilenumbrüche oder Tabulatoren enthalten; ein Übergangspunkt nimmt keinen Text
 
 ## OOM-Karten lesen (OmapError)
 
@@ -350,6 +351,7 @@ cli-edit-kind-needs-points = { $kind } wird durch Punkte gezeichnet. Gib --point
 cli-edit-no-courses-for-kind = { $kind } gilt für alle Bahnen. Lass --courses weg
 
 word-empty = leer
+word-f-text = F-Text
 word-special-start = Start
 word-special-finish = Ziel
 word-special-marked-route = Pflichtstrecke
@@ -390,6 +392,8 @@ cli-arg-control-describe-e = Symbol für Spalte E (IOF-Symbol-ID)
 cli-arg-control-describe-f = Symbol für Spalte F (IOF-Symbol-ID)
 cli-arg-control-describe-g = Symbol für Spalte G (IOF-Symbol-ID)
 cli-arg-control-describe-h = Symbol für Spalte H (IOF-Symbol-ID)
+cli-arg-control-describe-f-text = Text für Spalte F, nach dem Symbol dieser Spalte (höchstens 200 Zeichen, keine Zeilenumbrüche)
+cli-arg-control-describe-clear-f-text = Den Text der Spalte F entfernen
 cli-arg-control-describe-clear = Zuerst alle Spalten leeren; Spalten im selben Aufruf werden danach gesetzt
 cli-arg-control-number-direction = Grad, 0 = Osten, gegen den Uhrzeigersinn; jeder Wert wird auf 0 bis 360 umgerechnet
 cli-arg-control-number-gap = Abstand zwischen Kreislinie und Nummer in Druckmillimetern, mehr als 0 und höchstens 10
@@ -816,7 +820,7 @@ mcp-tool-add-control = Einen Posten an einer Position in Kartenmillimetern anleg
 mcp-tool-move-control = Einen Posten an eine neue Position in Kartenmillimetern setzen. Die Position muss auf der Karte liegen.
 mcp-tool-set-control-code = Den Code eines Postens ändern. Die Bahnen, die akzeptierten Befunde und jede andere Stelle, die den Posten nennt, ziehen mit. In einer Score-Bahn übernimmt der Posten den Wert, den sein neuer Code trägt; ein Code ohne Wert lässt den alten Wert stehen. Der neue Code muss frei sein, darf nicht leer sein und höchstens 64 Zeichen lang sein.
 mcp-tool-remove-control = Einen Posten samt seinen Besuchen in Einzelbahnen entfernen. Das Ergebnis nennt die Bahnen, die er verlassen hat, und in cleared_legs die Strecken, die Knickpunkte und Abflaggung verloren haben, weil sie jetzt zu einem anderen Bahnpunkt führen.
-mcp-tool-describe-control = Die Beschreibungssymbole eines Postens setzen, Spalte C bis H, als IOF-Symbol-IDs. Spalten, die du weglässt, behalten ihr Symbol. clear leert zuerst alle Spalten.
+mcp-tool-describe-control = Die Beschreibungssymbole eines Postens setzen, Spalte C bis H, als IOF-Symbol-IDs. Spalten, die du weglässt, behalten ihr Symbol. f_text setzt den freien Text der Spalte F (höchstens 200 Zeichen, keine Zeilenumbrüche; ein leerer Text löscht ihn); er ist vom Symbol der Spalte F getrennt. clear leert zuerst alle Spalten und den Text.
 mcp-tool-set-control-number = Festlegen, wo die Nummer eines Postens steht, als Richtung in Grad (0 = Osten, gegen den Uhrzeigersinn) und Abstand zwischen Kreislinie und Nummer in Druckmillimetern. clear stellt den Standardplatz wieder her.
 mcp-tool-add-special = Ein Sonderobjekt anlegen. Start, Ziel, Erste-Hilfe-Stelle und Verpflegungsstelle sind ein einzelner Punkt (at). Pflichtstrecke, verbotene Route, Sperrgebiet und Gefahrenbereich werden durch Punkte gezeichnet (points). Die id muss neu sein.
 mcp-tool-remove-special = Ein Sonderobjekt anhand seiner id entfernen. Ein Start oder Ziel, den eine Bahn nutzt, lässt sich nicht entfernen.
@@ -874,6 +878,7 @@ mcp-param-e = Symbol für Spalte E (IOF-Symbol-ID)
 mcp-param-f = Symbol für Spalte F (IOF-Symbol-ID)
 mcp-param-g = Symbol für Spalte G (IOF-Symbol-ID)
 mcp-param-h = Symbol für Spalte H (IOF-Symbol-ID)
+mcp-param-describe-control-f-text = Der Text der Spalte F, zum Beispiel 5x5|3 [Standard: Text behalten; ein leerer Text löscht ihn]
 mcp-param-set-control-number-clear = Zum Standardplatz zurückkehren; dann direction und gap_mm weglassen [Standard: false]
 mcp-param-describe-control-clear = Zuerst alle Spalten leeren; Spalten im selben Aufruf werden danach gesetzt [Standard: false]
 mcp-param-direction = Grad, 0 = Osten, gegen den Uhrzeigersinn; jeder Wert wird auf 0 bis 360 umgerechnet

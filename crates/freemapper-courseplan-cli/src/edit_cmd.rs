@@ -64,7 +64,7 @@ pub enum ControlCmd {
         ArgGroup::new("change")
             .required(true)
             .multiple(true)
-            .args(["c", "d", "e", "f", "g", "h", "clear"])
+            .args(["c", "d", "e", "f", "g", "h", "f_text", "clear_f_text", "clear"])
     ))]
     Describe {
         project: PathBuf,
@@ -81,6 +81,10 @@ pub enum ControlCmd {
         g: Option<String>,
         #[arg(long, value_name = "ID")]
         h: Option<String>,
+        #[arg(long, value_name = "TEXT", conflicts_with = "clear_f_text")]
+        f_text: Option<String>,
+        #[arg(long)]
+        clear_f_text: bool,
         #[arg(long)]
         clear: bool,
     },
@@ -608,6 +612,8 @@ pub fn control(lang: &Lang, cmd: ControlCmd) -> Outcome {
             f,
             g,
             h,
+            f_text,
+            clear_f_text,
             clear,
         } => {
             let mut file = load(lang, &project)?;
@@ -636,9 +642,22 @@ pub fn control(lang: &Lang, cmd: ControlCmd) -> Outcome {
                     *slot = new;
                 }
             }
+            if clear_f_text {
+                description.f_text = None;
+            } else if f_text.is_some() {
+                description.f_text = f_text;
+            }
             edit::describe_control(&mut file.event, &key, description.clone())
                 .map_err(|e| refused(lang, e))?;
             save(lang, &mut file)?;
+            // The library trims the text and drops an empty one; show what is stored.
+            let stored = file
+                .event
+                .controls
+                .iter()
+                .find(|x| x.code == key)
+                .map_or(description, |x| x.description.clone());
+            let description = stored;
             let columns: Vec<String> = [
                 ("C", &description.c),
                 ("D", &description.d),
@@ -649,6 +668,12 @@ pub fn control(lang: &Lang, cmd: ControlCmd) -> Outcome {
             ]
             .into_iter()
             .filter_map(|(name, id)| id.as_ref().map(|id| format!("{name} {id}")))
+            .chain(
+                description
+                    .f_text
+                    .as_ref()
+                    .map(|t| format!("{} {t}", text(lang, "word-f-text", &[]))),
+            )
             .collect();
             let columns = if columns.is_empty() {
                 text(lang, "word-empty", &[])

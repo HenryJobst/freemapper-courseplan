@@ -2105,3 +2105,53 @@ fn rejected_sites_are_added_once_and_taken_back_within_the_tolerance() {
     ));
     assert_eq!(e.rejected_sites.len(), 1);
 }
+
+fn with_f_text(text: &str) -> ControlDescription {
+    ControlDescription {
+        f_text: Some(text.to_owned()),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn f_text_is_stored_and_trimmed() {
+    let mut e = event();
+    describe_control(&mut e, &code("31"), with_f_text(" 5x5|3 ")).unwrap();
+    assert_eq!(e.controls[0].description.f_text.as_deref(), Some("5x5|3"));
+}
+
+#[test]
+fn f_text_longer_than_200_is_refused() {
+    let mut e = event();
+    let before = e.clone();
+    describe_control(&mut e, &code("31"), with_f_text(&"x".repeat(200))).unwrap();
+    let mut e2 = before.clone();
+    let r = describe_control(&mut e2, &code("31"), with_f_text(&"x".repeat(201)));
+    assert!(matches!(r, Err(EditError::BadColumnText { .. })), "{r:?}");
+    assert_eq!(e2, before);
+}
+
+#[test]
+fn f_text_with_newline_is_refused() {
+    let mut e = event();
+    for t in ["a\nb", "a\tb"] {
+        let r = describe_control(&mut e, &code("31"), with_f_text(t));
+        assert!(matches!(r, Err(EditError::BadColumnText { .. })), "{r:?}");
+    }
+}
+
+#[test]
+fn f_text_on_a_crossing_point_is_refused() {
+    let mut e = event();
+    e.controls[0].kind = ControlKind::CrossingPoint;
+    let r = describe_control(&mut e, &code("31"), with_f_text("5x5"));
+    assert!(matches!(r, Err(EditError::BadColumnText { .. })), "{r:?}");
+}
+
+#[test]
+fn empty_f_text_clears() {
+    let mut e = event();
+    describe_control(&mut e, &code("31"), with_f_text("5x5|3")).unwrap();
+    describe_control(&mut e, &code("31"), with_f_text("  ")).unwrap();
+    assert_eq!(e.controls[0].description.f_text, None);
+}
