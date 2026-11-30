@@ -117,7 +117,20 @@ impl Start {
 }
 
 impl Drop for Start {
+    /// Ends the program with "Quit", so that it exits normally and writes its coverage data; a program that does
+    /// not follow within five seconds is killed.
     fn drop(&mut self) {
+        let _ = Start::agent()
+            .post(format!("{}api/quit", self.url))
+            .header("Origin", &self.origin)
+            .header("Content-Type", "application/json")
+            .send("{}");
+        for _ in 0..100 {
+            if matches!(self.child.try_wait(), Ok(Some(_))) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
