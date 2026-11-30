@@ -85,13 +85,35 @@ the toml, so layout changes survive. The map is the one the project names.
    the Purple Pen export can write (only score courses, or none) stops before step 2 with an error that says so; the Purple
    Pen export skips score courses and says so, and the command passes that note on *(Claude's call)*.
 
-**To settle with freemapper-print** *(asked on 2026-11-30, answers pending; the plan waits for them)*: how a project picks up changes
-of the course file (a new course, a changed scale, another map path), what `export` leaves behind when it ends with exit 1, the
-exact address line of `edit --no-browser`, and the points below: a `--json` result for `check` and `export` (PDF path,
-course, notes with a code); how an existing print project picks up a course added later in courseplan, and a layout for a new
-print scale; whether print will keep the `Wrote ...` line until `--json` exists. Until then the command prints print's own
-output unchanged and lists the PDFs of the courses it asked for in `out/` by modification time after the run started
-*(Claude's call)*.
+### What print answered (2026-11-30, from its code and manual, not binding)
+
+- `export` reads the course file anew on each run. A course without an assignment prints on the first layout, and `check` says
+  so as an info. Layouts per print scale come only from `init`, and `init` refuses a folder that has a project file, so a
+  changed print scale or a new scale never produces a layout. The map path sits in `[sources] map` and changes by hand only.
+  A renamed or deleted course stays in the toml as a leftover with a message. print can offer `init --update`, without promise.
+- No `--json`. The line `Wrote <path> for course ...` is translated text and no contract. The structured interface is print's
+  MCP server (`check_project`, `export_project`). A `--json` comes only if the user asks for it.
+- PDFs are `<stem>.pdf` in `out/` (accents composed, `/ \ : * ? " < > |` and control characters become `-`, same stems get
+  ` (2)`). They are written one after the other, so an exit 1 can leave the earlier ones in place. Courses with forks, loops or
+  alternative controls are skipped with a note and exit 0.
+- `edit --no-browser` prints one translated line that holds `http://127.0.0.1:<port>/<token>/`; the token changes on each start,
+  the port is chosen by the system, a busy `--port` fails with `cannot listen on 127.0.0.1:<port>`, and there is no lock against a
+  second instance on the same project.
+
+### Consequences *(Claude's call)*
+
+- The command passes print's text through unchanged, takes the PDFs from `out/` (every `.pdf` whose modification time is after
+  the run began), and decides success by the exit code only. After an exit 1 it still lists the PDFs it finds.
+- The editor reads the address with a pattern for `http://127.0.0.1:<port>/<token>/` in print's first stdout line, starts print with
+  the port 0 and `--lang` of courseplan, and keeps one child per event. A second print editor the person started by hand is not
+  detected; print's editor notices outside changes of its file.
+- A new course prints on the first layout (print's info). A changed print scale does not reach the layout. The command compares the
+  print scales of the courses with those of the layouts in `freemapper-print.toml` (read only) and warns, naming `print
+  --reset-layout`. That flag moves the toml to `freemapper-print.toml.old` and runs `init` again; it needs `--yes` and says that
+  layout settings must be redone. Without that flag nothing of the person's toml is touched.
+- Two requests to print, for the user to decide: `init --update` (adds layouts for new scales and assignments for new courses,
+  keeps the rest) would make the warning and the reset flag unnecessary; `--json` on `check` and `export` would replace the
+  directory listing. Both are optional. The first version works without them.
 
 ### Command and MCP
 
