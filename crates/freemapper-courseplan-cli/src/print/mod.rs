@@ -54,6 +54,57 @@ pub enum PrintError {
     },
 }
 
+impl PrintError {
+    /// The text for the person, one sentence (print's own text of a failed `init` follows it).
+    pub fn message(&self, lang: &Lang) -> String {
+        let path = |p: &Path| FluentValue::from(p.display().to_string());
+        match self {
+            PrintError::NotFound => text(
+                lang,
+                "print-not-found",
+                &[("needed", FluentValue::from(locate::MIN_VERSION.to_string()))],
+            ),
+            PrintError::Missing(p) => text(lang, "print-missing", &[("path", path(p))]),
+            PrintError::RelativePath(p) => text(lang, "print-relative-path", &[("path", path(p))]),
+            PrintError::NotExecutable(p) => {
+                text(lang, "print-not-executable", &[("path", path(p))])
+            }
+            PrintError::VersionUnreadable(p) => {
+                text(lang, "print-version-unreadable", &[("path", path(p))])
+            }
+            PrintError::TooOld { found, needed } => text(
+                lang,
+                "print-too-old",
+                &[
+                    ("found", FluentValue::from(found.to_string())),
+                    ("needed", FluentValue::from(needed.to_string())),
+                ],
+            ),
+            PrintError::NothingToPrint => text(lang, "print-nothing-to-print", &[]),
+            PrintError::UnknownCourse(name) => text(
+                lang,
+                "print-unknown-course",
+                &[("course", FluentValue::from(name.clone()))],
+            ),
+            PrintError::ResetNeedsYes => text(lang, "print-reset-needs-yes", &[]),
+            PrintError::Project(message) | PrintError::Io(message) => message.clone(),
+            PrintError::Init {
+                exit,
+                stdout,
+                stderr,
+            } => {
+                let head = text(
+                    lang,
+                    "print-init-failed",
+                    &[("exit", FluentValue::from(i64::from(*exit)))],
+                );
+                let tail = format!("{}\n{}", stdout.trim(), stderr.trim());
+                format!("{head}\n{}", tail.trim())
+            }
+        }
+    }
+}
+
 /// What to print.
 pub struct PrintOptions {
     pub project: PathBuf,

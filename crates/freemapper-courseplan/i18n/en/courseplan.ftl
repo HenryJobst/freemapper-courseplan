@@ -1777,3 +1777,27 @@ update-editor-notice = freemapper-courseplan { $version } is available (you have
 update-editor-howto = Update with: freemapper-courseplan update
 update-editor-notes = Release notes
 print-warning-scale = The layout file has no layout for the print scale 1:{ $scales } that your courses use, so those sheets use another scale. Run again with --reset-layout --yes to build the layout anew; your own changes stay in freemapper-print.toml.old.
+cli-help-print = Print the courses as PDF through freemapper-print
+cli-arg-print-project = The project file
+cli-arg-print-course = Print only this course
+cli-arg-print-print-bin = The freemapper-print to run; without it FREEMAPPER_PRINT, print_path in settings.toml, the folder of this program and PATH are searched, in that order
+cli-arg-print-open = Open the folder with the PDFs when they are written
+cli-arg-print-reset-layout = Move freemapper-print.toml aside as freemapper-print.toml.old and build the layout anew; needs --yes
+cli-arg-print-yes = Confirm --reset-layout
+print-not-found = freemapper-print was not found. Install version { $needed } or newer from https://github.com/HenryJobst/freemapper-print/releases/latest and put it next to freemapper-courseplan or on the PATH, or name it with --print-bin or FREEMAPPER_PRINT.
+print-missing = { $path } does not exist; check --print-bin or FREEMAPPER_PRINT
+print-relative-path = { $path } is a relative path; name freemapper-print by its absolute path
+print-not-executable = { $path } cannot be run; check that it is freemapper-print and that it may be executed
+print-version-unreadable = { $path } did not answer --version like freemapper-print; is it the right program?
+print-too-old = freemapper-print { $found } is too old, courseplan needs { $needed } or newer; update it from https://github.com/HenryJobst/freemapper-print/releases/latest
+print-nothing-to-print = the event has no individual course to print; score, team and relay courses are not printed
+print-unknown-course = the event has no course { $course }
+print-reset-needs-yes = --reset-layout moves your layout file aside; add --yes to confirm
+print-init-failed = freemapper-print init stopped with exit code { $exit }
+print-failed = freemapper-print stopped with exit code { $exit }; its text is above
+print-done = { $count ->
+    [one] wrote 1 PDF to { $dir }
+   *[other] wrote { $count } PDFs to { $dir }
+}
+print-pdf-line = { $path }
+print-skipped = left out { $course }: { $kind } courses are not printed

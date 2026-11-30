@@ -175,6 +175,21 @@ pub fn locate(
     Err(not_executable.map_or(PrintError::NotFound, PrintError::NotExecutable))
 }
 
+/// Finds freemapper-print in the real environment: `option` (`--print-bin`), `FREEMAPPER_PRINT`,
+/// `settings.toml`, the folder of this program and `PATH`.
+pub fn find_program(option: Option<&Path>) -> Result<PrintProgram, PrintError> {
+    let input = LocateInput {
+        option: option.map(Path::to_path_buf),
+        env: std::env::var_os("FREEMAPPER_PRINT"),
+        settings_dir: crate::update::settings_dir(),
+        exe_dir: std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(Path::to_path_buf)),
+        path_var: std::env::var_os("PATH"),
+    };
+    locate(&input, &probe_version)
+}
+
 /// Runs `path --version` with a limit of 10 seconds and returns its stdout.
 pub fn probe_version(path: &Path) -> io::Result<String> {
     let mut child = Command::new(path)

@@ -1772,3 +1772,27 @@ update-editor-notice = freemapper-courseplan { $version } ist verfügbar (du has
 update-editor-howto = Aktualisieren mit: freemapper-courseplan update
 update-editor-notes = Versionshinweise
 print-warning-scale = Die Layout-Datei hat kein Layout für den Druckmaßstab 1:{ $scales }, den deine Bahnen brauchen; diese Blätter erscheinen in einem anderen Maßstab. Mit --reset-layout --yes baust du das Layout neu auf; deine eigenen Änderungen bleiben in freemapper-print.toml.old.
+cli-help-print = Die Bahnen über freemapper-print als PDF drucken
+cli-arg-print-project = Die Projektdatei
+cli-arg-print-course = Nur diese Bahn drucken
+cli-arg-print-print-bin = Das freemapper-print, das laufen soll; ohne Angabe werden FREEMAPPER_PRINT, print_path in settings.toml, der Ordner dieses Programms und PATH durchsucht, in dieser Reihenfolge
+cli-arg-print-open = Den Ordner mit den PDFs öffnen, wenn sie geschrieben sind
+cli-arg-print-reset-layout = freemapper-print.toml als freemapper-print.toml.old beiseitelegen und das Layout neu aufbauen; braucht --yes
+cli-arg-print-yes = --reset-layout bestätigen
+print-not-found = freemapper-print wurde nicht gefunden. Installiere Version { $needed } oder neuer von https://github.com/HenryJobst/freemapper-print/releases/latest und lege es neben freemapper-courseplan oder in den PATH, oder nenne es mit --print-bin oder FREEMAPPER_PRINT.
+print-missing = { $path } gibt es nicht; prüfe --print-bin oder FREEMAPPER_PRINT
+print-relative-path = { $path } ist ein relativer Pfad; nenne freemapper-print mit seinem absoluten Pfad
+print-not-executable = { $path } lässt sich nicht starten; prüfe, ob es freemapper-print ist und ausgeführt werden darf
+print-version-unreadable = { $path } hat auf --version nicht wie freemapper-print geantwortet; ist es das richtige Programm?
+print-too-old = freemapper-print { $found } ist zu alt, courseplan braucht { $needed } oder neuer; aktualisiere es von https://github.com/HenryJobst/freemapper-print/releases/latest
+print-nothing-to-print = das Ereignis hat keine Einzelbahn zum Drucken; Score-, Team- und Staffelbahnen werden nicht gedruckt
+print-unknown-course = das Ereignis hat keine Bahn { $course }
+print-reset-needs-yes = --reset-layout legt deine Layout-Datei beiseite; bestätige mit --yes
+print-init-failed = freemapper-print init endete mit Exit-Code { $exit }
+print-failed = freemapper-print endete mit Exit-Code { $exit }; sein Text steht oben
+print-done = { $count ->
+    [one] 1 PDF nach { $dir } geschrieben
+   *[other] { $count } PDFs nach { $dir } geschrieben
+}
+print-pdf-line = { $path }
+print-skipped = ausgelassen { $course }: { $kind }-Bahnen werden nicht gedruckt

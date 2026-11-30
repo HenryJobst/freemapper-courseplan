@@ -9,8 +9,8 @@ mod editor;
 mod export_cmd;
 mod import_cmd;
 mod mcp;
-#[allow(dead_code)] // until the print command (Task 3) uses it
 mod print;
+mod print_cmd;
 mod query_cmd;
 mod score_cmd;
 mod sync_cmd;
@@ -101,6 +101,26 @@ enum Command {
         /// With --ppen, write the file from scratch and replace an existing one
         #[arg(long, requires = "ppen")]
         new: bool,
+    },
+    /// Print the courses as PDF through freemapper-print
+    Print {
+        /// The project file
+        project: PathBuf,
+        /// Print only this course
+        #[arg(long, value_name = "NAME")]
+        course: Option<String>,
+        /// The freemapper-print to run
+        #[arg(long, value_name = "FILE")]
+        print_bin: Option<PathBuf>,
+        /// Open the folder with the PDFs when they are written
+        #[arg(long)]
+        open: bool,
+        /// Move freemapper-print.toml aside and build the layout anew
+        #[arg(long)]
+        reset_layout: bool,
+        /// Confirm --reset-layout
+        #[arg(long)]
+        yes: bool,
     },
     /// Merge the project with its linked Purple Pen file
     Sync {
@@ -323,6 +343,17 @@ fn localized_command(lang: &Lang) -> clap::Command {
         .mut_subcommand("info", |s| {
             s.about(t("cli-help-info"))
                 .mut_arg("project", |a| with_help(a, "cli-arg-info-project"))
+        })
+        .mut_subcommand("print", |s| {
+            s.about(t("cli-help-print"))
+                .mut_arg("project", |a| with_help(a, "cli-arg-print-project"))
+                .mut_arg("course", |a| with_help(a, "cli-arg-print-course"))
+                .mut_arg("print_bin", |a| with_help(a, "cli-arg-print-print-bin"))
+                .mut_arg("open", |a| with_help(a, "cli-arg-print-open"))
+                .mut_arg("reset_layout", |a| {
+                    with_help(a, "cli-arg-print-reset-layout")
+                })
+                .mut_arg("yes", |a| with_help(a, "cli-arg-print-yes"))
         })
         .mut_subcommand("export", |s| {
             s.about(t("cli-help-export"))
@@ -600,6 +631,22 @@ fn main() -> ExitCode {
             ppen,
             new,
             export_cmd::ScoreTargets { csv, sheet, course },
+        ),
+        Command::Print {
+            project,
+            course,
+            print_bin,
+            open,
+            reset_layout,
+            yes,
+        } => print_cmd::print(
+            &lang,
+            &project,
+            course.as_deref(),
+            print_bin.as_deref(),
+            open,
+            reset_layout,
+            yes,
         ),
         Command::Sync {
             project,
@@ -882,6 +929,10 @@ mod tests {
         ("check_cmd.rs", include_str!("check_cmd.rs")),
         ("export_cmd.rs", include_str!("export_cmd.rs")),
         ("import_cmd.rs", include_str!("import_cmd.rs")),
+        ("print_cmd.rs", include_str!("print_cmd.rs")),
+        ("print/mod.rs", include_str!("print/mod.rs")),
+        ("print/locate.rs", include_str!("print/locate.rs")),
+        ("print/layout.rs", include_str!("print/layout.rs")),
         ("sync_cmd.rs", include_str!("sync_cmd.rs")),
         ("mcp.rs", include_str!("mcp.rs")),
         ("update/mod.rs", include_str!("update/mod.rs")),
@@ -930,7 +981,7 @@ mod tests {
             .flat_map(|code| code.split('"').skip(1).step_by(2))
             .filter(|lit| {
                 [
-                    "error-", "cli-", "word-", "mcp-", "check-", "editor-", "update-",
+                    "error-", "cli-", "word-", "mcp-", "check-", "editor-", "update-", "print-",
                 ]
                 .iter()
                 .any(|p| lit.starts_with(p))
