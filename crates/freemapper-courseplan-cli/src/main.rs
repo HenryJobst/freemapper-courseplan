@@ -13,10 +13,12 @@ mod print;
 mod print_cmd;
 mod query_cmd;
 mod score_cmd;
+mod start;
 mod sync_cmd;
 mod update;
 
 use std::ffi::OsString;
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -200,6 +202,15 @@ enum Command {
         #[arg(long)]
         no_browser: bool,
     },
+    /// Open the start page in the browser
+    Start {
+        /// Port on 127.0.0.1
+        #[arg(long, default_value_t = 0)]
+        port: u16,
+        /// Print the address and leave the browser closed
+        #[arg(long)]
+        no_browser: bool,
+    },
     /// Serve course setting to AI assistants over MCP on stdin and stdout
     Mcp,
     /// Install a newer freemapper-courseplan from the GitHub releases, after asking
@@ -354,6 +365,11 @@ fn localized_command(lang: &Lang) -> clap::Command {
                     with_help(a, "cli-arg-print-reset-layout")
                 })
                 .mut_arg("yes", |a| with_help(a, "cli-arg-print-yes"))
+        })
+        .mut_subcommand("start", |s| {
+            s.about(t("cli-help-start"))
+                .mut_arg("port", |a| with_help(a, "cli-arg-edit-port"))
+                .mut_arg("no_browser", |a| with_help(a, "cli-arg-edit-no-browser"))
         })
         .mut_subcommand("export", |s| {
             s.about(t("cli-help-export"))
@@ -545,6 +561,18 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     let lang = detect_lang(arg.as_deref(), &env_var);
+    // No command: the start page (ADR 0106). Help and version stay with the parser.
+    let interactive = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
+    if let Some(bare) = start::bare_start(&args, interactive) {
+        update::set_lang(&lang);
+        return match start::run(lang.clone(), bare) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(message) => {
+                print_error(&lang, &message);
+                ExitCode::from(1)
+            }
+        };
+    }
     let mut command = localized_command(&lang);
     let matches: ArgMatches = match command.clone().try_get_matches_from(args) {
         Ok(matches) => matches,
@@ -664,6 +692,14 @@ fn main() -> ExitCode {
             port,
             no_browser,
         } => editor::run(lang.clone(), project, port, !no_browser).map_err(Failure::Error),
+        Command::Start { port, no_browser } => start::run(
+            lang.clone(),
+            start::BareStart {
+                open: !no_browser,
+                port,
+            },
+        )
+        .map_err(Failure::Error),
         Command::Mcp => mcp::run(lang.clone()).map_err(Failure::Error),
         Command::Update { .. } => unreachable!("handled above"),
         Command::Help { command: path } => {
@@ -935,6 +971,9 @@ mod tests {
         ("export_cmd.rs", include_str!("export_cmd.rs")),
         ("import_cmd.rs", include_str!("import_cmd.rs")),
         ("print_cmd.rs", include_str!("print_cmd.rs")),
+        ("start/mod.rs", include_str!("start/mod.rs")),
+        ("start/browse.rs", include_str!("start/browse.rs")),
+        ("start/recent.rs", include_str!("start/recent.rs")),
         ("print/mod.rs", include_str!("print/mod.rs")),
         ("print/locate.rs", include_str!("print/locate.rs")),
         ("print/layout.rs", include_str!("print/layout.rs")),

@@ -6,9 +6,9 @@
 <!-- badges:start -->
 [![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-courseplan?label=Version)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-courseplan/badges/downloads.json)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-courseplan?label=Commits)](https://github.com/HenryJobst/freemapper-courseplan/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-courseplan/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-courseplan/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-1494-blue)](docs/tests.json) [![Testbudget](https://img.shields.io/badge/Testbudget-15_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-1511-blue)](docs/tests.json) [![Testbudget](https://img.shields.io/badge/Testbudget-15_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
-[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-105-blue)](docs/adr/README.md) [![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-blue)](LICENSE)
+[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-106-blue)](docs/adr/README.md) [![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
 
 <!-- claude-cost:start -->
@@ -173,7 +173,7 @@ nur. Kategorien, akzeptierte Befunde und Mannschafts-, Staffel- und Score-Bahnen
 KI-Assistent hat die Werkzeuge `sync_ppen` und `resolve_sync_conflict`. Der Editor hat dafür eine Konfliktansicht (Menü
 „Veranstaltung“). Siehe Kapitel 9 des [Handbuchs](docs/manual/de.md#9-mit-purple-pen-abgleichen) und ADR 0040.
 
-`freemapper-courseplan edit <Projekt>` startet den Editor und zeigt die Veranstaltung im Browser: links den Baum aus
+Ohne Befehl in einem Terminal gestartet, öffnet `freemapper-courseplan` im Browser eine Startseite mit den zuletzt geöffneten Projekten und einem Ordner-Browser für Karten und Projekte, wie freemapper es für seine Gebietsseite tut (ADR 0106). `freemapper-courseplan edit <Projekt>` startet den Editor und zeigt die Veranstaltung im Browser: links den Baum aus
 Bahnen, Kategorien, Posten und Sonderobjekten, in der Mitte die gewählte Bahn mit Kreisen, Strecken und Nummern, rechts
 die Eigenschaften. Mit Maus oder Tastatur setzt, verschiebst und löschst du Posten, legst Bahnen und Kategorien an,
 knickst und flaggst Strecken ab, ziehst oder setzt Postennummern, wählst die Beschreibungssymbole der Spalten C bis H

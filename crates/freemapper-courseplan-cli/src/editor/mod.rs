@@ -34,8 +34,9 @@ mod exchange;
 mod history;
 mod map_view;
 mod overlay;
-mod print_api;
+pub(crate) mod print_api;
 mod print_layer;
+pub(crate) use print_api::PrintState;
 mod render_map;
 mod symbols;
 mod sync_panel;
@@ -49,7 +50,7 @@ pub(crate) struct Assets;
 
 /// Scripts, styles, images and connections only from the page's own origin; inline styles stay allowed
 /// because the renderer's SVG carries `style` attributes (ADR 0042).
-const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
+pub(crate) const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
                    img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; \
                    form-action 'none'";
 
@@ -151,6 +152,12 @@ async fn asset(Path(path): Path<String>) -> Response {
 /// Every `editor-*` message in the process language, for the page to put into its elements.
 async fn texts(State(state): State<Shared>) -> Response {
     let lang = state.lock().await.lang.clone();
+    texts_response(&lang)
+}
+
+/// The body of `api/texts`, also served by the start page.
+pub(crate) fn texts_response(lang: &Lang) -> Response {
+    let lang = lang.clone();
     let texts: BTreeMap<String, String> = TEXTS
         .message_ids("en")
         .into_iter()
@@ -893,81 +900,126 @@ async fn terminated() {
 /// write is atomic, so nothing is half-written.
 const GRACE: Duration = Duration::from_secs(2);
 
+/// A single-threaded runtime for a server of this program.
+pub(crate) fn new_runtime(lang: &Lang) -> Result<tokio::runtime::Runtime, String> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_io()
+        .enable_time()
+        .build()
+        .map_err(|e| {
+            text(
+                lang,
+                "cli-edit-runtime-failed",
+                &[("reason", FluentValue::from(e.to_string()))],
+            )
+        })
+}
+
+/// Serves `server` until Ctrl+C, SIGTERM or `stop` (`POST api/quit`), then ends it and every server in
+/// `others` (the editors a start page opened) and gives open connections `GRACE` to finish.
+pub(crate) async fn wait_for_end(
+    lang: &Lang,
+    server: freemapper_web::LocalServer,
+    stop: Arc<Notify>,
+    others: Arc<std::sync::Mutex<Vec<Arc<Notify>>>>,
+) -> Result<(), String> {
+    let shutdown = server.shutdown();
+    let stopping = Arc::new(Notify::new());
+    let signalled = stopping.clone();
+    tokio::spawn(async move {
+        tokio::select! {
+            () = async {
+                if tokio::signal::ctrl_c().await.is_err() {
+                    std::future::pending::<()>().await;
+                }
+            } => {}
+            () = terminated() => {}
+            () = stop.notified() => {}
+        }
+        shutdown.notify_one();
+        if let Ok(others) = others.lock() {
+            for other in others.iter() {
+                other.notify_one();
+            }
+        }
+        signalled.notify_one();
+    });
+    let grace = async {
+        stopping.notified().await;
+        tokio::time::sleep(GRACE).await;
+    };
+    tokio::select! {
+        result = server.finished() => result.map_err(|e| {
+            text(lang, "cli-edit-server-failed", &[("reason", FluentValue::from(e.to_string()))])
+        }),
+        () = grace => Ok(()),
+    }
+}
+
+/// Starts the editor's server for `project` and returns it. `stop` ends the process's editors (`POST api/quit`);
+/// `print` holds the layout editor child of this editor, which the caller ends on its way out.
+pub(crate) async fn serve_editor(
+    lang: &Lang,
+    project: PathBuf,
+    port: u16,
+    stop: Arc<Notify>,
+    print: Arc<print_api::PrintState>,
+) -> Result<freemapper_web::LocalServer, String> {
+    let failed =
+        |id: &str, reason: String| text(lang, id, &[("reason", FluentValue::from(reason))]);
+    let options = ServeOptions {
+        port,
+        strict_post: true,
+        ..ServeOptions::new(CSP)
+    };
+    let server_lang = lang.clone();
+    serve(
+        move |prefix, _shutdown| {
+            let mut state = EditorState::new(project, server_lang);
+            state.print = print;
+            router(prefix, Arc::new(Mutex::new(state)), stop)
+        },
+        options,
+    )
+    .await
+    .map_err(|e| match e {
+        WebError::Bind { port, source } => text(
+            lang,
+            "cli-edit-bind-failed",
+            &[
+                ("port", FluentValue::from(port)),
+                ("reason", FluentValue::from(source.to_string())),
+            ],
+        ),
+        other => failed("cli-edit-runtime-failed", other.to_string()),
+    })
+}
+
 /// Loads the project, serves the editor until Ctrl+C or `POST api/quit`, and prints the address as the only
 /// line on stdout.
 pub fn run(lang: Lang, project: PathBuf, port: u16, open: bool) -> Result<(), String> {
     ProjectFile::load(&project).map_err(|e| e.localize(&lang))?;
     let project = std::fs::canonicalize(&project).map_err(|e| e.to_string())?;
-    let failed =
-        |id: &str, reason: String| text(&lang, id, &[("reason", FluentValue::from(reason))]);
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_io()
-        .enable_time()
-        .build()
-        .map_err(|e| failed("cli-edit-runtime-failed", e.to_string()))?;
+    crate::start::recent::record(&project);
+    let runtime = new_runtime(&lang)?;
     let print_state = Arc::new(print_api::PrintState::default());
     let outcome = runtime.block_on(async {
-        let options = ServeOptions {
-            port,
-            strict_post: true,
-            ..ServeOptions::new(CSP)
-        };
-        let server_lang = lang.clone();
-        let print_for_state = print_state.clone();
         let stop = Arc::new(Notify::new());
-        let router_stop = stop.clone();
-        let server = serve(
-            move |prefix, _shutdown| {
-                let mut state = EditorState::new(project, server_lang);
-                state.print = print_for_state;
-                router(prefix, Arc::new(Mutex::new(state)), router_stop)
-            },
-            options,
-        )
-        .await
-        .map_err(|e| match e {
-            WebError::Bind { port, source } => text(
-                &lang,
-                "cli-edit-bind-failed",
-                &[
-                    ("port", FluentValue::from(port)),
-                    ("reason", FluentValue::from(source.to_string())),
-                ],
-            ),
-            other => failed("cli-edit-runtime-failed", other.to_string()),
-        })?;
+        let server = serve_editor(&lang, project, port, stop.clone(), print_state.clone()).await?;
         // A closed stdout must not stop the editor.
         let _ = writeln!(std::io::stdout(), "{}", server.url);
         if open && let Err(e) = open_browser(&server.url) {
-            eprintln!("{}", failed("cli-edit-browser-failed", e.to_string()));
+            eprintln!(
+                "{}",
+                text(
+                    &lang,
+                    "cli-edit-browser-failed",
+                    &[("reason", FluentValue::from(e.to_string()))]
+                )
+            );
         }
         eprintln!("{}", text(&lang, "cli-edit-stop-hint", &[]));
-        let shutdown = server.shutdown();
-        let stopping = Arc::new(Notify::new());
-        let signalled = stopping.clone();
-        tokio::spawn(async move {
-            tokio::select! {
-                () = async {
-                    if tokio::signal::ctrl_c().await.is_err() {
-                        std::future::pending::<()>().await;
-                    }
-                } => {}
-                () = terminated() => {}
-                () = stop.notified() => {}
-            }
-            shutdown.notify_one();
-            signalled.notify_one();
-        });
-        let grace = async {
-            stopping.notified().await;
-            tokio::time::sleep(GRACE).await;
-        };
-        tokio::select! {
-            result = server.finished() => {
-                result.map_err(|e| failed("cli-edit-server-failed", e.to_string()))
-            }
-            () = grace => Ok(()),
-        }
+        wait_for_end(&lang, server, stop, Arc::default()).await
     });
     // The layout editor of freemapper-print ends with this editor, however this one ended.
     print_state.kill_child();

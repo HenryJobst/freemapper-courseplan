@@ -308,6 +308,24 @@ Kategorien anlegen, Strecken knicken und abflaggen, Postennummern setzen, Sonder
 zurücknehmen. Postenbeschreibungen wählst du in den Eigenschaften eines Postens. Unter den Bahnen liegt die echte Karte. Der Editor führt die Prüfung beim Arbeiten aus und zeigt ihre Befunde. Exportieren und Importieren findest du im
 Menü „Veranstaltung“, ebenso das Abgleichen mit Purple Pen.
 
+### Die Startseite
+
+Starte das Programm ohne Befehl in einem Terminal (oder per Doppelklick, wo das System dafür ein Terminal öffnet):
+
+```sh
+freemapper-courseplan
+```
+
+Der Browser öffnet eine Seite mit den zuletzt geöffneten Projekten und einem Ordner-Browser. Er beginnt im Ordner
+„Dokumente“ und zeigt Ordner, Karten (`.omap`, `.xmap`) und Projekte (`.courseplan.toml`). Ein Klick auf ein Projekt
+öffnet es im Editor. Ein Klick auf eine Karte legt die Projektdatei `<Name>.courseplan.toml` daneben an, wie `init`, und
+öffnet den Editor; eine vorhandene Projektdatei wird geöffnet und nie überschrieben. „Beenden“ auf der Seite beendet das
+Programm, ebenso Strg+C.
+
+Skripte und Assistenten bekommen stattdessen die Hilfe, weil sich die Seite nur auf einer Konsole öffnet.
+`freemapper-courseplan start` öffnet sie von überall; `--no-browser` gibt nur die Adresse aus, `--port N` legt den Port
+fest. Die Entscheidungen stehen in ADR 0106.
+
 ### Starten
 
 ```sh
