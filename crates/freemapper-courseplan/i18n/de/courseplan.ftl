@@ -127,6 +127,8 @@ error-edit-blank-organizer = Der Veranstalter ist leer; gib einen Namen an oder 
 error-edit-bad-symbol = Das Symbol { $id } passt nicht in Spalte { $column } einer Kontrollbeschreibung; wähle ein Symbol, das diese Spalte anbietet
 error-edit-no-description = { $id } ist weder Start noch Ziel und hat deshalb keine Beschreibung
 error-edit-bad-column-text = Der Text der Spalte F von { $code } darf höchstens 200 Zeichen lang sein und keine Zeilenumbrüche oder Tabulatoren enthalten; ein Übergangspunkt und ein Ziel nehmen keinen Text
+error-edit-not-a-text = Das Sonderobjekt { $id } ist kein Text
+error-edit-nothing-to-change = Es gibt nichts zu ändern. Gib mindestens einen Wert an
 
 ## OOM-Karten lesen (OmapError)
 

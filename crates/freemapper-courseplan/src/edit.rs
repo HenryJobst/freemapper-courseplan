@@ -111,6 +111,12 @@ pub enum EditError {
         "special object {0} is a start or finish; each course names its start and finish itself"
     )]
     StartOrFinishHasNoCourses(String),
+    /// The special object is no text, so it has no text or font size to change.
+    #[error("special object {id} is not a text")]
+    NotAText { id: String },
+    /// A change that names nothing to change.
+    #[error("nothing to change; give at least one value")]
+    NothingToChange,
     /// The rule is not active in the event's rule profile and overlays.
     #[error("rule {rule} is not an active rule of rule profile {profile}")]
     UnknownRule { rule: String, profile: String },
@@ -781,6 +787,41 @@ pub fn set_special_courses(
         let list = special_courses_mut(special)
             .ok_or_else(|| EditError::StartOrFinishHasNoCourses(id.to_owned()))?;
         *list = courses;
+        Ok(())
+    })
+}
+
+/// Changes the text, the font height or both of a text special object. The size is rounded to
+/// 0.01 mm; the text and size rules of the model apply, and a refused change leaves the event as it was.
+pub fn set_special_text(
+    event: &mut Event,
+    id: &str,
+    text: Option<String>,
+    size_mm: Option<f64>,
+) -> Result<(), EditError> {
+    apply(event, |e| {
+        let special = e
+            .specials
+            .iter_mut()
+            .find(|s| s.id() == id)
+            .ok_or_else(|| not_found("special object", id))?;
+        let SpecialObject::Text {
+            text: old_text,
+            size_mm: old_size,
+            ..
+        } = special
+        else {
+            return Err(EditError::NotAText { id: id.to_owned() });
+        };
+        if text.is_none() && size_mm.is_none() {
+            return Err(EditError::NothingToChange);
+        }
+        if let Some(text) = text {
+            *old_text = text;
+        }
+        if let Some(size) = size_mm {
+            *old_size = (size * 100.0).round() / 100.0;
+        }
         Ok(())
     })
 }

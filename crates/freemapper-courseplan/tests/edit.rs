@@ -2643,3 +2643,246 @@ fn leg_gaps_belong_to_the_named_course_like_bends() {
     assert_eq!(controls_of(&e, "A")[0].leg_gaps, [lgap(2.0, 5.0)]);
     assert!(controls_of(&e, "C")[0].leg_gaps.is_empty());
 }
+
+fn boundary(id: &str, points: Vec<MapPoint>) -> SpecialObject {
+    SpecialObject::Boundary {
+        id: id.to_owned(),
+        ppen_id: None,
+        points,
+        courses: vec![],
+    }
+}
+
+fn line(id: &str, points: Vec<MapPoint>) -> SpecialObject {
+    SpecialObject::Line {
+        id: id.to_owned(),
+        ppen_id: None,
+        points,
+        courses: vec![],
+    }
+}
+
+fn white_out(id: &str, polygon: Vec<MapPoint>) -> SpecialObject {
+    SpecialObject::WhiteOut {
+        id: id.to_owned(),
+        ppen_id: None,
+        polygon,
+        courses: vec![],
+    }
+}
+
+fn text_special(id: &str, text: &str, size_mm: f64, at: MapPoint) -> SpecialObject {
+    SpecialObject::Text {
+        id: id.to_owned(),
+        ppen_id: None,
+        map_mm: at,
+        text: text.to_owned(),
+        size_mm,
+        courses: vec![],
+    }
+}
+
+fn text_of(event: &Event, id: &str) -> (String, f64) {
+    match event.specials.iter().find(|s| s.id() == id).unwrap() {
+        SpecialObject::Text { text, size_mm, .. } => (text.clone(), *size_mm),
+        other => panic!("not a text: {other:?}"),
+    }
+}
+
+#[test]
+fn add_boundary_and_line_and_white_out_and_text() {
+    let mut e = event();
+    add_special(
+        &mut e,
+        extent(),
+        boundary("B1", vec![pt(0.0, 0.0), pt(10.0, 5.0)]),
+    )
+    .unwrap();
+    add_special(
+        &mut e,
+        extent(),
+        line("L1", vec![pt(1.0, 1.0), pt(9.0, 9.0)]),
+    )
+    .unwrap();
+    add_special(
+        &mut e,
+        extent(),
+        white_out("W1", vec![pt(0.0, 0.0), pt(5.0, 0.0), pt(5.0, 5.0)]),
+    )
+    .unwrap();
+    add_special(
+        &mut e,
+        extent(),
+        text_special("T1", "Start here", 3.0, pt(2.0, 2.0)),
+    )
+    .unwrap();
+    assert_eq!(e.specials.len(), 6);
+}
+
+#[test]
+fn add_special_refuses_too_few_points_for_each_new_kind() {
+    let mut e = event();
+    let before = e.clone();
+    for special in [
+        boundary("B1", vec![pt(0.0, 0.0)]),
+        line("L1", vec![pt(0.0, 0.0)]),
+        white_out("W1", vec![pt(0.0, 0.0), pt(5.0, 0.0)]),
+    ] {
+        let id = special.id().to_owned();
+        let err = add_special(&mut e, extent(), special).unwrap_err();
+        let EditError::Invalid(errors) = err else {
+            panic!("expected Invalid, got {err:?}");
+        };
+        assert!(
+            errors
+                .iter()
+                .any(|m| matches!(m, ModelError::TooFewPoints { id: i, .. } if *i == id)),
+            "{errors:?}"
+        );
+        assert_eq!(e, before);
+    }
+}
+
+#[test]
+fn add_text_refuses_blank_text_and_bad_size() {
+    let mut e = event();
+    for (text, size) in [("  ", 3.0), ("x", 0.0), ("x", 60.0), ("a\tb", 3.0)] {
+        let err = add_special(
+            &mut e,
+            extent(),
+            text_special("T1", text, size, pt(0.0, 0.0)),
+        )
+        .unwrap_err();
+        let EditError::Invalid(errors) = err else {
+            panic!("expected Invalid");
+        };
+        assert!(
+            errors
+                .iter()
+                .any(|m| matches!(m, ModelError::BadSpecial { id, .. } if id == "T1"))
+        );
+    }
+    assert_eq!(e.specials.len(), 2);
+}
+
+#[test]
+fn add_text_outside_the_map_is_refused() {
+    let mut e = event();
+    assert!(matches!(
+        add_special(
+            &mut e,
+            extent(),
+            text_special("T1", "x", 3.0, pt(500.0, 0.0))
+        ),
+        Err(EditError::OutsideMap { .. })
+    ));
+    assert!(matches!(
+        add_special(
+            &mut e,
+            extent(),
+            line("L1", vec![pt(0.0, 0.0), pt(0.0, 99.0)])
+        ),
+        Err(EditError::OutsideMap { .. })
+    ));
+}
+
+#[test]
+fn new_kinds_take_a_course_list_and_set_special_courses_works() {
+    let mut e = event();
+    add_special(
+        &mut e,
+        extent(),
+        boundary("B1", vec![pt(0.0, 0.0), pt(10.0, 5.0)]),
+    )
+    .unwrap();
+    add_special(&mut e, extent(), text_special("T1", "x", 3.0, pt(0.0, 0.0))).unwrap();
+    for id in ["B1", "T1"] {
+        set_special_courses(&mut e, id, vec!["A".to_owned()]).unwrap();
+        let s = e.specials.iter().find(|s| s.id() == id).unwrap();
+        assert_eq!(s.courses(), ["A".to_owned()]);
+    }
+    assert!(matches!(
+        set_special_courses(&mut e, "B1", vec!["Nope".to_owned()]),
+        Err(EditError::Invalid(_))
+    ));
+}
+
+#[test]
+fn set_special_text_changes_text_and_size() {
+    let mut e = event();
+    add_special(
+        &mut e,
+        extent(),
+        text_special("T1", "old", 3.0, pt(0.0, 0.0)),
+    )
+    .unwrap();
+    set_special_text(&mut e, "T1", Some("new\nline".to_owned()), None).unwrap();
+    assert_eq!(text_of(&e, "T1"), ("new\nline".to_owned(), 3.0));
+    set_special_text(&mut e, "T1", None, Some(4.567)).unwrap();
+    assert_eq!(text_of(&e, "T1"), ("new\nline".to_owned(), 4.57));
+}
+
+#[test]
+fn set_special_text_on_a_boundary_is_refused() {
+    let mut e = event();
+    add_special(
+        &mut e,
+        extent(),
+        boundary("B1", vec![pt(0.0, 0.0), pt(10.0, 5.0)]),
+    )
+    .unwrap();
+    assert_eq!(
+        set_special_text(&mut e, "B1", Some("x".to_owned()), None),
+        Err(EditError::NotAText {
+            id: "B1".to_owned()
+        })
+    );
+    assert!(matches!(
+        set_special_text(&mut e, "nope", Some("x".to_owned()), None),
+        Err(EditError::NotFound { .. })
+    ));
+}
+
+#[test]
+fn set_special_text_with_nothing_is_refused() {
+    let mut e = event();
+    add_special(
+        &mut e,
+        extent(),
+        text_special("T1", "old", 3.0, pt(0.0, 0.0)),
+    )
+    .unwrap();
+    assert_eq!(
+        set_special_text(&mut e, "T1", None, None),
+        Err(EditError::NothingToChange)
+    );
+}
+
+#[test]
+fn refused_special_edit_leaves_the_event_unchanged() {
+    let mut e = event();
+    add_special(
+        &mut e,
+        extent(),
+        text_special("T1", "old", 3.0, pt(0.0, 0.0)),
+    )
+    .unwrap();
+    let before = e.clone();
+    assert!(set_special_text(&mut e, "T1", Some(" ".to_owned()), None).is_err());
+    assert!(set_special_text(&mut e, "T1", None, Some(0.5)).is_err());
+    assert!(set_special_text(&mut e, "T1", Some("a".repeat(201)), None).is_err());
+    assert_eq!(e, before);
+}
+
+#[test]
+fn remove_special_removes_a_new_kind() {
+    let mut e = event();
+    add_special(
+        &mut e,
+        extent(),
+        white_out("W1", vec![pt(0.0, 0.0), pt(5.0, 0.0), pt(5.0, 5.0)]),
+    )
+    .unwrap();
+    remove_special(&mut e, "W1").unwrap();
+    assert!(e.specials.iter().all(|s| s.id() != "W1"));
+}

@@ -1023,6 +1023,8 @@ impl Localize for EditError {
             EditError::NoDescription { id } => {
                 text(lang, "error-edit-no-description", &[("id", v(id))])
             }
+            EditError::NotAText { id } => text(lang, "error-edit-not-a-text", &[("id", v(id))]),
+            EditError::NothingToChange => text(lang, "error-edit-nothing-to-change", &[]),
             EditError::Rules(e) => e.localize(lang),
             EditError::ScoreCourse { course } => {
                 text(lang, "error-edit-score-course", &[("course", v(course))])
@@ -2023,6 +2025,8 @@ mod tests {
                 control: ControlCode(s("31")),
             },
             EditError::NoDescription { id: s("M1") },
+            EditError::NotAText { id: s("B1") },
+            EditError::NothingToChange,
             EditError::Rules(RulesError::NotABase(s("nor-bb-2021"))),
         ];
         let p = |x, y| MapPoint { x, y };

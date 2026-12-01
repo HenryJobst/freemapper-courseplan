@@ -127,6 +127,8 @@ error-edit-blank-organizer = the organizer is empty; give a name or clear it
 error-edit-bad-symbol = symbol { $id } cannot be used in column { $column } of a control description; pick a symbol that column offers
 error-edit-no-description = { $id } is not a start or finish, so it has no description
 error-edit-bad-column-text = the text of column F of { $code } must be at most 200 characters, without line breaks or tabs; a crossing point and a finish take no text
+error-edit-not-a-text = special object { $id } is not a text
+error-edit-nothing-to-change = nothing to change; give at least one value
 
 ## Reading OOM maps (OmapError)
 
