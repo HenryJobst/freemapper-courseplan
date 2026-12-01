@@ -377,6 +377,13 @@ fn check_inside(extent: &Option<(MapPoint, MapPoint)>, at: &MapPoint) -> Result<
             max: max.clone(),
         });
     }
+    use freemapper_courseplan_model::MAX_COORD_MM;
+    if !(at.x.is_finite() && at.y.is_finite()) {
+        return Err(EditError::BadTransform(TransformError::NotFinite));
+    }
+    if at.x.abs() > MAX_COORD_MM || at.y.abs() > MAX_COORD_MM {
+        return Err(EditError::BadTransform(TransformError::OutOfRange));
+    }
     Ok(())
 }
 
@@ -816,17 +823,16 @@ fn transform_special(
             .iter_mut()
             .find(|s| s.id() == id)
             .ok_or_else(|| not_found("special object", id))?;
-        let new: Vec<MapPoint> = special
-            .points()
-            .into_iter()
-            .map(|p| {
-                let q = map(p);
-                MapPoint {
-                    x: round_mm(q.x),
-                    y: round_mm(q.y),
-                }
-            })
-            .collect();
+        // Check before rounding: `round_mm` multiplies by 1000 and would overflow to infinity.
+        let mut new: Vec<MapPoint> = Vec::new();
+        for p in special.points() {
+            let q = map(p);
+            check_inside(extent, &q)?;
+            new.push(MapPoint {
+                x: round_mm(q.x),
+                y: round_mm(q.y),
+            });
+        }
         for p in &new {
             check_inside(extent, p)?;
         }

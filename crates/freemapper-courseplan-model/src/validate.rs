@@ -15,6 +15,9 @@ use crate::{
 pub const MAX_CODE_CHARS: usize = 64;
 /// Longest course or class name and longest note, in characters.
 pub const MAX_NAME_CHARS: usize = 200;
+/// The most points one special object may hold. Generous: a realistic imported boundary has some
+/// thousands; the cap only stops a file that would exhaust memory.
+pub const MAX_SPECIAL_POINTS: usize = 200_000;
 
 /// Finds every inconsistency of the event, in file order. An empty list means the event is consistent.
 pub fn validate(event: &Event) -> Vec<ModelError> {
@@ -86,6 +89,15 @@ pub fn validate(event: &Event) -> Vec<ModelError> {
                 id: id.to_owned(),
                 kind,
                 needed,
+            });
+        }
+        if let Some((kind, _, have)) = shape(special)
+            && have > MAX_SPECIAL_POINTS
+        {
+            errors.push(ModelError::TooManyPoints {
+                id: id.to_owned(),
+                kind,
+                limit: MAX_SPECIAL_POINTS,
             });
         }
         if let SpecialObject::Text { text, size_mm, .. } = special

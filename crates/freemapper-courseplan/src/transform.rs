@@ -13,6 +13,9 @@ pub enum TransformError {
     /// A number is NaN or infinite.
     #[error("a number is not finite")]
     NotFinite,
+    /// A position would lie beyond the coordinate limit.
+    #[error("a position would lie more than 100000 mm from the origin")]
+    OutOfRange,
     /// A stretch factor is outside 0.01 to 100.
     #[error("a stretch factor must be between 0.01 and 100")]
     FactorOutOfRange,

@@ -14,4 +14,4 @@ mod validate;
 pub use gaps::*;
 pub use project_file::{ModelError, ProjectError, ProjectFile, write_atomic};
 pub use types::*;
-pub use validate::{MAX_CODE_CHARS, MAX_NAME_CHARS, validate};
+pub use validate::{MAX_CODE_CHARS, MAX_NAME_CHARS, MAX_SPECIAL_POINTS, validate};

@@ -47,6 +47,7 @@ error-model-too-few-points = { $kind } { $id } braucht mindestens { $needed ->
     [one] { $needed } Punkt
    *[other] { $needed } Punkte
 }
+error-model-too-many-points = { $kind } { $id } hat mehr als { $limit } Punkte
 error-model-bad-special = Das Sonderobjekt { $id } ist ungültig: { $reason }
 error-special-text-blank = der Text ist leer oder besteht nur aus Leerzeichen
 error-special-text-too-long = der Text ist länger als { $max } Zeichen
@@ -130,6 +131,7 @@ error-edit-bad-column-text = Der Text der Spalte F von { $code } darf höchstens
 error-edit-not-a-text = Das Sonderobjekt { $id } ist kein Text
 error-edit-nothing-to-change = Es gibt nichts zu ändern. Gib mindestens einen Wert an
 error-edit-no-extent = Das Sonderobjekt { $id } hat keine Ausdehnung; gib einen Drehpunkt an, um es zu drehen oder zu strecken
+error-transform-out-of-range = eine Position läge mehr als 100000 mm vom Ursprung entfernt
 error-transform-not-finite = eine Zahl ist nicht endlich
 error-transform-factor-out-of-range = ein Streckfaktor muss zwischen 0,01 und 100 liegen
 error-transform-no-change = beide Streckfaktoren sind 1, es würde sich nichts ändern

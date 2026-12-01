@@ -241,6 +241,21 @@ impl Localize for ModelError {
                     ("reason", v(special_text_reason(lang, reason))),
                 ],
             ),
+            ModelError::TooManyPoints { id, kind, limit } => {
+                let kind_id = match *kind {
+                    "out-of-bounds area" => "out-of-bounds",
+                    other => other,
+                };
+                text(
+                    lang,
+                    "error-model-too-many-points",
+                    &[
+                        ("kind", v(word(lang, "word-special", kind_id))),
+                        ("id", v(id)),
+                        ("limit", FluentValue::from(*limit)),
+                    ],
+                )
+            }
             ModelError::TooFewPoints { id, kind, needed } => {
                 // The words of `special add`, which name the out-of-bounds area without "area".
                 let kind_id = match *kind {
@@ -1032,6 +1047,7 @@ impl Localize for EditError {
                 match e {
                     TransformError::NotFinite => "error-transform-not-finite",
                     TransformError::FactorOutOfRange => "error-transform-factor-out-of-range",
+                    TransformError::OutOfRange => "error-transform-out-of-range",
                     TransformError::NoChange => "error-transform-no-change",
                     TransformError::AngleOutOfRange => "error-transform-angle-out-of-range",
                     TransformError::TextSizeOutOfRange => "error-transform-text-size-out-of-range",
@@ -2046,6 +2062,7 @@ mod tests {
             EditError::NoExtent { id: s("S1") },
             EditError::BadTransform(TransformError::NotFinite),
             EditError::BadTransform(TransformError::FactorOutOfRange),
+            EditError::BadTransform(TransformError::OutOfRange),
             EditError::BadTransform(TransformError::NoChange),
             EditError::BadTransform(TransformError::AngleOutOfRange),
             EditError::BadTransform(TransformError::TextSizeOutOfRange),

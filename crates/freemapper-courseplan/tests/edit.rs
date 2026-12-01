@@ -174,7 +174,7 @@ fn add_control_outside_map_is_refused() {
         ControlKind::Control,
     )
     .unwrap();
-    add_control(&mut e, None, pt(1e6, 0.0), None, ControlKind::Control).unwrap();
+    add_control(&mut e, None, pt(1e4, 0.0), None, ControlKind::Control).unwrap();
 }
 
 #[test]
@@ -1521,16 +1521,27 @@ fn set_leg_checks_the_extent_and_caps_the_bends() {
     assert_eq!(e, before);
     let fine = vec![pt(1.0, 1.0); MAX_BENDS];
     set_leg(&mut e, extent(), "A", LegStart::After(0), fine, false).unwrap();
-    // Without a known extent, only the count is checked.
+    // Without a known extent, the count and the coordinate limit are checked.
     set_leg(
         &mut e,
         None,
         "A",
         LegStart::Start,
-        vec![pt(1e9, 0.0)],
+        vec![pt(1e4, 0.0)],
         false,
     )
     .unwrap();
+    assert!(matches!(
+        set_leg(
+            &mut e,
+            None,
+            "A",
+            LegStart::Start,
+            vec![pt(1e9, 0.0)],
+            false
+        ),
+        Err(EditError::BadTransform(TransformError::OutOfRange))
+    ));
 }
 
 // ---- score courses (ADR 0067) -------------------------------------------------------------
@@ -3234,4 +3245,31 @@ fn special_course_lists_survive_a_transform() {
     stretch_special(&mut e, extent(), "B1", 1.5, 1.5, None).unwrap();
     let s = e.specials.iter().find(|s| s.id() == "B1").unwrap();
     assert_eq!(s.courses(), ["A".to_owned()]);
+}
+
+#[test]
+fn special_positions_beyond_the_coordinate_limit_are_refused_without_a_map_extent() {
+    let mut e = one_of_each_kind();
+    let before = e.clone();
+    for (dx, dy) in [(1e306, 0.0), (0.0, 2.0e5)] {
+        assert!(matches!(
+            move_special(&mut e, None, "B1", dx, dy),
+            Err(EditError::BadTransform(TransformError::OutOfRange))
+        ));
+    }
+    assert_eq!(e, before);
+    assert!(matches!(
+        add_special(
+            &mut e,
+            None,
+            SpecialObject::Water {
+                id: "far".to_owned(),
+                ppen_id: None,
+                map_mm: pt(1e9, 0.0),
+                courses: vec![],
+            }
+        ),
+        Err(EditError::BadTransform(TransformError::OutOfRange))
+    ));
+    assert_eq!(e, before);
 }

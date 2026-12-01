@@ -47,6 +47,7 @@ error-model-too-few-points = { $kind } { $id } needs at least { $needed ->
     [one] { $needed } point
    *[other] { $needed } points
 }
+error-model-too-many-points = { $kind } { $id } has more than { $limit } points
 error-model-bad-special = special object { $id } is not valid: { $reason }
 error-special-text-blank = the text is empty or blank
 error-special-text-too-long = the text is longer than { $max } characters
@@ -130,6 +131,7 @@ error-edit-bad-column-text = the text of column F of { $code } must be at most 2
 error-edit-not-a-text = special object { $id } is not a text
 error-edit-nothing-to-change = nothing to change; give at least one value
 error-edit-no-extent = special object { $id } has no extent; give a pivot to rotate or stretch it
+error-transform-out-of-range = a position would lie more than 100000 mm from the origin
 error-transform-not-finite = a number is not finite
 error-transform-factor-out-of-range = a stretch factor must be between 0.01 and 100
 error-transform-no-change = both stretch factors are 1, so nothing would change

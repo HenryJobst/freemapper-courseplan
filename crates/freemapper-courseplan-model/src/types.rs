@@ -283,6 +283,9 @@ pub enum SpecialObject {
 
 /// Longest text of a text special object, in characters.
 pub const TEXT_MAX_CHARS: usize = 200;
+/// The largest absolute coordinate, in map millimetres at map scale, that an edit accepts
+/// (100 m on the paper, far beyond any map sheet). It keeps a position finite and rounding safe.
+pub const MAX_COORD_MM: f64 = 100_000.0;
 /// Allowed font height of a text special object on the printed page, in millimetres.
 pub const TEXT_SIZE_MM: std::ops::RangeInclusive<f64> = 1.0..=50.0;
 

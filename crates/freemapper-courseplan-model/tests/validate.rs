@@ -670,3 +670,19 @@ fn points_and_min_points_per_kind() {
         assert_eq!(*s.points()[0], p(1.0), "{kind}");
     }
 }
+
+#[test]
+fn a_line_with_too_many_points_is_refused() {
+    let points = vec!["[1.0, 1.0]"; freemapper_courseplan_model::MAX_SPECIAL_POINTS + 1].join(",");
+    let e = event(&format!(
+        "\n[[specials]]\nkind = \"line\"\nid = \"L1\"\npoints = [{points}]\n"
+    ));
+    assert_eq!(
+        validate(&e),
+        vec![ModelError::TooManyPoints {
+            id: "L1".into(),
+            kind: "line",
+            limit: freemapper_courseplan_model::MAX_SPECIAL_POINTS
+        }]
+    );
+}

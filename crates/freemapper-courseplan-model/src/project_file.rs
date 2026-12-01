@@ -109,6 +109,13 @@ pub enum ModelError {
         kind: &'static str,
         needed: usize,
     },
+    /// `kind` as in `TooFewPoints`.
+    #[error("{kind} {id} has more than {limit} points")]
+    TooManyPoints {
+        id: String,
+        kind: &'static str,
+        limit: usize,
+    },
     #[error("event date {0} is not a date; write it as YYYY-MM-DD, without time or offset")]
     DateNotADate(String),
     /// `site` is a control code, `F1`-style finish id or `start` for the leg from the start.
