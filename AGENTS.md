@@ -10,7 +10,8 @@ the details.
 freemapper-courseplan sets courses on a finished map from OpenOrienteering Mapper (OOM, `.omap`): controls with
 code and control description, start, finish, classes, individual courses with bends and marked legs, control
 numbers placed behind the circle, and special objects (marked routes, forbidden routes, out-of-bounds and
-dangerous areas, first aid posts, water points). Score courses are also supported: controls with values (the code
+dangerous areas, first aid posts, water points, boundaries, lines, white-outs, texts), which can be moved, rotated
+and stretched. Score courses are also supported: controls with values (the code
 carries the value), a time limit, a penalty per minute over the limit and optional mandatory links. `check` tests the courses against a rule profile (built in:
 `wkb-2026`, overlay `nor-bb-2021`) and names the source of each finding. Courses go out as IOF XML 3.0 for result
 software and as Purple Pen events (`.ppen`), and a Purple Pen event can be taken over or merged back.
@@ -63,6 +64,14 @@ Tell the person these limits before you start:
   pass `--no-same-scale` or `same_scale: false`, which makes the Purple Pen export refuse courses that disagree. Leg
   gaps, like bends, belong to the named course only; the same leg in another course needs the same call. The editor
   draws finish circle gaps but has no handles for them (CLI and MCP only). `check` ignores gaps.
+- Special objects of the kinds text, line, boundary and white-out come from and go to Purple Pen, with limits. A text that
+  is new or changed in the project is not written to the `.ppen`, because freemapper-core v0.34.0 cannot write one; the
+  file keeps its old text and the export names the object in a note. Core's renderer ignores white-outs, so print and the
+  print preview do not whiten the map. A line you create gets Purple Pen's default look (the project keeps no colour or
+  width), and an imported line keeps its own when you change its points. Registration marks, optional crossing points,
+  temporary constructions, images and the descriptions special are only reported on import and stay untouched in the
+  file (ADR 0109). The editor moves a special object by dragging and rotates and stretches it by numbers about its
+  centre; it has no pivot field and disables both for an object of one point. The CLI and MCP take a pivot.
 - The IOF XML export has not been tried in OE, because nobody on the project has OE. The Purple Pen export opens in
   Purple Pen 4.0 (checked once by the author).
 - Purple Pen must be closed for the event before a `sync`, and opened again afterwards. Otherwise Purple Pen may
@@ -179,7 +188,7 @@ setting.
 
 If you can run commands on the person's computer (Claude Code, Codex and similar), use the command line. Each call
 is a blocking command, and you can chain a whole course into one shell call, so it takes few turns; through MCP
-every step is a tool turn that re-reads the whole context, and the schemas of about 59 tools sit in that context
+every step is a tool turn that re-reads the whole context, and the schemas of about 63 tools sit in that context
 as well. Use MCP only when you cannot run commands (see the next section).
 
 `freemapper-courseplan --help` lists the commands, `freemapper-courseplan <command> --help` their switches and
@@ -203,7 +212,7 @@ freemapper-courseplan check hall.courseplan.toml
 | `info <PROJECT>` | Summary of the project: counts, and per course controls, length and climb (a score course: controls, points, time limit). |
 | `list controls\|courses\|specials\|classes` | The details as a table; `--json` gives the MCP answer. |
 | `map extent`, `map near --at X,Y --radius MM` | Extent, scale and kind of the map; the map objects near a point (`--limit`, `--json`). |
-| `control`, `special`, `class`, `course` | Add, change and remove controls, special objects, classes and courses; `control describe` sets description symbols and the text of column F (`--f-text TEXT`, `--clear-f-text`), `special describe` does the same for a start (all six columns) or a finish (column C with the IOF 2024 ids 16.3, 16.1, 16.2); `course numbers` places the control numbers; `course gap NAME` sets circle gaps (`--control N`, `--finish`) or leg gaps (`--leg-after N`, `--leg-from-start`) from `--range A,B` (repeatable; circle in degrees clockwise from east, leg in map millimetres from the centre of the first control) or `--clear`, and circle gaps go to the courses at the same print scale unless `--no-same-scale` is given; `course add --kind score --time-limit N [--penalty N]` adds a score course. Positions are `--at X,Y` in map millimetres. |
+| `control`, `special`, `class`, `course` | Add, change and remove controls, special objects, classes and courses; `control describe` sets description symbols and the text of column F (`--f-text TEXT`, `--clear-f-text`), `special describe` does the same for a start (all six columns) or a finish (column C with the IOF 2024 ids 16.3, 16.1, 16.2); `special add --kind boundary|line|white-out|text` (`--point X,Y` per point; a text takes `--at`, `--text`, `--size-mm`), `special text ID --text TEXT --size-mm MM`, `special move ID --by DX,DY`, `special rotate ID --degrees D [--pivot X,Y]` and `special stretch ID (--factor F | --factor-x FX --factor-y FY) [--pivot X,Y]` (the last three take `--json`; a start or finish can be moved too); `course numbers` places the control numbers; `course gap NAME` sets circle gaps (`--control N`, `--finish`) or leg gaps (`--leg-after N`, `--leg-from-start`) from `--range A,B` (repeatable; circle in degrees clockwise from east, leg in map millimetres from the centre of the first control) or `--clear`, and circle gaps go to the courses at the same print scale unless `--no-same-scale` is given; `course add --kind score --time-limit N [--penalty N]` adds a score course. Positions are `--at X,Y` in map millimetres. |
 | `score controls`, `score value`, `score link add\|remove`, `score settings`, `score course set` | Edit score courses: controls as `31,42=2` (the code carries the value), the value of one control, mandatory links, the event's score settings (`--value-max`, `--good-pace`, `--very-good-pace`, `--good-band`, `--very-good-band`, `--band-tolerance`, `--mix-hard`, `--seed`, `--dead-end-max`, `--start-finish-max`, `--map-margin`), time limit and penalty (`--no-penalty` restores the default). Each takes `--json`. |
 | `score reject`, `score unreject` | `reject --at X,Y` leaves a candidate site out of every later `suggest` and `draft`; the position is stored in the project file (`rejected_sites`) and a site within 3 m counts as the same. `unreject --at X,Y` takes it back. Use them when the person says a site is wrong; never reject on your own. Each takes `--json`. |
 | `score suggest`, `score draft`, `score length` | `suggest` ranks control sites by route choice (`--limit`, `--min-distance MM`, `--course NAME` for the start and finish of a score course, `--start`, `--finish`) and writes nothing. `draft NAME --time-limit MIN` works out a set of controls with codes so that both runner profiles reach the target length bands, within a tolerance; it writes only with `--apply`, then creates the score course or replaces the controls of an existing one. `--link "X,Y;X,Y"` (repeatable) names two candidate positions to run one after the other. A draft that misses a band beyond the tolerance exits with 1 and names each miss and what would help; one near the target exits with 0 and names the deviation. `length NAME` analyses an existing course and changes nothing. Each takes `--json`. |
@@ -303,7 +312,11 @@ whole number.
 | `describe_control` | `code`, `c?` to `h?`, `f_text?`, `clear?` | Sets description symbols of columns C to H as IOF symbol ids, and the text of column F (`f_text`, at most 200 characters; an empty string clears it; not on a crossing point). |
 | `describe_special` | `id`, `c?` to `h?`, `f_text?`, `clear?` | Sets the description of a start (all six columns) or a finish (column C with the IOF 2024 ids 16.3, 16.1 or 16.2 only). |
 | `set_control_number` | `code`, `direction?`, `gap_mm?`, `clear?` | Central number placement: `direction` and `gap_mm` together, or `clear`. |
-| `add_special` | `kind`, `id`, `at?`, `points?`, `courses?` | `kind`: `start`, `finish`, `marked_route`, `out_of_bounds`, `forbidden_route`, `dangerous_area`, `first_aid`, `water`. Single points take `at`, the others `points`. |
+| `add_special` | `kind`, `id`, `at?`, `points?`, `courses?`, `text?`, `size_mm?` | `kind`: `start`, `finish`, `marked_route`, `out_of_bounds`, `forbidden_route`, `dangerous_area`, `first_aid`, `water`, `boundary`, `line`, `white_out`, `text`. Single points (and a text) take `at`, the others `points`; a text needs `text` (1 to 200 characters) and takes `size_mm` (1 to 50, default 3). |
+| `set_special_text` | `id`, `text?`, `size_mm?` | Changes the text or the font height of a text special object; give at least one. The `.ppen` export does not write a changed text yet. |
+| `move_special` | `id`, `dx`, `dy` | Moves a special object, a start or finish included, by `dx`, `dy` in map millimetres (y down). A result off the map is refused and changes nothing. |
+| `rotate_special` | `id`, `degrees`, `pivot?` | Rotates clockwise on the paper, -360 to 360, about `pivot` or the centre of the bounding box. An object of one point needs a pivot. A text turns its corner only. |
+| `stretch_special` | `id`, `factor?`, `factor_x?`, `factor_y?`, `pivot?` | Stretches by one factor or by `factor_x` and `factor_y` (0.01 to 100, not both 1) about `pivot` or the centre. A text's font height scales by the square root of `factor_x * factor_y`. |
 | `remove_special` | `id` | Removes a special object. |
 | `set_special_courses` | `id`, `courses?`, `all?` | Courses a special object belongs to; not for start and finish. |
 | `add_class` | `name`, `rule_category?`, `expected_starters?` | Adds a class. |

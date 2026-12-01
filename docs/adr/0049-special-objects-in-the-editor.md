@@ -1,7 +1,7 @@
 # 0049. Editor: special objects, no move operation, redraw
 
 Date: 2026-11-11
-Status: Accepted
+Status: Accepted. The decision "no move operation" is replaced by ADR 0109.
 
 ## Context
 Special objects (start, finish, first aid post, water point, marked route, forbidden route, out-of-bounds area,

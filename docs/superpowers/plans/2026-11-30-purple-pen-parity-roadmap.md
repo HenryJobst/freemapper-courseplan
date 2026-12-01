@@ -14,8 +14,8 @@ of an algorithm needs the BSD notice kept. Where the source gave no answer the i
 2. All orienteering forms: individual, score, team orienteering (Mannschafts-OL), relay with forking, and the
    mixed forms Purple Pen cannot do.
 3. **Everything is automatable.** Every function exists in the library, the CLI and the MCP server with the same
-   result (`--json` equals the MCP answer). The editor is a third surface, never the only one. Known break today:
-   the editor cannot move a special object (ADR 0049), and neither can CLI or MCP.
+   result (`--json` equals the MCP answer). The editor is a third surface, never the only one. The earlier break, that
+   no surface could move a special object (ADR 0049), is closed by ADR 0109.
 4. **Seamless with freemapper and freemapper-print.** One event, three programs: no export and import by file
    name, no scale or title kept equal by hand, no data lost on the way.
 5. Not goals: a copy of Purple Pen's user interface; editing the map (stays in OOM); print layout (stays in
@@ -93,12 +93,12 @@ description sheet, image, line, rectangle, ellipse (11 of 16). Plus: move/rotate
 
 | # | Gap | Size |
 |---|---|---|
-| B1 | Four more point/area kinds: boundary, registration mark, optional crossing point, temporary construction | S |
-| B2 | Text, line, rectangle, ellipse with colour, font, line kind | M |
-| B3 | White-out | S |
+| B1 | Four more point/area kinds: boundary, registration mark, optional crossing point, temporary construction | S. Boundary done (ADR 0109); registration mark, optional crossing point and temporary construction open (S3b, need core) |
+| B2 | Text, line, rectangle, ellipse with colour, font, line kind | M. Text (corner, size) and line (points; appearance kept from the base file) done (ADR 0109); colour, font, box width, line kind, rectangle and ellipse open; core cannot write a text yet |
+| B3 | White-out | S. Done as object and round trip (ADR 0109); the renderer of core ignores it, so print and preview do not whiten until core M4 |
 | B4 | Image | M |
 | B5 | Description sheet object (placement on the map) | M, ties to H |
-| B6 | Move, rotate, stretch every special object, in editor, CLI, MCP | S |
+| B6 | Move, rotate, stretch every special object, in editor, CLI, MCP | S. Done (ADR 0109); the editor rotates and stretches by number about the centre, with no handles |
 | B7 | Map issue point and map exchange as course items with flip (today a bend) | M |
 
 ### C. Course forms

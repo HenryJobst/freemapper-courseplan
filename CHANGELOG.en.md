@@ -6,6 +6,19 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+### Added
+
+- Four more kinds of special objects: boundary, line, white-out and text. The Purple Pen import takes them over (a white-out with several rings becomes one object per ring), the export writes boundaries, lines and white-outs, and `sync` merges their shape and, for a text, its content and size (`special/<id>/text`). You add them with `special add --kind boundary|line|white-out|text` (`--point X,Y` per point; a text takes `--at`, `--text` and `--size-mm`), change a text with `special text` and the MCP tool `set_special_text`, and draw them in the editor (signs B, L, WO, T; the text comes from fields in the panel). `check` is unchanged. The import note "special object skipped" is gone (ADR 0109).
+- Move, rotate and stretch for every special object, a start or finish included: `special move --by DX,DY`, `special rotate --degrees D` and `special stretch --factor F` (or `--factor-x` and `--factor-y`), each with `--pivot X,Y` and `--json`, and the MCP tools `move_special`, `rotate_special` and `stretch_special` (63 tools). Without a pivot the centre of the bounding box is used; an object of one point needs a pivot. A result outside the map is refused and changes nothing. In the editor you drag a selected object to move it (Esc cancels), and the properties have fields and buttons to rotate and stretch about the centre. The editor's "no move" rule of ADR 0049 is gone (ADR 0109).
+
+### Changed
+
+- freemapper-core moves to v0.34.0. Nothing in the program had to change for it.
+
+### Limits
+
+- A text that is new or changed in the project is not written to the `.ppen`, because core cannot write a text yet. The file keeps the text it has, and the export names the object in a note. Core's renderer ignores white-outs, so the print preview and freemapper-print do not whiten the map. A line you create gets Purple Pen's default look; an imported line keeps its colour and width when you move its points. Registration marks, optional crossing points, temporary constructions, images and the descriptions special still only appear as notes on import and stay untouched in the file.
+
 ## [0.19.0] - 2026-11-30
 
 ### Added
