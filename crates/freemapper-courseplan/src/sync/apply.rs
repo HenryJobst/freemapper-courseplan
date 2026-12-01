@@ -146,6 +146,14 @@ fn courses_mut(s: &mut SpecialObject) -> Option<&mut Vec<String>> {
     }
 }
 
+/// Takes the text and size of a text special object; another kind is left alone.
+fn set_text(s: &mut SpecialObject, new: &str, size_cm: i64) {
+    if let SpecialObject::Text { text, size_mm, .. } = s {
+        new.clone_into(text);
+        *size_mm = size_cm as f64 / 100.0;
+    }
+}
+
 fn set_points(s: &mut SpecialObject, points: &[(i64, i64)]) {
     let p = map_points(points);
     match s {
@@ -967,6 +975,14 @@ pub fn apply(
             (FieldKey::Control(id, field), theirs) => cx.set_control_field(id, field, theirs),
             (FieldKey::SpecialColumn(id, field), Some(FieldValue::Column(text))) => {
                 cx.set_special_column(id, field, text);
+            }
+            (FieldKey::SpecialText(id), Some(FieldValue::TextBox { text, size_cm })) => {
+                let Some(name) = cx.sp.get(id).cloned().flatten() else {
+                    continue;
+                };
+                if let Some(s) = cx.ev.specials.iter_mut().find(|s| s.id() == name) {
+                    set_text(s, text, *size_cm);
+                }
             }
             (FieldKey::Special(id), Some(FieldValue::Shape(points, courses))) => {
                 let Some(name) = cx.sp.get(id).cloned().flatten() else {

@@ -74,6 +74,8 @@ pub enum FieldKey {
     Control(usize, ControlField),
     /// The shape of a special object, a start or finish included.
     Special(usize),
+    /// The text and size of a text special object.
+    SpecialText(usize),
     /// One description column (`ControlField::Column`) or the text of column F (`ControlField::ColumnText`)
     /// of a start or finish.
     SpecialColumn(usize, ControlField),
@@ -96,6 +98,11 @@ pub enum FieldValue {
     Column(Option<String>),
     /// Points and the identities of the courses the object is limited to.
     Shape(Vec<(i64, i64)>, Vec<usize>),
+    /// The text of a text special object and its size in hundredths of a millimetre.
+    TextBox {
+        text: String,
+        size_cm: i64,
+    },
     Name(String),
     Stops(Vec<usize>),
     /// Bends and whether the leg is a marked route.
@@ -360,6 +367,15 @@ fn collect(side: &Side<'_>) -> BTreeMap<FieldKey, FieldValue> {
             if let Some(d) = s.description() {
                 description_fields(&mut out, d, |f| FieldKey::SpecialColumn(identity, f));
             }
+            if let SpecialObject::Text { text, size_mm, .. } = s {
+                out.insert(
+                    FieldKey::SpecialText(identity),
+                    FieldValue::TextBox {
+                        text: text.clone(),
+                        size_cm: (size_mm * 100.0).round() as i64,
+                    },
+                );
+            }
         }
     }
     for (i, c) in side.imp.courses.iter().enumerate() {
@@ -374,7 +390,9 @@ fn collect(side: &Side<'_>) -> BTreeMap<FieldKey, FieldValue> {
 fn owner(key: &FieldKey) -> Option<(ObjectKind, usize)> {
     match *key {
         FieldKey::Control(i, _) => Some((ObjectKind::Control, i)),
-        FieldKey::Special(i) | FieldKey::SpecialColumn(i, _) => Some((ObjectKind::Special, i)),
+        FieldKey::Special(i) | FieldKey::SpecialColumn(i, _) | FieldKey::SpecialText(i) => {
+            Some((ObjectKind::Special, i))
+        }
         FieldKey::Course(i, _) => Some((ObjectKind::Course, i)),
         FieldKey::Leg(..) | FieldKey::LegGaps(..) | FieldKey::Object(..) => None,
     }
