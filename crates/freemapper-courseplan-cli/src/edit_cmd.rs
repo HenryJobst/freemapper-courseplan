@@ -152,6 +152,44 @@ pub enum SpecialCmd {
         #[arg(long, value_name = "MM")]
         size_mm: Option<f64>,
     },
+    /// Move a special object
+    Move {
+        project: PathBuf,
+        id: String,
+        #[arg(long, value_name = "DX,DY", allow_hyphen_values = true)]
+        by: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Rotate a special object
+    Rotate {
+        project: PathBuf,
+        id: String,
+        #[arg(long, value_name = "DEGREES", allow_hyphen_values = true)]
+        degrees: String,
+        #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
+        pivot: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Stretch a special object
+    #[command(group(
+        ArgGroup::new("factors").required(true).multiple(true).args(["factor", "factor_x", "factor_y"])
+    ))]
+    Stretch {
+        project: PathBuf,
+        id: String,
+        #[arg(long, value_name = "F", allow_hyphen_values = true, conflicts_with_all = ["factor_x", "factor_y"])]
+        factor: Option<String>,
+        #[arg(long, value_name = "FX", allow_hyphen_values = true)]
+        factor_x: Option<String>,
+        #[arg(long, value_name = "FY", allow_hyphen_values = true)]
+        factor_y: Option<String>,
+        #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
+        pivot: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Remove a special object
     Remove { project: PathBuf, id: String },
     /// Set the description of a start or finish
@@ -985,6 +1023,84 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
                     ],
                 );
             }
+        }
+        SpecialCmd::Move {
+            project,
+            id,
+            by,
+            json,
+        } => {
+            let by = parse_point(lang, &by)?;
+            let value = crate::query_cmd::run_tool(
+                lang,
+                &project,
+                "move_special",
+                serde_json::json!({ "id": id, "dx": by.x, "dy": by.y }),
+            )?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            say(
+                lang,
+                "cli-edit-special-moved",
+                &[("id", v(id)), ("dx", v(fmt(by.x))), ("dy", v(fmt(by.y)))],
+            );
+        }
+        SpecialCmd::Rotate {
+            project,
+            id,
+            degrees,
+            pivot,
+            json,
+        } => {
+            let degrees = parse_number(lang, &degrees)?;
+            let mut args = serde_json::json!({ "id": id, "degrees": degrees });
+            if let Some(pivot) = pivot {
+                let pivot = parse_point(lang, &pivot)?;
+                args["pivot"] = serde_json::json!({ "x": pivot.x, "y": pivot.y });
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "rotate_special", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            say(
+                lang,
+                "cli-edit-special-rotated",
+                &[("id", v(id)), ("degrees", v(fmt(degrees)))],
+            );
+        }
+        SpecialCmd::Stretch {
+            project,
+            id,
+            factor,
+            factor_x,
+            factor_y,
+            pivot,
+            json,
+        } => {
+            let parse = |value: Option<String>| value.map(|f| parse_number(lang, &f)).transpose();
+            let factor = parse(factor)?;
+            let (fx, fy) = match factor {
+                Some(f) => (f, f),
+                None => (
+                    parse(factor_x)?.unwrap_or(1.0),
+                    parse(factor_y)?.unwrap_or(1.0),
+                ),
+            };
+            let mut args = serde_json::json!({ "id": id, "factor_x": fx, "factor_y": fy });
+            if let Some(pivot) = pivot {
+                let pivot = parse_point(lang, &pivot)?;
+                args["pivot"] = serde_json::json!({ "x": pivot.x, "y": pivot.y });
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "stretch_special", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            say(
+                lang,
+                "cli-edit-special-stretched",
+                &[("id", v(id)), ("fx", v(fmt(fx))), ("fy", v(fmt(fy)))],
+            );
         }
         SpecialCmd::Remove { project, id } => {
             let mut file = load(lang, &project)?;

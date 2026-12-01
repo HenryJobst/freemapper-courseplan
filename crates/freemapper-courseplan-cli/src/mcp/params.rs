@@ -347,6 +347,35 @@ pub(super) struct SetSpecialText {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(super) struct MoveSpecial {
+    pub(super) project: String,
+    pub(super) id: Name,
+    pub(super) dx: f64,
+    pub(super) dy: f64,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RotateSpecial {
+    pub(super) project: String,
+    pub(super) id: Name,
+    pub(super) degrees: f64,
+    pub(super) pivot: Option<Point>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct StretchSpecial {
+    pub(super) project: String,
+    pub(super) id: Name,
+    pub(super) factor: Option<f64>,
+    pub(super) factor_x: Option<f64>,
+    pub(super) factor_y: Option<f64>,
+    pub(super) pivot: Option<Point>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(super) struct RemoveSpecial {
     pub(super) project: String,
     pub(super) id: Name,

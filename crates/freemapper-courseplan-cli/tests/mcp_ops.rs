@@ -1022,3 +1022,110 @@ fn errors_for_the_new_kinds_are_german_in_a_german_server() {
     );
     assert!(text.contains("kein Text"), "{text}");
 }
+
+#[test]
+fn mcp_move_rotate_stretch_special() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    let (a, b) = (point(&extent, 0.5, 0.5), point(&extent, 0.6, 0.5));
+    session.ok(
+        "add_special",
+        json!({ "project": project, "kind": "line", "id": "L", "points": [a, b] }),
+    );
+    let x0 = a["x"].as_f64().unwrap();
+    let y0 = a["y"].as_f64().unwrap();
+    let x1 = b["x"].as_f64().unwrap();
+    let near = |v: &Value, want: f64| (v.as_f64().unwrap() - want).abs() < 0.0011;
+
+    let moved = session.ok(
+        "move_special",
+        json!({ "project": project, "id": "L", "dx": 1.0, "dy": -2.0 }),
+    );
+    assert_eq!(moved["id"], "L");
+    assert!(near(&moved["points"][0]["x"], x0 + 1.0), "{moved}");
+    assert!(near(&moved["points"][0]["y"], y0 - 2.0), "{moved}");
+
+    // a turn by 180 degrees about the box centre swaps the two ends
+    let turned = session.ok(
+        "rotate_special",
+        json!({ "project": project, "id": "L", "degrees": 180 }),
+    );
+    assert!(near(&turned["points"][0]["x"], x1 + 1.0), "{turned}");
+    assert!(near(&turned["points"][1]["x"], x0 + 1.0), "{turned}");
+
+    // twice as long, about the first end
+    let stretched = session.ok(
+        "stretch_special",
+        json!({ "project": project, "id": "L", "factor": 2.0,
+                "pivot": turned["points"][0] }),
+    );
+    let len = (stretched["points"][1]["x"].as_f64().unwrap()
+        - stretched["points"][0]["x"].as_f64().unwrap())
+    .abs();
+    assert!((len - 2.0 * (x1 - x0)).abs() < 0.002, "{stretched}");
+
+    let listed = session.ok("list_specials", json!({ "project": project }));
+    assert_eq!(listed["specials"][0]["points"], stretched["points"]);
+
+    // a text answers its size too
+    session.ok(
+        "add_special",
+        json!({ "project": project, "kind": "text", "id": "T", "at": a, "text": "hi" }),
+    );
+    let text = session.ok(
+        "stretch_special",
+        json!({ "project": project, "id": "T", "factor_x": 2.0, "factor_y": 2.0,
+                "pivot": a }),
+    );
+    assert_eq!(text["text"], "hi");
+    assert_eq!(text["size_mm"], 6.0);
+}
+
+#[test]
+fn mcp_transform_errors_are_localised() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    let a = point(&extent, 0.5, 0.5);
+    session.ok(
+        "add_special",
+        json!({ "project": project, "kind": "water", "id": "W", "at": a }),
+    );
+    let text = session.refused(
+        "rotate_special",
+        json!({ "project": project, "id": "W", "degrees": 10 }),
+    );
+    assert!(text.contains("pivot"), "{text}");
+    let text = session.refused(
+        "stretch_special",
+        json!({ "project": project, "id": "W", "factor": 1.0, "pivot": a }),
+    );
+    assert!(text.contains("nothing would change"), "{text}");
+    let text = session.refused(
+        "stretch_special",
+        json!({ "project": project, "id": "W", "factor": 2.0, "factor_x": 2.0, "pivot": a }),
+    );
+    assert!(text.contains("factor"), "{text}");
+    let text = session.refused(
+        "move_special",
+        json!({ "project": project, "id": "W", "dx": 1.0e6, "dy": 0.0 }),
+    );
+    assert!(text.contains("outside the map"), "{text}");
+    let text = session.refused(
+        "move_special",
+        json!({ "project": project, "id": "nope", "dx": 1.0, "dy": 0.0 }),
+    );
+    assert!(text.contains("nope"), "{text}");
+
+    let mut german = Session::spawn("de", &[]);
+    let (_dir, project, extent) = event(&mut german);
+    let a = point(&extent, 0.5, 0.5);
+    german.ok(
+        "add_special",
+        json!({ "project": project, "kind": "water", "id": "W", "at": a }),
+    );
+    let text = german.refused(
+        "rotate_special",
+        json!({ "project": project, "id": "W", "degrees": 10 }),
+    );
+    assert!(text.contains("Drehpunkt"), "{text}");
+}

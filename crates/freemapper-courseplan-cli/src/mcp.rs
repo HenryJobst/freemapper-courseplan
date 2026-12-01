@@ -1055,6 +1055,30 @@ impl CoursePlanServer {
         reply(self.set_special_text_op(req))
     }
 
+    #[tool(description = "Move a special object")]
+    async fn move_special(
+        &self,
+        Parameters(req): Parameters<MoveSpecial>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.move_special_op(req))
+    }
+
+    #[tool(description = "Rotate a special object")]
+    async fn rotate_special(
+        &self,
+        Parameters(req): Parameters<RotateSpecial>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.rotate_special_op(req))
+    }
+
+    #[tool(description = "Stretch a special object")]
+    async fn stretch_special(
+        &self,
+        Parameters(req): Parameters<StretchSpecial>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.stretch_special_op(req))
+    }
+
     #[tool(description = "Add a class")]
     async fn add_class(
         &self,
@@ -1797,6 +1821,69 @@ impl CoursePlanServer {
                 }
                 _ => json!({ "id": req.id.0 }),
             })
+        })
+    }
+
+    /// The answer of the three transforms: the id, the points now stored and, for a text, its
+    /// text and size.
+    fn transform_answer(file: &ProjectFile, id: &str) -> Value {
+        let Some(special) = file.event.specials.iter().find(|s| s.id() == id) else {
+            return json!({ "id": id });
+        };
+        let points: Vec<MapPoint> = special.points().into_iter().cloned().collect();
+        let mut answer = json!({ "id": id, "points": pts(&points) });
+        if let SpecialObject::Text { text, size_mm, .. } = special {
+            answer["text"] = json!(text);
+            answer["size_mm"] = json!(size_mm);
+        }
+        answer
+    }
+
+    fn move_special_op(&self, req: MoveSpecial) -> Answer {
+        self.edit(&req.project, |file| {
+            let extent = self.extent(file)?;
+            edit::move_special(&mut file.event, extent, &req.id.0, req.dx, req.dy)
+                .map_err(|e| self.refused(e))?;
+            Ok(Self::transform_answer(file, &req.id.0))
+        })
+    }
+
+    fn rotate_special_op(&self, req: RotateSpecial) -> Answer {
+        self.edit(&req.project, |file| {
+            let extent = self.extent(file)?;
+            edit::rotate_special(
+                &mut file.event,
+                extent,
+                &req.id.0,
+                req.degrees,
+                req.pivot.map(Point::map_point),
+            )
+            .map_err(|e| self.refused(e))?;
+            Ok(Self::transform_answer(file, &req.id.0))
+        })
+    }
+
+    fn stretch_special_op(&self, req: StretchSpecial) -> Answer {
+        self.edit(&req.project, |file| {
+            let (fx, fy) = match (req.factor, req.factor_x, req.factor_y) {
+                (Some(f), None, None) => (f, f),
+                (None, None, None) => {
+                    return Err(text(&self.lang, "mcp-error-stretch-factors", &[]));
+                }
+                (None, x, y) => (x.unwrap_or(1.0), y.unwrap_or(1.0)),
+                _ => return Err(text(&self.lang, "mcp-error-stretch-factors", &[])),
+            };
+            let extent = self.extent(file)?;
+            edit::stretch_special(
+                &mut file.event,
+                extent,
+                &req.id.0,
+                fx,
+                fy,
+                req.pivot.map(Point::map_point),
+            )
+            .map_err(|e| self.refused(e))?;
+            Ok(Self::transform_answer(file, &req.id.0))
         })
     }
 
@@ -2634,6 +2721,9 @@ impl CoursePlanServer {
 /// Tools the browser editor may run as operations: they edit the project and take only plain
 /// arguments besides the project.
 pub(crate) const EDITOR_TOOLS: &[&str] = &[
+    "move_special",
+    "rotate_special",
+    "stretch_special",
     "set_circle_gaps",
     "set_leg_gaps",
     "add_control",
@@ -2774,6 +2864,9 @@ impl CoursePlanServer {
             "remove_special" => run!(RemoveSpecial, remove_special_op),
             "set_special_courses" => run!(SetSpecialCourses, set_special_courses_op),
             "set_special_text" => run!(SetSpecialText, set_special_text_op),
+            "move_special" => run!(MoveSpecial, move_special_op),
+            "rotate_special" => run!(RotateSpecial, rotate_special_op),
+            "stretch_special" => run!(StretchSpecial, stretch_special_op),
             "add_class" => run!(AddClass, add_class_op),
             "set_class" => run!(SetClass, set_class_op),
             "remove_class" => run!(RemoveClass, remove_class_op),
@@ -3352,7 +3445,7 @@ mod tests {
         for lang in available() {
             let server = CoursePlanServer::new(lang.clone());
             let tools = server.tool_router.list_all();
-            assert_eq!(tools.len(), 60);
+            assert_eq!(tools.len(), 63);
             let mut seen = 0;
             for tool in &tools {
                 let id = format!("mcp-tool-{}", tool.name.replace('_', "-"));

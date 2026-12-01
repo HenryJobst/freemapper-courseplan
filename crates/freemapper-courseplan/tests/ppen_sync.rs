@@ -1843,3 +1843,35 @@ fn sync_moved_start_is_a_shape_change() {
     assert!((start_of(&project).x - start_of(&s.project).x - 2.0).abs() < 2e-3);
     assert!(ppen.is_none());
 }
+
+#[test]
+fn sync_takes_a_special_moved_in_purple_pen_after_a_local_rotation_elsewhere() {
+    use freemapper_courseplan::edit::rotate_special;
+    let s = specials_setup();
+    let theirs = purple_pen_saves(&s.base, |e| shift(special(e, "LINE1"), 1.5), false);
+    let mut ours = s.project.clone();
+    rotate_special(&mut ours, None, "WHITEOUT1", 90.0, None).unwrap();
+    let (project, ppen, _, report) = ready(s.run(&ours, &theirs, &[]));
+    assert!(report.conflicts.is_empty());
+    let mut want = s.project.clone();
+    shift(special(&mut want, "LINE1"), 1.5);
+    assert_eq!(
+        special_ref(&project, "LINE1").unwrap().points(),
+        special_ref(&want, "LINE1").unwrap().points()
+    );
+    assert_eq!(
+        special_ref(&project, "WHITEOUT1").unwrap().points(),
+        special_ref(&ours, "WHITEOUT1").unwrap().points()
+    );
+    // the rotation goes to the Purple Pen file, which keeps the moved line
+    let ppen = ppen.expect("the rotation goes to the Purple Pen file");
+    let back = import_ppen_as(ppen.as_bytes(), &s.map, s.kind).unwrap();
+    let line = back.specials.iter().find(|x| x.id() == "LINE1").unwrap();
+    for (a, b) in line
+        .points()
+        .iter()
+        .zip(special_ref(&want, "LINE1").unwrap().points())
+    {
+        assert!((a.x - b.x).abs() < 2e-3 && (a.y - b.y).abs() < 2e-3);
+    }
+}

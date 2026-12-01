@@ -2102,3 +2102,210 @@ fn cli_list_specials_json_shows_text_and_size() {
     let table = ok(dir.path(), &["list", "specials", p]);
     assert!(table.contains("T1") && table.contains("text"), "{table}");
 }
+
+// ---- special move, rotate, stretch (Task 11) ----
+
+fn add_boundary(d: &Path, p: &str, id: &str, points: &[&str]) {
+    let mut args = vec!["special", "add", p, "--kind", "boundary", "--id", id];
+    for point in points {
+        args.push("--point");
+        args.push(point);
+    }
+    ok(d, &args);
+}
+
+fn points_json(d: &Path, p: &str, id: &str) -> serde_json::Value {
+    let out = run(d, &["list", "specials", p, "--json"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let value: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+    value["specials"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == id)
+        .unwrap()["points"]
+        .clone()
+}
+
+#[test]
+fn cli_special_move_by() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    add_boundary(d, p, "B1", &["0,0", "10,5"]);
+    assert_eq!(
+        ok(d, &["special", "move", p, "B1", "--by", "3,2"]),
+        "moved special object B1 by 3,2"
+    );
+    assert_eq!(
+        points_json(d, p, "B1"),
+        serde_json::json!([{"x": 3.0, "y": 2.0}, {"x": 13.0, "y": 7.0}])
+    );
+}
+
+#[test]
+fn cli_special_move_negative_numbers_parse() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    add_boundary(d, p, "B1", &["0,0", "10,5"]);
+    ok(d, &["special", "move", p, "B1", "--by", "-3,-2.5"]);
+    assert_eq!(
+        points_json(d, p, "B1"),
+        serde_json::json!([{"x": -3.0, "y": -2.5}, {"x": 7.0, "y": 2.5}])
+    );
+}
+
+#[test]
+fn cli_special_rotate_with_and_without_pivot() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    add_boundary(d, p, "B1", &["0,0", "10,0"]);
+    assert_eq!(
+        ok(d, &["special", "rotate", p, "B1", "--degrees", "90"]),
+        "rotated special object B1 by 90 degrees"
+    );
+    // about the box centre (5, 0): east-west becomes north-south
+    assert_eq!(
+        points_json(d, p, "B1"),
+        serde_json::json!([{"x": 5.0, "y": -5.0}, {"x": 5.0, "y": 5.0}])
+    );
+    ok(
+        d,
+        &[
+            "special",
+            "rotate",
+            p,
+            "B1",
+            "--degrees",
+            "-90",
+            "--pivot",
+            "0,0",
+        ],
+    );
+    assert_eq!(
+        points_json(d, p, "B1"),
+        serde_json::json!([{"x": -5.0, "y": -5.0}, {"x": 5.0, "y": -5.0}])
+    );
+}
+
+#[test]
+fn cli_special_rotate_single_point_without_pivot_is_one_error_line() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    ok(
+        d,
+        &[
+            "special", "add", p, "--kind", "water", "--id", "W1", "--at", "1,1",
+        ],
+    );
+    let before = std::fs::read(&project).unwrap();
+    let out = run(d, &["special", "rotate", p, "W1", "--degrees", "45"]);
+    assert_eq!(out.status.code(), Some(1));
+    let err = stderr(&out);
+    assert_eq!(err.trim_end().lines().count(), 1, "{err}");
+    assert!(err.starts_with("error: ") && err.contains("pivot"), "{err}");
+    assert_eq!(std::fs::read(&project).unwrap(), before);
+}
+
+#[test]
+fn cli_special_stretch_factor_and_axes() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    add_boundary(d, p, "B1", &["10,0", "20,10"]);
+    assert_eq!(
+        ok(d, &["special", "stretch", p, "B1", "--factor", "2"]),
+        "stretched special object B1 by 2 x 2"
+    );
+    assert_eq!(
+        points_json(d, p, "B1"),
+        serde_json::json!([{"x": 5.0, "y": -5.0}, {"x": 25.0, "y": 15.0}])
+    );
+    ok(d, &["special", "stretch", p, "B1", "--factor-x", "0.5"]);
+    assert_eq!(
+        points_json(d, p, "B1"),
+        serde_json::json!([{"x": 10.0, "y": -5.0}, {"x": 20.0, "y": 15.0}])
+    );
+}
+
+#[test]
+fn cli_special_stretch_factor_with_axis_is_a_usage_error() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    add_boundary(d, p, "B1", &["10,0", "20,10"]);
+    for extra in [["--factor-x", "2"], ["--factor-y", "2"]] {
+        let out = run(
+            d,
+            &[
+                "special", "stretch", p, "B1", "--factor", "2", extra[0], extra[1],
+            ],
+        );
+        assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+    }
+    let out = run(d, &["special", "stretch", p, "B1"]);
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+}
+
+#[test]
+fn cli_special_move_outside_the_map_is_refused_and_the_file_is_unchanged() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    add_boundary(d, p, "B1", &["0,0", "10,5"]);
+    let before = std::fs::read(&project).unwrap();
+    let out = run(d, &["special", "move", p, "B1", "--by", "5000,0"]);
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    assert!(stderr(&out).contains("outside the map"), "{}", stderr(&out));
+    assert_eq!(std::fs::read(&project).unwrap(), before);
+}
+
+#[test]
+fn cli_special_transform_json_equals_the_mcp_answer() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    add_boundary(d, p, "B1", &["0,0", "10,0"]);
+    ok(
+        d,
+        &[
+            "special", "add", p, "--kind", "text", "--id", "T1", "--at", "1,1", "--text", "hi",
+        ],
+    );
+    let json = |args: &[&str]| -> serde_json::Value {
+        let out = run(d, args);
+        assert!(out.status.success(), "{}", stderr(&out));
+        serde_json::from_str(&stdout(&out)).unwrap()
+    };
+    assert_eq!(
+        json(&["special", "move", p, "B1", "--by", "1,1", "--json"]),
+        serde_json::json!({"ok": true, "id": "B1",
+            "points": [{"x": 1.0, "y": 1.0}, {"x": 11.0, "y": 1.0}]})
+    );
+    assert_eq!(
+        json(&[
+            "special", "stretch", p, "T1", "--factor", "4", "--pivot", "0,0", "--json"
+        ]),
+        serde_json::json!({"ok": true, "id": "T1", "points": [{"x": 4.0, "y": 4.0}],
+            "text": "hi", "size_mm": 12.0})
+    );
+    let out = json(&["special", "rotate", p, "B1", "--degrees", "180", "--json"]);
+    assert_eq!(out["id"], "B1");
+    assert_eq!(out["ok"], true);
+}
+
+#[test]
+fn cli_special_transform_help_is_localised() {
+    let (dir, _project) = project();
+    let d = dir.path();
+    for sub in ["move", "rotate", "stretch"] {
+        let de = stdout(&run_lang(d, "de", &["special", sub, "--help"]));
+        let en = stdout(&run_lang(d, "en", &["special", sub, "--help"]));
+        assert!(!de.contains("cli-help") && !de.contains("cli-arg"), "{de}");
+        assert!(!en.contains("cli-help") && !en.contains("cli-arg"), "{en}");
+        assert_ne!(de, en);
+    }
+}

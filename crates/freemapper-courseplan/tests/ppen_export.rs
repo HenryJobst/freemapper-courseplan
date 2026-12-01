@@ -1503,3 +1503,74 @@ fn export_after_text_edit_still_parses_with_read_ppen() {
     );
     assert!(back.specials.len() == 4);
 }
+
+// ---- move, rotate and stretch (S3a) ----
+
+use freemapper_courseplan::edit::{move_special, rotate_special};
+
+#[test]
+fn moved_special_is_written_to_the_file_and_moved_back_gives_the_base_bytes() {
+    let (file, map, mut event) = imported("specials.ppen");
+    move_special(&mut event, None, "BOUNDARY1", 3.0, 2.0).unwrap();
+    let out = export(&event, &map, &file, true);
+    assert_ne!(out.text.as_bytes(), file.as_slice());
+    let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+    let got = back
+        .specials
+        .iter()
+        .find(|s| s.id() == "BOUNDARY1")
+        .unwrap();
+    let want = special_mut(&mut event, "BOUNDARY1").points();
+    assert_eq!(got.points(), want);
+    move_special(&mut event, None, "BOUNDARY1", -3.0, -2.0).unwrap();
+    let again = export(&event, &map, &file, true);
+    assert_eq!(again.text.as_bytes(), file.as_slice());
+}
+
+#[test]
+fn rotated_white_out_is_written() {
+    let (file, map, mut event) = imported("specials.ppen");
+    rotate_special(&mut event, None, "WHITEOUT1", 90.0, None).unwrap();
+    let out = export(&event, &map, &file, true);
+    assert_eq!(
+        raw_kinds(&out.text),
+        ["boundary", "line", "white-out", "text"]
+    );
+    let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+    let got = back
+        .specials
+        .iter()
+        .find(|s| s.id() == "WHITEOUT1")
+        .unwrap();
+    let want = special_mut(&mut event, "WHITEOUT1").points();
+    assert_eq!(got.points(), want);
+}
+
+#[test]
+fn moved_start_writes_the_new_control_position() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    let start = event
+        .specials
+        .iter()
+        .find(|s| matches!(s, SpecialObject::Start { .. }))
+        .unwrap()
+        .id()
+        .to_owned();
+    let before = special_at(&event, &start).clone();
+    move_special(&mut event, None, &start, 4.0, -3.0).unwrap();
+    let out = export(&event, &map, &file, true);
+    let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+    let got = back
+        .specials
+        .iter()
+        .find(|s| matches!(s, SpecialObject::Start { .. }))
+        .unwrap();
+    near(
+        got.points()[0],
+        &MapPoint {
+            x: before.x + 4.0,
+            y: before.y - 3.0,
+        },
+        "start",
+    );
+}
