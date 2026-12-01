@@ -34,6 +34,8 @@ freemapper-core v0.34.0 already has the four kinds as `Special::Boundary`, `Line
 
 - A `.ppen` with a boundary, a line, a white-out or a text now makes a round trip through import, edit, export and sync. The registration mark and the other kinds of S3b arrive as notes and keep their bytes.
 - A text that is new or changed here does not reach the `.ppen` until core can write one. The export says so each time. The project keeps the text, and the editor and `list specials` show it.
+- Moving or stretching a text moves only its corner. As a text is not written to the `.ppen`, the move is not exported.
+- A position is at most 100000 mm (`MAX_COORD_MM`) from the origin, checked before rounding and also without a map extent; a special object holds at most 200000 points (`MAX_SPECIAL_POINTS`, `ModelError::TooManyPoints`).
 - A white-out does not whiten in the editor's print preview or in freemapper-print, because the renderer of core ignores it. The overlay of the editor draws it as a white fill.
 - A line created here has core's default look. The project does not model colour, width or dash.
 - An older program refuses a file with one of the new kinds, as it refuses any unknown `kind`.

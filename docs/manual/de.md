@@ -678,6 +678,10 @@ zusätzlich `boundary`, `line`, `white_out` und `text` (mit `text` und `size_mm`
 weiß gefüllt. Der Druck und die Druckvorschau machen die Karte darunter nicht weiß, weil das der Renderer von core noch
 nicht kann.
 
+Verschieben oder Strecken eines Textes bewegt nur seine Ecke. Ein Text wird nicht in die `.ppen` geschrieben, deshalb
+erreicht die Verschiebung einen Purple-Pen-Export nicht. Eine Position darf höchstens 100000 mm vom Ursprung entfernt
+liegen, und ein Objekt hat höchstens 200000 Punkte.
+
 ### Befunde
 
 Eine halbe Sekunde nach jeder Änderung führt der Editor dieselbe Prüfung aus wie `check` und zeigt das Ergebnis.

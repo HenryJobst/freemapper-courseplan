@@ -646,6 +646,9 @@ pivot. Both factors 1 is an error, because nothing would change. The assistant t
 and `text` (with `text` and `size_mm`). The editor shows a white-out filled white. Print and the print preview do not
 whiten the map below it, because core's renderer cannot do that yet.
 
+Moving or stretching a text moves only its corner. A text is not written to the `.ppen`, so the move does not reach a
+Purple Pen export. A position may lie at most 100000 mm from the origin, and one object holds at most 200000 points.
+
 ### Findings
 
 Half a second after each change the editor runs the same check as `check` and shows the result.
