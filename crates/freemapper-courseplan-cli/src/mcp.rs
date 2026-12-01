@@ -2773,6 +2773,7 @@ impl CoursePlanServer {
             "add_special" => run!(AddSpecial, add_special_op),
             "remove_special" => run!(RemoveSpecial, remove_special_op),
             "set_special_courses" => run!(SetSpecialCourses, set_special_courses_op),
+            "set_special_text" => run!(SetSpecialText, set_special_text_op),
             "add_class" => run!(AddClass, add_class_op),
             "set_class" => run!(SetClass, set_class_op),
             "remove_class" => run!(RemoveClass, remove_class_op),
