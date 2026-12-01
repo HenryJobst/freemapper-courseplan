@@ -791,6 +791,9 @@ pub fn set_special_courses(
     })
 }
 
+/// The font height of a new text special object when the caller gives none, in millimetres.
+pub const DEFAULT_TEXT_SIZE_MM: f64 = 3.0;
+
 /// Changes the text, the font height or both of a text special object. The size is rounded to
 /// 0.01 mm; the text and size rules of the model apply, and a refused change leaves the event as it was.
 pub fn set_special_text(

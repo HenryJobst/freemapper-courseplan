@@ -291,6 +291,10 @@ pub(super) enum SpecialKindArg {
     DangerousArea,
     FirstAid,
     Water,
+    Boundary,
+    Line,
+    WhiteOut,
+    Text,
 }
 
 impl SpecialKindArg {
@@ -304,13 +308,17 @@ impl SpecialKindArg {
             Self::DangerousArea => "word-special-dangerous-area",
             Self::FirstAid => "word-special-first-aid",
             Self::Water => "word-special-water",
+            Self::Boundary => "word-special-boundary",
+            Self::Line => "word-special-line",
+            Self::WhiteOut => "word-special-white-out",
+            Self::Text => "word-special-text",
         }
     }
 
     pub(super) fn is_point(self) -> bool {
         matches!(
             self,
-            Self::Start | Self::Finish | Self::FirstAid | Self::Water
+            Self::Start | Self::Finish | Self::FirstAid | Self::Water | Self::Text
         )
     }
 }
@@ -324,6 +332,17 @@ pub(super) struct AddSpecial {
     pub(super) at: Option<Point>,
     pub(super) points: Option<Vec<Point>>,
     pub(super) courses: Option<Vec<Name>>,
+    pub(super) text: Option<String>,
+    pub(super) size_mm: Option<f64>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SetSpecialText {
+    pub(super) project: String,
+    pub(super) id: Name,
+    pub(super) text: Option<String>,
+    pub(super) size_mm: Option<f64>,
 }
 
 #[derive(Deserialize, JsonSchema)]

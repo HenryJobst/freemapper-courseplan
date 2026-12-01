@@ -52,6 +52,8 @@ mod params;
 mod score;
 use params::*;
 
+use freemapper_courseplan::edit::DEFAULT_TEXT_SIZE_MM;
+
 /// Most features `map_features_near` returns, and the default.
 const LIMIT_DEFAULT: usize = 20;
 const LIMIT_MAX: usize = 200;
@@ -1045,6 +1047,14 @@ impl CoursePlanServer {
         reply(self.set_special_courses_op(req))
     }
 
+    #[tool(description = "Change the text or the size of a text special object")]
+    async fn set_special_text(
+        &self,
+        Parameters(req): Parameters<SetSpecialText>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.set_special_text_op(req))
+    }
+
     #[tool(description = "Add a class")]
     async fn add_class(
         &self,
@@ -1680,6 +1690,13 @@ impl CoursePlanServer {
             {
                 return Err(wrong("mcp-error-no-courses-for-kind"));
             }
+            let is_text = matches!(kind, SpecialKindArg::Text);
+            if is_text && req.text.is_none() {
+                return Err(wrong("mcp-error-text-needs-text"));
+            }
+            if !is_text && (req.text.is_some() || req.size_mm.is_some()) {
+                return Err(wrong("mcp-error-text-only-for-text"));
+            }
             let id = req.id.0.clone();
             let at = || {
                 req.at
@@ -1736,10 +1753,50 @@ impl CoursePlanServer {
                     polygon: points,
                     courses,
                 },
+                SpecialKindArg::Boundary => SpecialObject::Boundary {
+                    id,
+                    ppen_id: None,
+                    points,
+                    courses,
+                },
+                SpecialKindArg::Line => SpecialObject::Line {
+                    id,
+                    ppen_id: None,
+                    points,
+                    courses,
+                },
+                SpecialKindArg::WhiteOut => SpecialObject::WhiteOut {
+                    id,
+                    ppen_id: None,
+                    polygon: points,
+                    courses,
+                },
+                SpecialKindArg::Text => SpecialObject::Text {
+                    id,
+                    ppen_id: None,
+                    map_mm: at(),
+                    text: req.text.unwrap_or_default(),
+                    size_mm: req.size_mm.unwrap_or(DEFAULT_TEXT_SIZE_MM),
+                    courses,
+                },
             };
             let extent = self.extent(file)?;
             edit::add_special(&mut file.event, extent, special).map_err(|e| self.refused(e))?;
             Ok(json!({ "id": req.id.0 }))
+        })
+    }
+
+    fn set_special_text_op(&self, req: SetSpecialText) -> Answer {
+        self.edit(&req.project, |file| {
+            edit::set_special_text(&mut file.event, &req.id.0, req.text, req.size_mm)
+                .map_err(|e| self.refused(e))?;
+            let stored = file.event.specials.iter().find(|s| s.id() == req.id.0);
+            Ok(match stored {
+                Some(SpecialObject::Text { text, size_mm, .. }) => {
+                    json!({ "id": req.id.0, "text": text, "size_mm": size_mm })
+                }
+                _ => json!({ "id": req.id.0 }),
+            })
         })
     }
 
@@ -2589,6 +2646,7 @@ pub(crate) const EDITOR_TOOLS: &[&str] = &[
     "add_special",
     "remove_special",
     "set_special_courses",
+    "set_special_text",
     "add_class",
     "set_class",
     "remove_class",
@@ -3293,7 +3351,7 @@ mod tests {
         for lang in available() {
             let server = CoursePlanServer::new(lang.clone());
             let tools = server.tool_router.list_all();
-            assert_eq!(tools.len(), 59);
+            assert_eq!(tools.len(), 60);
             let mut seen = 0;
             for tool in &tools {
                 let id = format!("mcp-tool-{}", tool.name.replace('_', "-"));

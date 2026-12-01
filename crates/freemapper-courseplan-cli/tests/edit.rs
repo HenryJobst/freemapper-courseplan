@@ -1853,3 +1853,252 @@ fn cli_course_gap_gives_other_courses_the_same_ranges_unless_opted_out() {
         serde_json::json!([[10.0, 50.0]])
     );
 }
+
+#[test]
+fn cli_special_add_boundary() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    assert_eq!(
+        ok(
+            dir.path(),
+            &[
+                "special", "add", p, "--kind", "boundary", "--id", "B1", "--point", "1,1",
+                "--point", "5,5"
+            ]
+        ),
+        "added boundary B1 with 2 points"
+    );
+    let toml = std::fs::read_to_string(&project).unwrap();
+    assert!(toml.contains("kind = \"boundary\""), "{toml}");
+}
+
+#[test]
+fn cli_special_add_line_needs_two_points() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let before = std::fs::read(&project).unwrap();
+    let out = run(
+        dir.path(),
+        &[
+            "special", "add", p, "--kind", "line", "--id", "L1", "--point", "1,1",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    assert!(stderr(&out).starts_with("error: "), "{}", stderr(&out));
+    assert!(stderr(&out).contains("L1"), "{}", stderr(&out));
+    assert_eq!(std::fs::read(&project).unwrap(), before);
+    assert_eq!(
+        ok(
+            dir.path(),
+            &[
+                "special", "add", p, "--kind", "line", "--id", "L1", "--point", "1,1", "--point",
+                "2,2"
+            ]
+        ),
+        "added line L1 with 2 points"
+    );
+}
+
+#[test]
+fn cli_special_add_white_out() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let out = run(
+        dir.path(),
+        &[
+            "special",
+            "add",
+            p,
+            "--kind",
+            "white-out",
+            "--id",
+            "W1",
+            "--point",
+            "1,1",
+            "--point",
+            "2,2",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    assert_eq!(
+        ok(
+            dir.path(),
+            &[
+                "special",
+                "add",
+                p,
+                "--kind",
+                "white-out",
+                "--id",
+                "W1",
+                "--point",
+                "1,1",
+                "--point",
+                "5,1",
+                "--point",
+                "5,5"
+            ]
+        ),
+        "added white-out W1 with 3 points"
+    );
+    let toml = std::fs::read_to_string(&project).unwrap();
+    assert!(toml.contains("kind = \"white_out\""), "{toml}");
+}
+
+#[test]
+fn cli_special_add_text_needs_text() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let before = std::fs::read(&project).unwrap();
+    for args in [
+        vec![
+            "special", "add", p, "--kind", "text", "--id", "T1", "--at", "1,1",
+        ],
+        vec![
+            "special", "add", p, "--kind", "water", "--id", "W1", "--at", "1,1", "--text", "x",
+        ],
+        vec![
+            "special", "add", p, "--kind", "text", "--id", "T1", "--point", "1,1", "--text", "x",
+        ],
+        vec![
+            "special",
+            "add",
+            p,
+            "--kind",
+            "line",
+            "--id",
+            "L1",
+            "--point",
+            "1,1",
+            "--point",
+            "2,2",
+            "--size-mm",
+            "4",
+        ],
+    ] {
+        let out = run(dir.path(), &args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}: {}", stderr(&out));
+        assert!(stderr(&out).starts_with("error: "), "{}", stderr(&out));
+    }
+    assert_eq!(std::fs::read(&project).unwrap(), before);
+    assert_eq!(
+        ok(
+            dir.path(),
+            &[
+                "special",
+                "add",
+                p,
+                "--kind",
+                "text",
+                "--id",
+                "T1",
+                "--at",
+                "1,1",
+                "--text",
+                "Start here"
+            ]
+        ),
+        "added text T1 at 1,1"
+    );
+    let toml = std::fs::read_to_string(&project).unwrap();
+    assert!(
+        toml.contains("text = \"Start here\"") && toml.contains("size_mm = 3.0"),
+        "{toml}"
+    );
+    let out = run(
+        dir.path(),
+        &[
+            "special", "add", p, "--kind", "text", "--id", "T2", "--at", "1,1", "--text", " ",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+}
+
+#[test]
+fn cli_special_text_changes_text_and_size() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    ok(
+        dir.path(),
+        &[
+            "special", "add", p, "--kind", "text", "--id", "T1", "--at", "1,1", "--text", "old",
+        ],
+    );
+    assert_eq!(
+        ok(
+            dir.path(),
+            &[
+                "special",
+                "text",
+                p,
+                "T1",
+                "--text",
+                "new",
+                "--size-mm",
+                "4.5"
+            ]
+        ),
+        "special object T1: text \"new\", size 4.5 mm"
+    );
+    let json = ok(dir.path(), &["list", "specials", p, "--json"]);
+    assert!(json.contains("\"text\": \"new\""), "{json}");
+    let out = run(dir.path(), &["special", "text", p, "T1"]);
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+    let out = run(dir.path(), &["special", "text", p, "T1", "--size-mm", "99"]);
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+}
+
+#[test]
+fn cli_special_text_on_a_boundary_is_one_error_line() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    ok(
+        dir.path(),
+        &[
+            "special", "add", p, "--kind", "boundary", "--id", "B1", "--point", "1,1", "--point",
+            "2,2",
+        ],
+    );
+    let out = run(dir.path(), &["special", "text", p, "B1", "--text", "x"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(stderr(&out), "error: special object B1 is not a text\n");
+    let out = run_lang(
+        dir.path(),
+        "de",
+        &["special", "text", p, "B1", "--text", "x"],
+    );
+    assert_eq!(stderr(&out), "Fehler: Das Sonderobjekt B1 ist kein Text\n");
+}
+
+#[test]
+fn cli_list_specials_json_shows_text_and_size() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    ok(
+        dir.path(),
+        &[
+            "special",
+            "add",
+            p,
+            "--kind",
+            "text",
+            "--id",
+            "T1",
+            "--at",
+            "1,2",
+            "--text",
+            "Hi",
+            "--size-mm",
+            "5",
+        ],
+    );
+    let json: serde_json::Value =
+        serde_json::from_str(&ok(dir.path(), &["list", "specials", p, "--json"])).unwrap();
+    let t = &json["specials"][0];
+    assert_eq!(t["kind"], "text");
+    assert_eq!(t["text"], "Hi");
+    assert_eq!(t["size_mm"], 5.0);
+    assert_eq!(t["at"]["x"], 1.0);
+    let table = ok(dir.path(), &["list", "specials", p]);
+    assert!(table.contains("T1") && table.contains("text"), "{table}");
+}
