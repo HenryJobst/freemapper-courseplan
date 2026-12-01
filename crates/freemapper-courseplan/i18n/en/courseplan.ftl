@@ -129,6 +129,12 @@ error-edit-no-description = { $id } is not a start or finish, so it has no descr
 error-edit-bad-column-text = the text of column F of { $code } must be at most 200 characters, without line breaks or tabs; a crossing point and a finish take no text
 error-edit-not-a-text = special object { $id } is not a text
 error-edit-nothing-to-change = nothing to change; give at least one value
+error-edit-no-extent = special object { $id } has no extent; give a pivot to rotate or stretch it
+error-transform-not-finite = a number is not finite
+error-transform-factor-out-of-range = a stretch factor must be between 0.01 and 100
+error-transform-no-change = both stretch factors are 1, so nothing would change
+error-transform-angle-out-of-range = the angle must be between -360 and 360 degrees
+error-transform-text-size-out-of-range = the text would get a size outside 1 to 50 mm
 
 ## Reading OOM maps (OmapError)
 

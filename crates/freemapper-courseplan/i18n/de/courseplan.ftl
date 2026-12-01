@@ -129,6 +129,12 @@ error-edit-no-description = { $id } ist weder Start noch Ziel und hat deshalb ke
 error-edit-bad-column-text = Der Text der Spalte F von { $code } darf höchstens 200 Zeichen lang sein und keine Zeilenumbrüche oder Tabulatoren enthalten; ein Übergangspunkt und ein Ziel nehmen keinen Text
 error-edit-not-a-text = Das Sonderobjekt { $id } ist kein Text
 error-edit-nothing-to-change = Es gibt nichts zu ändern. Gib mindestens einen Wert an
+error-edit-no-extent = Das Sonderobjekt { $id } hat keine Ausdehnung; gib einen Drehpunkt an, um es zu drehen oder zu strecken
+error-transform-not-finite = eine Zahl ist nicht endlich
+error-transform-factor-out-of-range = ein Streckfaktor muss zwischen 0,01 und 100 liegen
+error-transform-no-change = beide Streckfaktoren sind 1, es würde sich nichts ändern
+error-transform-angle-out-of-range = der Winkel muss zwischen -360 und 360 Grad liegen
+error-transform-text-size-out-of-range = die Textgröße läge außerhalb von 1 bis 50 mm
 
 ## OOM-Karten lesen (OmapError)
 

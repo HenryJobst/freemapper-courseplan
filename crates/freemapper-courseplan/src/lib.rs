@@ -23,6 +23,7 @@ pub mod rules;
 pub mod score;
 pub mod sync;
 pub mod text;
+pub mod transform;
 
 #[cfg(test)]
 mod contract;

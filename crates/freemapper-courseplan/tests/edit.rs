@@ -4,6 +4,7 @@
 
 use freemapper_courseplan::check::Place;
 use freemapper_courseplan::edit::*;
+use freemapper_courseplan::transform::TransformError;
 use freemapper_courseplan_model::{
     AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
     Course, CourseControl, CourseKind, Event, EventMeta, FORMAT_VERSION, GapError, LegGap, LegRef,
@@ -2885,4 +2886,352 @@ fn remove_special_removes_a_new_kind() {
     .unwrap();
     remove_special(&mut e, "W1").unwrap();
     assert!(e.specials.iter().all(|s| s.id() != "W1"));
+}
+
+// ---- move, rotate, stretch (Task 10) ----
+
+fn points_of(event: &Event, id: &str) -> Vec<(f64, f64)> {
+    event
+        .specials
+        .iter()
+        .find(|s| s.id() == id)
+        .unwrap()
+        .points()
+        .iter()
+        .map(|p| (p.x, p.y))
+        .collect()
+}
+
+fn one_of_each_kind() -> Event {
+    let mut e = event();
+    let tri = || vec![pt(0.0, 0.0), pt(10.0, 0.0), pt(10.0, 8.0)];
+    let path = || vec![pt(0.0, 0.0), pt(10.0, 4.0)];
+    let more = vec![
+        SpecialObject::MarkedRoute {
+            id: "MR1".into(),
+            ppen_id: None,
+            points: path(),
+            courses: vec![],
+        },
+        SpecialObject::OutOfBoundsArea {
+            id: "OOB1".into(),
+            ppen_id: None,
+            polygon: tri(),
+            courses: vec![],
+        },
+        SpecialObject::ForbiddenRoute {
+            id: "FR1".into(),
+            ppen_id: None,
+            points: path(),
+            courses: vec![],
+        },
+        SpecialObject::DangerousArea {
+            id: "DA1".into(),
+            ppen_id: None,
+            polygon: tri(),
+            courses: vec![],
+        },
+        SpecialObject::FirstAid {
+            id: "FA1".into(),
+            ppen_id: None,
+            map_mm: pt(3.0, 3.0),
+            courses: vec![],
+        },
+        SpecialObject::Water {
+            id: "W1".into(),
+            ppen_id: None,
+            map_mm: pt(4.0, 4.0),
+            courses: vec![],
+        },
+        boundary("B1", path()),
+        line("L1", path()),
+        white_out("WO1", tri()),
+        text_special("T1", "x", 3.0, pt(5.0, 5.0)),
+    ];
+    for s in more {
+        add_special(&mut e, extent(), s).unwrap();
+    }
+    e
+}
+
+#[test]
+fn move_special_moves_every_point_of_each_kind() {
+    let mut e = one_of_each_kind();
+    let ids: Vec<String> = e.specials.iter().map(|s| s.id().to_owned()).collect();
+    assert_eq!(ids.len(), 12);
+    for id in &ids {
+        let before = points_of(&e, id);
+        move_special(&mut e, extent(), id, 2.5, -1.25).unwrap();
+        let after = points_of(&e, id);
+        assert_eq!(before.len(), after.len(), "{id}");
+        for (b, a) in before.iter().zip(&after) {
+            assert_eq!((b.0 + 2.5, b.1 - 1.25), *a, "{id}");
+        }
+    }
+}
+
+#[test]
+fn move_and_move_back_restores_the_coordinates_exactly() {
+    let mut e = one_of_each_kind();
+    add_special(
+        &mut e,
+        extent(),
+        line("L2", vec![pt(1.234, 2.345), pt(7.891, 3.003)]),
+    )
+    .unwrap();
+    let before = points_of(&e, "L2");
+    move_special(&mut e, extent(), "L2", 0.1, 0.2).unwrap();
+    move_special(&mut e, extent(), "L2", -0.1, -0.2).unwrap();
+    assert_eq!(points_of(&e, "L2"), before);
+}
+
+#[test]
+fn move_outside_the_map_is_refused_and_leaves_the_event_unchanged() {
+    let mut e = one_of_each_kind();
+    let before = e.clone();
+    assert!(matches!(
+        move_special(&mut e, extent(), "OOB1", 95.0, 0.0),
+        Err(EditError::OutsideMap { .. })
+    ));
+    assert_eq!(e, before);
+}
+
+#[test]
+fn move_special_with_nan_is_refused() {
+    let mut e = one_of_each_kind();
+    let before = e.clone();
+    for (dx, dy) in [(f64::NAN, 0.0), (0.0, f64::INFINITY)] {
+        assert!(matches!(
+            move_special(&mut e, extent(), "B1", dx, dy),
+            Err(EditError::BadTransform(TransformError::NotFinite))
+        ));
+    }
+    assert_eq!(e, before);
+}
+
+#[test]
+fn move_special_unknown_id_is_not_found() {
+    let mut e = event();
+    assert!(matches!(
+        move_special(&mut e, extent(), "nope", 1.0, 1.0),
+        Err(EditError::NotFound { .. })
+    ));
+}
+
+#[test]
+fn rotate_polygon_about_its_centre_keeps_the_centre() {
+    let mut e = event();
+    add_special(
+        &mut e,
+        extent(),
+        white_out(
+            "WO1",
+            vec![pt(0.0, 0.0), pt(10.0, 0.0), pt(10.0, 4.0), pt(0.0, 4.0)],
+        ),
+    )
+    .unwrap();
+    rotate_special(&mut e, extent(), "WO1", 90.0, None).unwrap();
+    let pts = points_of(&e, "WO1");
+    // the box centre (5, 2) stays; the 10 x 4 rectangle becomes 4 x 10
+    assert_eq!(pts[0], (7.0, -3.0));
+    assert_eq!(pts[2], (3.0, 7.0));
+    let xs: Vec<f64> = pts.iter().map(|p| p.0).collect();
+    let ys: Vec<f64> = pts.iter().map(|p| p.1).collect();
+    let cx = (xs.iter().cloned().fold(f64::MAX, f64::min)
+        + xs.iter().cloned().fold(f64::MIN, f64::max))
+        / 2.0;
+    let cy = (ys.iter().cloned().fold(f64::MAX, f64::min)
+        + ys.iter().cloned().fold(f64::MIN, f64::max))
+        / 2.0;
+    assert_eq!((cx, cy), (5.0, 2.0));
+}
+
+#[test]
+fn rotate_with_pivot_moves_a_single_point() {
+    let mut e = event();
+    rotate_special(&mut e, extent(), "F1", 90.0, Some(pt(0.0, 0.0))).unwrap();
+    assert_eq!(points_of(&e, "F1"), vec![(-1.0, 1.0)]);
+}
+
+#[test]
+fn rotate_single_point_without_pivot_is_refused_no_extent() {
+    let mut e = event();
+    let before = e.clone();
+    assert!(matches!(
+        rotate_special(&mut e, extent(), "F1", 90.0, None),
+        Err(EditError::NoExtent { .. })
+    ));
+    assert!(matches!(
+        stretch_special(&mut e, extent(), "F1", 2.0, 2.0, None),
+        Err(EditError::NoExtent { .. })
+    ));
+    assert_eq!(e, before);
+}
+
+#[test]
+fn rotate_text_moves_the_corner_and_keeps_text_and_size() {
+    let mut e = event();
+    add_special(
+        &mut e,
+        extent(),
+        text_special("T1", "hi", 3.0, pt(10.0, 0.0)),
+    )
+    .unwrap();
+    rotate_special(&mut e, extent(), "T1", 90.0, Some(pt(0.0, 0.0))).unwrap();
+    assert_eq!(points_of(&e, "T1"), vec![(0.0, 10.0)]);
+    assert_eq!(text_of(&e, "T1"), ("hi".to_owned(), 3.0));
+}
+
+#[test]
+fn rotate_out_of_map_is_refused() {
+    let mut e = event();
+    add_special(
+        &mut e,
+        extent(),
+        line("L1", vec![pt(0.0, 0.0), pt(90.0, 0.0)]),
+    )
+    .unwrap();
+    let before = e.clone();
+    assert!(matches!(
+        rotate_special(&mut e, extent(), "L1", 90.0, Some(pt(0.0, 0.0))),
+        Err(EditError::OutsideMap { .. })
+    ));
+    assert_eq!(e, before);
+    // the pivot itself must lie on the map
+    assert!(matches!(
+        rotate_special(&mut e, extent(), "L1", 10.0, Some(pt(500.0, 0.0))),
+        Err(EditError::OutsideMap { .. })
+    ));
+}
+
+#[test]
+fn rotate_by_more_than_360_is_refused() {
+    let mut e = one_of_each_kind();
+    assert!(matches!(
+        rotate_special(&mut e, extent(), "L1", 361.0, None),
+        Err(EditError::BadTransform(TransformError::AngleOutOfRange))
+    ));
+    assert!(matches!(
+        rotate_special(&mut e, extent(), "L1", f64::NAN, None),
+        Err(EditError::BadTransform(TransformError::NotFinite))
+    ));
+}
+
+#[test]
+fn stretch_line_about_its_centre_doubles_its_length() {
+    let mut e = event();
+    add_special(
+        &mut e,
+        extent(),
+        line("L1", vec![pt(10.0, 0.0), pt(20.0, 0.0)]),
+    )
+    .unwrap();
+    stretch_special(&mut e, extent(), "L1", 2.0, 2.0, None).unwrap();
+    assert_eq!(points_of(&e, "L1"), vec![(5.0, 0.0), (25.0, 0.0)]);
+}
+
+#[test]
+fn stretch_x_only_changes_x() {
+    let mut e = event();
+    add_special(
+        &mut e,
+        extent(),
+        line("L1", vec![pt(10.0, 0.0), pt(20.0, 10.0)]),
+    )
+    .unwrap();
+    stretch_special(&mut e, extent(), "L1", 2.0, 1.0, None).unwrap();
+    assert_eq!(points_of(&e, "L1"), vec![(5.0, 0.0), (25.0, 10.0)]);
+}
+
+#[test]
+fn stretch_by_one_is_refused_no_change() {
+    let mut e = one_of_each_kind();
+    assert!(matches!(
+        stretch_special(&mut e, extent(), "L1", 1.0, 1.0, None),
+        Err(EditError::BadTransform(TransformError::NoChange))
+    ));
+}
+
+#[test]
+fn stretch_by_zero_or_negative_is_refused() {
+    let mut e = one_of_each_kind();
+    let before = e.clone();
+    for (fx, fy) in [(0.0, 1.0), (-1.0, 2.0), (2.0, 0.001), (101.0, 1.0)] {
+        assert!(
+            matches!(
+                stretch_special(&mut e, extent(), "L1", fx, fy, None),
+                Err(EditError::BadTransform(TransformError::FactorOutOfRange))
+            ),
+            "{fx} {fy}"
+        );
+    }
+    assert!(matches!(
+        stretch_special(&mut e, extent(), "L1", f64::NAN, 1.0, None),
+        Err(EditError::BadTransform(TransformError::NotFinite))
+    ));
+    assert_eq!(e, before);
+}
+
+#[test]
+fn stretch_text_scales_the_size_by_the_geometric_mean() {
+    let mut e = event();
+    add_special(
+        &mut e,
+        extent(),
+        text_special("T1", "hi", 3.0, pt(10.0, 0.0)),
+    )
+    .unwrap();
+    stretch_special(&mut e, extent(), "T1", 4.0, 1.0, Some(pt(0.0, 0.0))).unwrap();
+    assert_eq!(points_of(&e, "T1"), vec![(40.0, 0.0)]);
+    assert_eq!(text_of(&e, "T1"), ("hi".to_owned(), 6.0));
+}
+
+#[test]
+fn stretch_text_beyond_the_size_range_is_refused() {
+    let mut e = event();
+    add_special(
+        &mut e,
+        extent(),
+        text_special("T1", "hi", 3.0, pt(1.0, 1.0)),
+    )
+    .unwrap();
+    let before = e.clone();
+    assert!(matches!(
+        stretch_special(&mut e, extent(), "T1", 0.1, 0.1, Some(pt(0.0, 0.0))),
+        Err(EditError::BadTransform(TransformError::TextSizeOutOfRange))
+    ));
+    assert_eq!(e, before);
+}
+
+#[test]
+fn moved_start_keeps_courses_valid_and_keeps_bends() {
+    let mut e = event();
+    {
+        let c = e.courses.iter_mut().find(|c| c.name == "A").unwrap();
+        c.start_bends = vec![pt(2.0, 2.0)];
+        c.start_taped = true;
+    }
+    move_special(&mut e, extent(), "S1", 5.0, 5.0).unwrap();
+    assert_eq!(points_of(&e, "S1"), vec![(5.0, 5.0)]);
+    let c = e.courses.iter().find(|c| c.name == "A").unwrap();
+    assert_eq!(c.start, "S1");
+    assert_eq!(c.start_bends, vec![pt(2.0, 2.0)]);
+    assert!(c.start_taped);
+}
+
+#[test]
+fn special_course_lists_survive_a_transform() {
+    let mut e = event();
+    add_special(
+        &mut e,
+        extent(),
+        boundary("B1", vec![pt(0.0, 0.0), pt(10.0, 5.0)]),
+    )
+    .unwrap();
+    set_special_courses(&mut e, "B1", vec!["A".to_owned()]).unwrap();
+    move_special(&mut e, extent(), "B1", 1.0, 1.0).unwrap();
+    rotate_special(&mut e, extent(), "B1", 30.0, None).unwrap();
+    stretch_special(&mut e, extent(), "B1", 1.5, 1.5, None).unwrap();
+    let s = e.specials.iter().find(|s| s.id() == "B1").unwrap();
+    assert_eq!(s.courses(), ["A".to_owned()]);
 }

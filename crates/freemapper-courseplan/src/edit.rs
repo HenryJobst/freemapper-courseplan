@@ -22,6 +22,9 @@ pub use score::{
 
 use crate::check::{Place, check_of};
 use crate::rules::{RuleSet, RulesError, load_rule_set};
+use crate::transform::{
+    ANGLE_RANGE, FACTOR_RANGE, TransformError, bbox_centre, rotate_point, round_mm, scale_point,
+};
 
 /// Why an edit was refused.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -117,6 +120,12 @@ pub enum EditError {
     /// A change that names nothing to change.
     #[error("nothing to change; give at least one value")]
     NothingToChange,
+    /// The object has no extent (one point), so rotating or stretching it needs a pivot.
+    #[error("special object {id} has no extent; give a pivot to rotate or stretch it")]
+    NoExtent { id: String },
+    /// The numbers of a move, rotation or stretch are not usable.
+    #[error("{0}")]
+    BadTransform(TransformError),
     /// The rule is not active in the event's rule profile and overlays.
     #[error("rule {rule} is not an active rule of rule profile {profile}")]
     UnknownRule { rule: String, profile: String },
@@ -789,6 +798,166 @@ pub fn set_special_courses(
         *list = courses;
         Ok(())
     })
+}
+
+/// Applies `map` to every point of the special object `id`. All new points are rounded to 0.001 mm
+/// and checked against the map; `text_size` gives a text its new font height. Nothing changes when
+/// any point or the size is refused.
+fn transform_special(
+    event: &mut Event,
+    extent: &Option<(MapPoint, MapPoint)>,
+    id: &str,
+    map: impl Fn(&MapPoint) -> MapPoint,
+    text_size: Option<f64>,
+) -> Result<(), EditError> {
+    apply(event, |e| {
+        let special = e
+            .specials
+            .iter_mut()
+            .find(|s| s.id() == id)
+            .ok_or_else(|| not_found("special object", id))?;
+        let new: Vec<MapPoint> = special
+            .points()
+            .into_iter()
+            .map(|p| {
+                let q = map(p);
+                MapPoint {
+                    x: round_mm(q.x),
+                    y: round_mm(q.y),
+                }
+            })
+            .collect();
+        for p in &new {
+            check_inside(extent, p)?;
+        }
+        for (slot, p) in special.points_mut().into_iter().zip(new) {
+            *slot = p;
+        }
+        if let (Some(size), SpecialObject::Text { size_mm, .. }) = (text_size, &mut *special) {
+            let size = (size * 100.0).round() / 100.0;
+            if !freemapper_courseplan_model::TEXT_SIZE_MM.contains(&size) {
+                return Err(EditError::BadTransform(TransformError::TextSizeOutOfRange));
+            }
+            *size_mm = size;
+        }
+        Ok(())
+    })
+}
+
+fn all_finite(values: &[f64]) -> Result<(), EditError> {
+    if values.iter().all(|v| v.is_finite()) {
+        Ok(())
+    } else {
+        Err(EditError::BadTransform(TransformError::NotFinite))
+    }
+}
+
+/// The pivot of a rotation or stretch: the given one (which must lie on the map) or the centre of
+/// the bounding box, which a single point does not have.
+fn pivot_of(
+    event: &Event,
+    extent: &Option<(MapPoint, MapPoint)>,
+    id: &str,
+    pivot: Option<MapPoint>,
+) -> Result<MapPoint, EditError> {
+    let special = event
+        .specials
+        .iter()
+        .find(|s| s.id() == id)
+        .ok_or_else(|| not_found("special object", id))?;
+    match pivot {
+        Some(p) => {
+            all_finite(&[p.x, p.y])?;
+            check_inside(extent, &p)?;
+            Ok(p)
+        }
+        None => {
+            let points = special.points();
+            let spread = points
+                .iter()
+                .any(|p| p.x != points[0].x || p.y != points[0].y);
+            match bbox_centre(&points) {
+                Some(c) if spread => Ok(c),
+                _ => Err(EditError::NoExtent { id: id.to_owned() }),
+            }
+        }
+    }
+}
+
+/// Moves every point of a special object by `(dx, dy)` map millimetres (y down). A result outside
+/// the map is refused and the event stays as it was.
+pub fn move_special(
+    event: &mut Event,
+    extent: Option<(MapPoint, MapPoint)>,
+    id: &str,
+    dx: f64,
+    dy: f64,
+) -> Result<(), EditError> {
+    all_finite(&[dx, dy])?;
+    transform_special(
+        event,
+        &extent,
+        id,
+        |p| MapPoint {
+            x: p.x + dx,
+            y: p.y + dy,
+        },
+        None,
+    )
+}
+
+/// Rotates a special object by `degrees` clockwise on the paper about `pivot`, or about the centre
+/// of its bounding box. A text moves its corner only; its lettering stays horizontal.
+pub fn rotate_special(
+    event: &mut Event,
+    extent: Option<(MapPoint, MapPoint)>,
+    id: &str,
+    degrees: f64,
+    pivot: Option<MapPoint>,
+) -> Result<(), EditError> {
+    all_finite(&[degrees])?;
+    if !ANGLE_RANGE.contains(&degrees) {
+        return Err(EditError::BadTransform(TransformError::AngleOutOfRange));
+    }
+    let pivot = pivot_of(event, &extent, id, pivot)?;
+    transform_special(
+        event,
+        &extent,
+        id,
+        |p| rotate_point(p.clone(), pivot.clone(), degrees),
+        None,
+    )
+}
+
+/// Stretches a special object by `fx` and `fy` about `pivot`, or about the centre of its bounding
+/// box. A text gets the font height times the square root of `fx * fy`.
+pub fn stretch_special(
+    event: &mut Event,
+    extent: Option<(MapPoint, MapPoint)>,
+    id: &str,
+    fx: f64,
+    fy: f64,
+    pivot: Option<MapPoint>,
+) -> Result<(), EditError> {
+    all_finite(&[fx, fy])?;
+    if !FACTOR_RANGE.contains(&fx) || !FACTOR_RANGE.contains(&fy) {
+        return Err(EditError::BadTransform(TransformError::FactorOutOfRange));
+    }
+    if fx == 1.0 && fy == 1.0 {
+        return Err(EditError::BadTransform(TransformError::NoChange));
+    }
+    let pivot = pivot_of(event, &extent, id, pivot)?;
+    let text_size = event.specials.iter().find_map(|s| match s {
+        SpecialObject::Text { id: i, size_mm, .. } if i == id => Some(size_mm * (fx * fy).sqrt()),
+        _ => None,
+    });
+    transform_special(
+        event,
+        &extent,
+        id,
+        |p| scale_point(p.clone(), pivot.clone(), fx, fy),
+        text_size,
+    )
 }
 
 /// The font height of a new text special object when the caller gives none, in millimetres.

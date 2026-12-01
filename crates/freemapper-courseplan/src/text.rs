@@ -51,6 +51,7 @@ use crate::rules::RulesError;
 use crate::score::ScoreError;
 use crate::sync::SyncError;
 use crate::sync::apply::SyncNote;
+use crate::transform::TransformError;
 
 /// Program texts for a value, for example an error.
 ///
@@ -1025,6 +1026,18 @@ impl Localize for EditError {
             }
             EditError::NotAText { id } => text(lang, "error-edit-not-a-text", &[("id", v(id))]),
             EditError::NothingToChange => text(lang, "error-edit-nothing-to-change", &[]),
+            EditError::NoExtent { id } => text(lang, "error-edit-no-extent", &[("id", v(id))]),
+            EditError::BadTransform(e) => text(
+                lang,
+                match e {
+                    TransformError::NotFinite => "error-transform-not-finite",
+                    TransformError::FactorOutOfRange => "error-transform-factor-out-of-range",
+                    TransformError::NoChange => "error-transform-no-change",
+                    TransformError::AngleOutOfRange => "error-transform-angle-out-of-range",
+                    TransformError::TextSizeOutOfRange => "error-transform-text-size-out-of-range",
+                },
+                &[],
+            ),
             EditError::Rules(e) => e.localize(lang),
             EditError::ScoreCourse { course } => {
                 text(lang, "error-edit-score-course", &[("course", v(course))])
@@ -2026,6 +2039,12 @@ mod tests {
             },
             EditError::NoDescription { id: s("M1") },
             EditError::NotAText { id: s("B1") },
+            EditError::NoExtent { id: s("S1") },
+            EditError::BadTransform(TransformError::NotFinite),
+            EditError::BadTransform(TransformError::FactorOutOfRange),
+            EditError::BadTransform(TransformError::NoChange),
+            EditError::BadTransform(TransformError::AngleOutOfRange),
+            EditError::BadTransform(TransformError::TextSizeOutOfRange),
             EditError::NothingToChange,
             EditError::Rules(RulesError::NotABase(s("nor-bb-2021"))),
         ];
