@@ -642,6 +642,7 @@ export-ppen-linked = sources.ppen now names { $path }
 word-export-why-marked-route = Purple Pen has no marked route object; the flagging belongs to the legs
 word-export-why-forbidden-route-with-several-points = Purple Pen draws a forbidden route only as a single cross
 word-export-why-no-course-left = it belongs only to courses that were left out
+word-export-why-text-not-writable = a text that is new or changed here cannot be written yet; the file keeps the text it has
 
 ## Purple Pen import (init --ppen, import --ppen)
 
@@ -685,7 +686,6 @@ import-ppen-note-map-exchange = course { $course }: map exchange { $control } be
 import-ppen-note-map-exchange-at-control = course { $course }: the map exchange at control { $control } is not kept
 import-ppen-note-secondary-title = course { $course }: the secondary title "{ $title }" is not kept
 import-ppen-note-map-issue-as-start = map issue point { $id } was imported as a start
-import-ppen-note-special-skipped = a special object of kind { $kind } is not supported and left out
 import-ppen-note-special-without-course = a special object of kind { $kind } applies only to courses that were left out and is left out too
 import-ppen-note-course-renamed = course "{ $from }" is called "{ $to }" in the project; course names are unique and have no white space at the ends
 import-ppen-note-control-without-position = control { $control } has no position and no course uses it; it is left out

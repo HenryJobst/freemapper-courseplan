@@ -636,6 +636,7 @@ export-ppen-linked = sources.ppen nennt jetzt { $path }
 word-export-why-marked-route = Purple Pen hat kein Objekt für die abgeflaggte Strecke, die Flaggung gehört dort zu den Strecken
 word-export-why-forbidden-route-with-several-points = Purple Pen zeichnet eine verbotene Route nur als einzelnes Kreuz
 word-export-why-no-course-left = es gehört nur zu Bahnen, die ausgelassen wurden
+word-export-why-text-not-writable = ein hier neuer oder geänderter Text kann noch nicht geschrieben werden; die Datei behält ihren Text
 
 ## Purple-Pen-Import (init --ppen, import --ppen)
 
@@ -679,7 +680,6 @@ import-ppen-note-map-exchange = Bahn { $course }: der Kartenwechsel { $control }
 import-ppen-note-map-exchange-at-control = Bahn { $course }: der Kartenwechsel am Posten { $control } wird nicht übernommen
 import-ppen-note-secondary-title = Bahn { $course }: der zweite Titel „{ $title }“ wird nicht übernommen
 import-ppen-note-map-issue-as-start = Kartenausgabe { $id } wurde als Start übernommen
-import-ppen-note-special-skipped = ein Sonderobjekt der Art { $kind } wird nicht unterstützt und ausgelassen
 import-ppen-note-special-without-course = ein Sonderobjekt der Art { $kind } gilt nur für ausgelassene Bahnen und entfällt auch
 import-ppen-note-course-renamed = Bahn „{ $from }“ heißt im Projekt „{ $to }“; Bahnnamen sind eindeutig und haben keine Leerzeichen an den Enden
 import-ppen-note-control-without-position = Posten { $control } hat keine Position und wird von keiner Bahn benutzt und entfällt

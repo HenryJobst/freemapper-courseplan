@@ -557,10 +557,6 @@ impl Localize for ImportNote {
             ImportNote::MapIssueAsStart { id } => {
                 t("import-ppen-note-map-issue-as-start", &[("id", v(id))])
             }
-            ImportNote::SpecialSkipped { kind } => t(
-                "import-ppen-note-special-skipped",
-                &[("kind", v(word(lang, "word-import-special", kind)))],
-            ),
             ImportNote::SpecialWithoutCourse { kind } => t(
                 "import-ppen-note-special-without-course",
                 &[("kind", v(word(lang, "word-import-special", kind)))],
@@ -1669,6 +1665,7 @@ mod tests {
             "marked-route",
             "forbidden-route-with-several-points",
             "no-course-left",
+            "text-not-writable",
         ] {
             ids.insert(format!("word-export-why-{why}"));
         }
@@ -2277,7 +2274,6 @@ mod tests {
                 vec!["KURS7", "TITEL2"],
             ),
             (ImportNote::MapIssueAsStart { id: s("MI12") }, vec!["MI12"]),
-            (ImportNote::SpecialSkipped { kind: "text" }, vec![]),
             (ImportNote::SpecialWithoutCourse { kind: "water" }, vec![]),
             (ImportNote::SpecialOffMap { kind: "first aid" }, vec![]),
             (
@@ -2320,7 +2316,7 @@ mod tests {
         }
         // The kind words of the special objects are translated, not passed through.
         let de = de();
-        let skipped = ImportNote::SpecialSkipped {
+        let skipped = ImportNote::SpecialOffMap {
             kind: "out-of-bounds",
         };
         assert!(
@@ -2369,6 +2365,13 @@ mod tests {
                     why: "marked route",
                 },
                 vec!["SP5"],
+            ),
+            (
+                ExportNote::SpecialSkipped {
+                    id: s("TEXT5"),
+                    why: "text not writable",
+                },
+                vec!["TEXT5"],
             ),
             (
                 ExportNote::SymbolWithoutPpenId {

@@ -41,7 +41,7 @@ use freemapper_course::{
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course, CourseControl,
     CourseKind, LegGap, MAX_GAPS_PER_SITE, MapPoint, NumberPlacement, SpecialObject,
-    normalise_circle_gaps, normalise_leg_gaps,
+    TEXT_MAX_CHARS, TEXT_SIZE_MM, check_special_text, normalise_circle_gaps, normalise_leg_gaps,
 };
 
 use crate::map::{MapKind, map_kind};
@@ -90,8 +90,6 @@ pub enum ImportNote {
     SecondaryTitle { course: String, title: String },
     /// A map issue point, imported as a start.
     MapIssueAsStart { id: String },
-    /// A special object of a kind the model does not have, by its Purple Pen kind.
-    SpecialSkipped { kind: &'static str },
     /// A point of the special object lies outside the map's bounding box (grown by the margin the fit
     /// uses for controls), so the object is left out.
     SpecialOffMap { kind: &'static str },
@@ -299,6 +297,25 @@ fn point(c: MapCoord) -> MapPoint {
 
 fn points(v: Vec<MapCoord>) -> Vec<MapPoint> {
     v.into_iter().map(point).collect()
+}
+
+/// A text as the project can hold it: control characters other than line breaks become spaces, the text is cut
+/// at [`TEXT_MAX_CHARS`] and the size is rounded to 0.01 and brought into [`TEXT_SIZE_MM`]. The flag says
+/// whether anything but the rounding changed.
+fn fit_text(text: &str, size_mm: f64) -> (String, f64, bool) {
+    let cleaned: String = text
+        .chars()
+        .map(|c| if c.is_control() && c != '\n' { ' ' } else { c })
+        .take(TEXT_MAX_CHARS)
+        .collect();
+    let rounded = hundredths(size_mm);
+    let size = if rounded.is_finite() {
+        rounded.clamp(*TEXT_SIZE_MM.start(), *TEXT_SIZE_MM.end())
+    } else {
+        3.0
+    };
+    let changed = cleaned != text || (size - rounded).abs() > f64::EPSILON || !rounded.is_finite();
+    (cleaned, size, changed)
 }
 
 /// Rounds to 0.01, the precision of a stored placement.
@@ -665,17 +682,6 @@ impl Builder {
             Special::Line { courses, .. } => ("line", courses),
             Special::WhiteOut { courses, .. } => ("white-out", courses),
         };
-        if matches!(
-            special,
-            Special::Boundary { .. }
-                | Special::Text { .. }
-                | Special::Line { .. }
-                | Special::WhiteOut { .. }
-        ) {
-            self.notes
-                .push(ImportNote::SpecialSkipped { kind: pp_kind });
-            return;
-        }
         if let Some(((x0, y0), (x1, y1))) = self.bounds {
             let outside = |p: &MapCoord| {
                 let p = point(*p);
@@ -685,11 +691,14 @@ impl Builder {
                 Special::OutOfBounds { rings: r, .. } | Special::Dangerous { rings: r, .. } => {
                     r.iter().flatten().any(outside)
                 }
-                Special::ForbiddenRoute { path, .. } | Special::MarkedRoute { path, .. } => {
-                    path.iter().any(outside)
-                }
-                Special::FirstAid { pt, .. } | Special::Water { pt, .. } => outside(pt),
-                _ => false,
+                Special::ForbiddenRoute { path, .. }
+                | Special::MarkedRoute { path, .. }
+                | Special::Boundary { path, .. }
+                | Special::Line { path, .. } => path.iter().any(outside),
+                Special::WhiteOut { rings, .. } => rings.iter().flatten().any(outside),
+                Special::FirstAid { pt, .. }
+                | Special::Water { pt, .. }
+                | Special::Text { pt, .. } => outside(pt),
             };
             if off {
                 self.notes.push(ImportNote::SpecialOffMap { kind: pp_kind });
@@ -789,11 +798,86 @@ impl Builder {
                     courses,
                 });
             }
-            Special::Boundary { .. }
-            | Special::Text { .. }
-            | Special::Line { .. }
-            | Special::WhiteOut { .. } => {}
+            Special::Boundary { path, id: sid, .. } => {
+                if path.len() < 2 {
+                    self.too_few_points(pp_kind);
+                    return;
+                }
+                let id = self.new_id("BOUNDARY");
+                self.specials.push(SpecialObject::Boundary {
+                    id,
+                    ppen_id: sid,
+                    points: points(path),
+                    courses,
+                });
+            }
+            Special::Line { path, id: sid, .. } => {
+                if path.len() < 2 {
+                    self.too_few_points(pp_kind);
+                    return;
+                }
+                let id = self.new_id("LINE");
+                self.specials.push(SpecialObject::Line {
+                    id,
+                    ppen_id: sid,
+                    points: points(path),
+                    courses,
+                });
+            }
+            Special::WhiteOut { rings, id: sid, .. } => {
+                // One special with several rings becomes several objects; the id goes to the first.
+                for (n, ring) in rings.into_iter().enumerate() {
+                    if ring.len() < 3 {
+                        self.too_few_points(pp_kind);
+                        continue;
+                    }
+                    let ppen_id = if n == 0 { sid } else { None };
+                    let id = self.new_id("WHITEOUT");
+                    self.specials.push(SpecialObject::WhiteOut {
+                        id,
+                        ppen_id,
+                        polygon: points(ring),
+                        courses: courses.clone(),
+                    });
+                }
+            }
+            Special::Text {
+                pt,
+                text,
+                size_mm,
+                id: sid,
+                ..
+            } => {
+                let (text, size_mm, changed) = fit_text(&text, size_mm);
+                if check_special_text(&text, size_mm).is_err() {
+                    self.notes.push(ImportNote::UnknownElement(format!(
+                        "special object {pp_kind} without usable text"
+                    )));
+                    return;
+                }
+                if changed {
+                    self.notes.push(ImportNote::UnknownElement(format!(
+                        "special object {pp_kind} changed to fit the limits of the project"
+                    )));
+                }
+                let id = self.new_id("TEXT");
+                self.specials.push(SpecialObject::Text {
+                    id,
+                    ppen_id: sid,
+                    map_mm: point(pt),
+                    text,
+                    size_mm,
+                    courses,
+                });
+            }
         }
+    }
+
+    /// A special object with too few points for its kind is left out and noted.
+    fn too_few_points(&mut self, pp_kind: &'static str) {
+        self.notes.push(ImportNote::UnknownElement(format!(
+            "special object {pp_kind} with too few points"
+        )));
     }
 }
 
