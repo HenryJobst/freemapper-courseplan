@@ -1,5 +1,5 @@
 // Special objects: the kinds the special tool can draw, the proposed ids and the operation bodies.
-// Pure helpers; the gestures live in main.js. No operation moves a special object: delete it and draw it again.
+// Pure helpers; the gestures live in main.js. Moving, rotating and stretching are in transform.js (ADR 0109).
 
 // shape: "point" (one click), "line" or "area" (clicks, finished with Enter or a double click).
 // `tool` is the name the operations use for the kind; `min` the fewest points the model accepts.

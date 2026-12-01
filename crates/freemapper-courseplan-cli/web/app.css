@@ -310,4 +310,7 @@ dialog button { font: inherit; }
 .start-list button, .start-main button { font: inherit; }
 .start-kind { color: var(--muted, inherit); font-size: 0.9em; }
 .start-where code { overflow-wrap: anywhere; }
+.props .transform-panel, .transform-panel { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.5rem; align-items: center; margin: 0.4rem 0; }
+.transform-panel legend { font-weight: 600; }
+.transform-panel button, .transform-panel > label:has(input[type=checkbox]) { grid-column: 1 / -1; }
 .props .text-panel { grid-column: 1 / -1; display: grid; gap: 0.25rem; margin: 0.4rem 0; }

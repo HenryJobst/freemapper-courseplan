@@ -2803,6 +2803,127 @@ mod ops {
         assert_eq!(special["size_mm"], 4.5);
     }
 
+    /// A boundary of two points a little left and right of the map's centre.
+    fn boundary_body(first: &Value) -> Value {
+        let c = centre(first);
+        let (x, y) = (c["x"].as_f64().unwrap(), c["y"].as_f64().unwrap());
+        json!({"kind": "boundary", "id": "boundary-1",
+               "points": [{"x": x - 5.0, "y": y}, {"x": x + 5.0, "y": y}]})
+    }
+
+    async fn first_special_points(app: &axum::Router) -> Vec<(f64, f64)> {
+        let shown = state(app).await;
+        shown["event"]["specials"][0]["points"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| (p[0].as_f64().unwrap(), p[1].as_f64().unwrap()))
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn move_special_through_the_op_endpoint_is_one_undo_step() {
+        let (_dir, path, app, first) = setup().await;
+        let (_, added) = op(
+            &app,
+            "add_special",
+            first["revision"].as_str().unwrap(),
+            boundary_body(&first),
+        )
+        .await;
+        let before = std::fs::read(&path).unwrap();
+        let start = first_special_points(&app).await;
+        let (status, moved) = op(
+            &app,
+            "move_special",
+            added["revision"].as_str().unwrap(),
+            json!({"id": "boundary-1", "dx": 2.5, "dy": -1.0}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{moved}");
+        let now = first_special_points(&app).await;
+        assert_eq!(now[0], (start[0].0 + 2.5, start[0].1 - 1.0));
+        let (status, undone) = history(&app, "undo", moved["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK, "{undone}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert_eq!(first_special_points(&app).await, start);
+    }
+
+    #[tokio::test]
+    async fn rotate_special_through_the_op_endpoint() {
+        let (_dir, _path, app, first) = setup().await;
+        let (_, added) = op(
+            &app,
+            "add_special",
+            first["revision"].as_str().unwrap(),
+            boundary_body(&first),
+        )
+        .await;
+        let start = first_special_points(&app).await;
+        let (status, turned) = op(
+            &app,
+            "rotate_special",
+            added["revision"].as_str().unwrap(),
+            json!({"id": "boundary-1", "degrees": 90.0}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{turned}");
+        let now = first_special_points(&app).await;
+        // A horizontal line of 10 mm about its centre becomes vertical.
+        assert!((now[0].0 - now[1].0).abs() < 0.002, "{now:?}");
+        assert!(
+            ((now[0].1 - now[1].1).abs() - 10.0).abs() < 0.002,
+            "{now:?}"
+        );
+        assert!(((now[0].0 + now[1].0) / 2.0 - (start[0].0 + start[1].0) / 2.0).abs() < 0.002);
+    }
+
+    #[tokio::test]
+    async fn stretch_special_through_the_op_endpoint() {
+        let (_dir, _path, app, first) = setup().await;
+        let (_, added) = op(
+            &app,
+            "add_special",
+            first["revision"].as_str().unwrap(),
+            boundary_body(&first),
+        )
+        .await;
+        let (status, stretched) = op(
+            &app,
+            "stretch_special",
+            added["revision"].as_str().unwrap(),
+            json!({"id": "boundary-1", "factor": 2.0}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{stretched}");
+        let now = first_special_points(&app).await;
+        assert!(((now[1].0 - now[0].0) - 20.0).abs() < 0.002, "{now:?}");
+    }
+
+    #[tokio::test]
+    async fn a_refused_transform_answers_400_with_the_localised_text() {
+        let (_dir, path, app, first) = setup().await;
+        let (_, added) = op(
+            &app,
+            "add_special",
+            first["revision"].as_str().unwrap(),
+            boundary_body(&first),
+        )
+        .await;
+        let before = std::fs::read(&path).unwrap();
+        let (status, refused) = op(
+            &app,
+            "move_special",
+            added["revision"].as_str().unwrap(),
+            json!({"id": "boundary-1", "dx": 100000.0, "dy": 0.0}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+        let text = refused["error"].as_str().unwrap();
+        assert!(text.contains("outside the map"), "{text}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
     #[tokio::test]
     async fn refused_text_answers_422_with_localised_text() {
         let (_dir, path, app, first) = setup().await;
