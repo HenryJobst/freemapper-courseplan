@@ -51,6 +51,7 @@ use crate::rules::RulesError;
 use crate::score::ScoreError;
 use crate::sync::SyncError;
 use crate::sync::apply::SyncNote;
+use crate::transform::TransformError;
 
 /// Program texts for a value, for example an error.
 ///
@@ -117,6 +118,36 @@ fn gap_reason(lang: &Lang, reason: &GapError) -> String {
             &[("to", v(to)), ("length", v(length_mm))],
         ),
     }
+}
+
+/// The reason a text special object is refused, as the catalog words it. The model hands over the English
+/// sentence of `SpecialTextError`; a sentence that is none of the four stays as it is.
+fn special_text_reason(lang: &Lang, reason: &str) -> String {
+    use freemapper_courseplan_model::{SpecialTextError, TEXT_MAX_CHARS};
+    let known = [
+        (SpecialTextError::Blank, "error-special-text-blank"),
+        (
+            SpecialTextError::TooLong {
+                max: TEXT_MAX_CHARS,
+            },
+            "error-special-text-too-long",
+        ),
+        (
+            SpecialTextError::ControlCharacter,
+            "error-special-text-control-character",
+        ),
+        (
+            SpecialTextError::SizeOutOfRange,
+            "error-special-text-size-out-of-range",
+        ),
+    ];
+    known
+        .into_iter()
+        .find(|(e, _)| e.to_string() == reason)
+        .map_or_else(
+            || reason.to_owned(),
+            |(_, id)| text(lang, id, &[("max", v(TEXT_MAX_CHARS))]),
+        )
 }
 
 impl Localize for ModelError {
@@ -202,6 +233,29 @@ impl Localize for ModelError {
                 "error-model-duplicate-course-in-special",
                 &[("id", v(id)), ("course", v(course))],
             ),
+            ModelError::BadSpecial { id, reason } => text(
+                lang,
+                "error-model-bad-special",
+                &[
+                    ("id", v(id)),
+                    ("reason", v(special_text_reason(lang, reason))),
+                ],
+            ),
+            ModelError::TooManyPoints { id, kind, limit } => {
+                let kind_id = match *kind {
+                    "out-of-bounds area" => "out-of-bounds",
+                    other => other,
+                };
+                text(
+                    lang,
+                    "error-model-too-many-points",
+                    &[
+                        ("kind", v(word(lang, "word-special", kind_id))),
+                        ("id", v(id)),
+                        ("limit", FluentValue::from(*limit)),
+                    ],
+                )
+            }
             ModelError::TooFewPoints { id, kind, needed } => {
                 // The words of `special add`, which name the out-of-bounds area without "area".
                 let kind_id = match *kind {
@@ -519,10 +573,6 @@ impl Localize for ImportNote {
             ImportNote::MapIssueAsStart { id } => {
                 t("import-ppen-note-map-issue-as-start", &[("id", v(id))])
             }
-            ImportNote::SpecialSkipped { kind } => t(
-                "import-ppen-note-special-skipped",
-                &[("kind", v(word(lang, "word-import-special", kind)))],
-            ),
             ImportNote::SpecialWithoutCourse { kind } => t(
                 "import-ppen-note-special-without-course",
                 &[("kind", v(word(lang, "word-import-special", kind)))],
@@ -989,6 +1039,21 @@ impl Localize for EditError {
             EditError::NoDescription { id } => {
                 text(lang, "error-edit-no-description", &[("id", v(id))])
             }
+            EditError::NotAText { id } => text(lang, "error-edit-not-a-text", &[("id", v(id))]),
+            EditError::NothingToChange => text(lang, "error-edit-nothing-to-change", &[]),
+            EditError::NoExtent { id } => text(lang, "error-edit-no-extent", &[("id", v(id))]),
+            EditError::BadTransform(e) => text(
+                lang,
+                match e {
+                    TransformError::NotFinite => "error-transform-not-finite",
+                    TransformError::FactorOutOfRange => "error-transform-factor-out-of-range",
+                    TransformError::OutOfRange => "error-transform-out-of-range",
+                    TransformError::NoChange => "error-transform-no-change",
+                    TransformError::AngleOutOfRange => "error-transform-angle-out-of-range",
+                    TransformError::TextSizeOutOfRange => "error-transform-text-size-out-of-range",
+                },
+                &[],
+            ),
             EditError::Rules(e) => e.localize(lang),
             EditError::ScoreCourse { course } => {
                 text(lang, "error-edit-score-course", &[("course", v(course))])
@@ -1214,6 +1279,10 @@ mod tests {
             "released",
             "notes",
             "size",
+            "dx",
+            "dy",
+            "fx",
+            "fy",
             "mode",
             "page",
             "platform",
@@ -1631,6 +1700,7 @@ mod tests {
             "marked-route",
             "forbidden-route-with-several-points",
             "no-course-left",
+            "text-not-writable",
         ] {
             ids.insert(format!("word-export-why-{why}"));
         }
@@ -1744,6 +1814,33 @@ mod tests {
                 id: s("o1"),
                 kind: "out-of-bounds area",
                 needed: 3,
+            },
+            ModelError::TooFewPoints {
+                id: s("b1"),
+                kind: "boundary",
+                needed: 2,
+            },
+            ModelError::TooFewPoints {
+                id: s("w1"),
+                kind: "white-out",
+                needed: 3,
+            },
+            ModelError::BadSpecial {
+                id: s("t1"),
+                reason: freemapper_courseplan_model::SpecialTextError::Blank.to_string(),
+            },
+            ModelError::BadSpecial {
+                id: s("t1"),
+                reason: freemapper_courseplan_model::SpecialTextError::TooLong { max: 200 }
+                    .to_string(),
+            },
+            ModelError::BadSpecial {
+                id: s("t1"),
+                reason: freemapper_courseplan_model::SpecialTextError::ControlCharacter.to_string(),
+            },
+            ModelError::BadSpecial {
+                id: s("t1"),
+                reason: freemapper_courseplan_model::SpecialTextError::SizeOutOfRange.to_string(),
             },
             ModelError::TooFewPoints {
                 id: s("r1"),
@@ -1961,6 +2058,15 @@ mod tests {
                 control: ControlCode(s("31")),
             },
             EditError::NoDescription { id: s("M1") },
+            EditError::NotAText { id: s("B1") },
+            EditError::NoExtent { id: s("S1") },
+            EditError::BadTransform(TransformError::NotFinite),
+            EditError::BadTransform(TransformError::FactorOutOfRange),
+            EditError::BadTransform(TransformError::OutOfRange),
+            EditError::BadTransform(TransformError::NoChange),
+            EditError::BadTransform(TransformError::AngleOutOfRange),
+            EditError::BadTransform(TransformError::TextSizeOutOfRange),
+            EditError::NothingToChange,
             EditError::Rules(RulesError::NotABase(s("nor-bb-2021"))),
         ];
         let p = |x, y| MapPoint { x, y };
@@ -2212,7 +2318,6 @@ mod tests {
                 vec!["KURS7", "TITEL2"],
             ),
             (ImportNote::MapIssueAsStart { id: s("MI12") }, vec!["MI12"]),
-            (ImportNote::SpecialSkipped { kind: "text" }, vec![]),
             (ImportNote::SpecialWithoutCourse { kind: "water" }, vec![]),
             (ImportNote::SpecialOffMap { kind: "first aid" }, vec![]),
             (
@@ -2255,7 +2360,7 @@ mod tests {
         }
         // The kind words of the special objects are translated, not passed through.
         let de = de();
-        let skipped = ImportNote::SpecialSkipped {
+        let skipped = ImportNote::SpecialOffMap {
             kind: "out-of-bounds",
         };
         assert!(
@@ -2304,6 +2409,13 @@ mod tests {
                     why: "marked route",
                 },
                 vec!["SP5"],
+            ),
+            (
+                ExportNote::SpecialSkipped {
+                    id: s("TEXT5"),
+                    why: "text not writable",
+                },
+                vec!["TEXT5"],
             ),
             (
                 ExportNote::SymbolWithoutPpenId {

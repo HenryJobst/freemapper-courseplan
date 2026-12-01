@@ -803,6 +803,104 @@ mod overlay {
         }
     }
 
+    fn new_kinds(e: &mut Event) {
+        let pts = |v: &[(f64, f64)]| v.iter().map(|&(x, y)| p(x, y)).collect::<Vec<_>>();
+        e.specials.extend([
+            SpecialObject::Boundary {
+                id: "boundary-1".to_owned(),
+                ppen_id: None,
+                points: pts(&[(0.0, 10.0), (20.0, 10.0)]),
+                courses: vec![],
+            },
+            SpecialObject::Line {
+                id: "line-1".to_owned(),
+                ppen_id: None,
+                points: pts(&[(0.0, 20.0), (20.0, 20.0), (30.0, 25.0)]),
+                courses: vec!["A".to_owned()],
+            },
+            SpecialObject::WhiteOut {
+                id: "white-out-1".to_owned(),
+                ppen_id: None,
+                polygon: pts(&[(10.0, 10.0), (30.0, 10.0), (30.0, 30.0)]),
+                courses: vec![],
+            },
+            SpecialObject::Text {
+                id: "text-1".to_owned(),
+                ppen_id: None,
+                map_mm: p(40.0, 40.0),
+                text: "Wasser".to_owned(),
+                size_mm: 3.0,
+                courses: vec![],
+            },
+        ]);
+    }
+
+    #[test]
+    fn overlay_lists_the_new_kinds_with_their_points() {
+        let mut e = event();
+        e.specials.truncate(2);
+        new_kinds(&mut e);
+        for course in [Some("A"), None] {
+            let o = run(&e, course, 4000);
+            let drawn: Vec<(&str, &str, usize)> = o
+                .specials
+                .iter()
+                .map(|s| (s.id.as_str(), s.kind, s.points.len()))
+                .collect();
+            assert_eq!(
+                drawn,
+                [
+                    ("boundary-1", "boundary", 2),
+                    ("line-1", "line", 3),
+                    ("white-out-1", "white_out", 3),
+                    ("text-1", "text", 1),
+                ]
+            );
+        }
+        // A line of course B only is left out of course A.
+        let mut other = event();
+        other.specials.truncate(2);
+        new_kinds(&mut other);
+        if let SpecialObject::Line { courses, .. } = &mut other.specials[3] {
+            *courses = vec!["B".to_owned()];
+        }
+        let o = run(&other, Some("A"), 4000);
+        assert!(o.specials.iter().all(|s| s.id != "line-1"));
+    }
+
+    #[test]
+    fn overlay_text_carries_text_and_size_in_map_millimetres() {
+        let mut e = event();
+        e.specials.truncate(2);
+        new_kinds(&mut e);
+        // The renderer sizes a text by size_mm times the page per map millimetre, so on the map it is size_mm
+        // itself, whatever the print scale and the symbol factor are.
+        for scale in [4000, 3000, 10000] {
+            let o = run(&e, None, scale);
+            let text = o.specials.iter().find(|s| s.kind == "text").unwrap();
+            assert_eq!(text.text.as_deref(), Some("Wasser"));
+            near(text.size_mm.unwrap(), 3.0);
+            assert_eq!(text.points, [p(40.0, 40.0)]);
+            let json = serde_json::to_value(&o).unwrap();
+            let line = json["specials"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|s| s["kind"] == "line")
+                .unwrap();
+            assert!(line.get("text").is_none() && line.get("size_mm").is_none());
+        }
+    }
+
+    #[test]
+    fn overlay_without_new_kinds_is_unchanged() {
+        let e = event();
+        let json = serde_json::to_value(run(&e, None, 4000)).unwrap();
+        for s in json["specials"].as_array().unwrap() {
+            assert!(s.get("text").is_none() && s.get("size_mm").is_none(), "{s}");
+        }
+    }
+
     #[test]
     fn unknown_course_is_an_error() {
         let r = overlay(
@@ -2649,6 +2747,207 @@ mod ops {
         let score = get("js/score.js");
         assert!(!score.contains("fetch(") && !score.contains("XMLHttpRequest"));
         assert!(get("js/api.js").contains("if (readOnly) return REFUSED;"));
+    }
+
+    #[tokio::test]
+    async fn add_special_text_through_the_op_endpoint_is_one_undo_step() {
+        let (_dir, path, app, first) = setup().await;
+        let before = std::fs::read(&path).unwrap();
+        let (status, added) = op(
+            &app,
+            "add_special",
+            first["revision"].as_str().unwrap(),
+            json!({"kind": "text", "id": "text-1", "at": centre(&first), "text": "Wasser", "size_mm": 3.0}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{added}");
+        let shown = state(&app).await;
+        let special = &shown["event"]["specials"][0];
+        assert_eq!(special["kind"], "text", "{shown}");
+        assert_eq!(special["text"], "Wasser");
+        // The overlay of the page carries the text too.
+        let (_, overlay) = send(&app, "GET", "/tok/api/overlay", None, json!({})).await;
+        let drawn = overlay["specials"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == "text-1")
+            .unwrap_or_else(|| panic!("{overlay}"));
+        assert_eq!(drawn["text"], "Wasser");
+        let (status, undone) = history(&app, "undo", added["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK, "{undone}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    #[tokio::test]
+    async fn set_special_text_through_the_op_endpoint() {
+        let (_dir, _path, app, first) = setup().await;
+        let (_, added) = op(
+            &app,
+            "add_special",
+            first["revision"].as_str().unwrap(),
+            json!({"kind": "text", "id": "text-1", "at": centre(&first), "text": "Wasser"}),
+        )
+        .await;
+        let (status, set) = op(
+            &app,
+            "set_special_text",
+            added["revision"].as_str().unwrap(),
+            json!({"id": "text-1", "text": "Quelle", "size_mm": 4.5}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{set}");
+        let shown = state(&app).await;
+        let special = &shown["event"]["specials"][0];
+        assert_eq!(special["text"], "Quelle", "{shown}");
+        assert_eq!(special["size_mm"], 4.5);
+    }
+
+    /// A boundary of two points a little left and right of the map's centre.
+    fn boundary_body(first: &Value) -> Value {
+        let c = centre(first);
+        let (x, y) = (c["x"].as_f64().unwrap(), c["y"].as_f64().unwrap());
+        json!({"kind": "boundary", "id": "boundary-1",
+               "points": [{"x": x - 5.0, "y": y}, {"x": x + 5.0, "y": y}]})
+    }
+
+    async fn first_special_points(app: &axum::Router) -> Vec<(f64, f64)> {
+        let shown = state(app).await;
+        shown["event"]["specials"][0]["points"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| (p[0].as_f64().unwrap(), p[1].as_f64().unwrap()))
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn move_special_through_the_op_endpoint_is_one_undo_step() {
+        let (_dir, path, app, first) = setup().await;
+        let (_, added) = op(
+            &app,
+            "add_special",
+            first["revision"].as_str().unwrap(),
+            boundary_body(&first),
+        )
+        .await;
+        let before = std::fs::read(&path).unwrap();
+        let start = first_special_points(&app).await;
+        let (status, moved) = op(
+            &app,
+            "move_special",
+            added["revision"].as_str().unwrap(),
+            json!({"id": "boundary-1", "dx": 2.5, "dy": -1.0}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{moved}");
+        let now = first_special_points(&app).await;
+        assert_eq!(now[0], (start[0].0 + 2.5, start[0].1 - 1.0));
+        let (status, undone) = history(&app, "undo", moved["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK, "{undone}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert_eq!(first_special_points(&app).await, start);
+    }
+
+    #[tokio::test]
+    async fn rotate_special_through_the_op_endpoint() {
+        let (_dir, _path, app, first) = setup().await;
+        let (_, added) = op(
+            &app,
+            "add_special",
+            first["revision"].as_str().unwrap(),
+            boundary_body(&first),
+        )
+        .await;
+        let start = first_special_points(&app).await;
+        let (status, turned) = op(
+            &app,
+            "rotate_special",
+            added["revision"].as_str().unwrap(),
+            json!({"id": "boundary-1", "degrees": 90.0}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{turned}");
+        let now = first_special_points(&app).await;
+        // A horizontal line of 10 mm about its centre becomes vertical.
+        assert!((now[0].0 - now[1].0).abs() < 0.002, "{now:?}");
+        assert!(
+            ((now[0].1 - now[1].1).abs() - 10.0).abs() < 0.002,
+            "{now:?}"
+        );
+        assert!(((now[0].0 + now[1].0) / 2.0 - (start[0].0 + start[1].0) / 2.0).abs() < 0.002);
+    }
+
+    #[tokio::test]
+    async fn stretch_special_through_the_op_endpoint() {
+        let (_dir, _path, app, first) = setup().await;
+        let (_, added) = op(
+            &app,
+            "add_special",
+            first["revision"].as_str().unwrap(),
+            boundary_body(&first),
+        )
+        .await;
+        let (status, stretched) = op(
+            &app,
+            "stretch_special",
+            added["revision"].as_str().unwrap(),
+            json!({"id": "boundary-1", "factor": 2.0}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{stretched}");
+        let now = first_special_points(&app).await;
+        assert!(((now[1].0 - now[0].0) - 20.0).abs() < 0.002, "{now:?}");
+    }
+
+    #[tokio::test]
+    async fn a_refused_transform_answers_400_with_the_localised_text() {
+        let (_dir, path, app, first) = setup().await;
+        let (_, added) = op(
+            &app,
+            "add_special",
+            first["revision"].as_str().unwrap(),
+            boundary_body(&first),
+        )
+        .await;
+        let before = std::fs::read(&path).unwrap();
+        let (status, refused) = op(
+            &app,
+            "move_special",
+            added["revision"].as_str().unwrap(),
+            json!({"id": "boundary-1", "dx": 100000.0, "dy": 0.0}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+        let text = refused["error"].as_str().unwrap();
+        assert!(text.contains("outside the map"), "{text}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    #[tokio::test]
+    async fn refused_text_answers_422_with_localised_text() {
+        let (_dir, path, app, first) = setup().await;
+        let bytes = std::fs::read(&path).unwrap();
+        let (status, refused) = op(
+            &app,
+            "add_special",
+            first["revision"].as_str().unwrap(),
+            json!({"kind": "text", "id": "text-1", "at": centre(&first), "text": "   "}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+        assert!(!refused["error"].as_str().unwrap().is_empty());
+        assert!(!refused["error"].as_str().unwrap().starts_with("mcp-"));
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        let (status, _) = op(
+            &app,
+            "add_special",
+            first["revision"].as_str().unwrap(),
+            json!({"kind": "text", "id": "text-1", "at": centre(&first), "text": "x", "size_mm": 0.1}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
     }
 
     #[tokio::test]

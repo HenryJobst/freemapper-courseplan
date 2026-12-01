@@ -148,6 +148,13 @@ pub(crate) struct OverlaySpecial {
     pub id: String,
     pub kind: &'static str,
     pub points: Vec<MapPoint>,
+    /// The words of a text special object; its one point is the top-left corner of the box.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// The font height of a text on the map in millimetres. The renderer sizes a text by `size_mm` times the
+    /// page millimetres per map millimetre, so on the map it is `size_mm` itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size_mm: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -187,12 +194,32 @@ fn control_kind(kind: &ControlKind) -> &'static str {
 fn special_shape(special: &SpecialObject) -> Option<(&'static str, Vec<MapPoint>)> {
     Some(match special {
         SpecialObject::Start { .. } | SpecialObject::Finish { .. } => return None,
+        SpecialObject::Boundary { points, .. } => ("boundary", points.clone()),
+        SpecialObject::Line { points, .. } => ("line", points.clone()),
+        SpecialObject::WhiteOut { polygon, .. } => ("white_out", polygon.clone()),
+        SpecialObject::Text { map_mm, .. } => ("text", vec![map_mm.clone()]),
         SpecialObject::MarkedRoute { points, .. } => ("marked_route", points.clone()),
         SpecialObject::OutOfBoundsArea { polygon, .. } => ("out_of_bounds_area", polygon.clone()),
         SpecialObject::ForbiddenRoute { points, .. } => ("forbidden_route", points.clone()),
         SpecialObject::DangerousArea { polygon, .. } => ("dangerous_area", polygon.clone()),
         SpecialObject::FirstAid { map_mm, .. } => ("first_aid", vec![map_mm.clone()]),
         SpecialObject::Water { map_mm, .. } => ("water", vec![map_mm.clone()]),
+    })
+}
+
+/// The overlay entry of a special object other than start and finish.
+fn overlay_special(special: &SpecialObject) -> Option<OverlaySpecial> {
+    let (kind, shape) = special_shape(special)?;
+    let (text, size_mm) = match special {
+        SpecialObject::Text { text, size_mm, .. } => (Some(text.clone()), Some(*size_mm)),
+        _ => (None, None),
+    };
+    Some(OverlaySpecial {
+        id: special.id().to_owned(),
+        kind,
+        points: points(&shape),
+        text,
+        size_mm,
     })
 }
 
@@ -415,13 +442,7 @@ fn specials_of(event: &Event, course: &Course) -> Vec<OverlaySpecial> {
         .specials
         .iter()
         .filter(|s| s.courses().is_empty() || s.courses().contains(&course.name))
-        .filter_map(|s| {
-            special_shape(s).map(|(kind, shape)| OverlaySpecial {
-                id: s.id().to_owned(),
-                kind,
-                points: points(&shape),
-            })
-        })
+        .filter_map(overlay_special)
         .collect()
 }
 
@@ -568,11 +589,7 @@ fn all_controls(event: &Event, sizes: Sizes) -> CourseOverlay {
                 gaps: Vec::new(),
                 arcs: None,
             }),
-            other => specials.extend(special_shape(other).map(|(kind, shape)| OverlaySpecial {
-                id: other.id().to_owned(),
-                kind,
-                points: points(&shape),
-            })),
+            other => specials.extend(overlay_special(other)),
         }
     }
     CourseOverlay {

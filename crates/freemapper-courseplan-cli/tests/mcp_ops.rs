@@ -887,3 +887,245 @@ fn mcp_set_circle_gaps_shares_by_default_and_opts_out() {
     let b = &courses["courses"][1];
     assert_eq!(b["gaps"]["stops"][0]["circle"], json!([[10.0, 40.0]]));
 }
+
+#[test]
+fn the_new_kinds_are_added_and_listed() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    let ring = |fx: f64| {
+        json!([
+            point(&extent, fx, 0.1),
+            point(&extent, fx + 0.05, 0.1),
+            point(&extent, fx, 0.2)
+        ])
+    };
+    for (kind, id, args) in [
+        ("boundary", "B1", json!({ "points": ring(0.1) })),
+        ("line", "L1", json!({ "points": ring(0.3) })),
+        ("white_out", "W1", json!({ "points": ring(0.5) })),
+        (
+            "text",
+            "T1",
+            json!({ "at": point(&extent, 0.7, 0.7), "text": "Hello", "size_mm": 4.5 }),
+        ),
+    ] {
+        let mut call = json!({ "project": project, "kind": kind, "id": id });
+        for (k, v) in args.as_object().unwrap() {
+            call[k] = v.clone();
+        }
+        assert_eq!(session.ok("add_special", call)["id"], id);
+    }
+    let listed = session.ok("list_specials", json!({ "project": project }));
+    let specials = listed["specials"].as_array().unwrap();
+    let find = |id: &str| specials.iter().find(|s| s["id"] == id).expect(id);
+    for (id, kind) in [
+        ("B1", "boundary"),
+        ("L1", "line"),
+        ("W1", "white_out"),
+        ("T1", "text"),
+    ] {
+        assert_eq!(find(id)["kind"], kind, "{listed}");
+    }
+    assert_eq!(find("W1")["points"].as_array().unwrap().len(), 3);
+    assert_eq!(find("T1")["text"], "Hello");
+    assert_eq!(find("T1")["size_mm"], 4.5);
+    assert!(find("T1")["at"]["x"].is_f64());
+    assert!(find("T1").get("points").is_none());
+}
+
+#[test]
+fn a_text_without_text_is_an_error_sentence() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    let at = point(&extent, 0.5, 0.5);
+    let text = session.refused(
+        "add_special",
+        json!({ "project": project, "kind": "text", "id": "T", "at": at }),
+    );
+    assert!(text.contains("text") && text.contains("needs"), "{text}");
+    let text = session.refused(
+        "add_special",
+        json!({ "project": project, "kind": "water", "id": "W", "at": at, "text": "x" }),
+    );
+    assert!(
+        text.contains("water point") && text.contains("text"),
+        "{text}"
+    );
+    let text = session.refused(
+        "add_special",
+        json!({ "project": project, "kind": "text", "id": "T", "at": at, "text": "  " }),
+    );
+    assert!(text.contains("T"), "{text}");
+    let text = session.refused(
+        "add_special",
+        json!({ "project": project, "kind": "line", "id": "L", "points": [at] }),
+    );
+    assert!(text.contains("L"), "{text}");
+    let listed = session.ok("list_specials", json!({ "project": project }));
+    assert_eq!(listed["specials"], json!([]));
+}
+
+#[test]
+fn set_special_text_changes_a_text() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    let at = point(&extent, 0.5, 0.5);
+    session.ok(
+        "add_special",
+        json!({ "project": project, "kind": "text", "id": "T", "at": at, "text": "old" }),
+    );
+    let answer = session.ok(
+        "set_special_text",
+        json!({ "project": project, "id": "T", "text": "new", "size_mm": 6.0 }),
+    );
+    assert_eq!(answer["id"], "T");
+    assert_eq!(answer["text"], "new");
+    assert_eq!(answer["size_mm"], 6.0);
+    let listed = session.ok("list_specials", json!({ "project": project }));
+    assert_eq!(listed["specials"][0]["text"], "new");
+    session.refused("set_special_text", json!({ "project": project, "id": "T" }));
+    session.refused(
+        "set_special_text",
+        json!({ "project": project, "id": "T", "size_mm": 0.1 }),
+    );
+    session.ok(
+        "add_special",
+        json!({ "project": project, "kind": "boundary", "id": "B",
+                "points": [at, point(&extent, 0.6, 0.6)] }),
+    );
+    let text = session.refused(
+        "set_special_text",
+        json!({ "project": project, "id": "B", "text": "x" }),
+    );
+    assert!(text.contains("not a text"), "{text}");
+}
+
+#[test]
+fn errors_for_the_new_kinds_are_german_in_a_german_server() {
+    let mut session = Session::spawn("de", &[]);
+    let (_dir, project, extent) = event(&mut session);
+    let at = point(&extent, 0.5, 0.5);
+    let text = session.refused(
+        "add_special",
+        json!({ "project": project, "kind": "text", "id": "T", "at": at }),
+    );
+    assert!(text.contains("Text"), "{text}");
+    assert!(!text.contains("needs"), "{text}");
+    session.ok(
+        "add_special",
+        json!({ "project": project, "kind": "boundary", "id": "B",
+                "points": [at, point(&extent, 0.6, 0.6)] }),
+    );
+    let text = session.refused(
+        "set_special_text",
+        json!({ "project": project, "id": "B", "text": "x" }),
+    );
+    assert!(text.contains("kein Text"), "{text}");
+}
+
+#[test]
+fn mcp_move_rotate_stretch_special() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    let (a, b) = (point(&extent, 0.5, 0.5), point(&extent, 0.6, 0.5));
+    session.ok(
+        "add_special",
+        json!({ "project": project, "kind": "line", "id": "L", "points": [a, b] }),
+    );
+    let x0 = a["x"].as_f64().unwrap();
+    let y0 = a["y"].as_f64().unwrap();
+    let x1 = b["x"].as_f64().unwrap();
+    let near = |v: &Value, want: f64| (v.as_f64().unwrap() - want).abs() < 0.0011;
+
+    let moved = session.ok(
+        "move_special",
+        json!({ "project": project, "id": "L", "dx": 1.0, "dy": -2.0 }),
+    );
+    assert_eq!(moved["id"], "L");
+    assert!(near(&moved["points"][0]["x"], x0 + 1.0), "{moved}");
+    assert!(near(&moved["points"][0]["y"], y0 - 2.0), "{moved}");
+
+    // a turn by 180 degrees about the box centre swaps the two ends
+    let turned = session.ok(
+        "rotate_special",
+        json!({ "project": project, "id": "L", "degrees": 180 }),
+    );
+    assert!(near(&turned["points"][0]["x"], x1 + 1.0), "{turned}");
+    assert!(near(&turned["points"][1]["x"], x0 + 1.0), "{turned}");
+
+    // twice as long, about the first end
+    let stretched = session.ok(
+        "stretch_special",
+        json!({ "project": project, "id": "L", "factor": 2.0,
+                "pivot": turned["points"][0] }),
+    );
+    let len = (stretched["points"][1]["x"].as_f64().unwrap()
+        - stretched["points"][0]["x"].as_f64().unwrap())
+    .abs();
+    assert!((len - 2.0 * (x1 - x0)).abs() < 0.002, "{stretched}");
+
+    let listed = session.ok("list_specials", json!({ "project": project }));
+    assert_eq!(listed["specials"][0]["points"], stretched["points"]);
+
+    // a text answers its size too
+    session.ok(
+        "add_special",
+        json!({ "project": project, "kind": "text", "id": "T", "at": a, "text": "hi" }),
+    );
+    let text = session.ok(
+        "stretch_special",
+        json!({ "project": project, "id": "T", "factor_x": 2.0, "factor_y": 2.0,
+                "pivot": a }),
+    );
+    assert_eq!(text["text"], "hi");
+    assert_eq!(text["size_mm"], 6.0);
+}
+
+#[test]
+fn mcp_transform_errors_are_localised() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    let a = point(&extent, 0.5, 0.5);
+    session.ok(
+        "add_special",
+        json!({ "project": project, "kind": "water", "id": "W", "at": a }),
+    );
+    let text = session.refused(
+        "rotate_special",
+        json!({ "project": project, "id": "W", "degrees": 10 }),
+    );
+    assert!(text.contains("pivot"), "{text}");
+    let text = session.refused(
+        "stretch_special",
+        json!({ "project": project, "id": "W", "factor": 1.0, "pivot": a }),
+    );
+    assert!(text.contains("nothing would change"), "{text}");
+    let text = session.refused(
+        "stretch_special",
+        json!({ "project": project, "id": "W", "factor": 2.0, "factor_x": 2.0, "pivot": a }),
+    );
+    assert!(text.contains("factor"), "{text}");
+    let text = session.refused(
+        "move_special",
+        json!({ "project": project, "id": "W", "dx": 1.0e6, "dy": 0.0 }),
+    );
+    assert!(text.contains("outside the map"), "{text}");
+    let text = session.refused(
+        "move_special",
+        json!({ "project": project, "id": "nope", "dx": 1.0, "dy": 0.0 }),
+    );
+    assert!(text.contains("nope"), "{text}");
+
+    let mut german = Session::spawn("de", &[]);
+    let (_dir, project, extent) = event(&mut german);
+    let a = point(&extent, 0.5, 0.5);
+    german.ok(
+        "add_special",
+        json!({ "project": project, "kind": "water", "id": "W", "at": a }),
+    );
+    let text = german.refused(
+        "rotate_special",
+        json!({ "project": project, "id": "W", "degrees": 10 }),
+    );
+    assert!(text.contains("Drehpunkt"), "{text}");
+}

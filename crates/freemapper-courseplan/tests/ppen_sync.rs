@@ -1554,3 +1554,324 @@ fn sync_refuses_a_project_whose_visits_of_a_control_disagree_on_circle_gaps() {
         "{got:?}"
     );
 }
+
+// ---- boundary, line, white-out and text (S3a) ----
+
+use freemapper_courseplan::ppen_import::import_ppen_as;
+use freemapper_courseplan_model::SpecialObject;
+
+const TEXT_ELEMENT: &str = "  <special-object id=\"90\" kind=\"text\">\r\n    <text>Hello</text>\r\n    <font name=\"Arial\" bold=\"false\" italic=\"false\" height=\"4.5\" />\r\n    <appearance color=\"purple\" />\r\n    <location x=\"60\" y=\"-40\" />\r\n    <location x=\"85\" y=\"-48\" />\r\n    <courses all=\"true\" />\r\n  </special-object>\r\n";
+
+fn p(x: f64, y: f64) -> MapPoint {
+    MapPoint { x, y }
+}
+
+/// The Lübeck project with a boundary, a line and a white-out, and a text that only the file holds (the
+/// writer cannot write a text), all linked.
+fn specials_setup() -> Setup {
+    let mut s = setup();
+    s.project.specials.extend([
+        SpecialObject::Boundary {
+            id: "BOUNDARY1".to_owned(),
+            ppen_id: None,
+            points: vec![p(-60.0, -10.0), p(-40.0, -12.0), p(-30.0, -5.0)],
+            courses: vec![],
+        },
+        SpecialObject::Line {
+            id: "LINE1".to_owned(),
+            ppen_id: None,
+            points: vec![p(-70.0, 20.0), p(-50.0, 25.0)],
+            courses: vec![],
+        },
+        SpecialObject::WhiteOut {
+            id: "WHITEOUT1".to_owned(),
+            ppen_id: None,
+            polygon: vec![p(-30.0, 30.0), p(-20.0, 30.0), p(-20.0, 40.0)],
+            courses: vec![],
+        },
+    ]);
+    let exported = export_ppen_as(
+        &s.project,
+        &s.map,
+        s.kind,
+        Target {
+            base: None,
+            linked: true,
+            map_path: "../maps/luebeck.omap".to_owned(),
+            lang: "en",
+            delete: Deletions::default(),
+        },
+    )
+    .unwrap();
+    store_ids(&mut s.project, &exported.ids);
+    let end = exported.text.rfind("</course-scribe-event>").unwrap();
+    s.base = format!(
+        "{}{TEXT_ELEMENT}{}",
+        &exported.text[..end],
+        &exported.text[end..]
+    );
+    let import = import_ppen_as(s.base.as_bytes(), &s.map, s.kind).unwrap();
+    let text = import
+        .specials
+        .iter()
+        .find(|x| matches!(x, SpecialObject::Text { .. }))
+        .expect("the text of the file")
+        .clone();
+    s.project.specials.push(text);
+    s
+}
+
+fn special<'a>(e: &'a mut Event, id: &str) -> &'a mut SpecialObject {
+    e.specials.iter_mut().find(|s| s.id() == id).unwrap()
+}
+
+fn special_ref<'a>(e: &'a Event, id: &str) -> Option<&'a SpecialObject> {
+    e.specials.iter().find(|s| s.id() == id)
+}
+
+fn shift(s: &mut SpecialObject, dx: f64) {
+    for pt in s.points_mut() {
+        pt.x += dx;
+    }
+}
+
+#[test]
+fn the_specials_setup_is_in_sync() {
+    let s = specials_setup();
+    let (project, ppen, _, report) = ready(s.run(&s.project, &s.base, &[]));
+    assert!(ppen.is_none());
+    assert!(report.changes.is_empty(), "{:?}", report.changes);
+    assert!(report.conflicts.is_empty());
+    assert_eq!(project.specials.len(), s.project.specials.len());
+}
+
+#[test]
+fn sync_takes_a_boundary_moved_in_purple_pen() {
+    let s = specials_setup();
+    let theirs = purple_pen_saves(&s.base, |e| shift(special(e, "BOUNDARY1"), 2.0), false);
+    let (project, ppen, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    let mut want = s.project.clone();
+    shift(special(&mut want, "BOUNDARY1"), 2.0);
+    assert_eq!(
+        special_ref(&project, "BOUNDARY1").unwrap().points(),
+        special_ref(&want, "BOUNDARY1").unwrap().points()
+    );
+    assert!(ppen.is_none());
+    assert!(report.changes.iter().any(|c| c.key == "special/BOUNDARY1"));
+}
+
+#[test]
+fn sync_keeps_a_boundary_moved_here() {
+    let s = specials_setup();
+    let mut ours = s.project.clone();
+    shift(special(&mut ours, "BOUNDARY1"), 3.0);
+    let (project, ppen, _, _) = ready(s.run(&ours, &s.base, &[]));
+    assert_eq!(
+        special_ref(&project, "BOUNDARY1").unwrap().points(),
+        special_ref(&ours, "BOUNDARY1").unwrap().points()
+    );
+    let ppen = ppen.expect("the move goes to the Purple Pen file");
+    let back = import_ppen_as(ppen.as_bytes(), &s.map, s.kind).unwrap();
+    let got = back
+        .specials
+        .iter()
+        .find(|x| x.id() == "BOUNDARY1")
+        .unwrap();
+    for (a, b) in got
+        .points()
+        .iter()
+        .zip(special_ref(&ours, "BOUNDARY1").unwrap().points())
+    {
+        assert!(
+            (a.x - b.x).abs() < 2e-3 && (a.y - b.y).abs() < 2e-3,
+            "{a:?} {b:?}"
+        );
+    }
+}
+
+#[test]
+fn sync_reports_a_conflict_when_both_moved_a_line() {
+    let s = specials_setup();
+    let theirs = purple_pen_saves(&s.base, |e| shift(special(e, "LINE1"), 1.0), false);
+    let mut ours = s.project.clone();
+    shift(special(&mut ours, "LINE1"), 2.0);
+    let SyncPlan::Conflicts(report) = s.run(&ours, &theirs, &[]).unwrap() else {
+        panic!("no conflict")
+    };
+    assert_eq!(report.conflicts.len(), 1, "{:?}", report.conflicts);
+    assert_eq!(report.conflicts[0].key, "special/LINE1");
+    let (project, _, _, _) = ready(s.run(&ours, &theirs, &[Take::All(Side::Theirs)]));
+    let mut want = s.project.clone();
+    shift(special(&mut want, "LINE1"), 1.0);
+    assert_eq!(
+        special_ref(&project, "LINE1").unwrap().points(),
+        special_ref(&want, "LINE1").unwrap().points()
+    );
+}
+
+#[test]
+fn sync_adds_a_white_out_drawn_in_purple_pen() {
+    let s = specials_setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            e.specials.push(SpecialObject::WhiteOut {
+                id: "NEW".to_owned(),
+                ppen_id: None,
+                polygon: vec![p(-80.0, 40.0), p(-70.0, 40.0), p(-70.0, 50.0)],
+                courses: vec![],
+            });
+        },
+        false,
+    );
+    let (project, _, _, _) = ready(s.run(&s.project, &theirs, &[]));
+    let whites: Vec<&SpecialObject> = project
+        .specials
+        .iter()
+        .filter(|x| matches!(x, SpecialObject::WhiteOut { .. }))
+        .collect();
+    assert_eq!(whites.len(), 2, "{whites:?}");
+    assert!(
+        whites
+            .iter()
+            .any(|w| w.points().len() == 3 && w.points()[0].x == -80.0)
+    );
+}
+
+#[test]
+fn sync_removes_a_line_deleted_in_purple_pen() {
+    let s = specials_setup();
+    let theirs = purple_pen_saves(&s.base, |e| e.specials.retain(|x| x.id() != "LINE1"), false);
+    assert!(!theirs.contains("kind=\"line\""), "{theirs}");
+    let (project, _, _, _) = ready(s.run(&s.project, &theirs, &[]));
+    assert!(special_ref(&project, "LINE1").is_none());
+    assert!(special_ref(&project, "BOUNDARY1").is_some());
+}
+
+fn text_of(e: &Event) -> (String, f64) {
+    match special_ref(e, "TEXT1").expect("the text") {
+        SpecialObject::Text { text, size_mm, .. } => (text.clone(), *size_mm),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn sync_takes_text_changed_in_purple_pen() {
+    let s = specials_setup();
+    let theirs = s
+        .base
+        .replace("<text>Hello</text>", "<text>Hi there</text>");
+    assert_ne!(theirs, s.base);
+    let (project, _, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    assert_eq!(text_of(&project).0, "Hi there");
+    assert!(
+        report.changes.iter().any(|c| c.key == "special/TEXT1/text"),
+        "{:?}",
+        report.changes
+    );
+}
+
+#[test]
+fn sync_keeps_text_changed_here_and_leaves_the_file_text() {
+    let s = specials_setup();
+    let mut ours = s.project.clone();
+    let SpecialObject::Text { text, .. } = special(&mut ours, "TEXT1") else {
+        panic!("not a text");
+    };
+    *text = "Changed here".to_owned();
+    let (project, ppen, _, report) = ready(s.run(&ours, &s.base, &[]));
+    assert_eq!(text_of(&project).0, "Changed here");
+    if let Some(ppen) = &ppen {
+        assert!(ppen.contains("<text>Hello</text>"), "{ppen}");
+        assert!(!ppen.contains("Changed here"));
+    }
+    assert!(
+        report.notes.iter().any(|n| matches!(
+            n,
+            SyncNote::NotWritten(freemapper_courseplan::ppen_export::ExportNote::SpecialSkipped { id, .. })
+                if id == "TEXT1"
+        )),
+        "{:?}",
+        report.notes
+    );
+}
+
+/// The limit: the text a project changes cannot be written, so its ours view equals the base and Purple Pen's
+/// change is taken without a question.
+#[test]
+fn sync_text_conflict_when_changed_on_both_sides_does_not_occur_here() {
+    let s = specials_setup();
+    let mut ours = s.project.clone();
+    let SpecialObject::Text { text, .. } = special(&mut ours, "TEXT1") else {
+        panic!("not a text");
+    };
+    *text = "Changed here".to_owned();
+    let theirs = s
+        .base
+        .replace("<text>Hello</text>", "<text>Changed there</text>");
+    let (project, _, _, report) = ready(s.run(&ours, &theirs, &[]));
+    assert!(report.conflicts.is_empty(), "{:?}", report.conflicts);
+    assert_eq!(text_of(&project).0, "Changed there");
+}
+
+#[test]
+fn sync_moved_start_is_a_shape_change() {
+    let s = setup();
+    let start_of = |e: &Event| match e.specials.iter().find(|x| x.id() == "S1") {
+        Some(SpecialObject::Start { map_mm, .. }) => map_mm.clone(),
+        other => panic!("{other:?}"),
+    };
+    // Here only.
+    let mut ours = s.project.clone();
+    if let SpecialObject::Start { map_mm, .. } = special(&mut ours, "S1") {
+        map_mm.x += 2.0;
+    }
+    let (project, ppen, _, _) = ready(s.run(&ours, &s.base, &[]));
+    assert_eq!(start_of(&project), start_of(&ours));
+    assert!(ppen.is_some());
+    // Purple Pen only.
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            if let SpecialObject::Start { map_mm, .. } = special(e, "STA1") {
+                map_mm.x += 2.0;
+            }
+        },
+        false,
+    );
+    let (project, ppen, _, _) = ready(s.run(&s.project, &theirs, &[]));
+    assert!((start_of(&project).x - start_of(&s.project).x - 2.0).abs() < 2e-3);
+    assert!(ppen.is_none());
+}
+
+#[test]
+fn sync_takes_a_special_moved_in_purple_pen_after_a_local_rotation_elsewhere() {
+    use freemapper_courseplan::edit::rotate_special;
+    let s = specials_setup();
+    let theirs = purple_pen_saves(&s.base, |e| shift(special(e, "LINE1"), 1.5), false);
+    let mut ours = s.project.clone();
+    rotate_special(&mut ours, None, "WHITEOUT1", 90.0, None).unwrap();
+    let (project, ppen, _, report) = ready(s.run(&ours, &theirs, &[]));
+    assert!(report.conflicts.is_empty());
+    let mut want = s.project.clone();
+    shift(special(&mut want, "LINE1"), 1.5);
+    assert_eq!(
+        special_ref(&project, "LINE1").unwrap().points(),
+        special_ref(&want, "LINE1").unwrap().points()
+    );
+    assert_eq!(
+        special_ref(&project, "WHITEOUT1").unwrap().points(),
+        special_ref(&ours, "WHITEOUT1").unwrap().points()
+    );
+    // the rotation goes to the Purple Pen file, which keeps the moved line
+    let ppen = ppen.expect("the rotation goes to the Purple Pen file");
+    let back = import_ppen_as(ppen.as_bytes(), &s.map, s.kind).unwrap();
+    let line = back.specials.iter().find(|x| x.id() == "LINE1").unwrap();
+    for (a, b) in line
+        .points()
+        .iter()
+        .zip(special_ref(&want, "LINE1").unwrap().points())
+    {
+        assert!((a.x - b.x).abs() < 2e-3 && (a.y - b.y).abs() < 2e-3);
+    }
+}

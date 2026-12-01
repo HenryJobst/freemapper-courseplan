@@ -60,6 +60,41 @@ fn special(special: &SpecialObject) -> Option<Special<MapCoord>> {
     let id = None;
     Some(match special {
         SpecialObject::Start { .. } | SpecialObject::Finish { .. } => return None,
+        SpecialObject::Boundary {
+            points, courses, ..
+        } => Special::Boundary {
+            id,
+            path: coords(points),
+            courses: filter(courses),
+        },
+        SpecialObject::Line {
+            points, courses, ..
+        } => Special::Line {
+            id,
+            path: coords(points),
+            courses: filter(courses),
+        },
+        // The renderer ignores it until core's M4 (a mask); it is handed over so that it draws once core does.
+        SpecialObject::WhiteOut {
+            polygon, courses, ..
+        } => Special::WhiteOut {
+            id,
+            rings: vec![coords(polygon)],
+            courses: filter(courses),
+        },
+        SpecialObject::Text {
+            map_mm,
+            text,
+            size_mm,
+            courses,
+            ..
+        } => Special::Text {
+            id,
+            pt: coord(map_mm),
+            text: text.clone(),
+            size_mm: *size_mm,
+            courses: filter(courses),
+        },
         SpecialObject::MarkedRoute {
             points, courses, ..
         } => Special::MarkedRoute {
@@ -374,6 +409,26 @@ mod tests {
                 map_mm: p(-70.0, 20.0),
                 courses: vec![],
             },
+            SpecialObject::Boundary {
+                id: "B1".into(),
+                ppen_id: None,
+                points: vec![p(-30.0, 40.0), p(-10.0, 45.0), p(0.0, 40.0)],
+                courses: vec![],
+            },
+            SpecialObject::Line {
+                id: "L1".into(),
+                ppen_id: None,
+                points: vec![p(10.0, 40.0), p(25.0, 50.0)],
+                courses: vec!["A".into()],
+            },
+            SpecialObject::Text {
+                id: "T1".into(),
+                ppen_id: None,
+                map_mm: p(-60.0, 50.0),
+                text: "Wasser".into(),
+                size_mm: 3.0,
+                courses: vec![],
+            },
         ] {
             event.specials.push(s);
         }
@@ -400,6 +455,8 @@ mod tests {
         lines: Vec<Vec<Pt>>,
         /// Text and centre of the number boxes.
         numbers: Vec<(String, Pt)>,
+        /// Text, origin and font size of every text shape.
+        texts: Vec<(String, Pt, f64)>,
     }
 
     fn parts(o: &Overprint, number_h: f64) -> Parts {
@@ -408,6 +465,7 @@ mod tests {
             triangles: vec![],
             lines: vec![],
             numbers: vec![],
+            texts: vec![],
         };
         for shape in o.lower.iter().chain(&o.upper) {
             match shape {
@@ -425,7 +483,10 @@ mod tests {
                     closed: false,
                     ..
                 } => p.lines.push(path.clone()),
-                Shape::Text { origin, text, .. } => {
+                Shape::Text {
+                    origin, text, size, ..
+                } => {
+                    p.texts.push((text.clone(), *origin, *size));
                     let (w, h) = number_size(text, number_h);
                     p.numbers
                         .push((text.clone(), (origin.0 + w / 2.0, origin.1 - h / 2.0)));
@@ -740,6 +801,42 @@ mod tests {
                 ));
             }
         }
+        // Boundary and line: the renderer draws the points as one open stroke. Text: the first line starts at the
+        // corner, its baseline one ascent below it, at the overlay's size.
+        for sp in &overlay.specials {
+            match sp.kind {
+                "boundary" | "line" => {
+                    let want: Vec<Pt> = sp.points.iter().map(page).collect();
+                    let found = got.lines.iter().any(|l| {
+                        l.len() == want.len() && l.iter().zip(&want).all(|(a, b)| near(*a, *b))
+                    });
+                    if !found {
+                        miss(format!("{} {}: no stroke along {want:?}", sp.kind, sp.id));
+                    }
+                }
+                "text" => {
+                    let corner = page(&sp.points[0]);
+                    let unit = dist(
+                        page(&MapPoint { x: 0.0, y: 0.0 }),
+                        page(&MapPoint { x: 1.0, y: 0.0 }),
+                    );
+                    let size = sp.size_mm.unwrap_or(f64::NAN) * unit;
+                    let want = (corner.0, corner.1 + freemapper_render::fonts::ASCENT * size);
+                    let found = got.texts.iter().any(|(t, at, sz)| {
+                        Some(t) == sp.text.as_ref()
+                            && near(*at, want)
+                            && (sz - size).abs() <= TOLERANCE_MM
+                    });
+                    if !found {
+                        miss(format!(
+                            "text {}: no glyph run at {want:?}, size {size:.3}",
+                            sp.id
+                        ));
+                    }
+                }
+                _ => {}
+            }
+        }
         let _ = course;
         overlay
     }
@@ -902,6 +999,52 @@ mod tests {
         // A non-standard row keeps the base size (ADR 0058), not 4000 / 5000 or 4000 / 2000.
         assert_eq!(course_factor(MapKind::Sprint, 5000), 1.0);
         assert_eq!(course_factor(MapKind::Sprint, 2000), 1.0);
+    }
+
+    /// Core's renderer does not draw a white-out until its M4 (a mask). The print layer hands it over all the same;
+    /// this pins that the renderer ignores it. When core starts to draw it, this test fails: then the print
+    /// preview and the editor's overlay must agree on how it looks, and the test says where to look.
+    #[test]
+    fn white_out_is_handed_over_and_ignored_by_the_renderer() {
+        let white_out = |event: &mut Event| {
+            event.specials.push(SpecialObject::WhiteOut {
+                id: "WO1".into(),
+                ppen_id: None,
+                polygon: vec![
+                    MapPoint { x: -20.0, y: -20.0 },
+                    MapPoint { x: 20.0, y: -20.0 },
+                    MapPoint { x: 20.0, y: 20.0 },
+                ],
+                courses: vec![],
+            });
+        };
+        let with = setup(white_out);
+        let without = setup(|_| {});
+        let handed: Vec<_> = with.event.specials.iter().filter_map(special).collect();
+        assert!(
+            handed
+                .iter()
+                .any(|s| matches!(s, Special::WhiteOut { rings, .. } if rings.len() == 1 && rings[0].len() == 3)),
+            "the white-out is handed to the renderer"
+        );
+        let name = with.event.courses[0].name.clone();
+        let draw = |s: &Setup| {
+            course_overprint(
+                &s.event,
+                &name,
+                &s.index,
+                s.scale,
+                s.kind,
+                GapRange::DEFAULT,
+                s.map.mapping(),
+            )
+            .unwrap()
+        };
+        assert_eq!(
+            draw(&with),
+            draw(&without),
+            "core draws a white-out now (its M4); give the overlay and the print preview the same look"
+        );
     }
 
     #[test]

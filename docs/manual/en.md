@@ -605,17 +605,49 @@ The assistant tool is `describe_special`. A start or finish with a description i
 *The "Special object" tool with the kind "Out-of-bounds area" and its id in the toolbar. The finished area (four points) is selected. The properties show id, kind, position, points and the courses it belongs to. Map: Remo Madella, MOO Challenge Berlin 2025, see examples/rummelsburger-bucht/ATTRIBUTION.txt.*
 
 - **Draw.** Choose "Special object", pick a kind (start, finish, first aid post, water point, marked route,
-  forbidden route, out-of-bounds area, dangerous area) and check the id in the toolbar. It is proposed as
+  forbidden route, out-of-bounds area, dangerous area, boundary, line, white-out, text) and check the id in the toolbar. It is proposed as
   `<kind>-<n>` and you may change it. A start, finish, first aid post or water point is placed by one click. A line
   or an area is drawn by clicking its points and finished with Enter or a double click. Esc cancels, Delete takes
-  back the last point, and a dashed preview with dots shows the drawing. An area needs three points, a marked route
-  two. A forbidden route may have a single point, which is drawn as a cross. Each object is one step for undo.
+  back the last point, and a dashed preview with dots shows the drawing. An area and a white-out need three points, a
+  marked route, a boundary and a line two. A forbidden route may have a single point, which is drawn as a cross. A text
+  takes one click, which sets the top-left corner of the text box; its content (1 to 200 characters) and font height
+  (1 to 50 mm, 3 by default) are fields in the properties panel and can be changed there later. Each object is one
+  step for undo.
 - **Signs on the map.** M marked route, a cross forbidden route, OB out-of-bounds area, ! dangerous area, plus first
-  aid, W water.
+  aid, W water, B boundary, L line, WO white-out, T text.
 - **Assign to courses.** In the properties of a selected object, tick the courses it belongs to. With none ticked it
   belongs to all courses. Start and finish have no course list.
 - **Delete.** "Delete special object" or the Delete key removes the object; undo brings it back.
-- **No move.** The editor cannot move a special object. Delete it and draw it again (ADR 0049).
+- **Move.** Drag a selected special object, a start or finish included. The drag starts after 3 pixels, Esc cancels
+  it, and a click without movement changes nothing. Dropping it is one step for undo. If the result does not lie
+  entirely on the map, the object stays where it was.
+- **Rotate and stretch.** The properties of a selected object have "Rotate by" (degrees clockwise on the paper) and
+  "Stretch" (a factor in x and y, with a lock for equal factors). Both work about the centre of the bounding box; the
+  editor has no field for a pivot. The buttons are disabled for objects of one point (start, finish, first aid post,
+  water point, text, a forbidden route of one point). A text turns only its corner, and the lettering stays
+  horizontal; a stretch scales the font height by the square root of the product of the factors and is refused if
+  that leaves 1 to 50 mm.
+
+The same on the command line (all take `--json`; positions and lengths in map millimetres, y pointing down):
+
+```sh
+freemapper-courseplan special add project.courseplan.toml --kind boundary --id B1 --point 20,30 --point 80,35
+freemapper-courseplan special add project.courseplan.toml --kind white-out --id W1 --point 10,10 --point 30,10 --point 20,25
+freemapper-courseplan special add project.courseplan.toml --kind text --id T1 --at 40,50 --text "Hedge" --size-mm 4
+freemapper-courseplan special text project.courseplan.toml T1 --text "Fence"
+freemapper-courseplan special move project.courseplan.toml B1 --by 2,-1.5
+freemapper-courseplan special rotate project.courseplan.toml B1 --degrees 15
+freemapper-courseplan special stretch project.courseplan.toml B1 --factor-x 1.2 --factor-y 1
+```
+
+`rotate` and `stretch` work about the centre of the bounding box or about `--pivot X,Y`; an object of one point needs a
+pivot. Both factors 1 is an error, because nothing would change. The assistant tools are `move_special`,
+`rotate_special`, `stretch_special` and `set_special_text`; `add_special` also knows `boundary`, `line`, `white_out`
+and `text` (with `text` and `size_mm`). The editor shows a white-out filled white. Print and the print preview do not
+whiten the map below it, because core's renderer cannot do that yet.
+
+Moving or stretching a text moves only its corner. A text is not written to the `.ppen`, so the move does not reach a
+Purple Pen export. A position may lie at most 100000 mm from the origin, and one object holds at most 200000 points.
 
 ### Findings
 
@@ -1041,12 +1073,15 @@ file.
 
 What arrives: controls with code, position and description (renumbered to the 2024 standard, with the text of column F), the descriptions of start and finish, individual courses
 with bends and marked routes, the number positions, out-of-bounds areas, dangerous areas, forbidden routes, first
-aid and water points. Purple Pen counts the y axis upward; the import flips it. If the controls then do not lie on
+aid and water points, boundaries, lines, white-outs and texts. Purple Pen counts the y axis upward; the import flips it. If the controls then do not lie on
 the map, the import stops. A special object with a point outside the map is left out and noted.
 
 What does not arrive is listed as notes on the terminal after the import: variations and alternative controls,
 score courses, and the gaps of a leg that runs across a map exchange. All other gaps in circles and legs arrive.
-Boundaries, lines, texts, white-outs and the secondary title of a course do not arrive either. A map exchange becomes a bend. Courses with equal names get a number. The distance of a number from its circle is
+The secondary title of a course does not arrive either, nor do registration marks, optional crossing points, temporary
+constructions, images and the descriptions special; they are listed as notes and stay untouched in the `.ppen`. A
+white-out with several rings becomes one object per ring. A text keeps its top-left corner and font height; the
+project knows neither width nor typeface. A map exchange becomes a bend. Courses with equal names get a number. The distance of a number from its circle is
 only approximate, the direction is exact. A symbol with no counterpart in the 2024 standard, such as the radio
 control, is missing from the description and named in the note.
 
@@ -1067,6 +1102,12 @@ project leaves that leg alone. The gaps that Purple Pen computes itself, where o
 touch, are not stored, and Purple Pen draws them again. Only lines that differ are rewritten. With `--new` the file is written from scratch and
 the old one is lost. If there is no file, the export creates it, with descriptions in the 2018 standard. An existing
 event keeps its standard.
+
+The export writes boundaries, lines and white-outs. A line you create gets Purple Pen's default look; an imported line
+keeps its colour, width and dash style even if you change its points. Core cannot write a text yet: if it stays as the
+import made it, the file keeps its bytes. A text that is new or changed is not written; an existing one stays as the
+file has it, a new one is left out, and a note names the object. The project keeps the text. If you remove a text in
+the project, it disappears from the file.
 
 The export never deletes. If a control, course or special object is in the file but not in the project, it stays
 there and the program reports it as kept. The project cannot tell whether it was deleted here or added in Purple

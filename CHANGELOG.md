@@ -6,6 +6,20 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Vier weitere Arten von Sonderobjekten: Begrenzung, Linie, Weißfläche und Text. Der Purple-Pen-Import übernimmt sie (eine Weißfläche mit mehreren Ringen wird zu einem Objekt je Ring), der Export schreibt Begrenzungen, Linien und Weißflächen, und `sync` gleicht ihre Form ab, bei einem Text auch Inhalt und Größe (`special/<id>/text`). Du legst sie mit `special add --kind boundary|line|white-out|text` an (`--point X,Y` je Punkt; ein Text nimmt `--at`, `--text` und `--size-mm`), änderst einen Text mit `special text` und dem MCP-Werkzeug `set_special_text` und zeichnest sie im Editor (Zeichen B, L, WO, T; der Text kommt aus Feldern im Eigenschaftenfeld). `check` ändert sich nicht. Der Importhinweis „Sonderobjekt übersprungen“ entfällt (ADR 0109).
+- Verschieben, Drehen und Strecken für jedes Sonderobjekt, auch Start und Ziel: `special move --by DX,DY`, `special rotate --degrees D` und `special stretch --factor F` (oder `--factor-x` und `--factor-y`), jeweils mit `--pivot X,Y` und `--json`, und die MCP-Werkzeuge `move_special`, `rotate_special` und `stretch_special` (63 Werkzeuge). Ohne Drehpunkt gilt die Mitte des umgebenden Rechtecks; ein Objekt aus einem Punkt braucht einen Drehpunkt. Ein Ergebnis außerhalb der Karte wird abgelehnt und ändert nichts. Im Editor ziehst du ein gewähltes Objekt zum Verschieben (Esc bricht ab), und die Eigenschaften haben Felder und Schaltflächen zum Drehen und Strecken um die Mitte. Die Regel „kein Verschieben“ aus ADR 0049 entfällt (ADR 0109).
+- Änderungen lehnen eine Position ab, die mehr als 100000 mm vom Ursprung liegt, auch ohne Kartenausdehnung, und ein Sonderobjekt mit mehr als 200000 Punkten ist ungültig. Das Verschieben eines Textes bewegt nur seine Ecke und kommt nicht in die `.ppen` (ADR 0109).
+
+### Geändert
+
+- freemapper-core wechselt auf v0.34.0. Dafür musste im Programm nichts geändert werden.
+
+### Grenzen
+
+- Ein Text, der im Projekt neu oder geändert ist, wird nicht in die `.ppen` geschrieben, weil core noch keinen Text schreiben kann. Die Datei behält den Text, den sie hat, und der Export nennt das Objekt in einem Hinweis. Der Renderer von core ignoriert Weißflächen, deshalb machen Druckvorschau und freemapper-print die Karte nicht weiß. Eine Linie, die du anlegst, bekommt das Standardaussehen von Purple Pen; eine eingelesene Linie behält Farbe und Breite, wenn du ihre Punkte verschiebst. Registrierungsmarke, optionale Querungsstelle, vorläufige Konstruktion, Bild und das Beschreibungs-Sonderobjekt erscheinen beim Import weiterhin nur als Hinweise und bleiben in der Datei unberührt.
+
 ## [0.19.0] - 2026-11-30
 
 ### Hinzugefügt

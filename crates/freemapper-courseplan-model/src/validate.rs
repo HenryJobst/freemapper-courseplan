@@ -7,14 +7,17 @@ use std::collections::{HashMap, HashSet};
 
 use crate::{
     ControlCode, Course, CourseKind, Event, FORMAT_VERSION, GapError, ModelError, RelayPart,
-    ScoreControl, ScoreLink, ScoreSettings, SpecialObject, normalise_circle_gaps,
-    normalise_leg_gaps,
+    ScoreControl, ScoreLink, ScoreSettings, SpecialObject, check_special_text,
+    normalise_circle_gaps, normalise_leg_gaps,
 };
 
 /// Longest control code or special object id, in characters (the limit of freemapper-course).
 pub const MAX_CODE_CHARS: usize = 64;
 /// Longest course or class name and longest note, in characters.
 pub const MAX_NAME_CHARS: usize = 200;
+/// The most points one special object may hold. Generous: a realistic imported boundary has some
+/// thousands; the cap only stops a file that would exhaust memory.
+pub const MAX_SPECIAL_POINTS: usize = 200_000;
 
 /// Finds every inconsistency of the event, in file order. An empty list means the event is consistent.
 pub fn validate(event: &Event) -> Vec<ModelError> {
@@ -86,6 +89,23 @@ pub fn validate(event: &Event) -> Vec<ModelError> {
                 id: id.to_owned(),
                 kind,
                 needed,
+            });
+        }
+        if let Some((kind, _, have)) = shape(special)
+            && have > MAX_SPECIAL_POINTS
+        {
+            errors.push(ModelError::TooManyPoints {
+                id: id.to_owned(),
+                kind,
+                limit: MAX_SPECIAL_POINTS,
+            });
+        }
+        if let SpecialObject::Text { text, size_mm, .. } = special
+            && let Err(reason) = check_special_text(text, *size_mm)
+        {
+            errors.push(ModelError::BadSpecial {
+                id: id.to_owned(),
+                reason: reason.to_string(),
             });
         }
         let mut listed: HashSet<&str> = HashSet::new();
@@ -287,6 +307,9 @@ fn shape(special: &SpecialObject) -> Option<(&'static str, usize, usize)> {
             Some(("out-of-bounds area", 3, polygon.len()))
         }
         SpecialObject::DangerousArea { polygon, .. } => Some(("dangerous area", 3, polygon.len())),
+        SpecialObject::Boundary { points, .. } => Some(("boundary", 2, points.len())),
+        SpecialObject::Line { points, .. } => Some(("line", 2, points.len())),
+        SpecialObject::WhiteOut { polygon, .. } => Some(("white-out", 3, polygon.len())),
         _ => None,
     }
 }

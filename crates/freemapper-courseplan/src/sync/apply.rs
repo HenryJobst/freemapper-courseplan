@@ -122,6 +122,10 @@ fn set_id(s: &mut SpecialObject, new: &str) {
         | SpecialObject::ForbiddenRoute { id, .. }
         | SpecialObject::DangerousArea { id, .. }
         | SpecialObject::FirstAid { id, .. }
+        | SpecialObject::Boundary { id, .. }
+        | SpecialObject::Line { id, .. }
+        | SpecialObject::WhiteOut { id, .. }
+        | SpecialObject::Text { id, .. }
         | SpecialObject::Water { id, .. } => new.clone_into(id),
     }
 }
@@ -134,7 +138,19 @@ fn courses_mut(s: &mut SpecialObject) -> Option<&mut Vec<String>> {
         | SpecialObject::ForbiddenRoute { courses, .. }
         | SpecialObject::DangerousArea { courses, .. }
         | SpecialObject::FirstAid { courses, .. }
+        | SpecialObject::Boundary { courses, .. }
+        | SpecialObject::Line { courses, .. }
+        | SpecialObject::WhiteOut { courses, .. }
+        | SpecialObject::Text { courses, .. }
         | SpecialObject::Water { courses, .. } => Some(courses),
+    }
+}
+
+/// Takes the text and size of a text special object; another kind is left alone.
+fn set_text(s: &mut SpecialObject, new: &str, size_cm: i64) {
+    if let SpecialObject::Text { text, size_mm, .. } = s {
+        new.clone_into(text);
+        *size_mm = size_cm as f64 / 100.0;
     }
 }
 
@@ -144,16 +160,20 @@ fn set_points(s: &mut SpecialObject, points: &[(i64, i64)]) {
         SpecialObject::Start { map_mm, .. }
         | SpecialObject::Finish { map_mm, .. }
         | SpecialObject::FirstAid { map_mm, .. }
+        | SpecialObject::Text { map_mm, .. }
         | SpecialObject::Water { map_mm, .. } => {
             if let Some(first) = p.first() {
                 *map_mm = first.clone();
             }
         }
         SpecialObject::MarkedRoute { points, .. }
+        | SpecialObject::Boundary { points, .. }
+        | SpecialObject::Line { points, .. }
         | SpecialObject::ForbiddenRoute { points, .. } => {
             *points = p;
         }
         SpecialObject::OutOfBoundsArea { polygon, .. }
+        | SpecialObject::WhiteOut { polygon, .. }
         | SpecialObject::DangerousArea { polygon, .. } => *polygon = p,
     }
 }
@@ -955,6 +975,14 @@ pub fn apply(
             (FieldKey::Control(id, field), theirs) => cx.set_control_field(id, field, theirs),
             (FieldKey::SpecialColumn(id, field), Some(FieldValue::Column(text))) => {
                 cx.set_special_column(id, field, text);
+            }
+            (FieldKey::SpecialText(id), Some(FieldValue::TextBox { text, size_cm })) => {
+                let Some(name) = cx.sp.get(id).cloned().flatten() else {
+                    continue;
+                };
+                if let Some(s) = cx.ev.specials.iter_mut().find(|s| s.id() == name) {
+                    set_text(s, text, *size_cm);
+                }
             }
             (FieldKey::Special(id), Some(FieldValue::Shape(points, courses))) => {
                 let Some(name) = cx.sp.get(id).cloned().flatten() else {

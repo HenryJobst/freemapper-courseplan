@@ -245,3 +245,40 @@ fn lincoln_park_circle_and_leg_gap_are_imported() {
     );
     assert!(short.start_leg_gaps.is_empty());
 }
+
+#[test]
+fn specials_fixture_imports_four_kinds_and_reports_the_other_two() {
+    let got = import("specials.ppen");
+    valid_event(&got);
+    let kinds: Vec<&str> = got
+        .specials
+        .iter()
+        .map(|s| match s {
+            SpecialObject::Boundary { .. } => "boundary",
+            SpecialObject::Line { .. } => "line",
+            SpecialObject::WhiteOut { .. } => "white_out",
+            SpecialObject::Text { .. } => "text",
+            _ => "other",
+        })
+        .filter(|k| *k != "other")
+        .collect();
+    assert_eq!(kinds, ["boundary", "line", "white_out", "text"]);
+    let line = got
+        .specials
+        .iter()
+        .find(|s| s.id() == "LINE1")
+        .expect("the line");
+    assert_eq!(line.courses(), ["Short"]);
+    let unknown: Vec<&String> = got
+        .notes
+        .iter()
+        .filter_map(|n| match n {
+            ImportNote::UnknownElement(w) => Some(w),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(unknown.len(), 2, "{:?}", got.notes);
+    assert!(unknown.iter().any(|w| w.contains("registration-mark")));
+    assert!(unknown.iter().any(|w| w.contains("temporary-construction")));
+    assert_eq!(got.notes.len(), 2, "{:?}", got.notes);
+}

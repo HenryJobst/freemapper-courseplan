@@ -7,6 +7,7 @@ import { legLabel } from "./course.js";
 import * as numbers from "./numbers.js";
 import * as describe from "./describe.js";
 import * as score from "./score.js";
+import * as transform from "./transform.js";
 import {
   MAX_NAME_CHARS, nameProblem, courseFields, stopList, courseRemoveButton, classPanel, eventPanel,
 } from "./course.js";
@@ -313,9 +314,112 @@ function legRows(host, list, state, selection, overlay, actions) {
   gapPanel(host, leg, false, actions);
 }
 
+// The words and the size of a text special object, with "Apply": one set_special_text.
+function textPanel(host, special, actions) {
+  const group = document.createElement("div");
+  group.className = "text-panel";
+  const field = (id, labelId, input) => {
+    const label = document.createElement("label");
+    label.htmlFor = id;
+    label.textContent = t(labelId);
+    input.id = id;
+    group.append(label, input);
+  };
+  const words = document.createElement("textarea");
+  words.rows = 2;
+  words.maxLength = 200;
+  words.value = special.text ?? "";
+  field("prop-text", "editor-prop-text", words);
+  const size = document.createElement("input");
+  size.type = "text";
+  size.inputMode = "decimal";
+  size.size = 5;
+  size.value = String(special.size_mm ?? "");
+  field("prop-text-size", "editor-prop-text-size", size);
+  const apply = document.createElement("button");
+  apply.type = "button";
+  apply.id = "prop-text-apply";
+  apply.textContent = t("editor-prop-text-apply");
+  apply.addEventListener("click", () => actions.setSpecialText(special.id, words.value, size.value));
+  group.append(apply);
+  host.append(group);
+}
+
+// The number in a field, with a decimal comma allowed; NaN for anything else.
+const numberOf = (value) => (String(value).trim() === "" ? Number.NaN : Number(String(value).replace(",", ".")));
+
+// Rotate and stretch of a special object about the centre of its bounding box: numeric fields with buttons, one
+// operation each. An object of one point has no centre; its buttons stay off and say why.
+function transformPanel(host, special, actions) {
+  const points = special.points ?? special.polygon ?? (special.map_mm ? [special.map_mm] : []);
+  const extent = transform.canRotateWithoutPivot(points.map((p) => (Array.isArray(p) ? p : [p.x, p.y])));
+  const group = document.createElement("fieldset");
+  group.className = "transform-panel";
+  const legend = document.createElement("legend");
+  legend.textContent = t("editor-prop-transform");
+  group.append(legend);
+  const field = (id, labelId, value) => {
+    const label = document.createElement("label");
+    label.htmlFor = id;
+    label.textContent = t(labelId);
+    const input = document.createElement("input");
+    input.type = "text";
+    input.inputMode = "decimal";
+    input.size = 5;
+    input.id = id;
+    input.value = value;
+    input.autocomplete = "off";
+    group.append(label, input);
+    return input;
+  };
+  const button = (id, onClick) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.id = id;
+    b.textContent = t("editor-prop-text-apply");
+    if (!extent) {
+      b.disabled = true;
+      b.title = t("editor-prop-transform-no-extent");
+    }
+    b.addEventListener("click", onClick);
+    group.append(b);
+    return b;
+  };
+  const degrees = field("prop-rotate-degrees", "editor-prop-rotate", "90");
+  button("prop-rotate-apply", () => {
+    const value = numberOf(degrees.value);
+    if (Number.isFinite(value) && value !== 0) actions.rotateSpecial(special.id, value);
+    else degrees.focus();
+  });
+  const fx = field("prop-stretch-x", "editor-prop-stretch-x", "1");
+  const fy = field("prop-stretch-y", "editor-prop-stretch-y", "1");
+  const lockLabel = document.createElement("label");
+  const lock = document.createElement("input");
+  lock.type = "checkbox";
+  lock.id = "prop-stretch-lock";
+  lock.checked = true;
+  lockLabel.append(lock, ` ${t("editor-prop-stretch-lock")}`);
+  group.append(lockLabel);
+  // With the lock on, the second field follows the first.
+  const follow = () => {
+    if (lock.checked) fy.value = fx.value;
+    fy.disabled = lock.checked;
+  };
+  fx.addEventListener("input", follow);
+  lock.addEventListener("change", follow);
+  follow();
+  button("prop-stretch-apply", () => {
+    const x = numberOf(fx.value);
+    const y = lock.checked ? x : numberOf(fy.value);
+    if (Number.isFinite(x) && Number.isFinite(y)) actions.stretchSpecial(special.id, x, y);
+    else (Number.isFinite(x) ? fy : fx).focus();
+  });
+  host.append(group);
+}
+
 // A selected special object: id, kind, position, the courses as check boxes (none ticked: all courses; start and
-// finish have no course list) and the delete button. No operation moves a special object, so the panel says to
-// delete and draw it again.
+// finish have no course list), rotate and stretch fields and the delete button. Dragging the selected object on the
+// map moves it.
 function specialRows(host, list, state, id, actions) {
   const special = state.event.specials.find((s) => s.id === id);
   if (!special) return;
@@ -326,6 +430,8 @@ function specialRows(host, list, state, id, actions) {
   const count = (special.points ?? special.polygon ?? []).length;
   if (count > 1) row(list, "editor-prop-points", count);
   host.append(list);
+  if (special.kind === "text") textPanel(host, special, actions);
+  transformPanel(host, special, actions);
   if (special.kind !== "start" && special.kind !== "finish") {
     const ticked = special.courses ?? [];
     const group = document.createElement("fieldset");
@@ -367,10 +473,7 @@ function specialRows(host, list, state, id, actions) {
   remove.id = "prop-delete";
   remove.textContent = t("editor-prop-delete-special");
   remove.addEventListener("click", () => actions.remove());
-  const note = document.createElement("p");
-  note.className = "hint";
-  note.textContent = t("editor-prop-special-no-move");
-  host.append(remove, note);
+  host.append(remove);
 }
 
 // Fills `host` for the selection { kind, id, course? }, or the empty hint without one.

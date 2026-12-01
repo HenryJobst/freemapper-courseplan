@@ -1,5 +1,5 @@
 // Special objects: the kinds the special tool can draw, the proposed ids and the operation bodies.
-// Pure helpers; the gestures live in main.js. No operation moves a special object: delete it and draw it again.
+// Pure helpers; the gestures live in main.js. Moving, rotating and stretching are in transform.js (ADR 0109).
 
 // shape: "point" (one click), "line" or "area" (clicks, finished with Enter or a double click).
 // `tool` is the name the operations use for the kind; `min` the fewest points the model accepts.
@@ -13,7 +13,15 @@ export const KINDS = [
   { kind: "forbidden_route", tool: "forbidden_route", shape: "line", min: 1 },
   { kind: "out_of_bounds_area", tool: "out_of_bounds", shape: "area", min: 3 },
   { kind: "dangerous_area", tool: "dangerous_area", shape: "area", min: 3 },
+  { kind: "boundary", tool: "boundary", shape: "line", min: 2 },
+  { kind: "line", tool: "line", shape: "line", min: 2 },
+  { kind: "white_out", tool: "white_out", shape: "area", min: 3 },
+  { kind: "text", tool: "text", shape: "point", min: 1 },
 ];
+
+// What a new text says and how large it is until the person changes it in the toolbar.
+export const DEFAULT_TEXT = "Text";
+export const DEFAULT_TEXT_SIZE_MM = 3.0;
 
 // A letter or sign drawn next to each kind, so no kind is told apart by colour or dashes alone.
 export const CUES = {
@@ -25,6 +33,10 @@ export const CUES = {
   dangerous_area: "!",
   first_aid: "+",
   water: "W",
+  boundary: "B",
+  line: "L",
+  white_out: "WO",
+  text: "T",
 };
 
 export function info(kind) {
@@ -53,11 +65,25 @@ export function withoutRepeats(points, min = 0.05) {
   return out;
 }
 
-// The body of add_special for `points` (map mm pairs): `at` for a point kind, `points` for the others.
-export function addBody(kind, id, points) {
+// The body of add_special for `points` (map mm pairs): `at` for a point kind, `points` for the others. A text
+// takes `extra` = { text, size_mm }.
+export function addBody(kind, id, points, extra = {}) {
   const entry = info(kind);
   const list = withoutRepeats(points).map((p) => ({ x: round2(p[0]), y: round2(p[1]) }));
-  return entry.shape === "point" ? { kind: entry.tool, id, at: list[0] } : { kind: entry.tool, id, points: list };
+  const body = entry.shape === "point" ? { kind: entry.tool, id, at: list[0] } : { kind: entry.tool, id, points: list };
+  if (kind === "text") {
+    body.text = extra.text ?? DEFAULT_TEXT;
+    body.size_mm = extra.size_mm ?? DEFAULT_TEXT_SIZE_MM;
+  }
+  return body;
+}
+
+// The body of set_special_text: the text and the size, both as the person typed them.
+export function textBody(id, text, size) {
+  const body = { id, text };
+  const mm = Number.parseFloat(String(size).replace(",", "."));
+  if (Number.isFinite(mm)) body.size_mm = mm;
+  return body;
 }
 
 // Whether `points` are enough to finish a drawing of this kind.

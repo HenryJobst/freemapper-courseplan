@@ -22,6 +22,9 @@ pub use score::{
 
 use crate::check::{Place, check_of};
 use crate::rules::{RuleSet, RulesError, load_rule_set};
+use crate::transform::{
+    ANGLE_RANGE, FACTOR_RANGE, TransformError, bbox_centre, rotate_point, round_mm, scale_point,
+};
 
 /// Why an edit was refused.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -111,6 +114,18 @@ pub enum EditError {
         "special object {0} is a start or finish; each course names its start and finish itself"
     )]
     StartOrFinishHasNoCourses(String),
+    /// The special object is no text, so it has no text or font size to change.
+    #[error("special object {id} is not a text")]
+    NotAText { id: String },
+    /// A change that names nothing to change.
+    #[error("nothing to change; give at least one value")]
+    NothingToChange,
+    /// The object has no extent (one point), so rotating or stretching it needs a pivot.
+    #[error("special object {id} has no extent; give a pivot to rotate or stretch it")]
+    NoExtent { id: String },
+    /// The numbers of a move, rotation or stretch are not usable.
+    #[error("{0}")]
+    BadTransform(TransformError),
     /// The rule is not active in the event's rule profile and overlays.
     #[error("rule {rule} is not an active rule of rule profile {profile}")]
     UnknownRule { rule: String, profile: String },
@@ -362,6 +377,13 @@ fn check_inside(extent: &Option<(MapPoint, MapPoint)>, at: &MapPoint) -> Result<
             max: max.clone(),
         });
     }
+    use freemapper_courseplan_model::MAX_COORD_MM;
+    if !(at.x.is_finite() && at.y.is_finite()) {
+        return Err(EditError::BadTransform(TransformError::NotFinite));
+    }
+    if at.x.abs() > MAX_COORD_MM || at.y.abs() > MAX_COORD_MM {
+        return Err(EditError::BadTransform(TransformError::OutOfRange));
+    }
     Ok(())
 }
 
@@ -432,19 +454,6 @@ fn individual_or_score(course: &Course) -> Result<(), EditError> {
     }
 }
 
-fn special_points(special: &SpecialObject) -> Vec<&MapPoint> {
-    match special {
-        SpecialObject::Start { map_mm, .. }
-        | SpecialObject::Finish { map_mm, .. }
-        | SpecialObject::FirstAid { map_mm, .. }
-        | SpecialObject::Water { map_mm, .. } => vec![map_mm],
-        SpecialObject::MarkedRoute { points, .. }
-        | SpecialObject::ForbiddenRoute { points, .. } => points.iter().collect(),
-        SpecialObject::OutOfBoundsArea { polygon, .. }
-        | SpecialObject::DangerousArea { polygon, .. } => polygon.iter().collect(),
-    }
-}
-
 fn special_courses_mut(special: &mut SpecialObject) -> Option<&mut Vec<String>> {
     match special {
         SpecialObject::Start { .. } | SpecialObject::Finish { .. } => None,
@@ -453,6 +462,10 @@ fn special_courses_mut(special: &mut SpecialObject) -> Option<&mut Vec<String>> 
         | SpecialObject::ForbiddenRoute { courses, .. }
         | SpecialObject::DangerousArea { courses, .. }
         | SpecialObject::FirstAid { courses, .. }
+        | SpecialObject::Boundary { courses, .. }
+        | SpecialObject::Line { courses, .. }
+        | SpecialObject::WhiteOut { courses, .. }
+        | SpecialObject::Text { courses, .. }
         | SpecialObject::Water { courses, .. } => Some(courses),
     }
 }
@@ -743,7 +756,7 @@ pub fn add_special(
         if e.specials.iter().any(|s| s.id() == special.id()) {
             return Err(EditError::IdTaken(special.id().to_owned()));
         }
-        for p in special_points(&special) {
+        for p in special.points() {
             check_inside(&extent, p)?;
         }
         e.specials.push(special);
@@ -790,6 +803,203 @@ pub fn set_special_courses(
         let list = special_courses_mut(special)
             .ok_or_else(|| EditError::StartOrFinishHasNoCourses(id.to_owned()))?;
         *list = courses;
+        Ok(())
+    })
+}
+
+/// Applies `map` to every point of the special object `id`. All new points are rounded to 0.001 mm
+/// and checked against the map; `text_size` gives a text its new font height. Nothing changes when
+/// any point or the size is refused.
+fn transform_special(
+    event: &mut Event,
+    extent: &Option<(MapPoint, MapPoint)>,
+    id: &str,
+    map: impl Fn(&MapPoint) -> MapPoint,
+    text_size: Option<f64>,
+) -> Result<(), EditError> {
+    apply(event, |e| {
+        let special = e
+            .specials
+            .iter_mut()
+            .find(|s| s.id() == id)
+            .ok_or_else(|| not_found("special object", id))?;
+        // Check before rounding: `round_mm` multiplies by 1000 and would overflow to infinity.
+        let mut new: Vec<MapPoint> = Vec::new();
+        for p in special.points() {
+            let q = map(p);
+            check_inside(extent, &q)?;
+            new.push(MapPoint {
+                x: round_mm(q.x),
+                y: round_mm(q.y),
+            });
+        }
+        for p in &new {
+            check_inside(extent, p)?;
+        }
+        for (slot, p) in special.points_mut().into_iter().zip(new) {
+            *slot = p;
+        }
+        if let (Some(size), SpecialObject::Text { size_mm, .. }) = (text_size, &mut *special) {
+            let size = (size * 100.0).round() / 100.0;
+            if !freemapper_courseplan_model::TEXT_SIZE_MM.contains(&size) {
+                return Err(EditError::BadTransform(TransformError::TextSizeOutOfRange));
+            }
+            *size_mm = size;
+        }
+        Ok(())
+    })
+}
+
+fn all_finite(values: &[f64]) -> Result<(), EditError> {
+    if values.iter().all(|v| v.is_finite()) {
+        Ok(())
+    } else {
+        Err(EditError::BadTransform(TransformError::NotFinite))
+    }
+}
+
+/// The pivot of a rotation or stretch: the given one (which must lie on the map) or the centre of
+/// the bounding box, which a single point does not have.
+fn pivot_of(
+    event: &Event,
+    extent: &Option<(MapPoint, MapPoint)>,
+    id: &str,
+    pivot: Option<MapPoint>,
+) -> Result<MapPoint, EditError> {
+    let special = event
+        .specials
+        .iter()
+        .find(|s| s.id() == id)
+        .ok_or_else(|| not_found("special object", id))?;
+    match pivot {
+        Some(p) => {
+            all_finite(&[p.x, p.y])?;
+            check_inside(extent, &p)?;
+            Ok(p)
+        }
+        None => {
+            let points = special.points();
+            let spread = points
+                .iter()
+                .any(|p| p.x != points[0].x || p.y != points[0].y);
+            match bbox_centre(&points) {
+                Some(c) if spread => Ok(c),
+                _ => Err(EditError::NoExtent { id: id.to_owned() }),
+            }
+        }
+    }
+}
+
+/// Moves every point of a special object by `(dx, dy)` map millimetres (y down). A result outside
+/// the map is refused and the event stays as it was.
+pub fn move_special(
+    event: &mut Event,
+    extent: Option<(MapPoint, MapPoint)>,
+    id: &str,
+    dx: f64,
+    dy: f64,
+) -> Result<(), EditError> {
+    all_finite(&[dx, dy])?;
+    transform_special(
+        event,
+        &extent,
+        id,
+        |p| MapPoint {
+            x: p.x + dx,
+            y: p.y + dy,
+        },
+        None,
+    )
+}
+
+/// Rotates a special object by `degrees` clockwise on the paper about `pivot`, or about the centre
+/// of its bounding box. A text moves its corner only; its lettering stays horizontal.
+pub fn rotate_special(
+    event: &mut Event,
+    extent: Option<(MapPoint, MapPoint)>,
+    id: &str,
+    degrees: f64,
+    pivot: Option<MapPoint>,
+) -> Result<(), EditError> {
+    all_finite(&[degrees])?;
+    if !ANGLE_RANGE.contains(&degrees) {
+        return Err(EditError::BadTransform(TransformError::AngleOutOfRange));
+    }
+    let pivot = pivot_of(event, &extent, id, pivot)?;
+    transform_special(
+        event,
+        &extent,
+        id,
+        |p| rotate_point(p.clone(), pivot.clone(), degrees),
+        None,
+    )
+}
+
+/// Stretches a special object by `fx` and `fy` about `pivot`, or about the centre of its bounding
+/// box. A text gets the font height times the square root of `fx * fy`.
+pub fn stretch_special(
+    event: &mut Event,
+    extent: Option<(MapPoint, MapPoint)>,
+    id: &str,
+    fx: f64,
+    fy: f64,
+    pivot: Option<MapPoint>,
+) -> Result<(), EditError> {
+    all_finite(&[fx, fy])?;
+    if !FACTOR_RANGE.contains(&fx) || !FACTOR_RANGE.contains(&fy) {
+        return Err(EditError::BadTransform(TransformError::FactorOutOfRange));
+    }
+    if fx == 1.0 && fy == 1.0 {
+        return Err(EditError::BadTransform(TransformError::NoChange));
+    }
+    let pivot = pivot_of(event, &extent, id, pivot)?;
+    let text_size = event.specials.iter().find_map(|s| match s {
+        SpecialObject::Text { id: i, size_mm, .. } if i == id => Some(size_mm * (fx * fy).sqrt()),
+        _ => None,
+    });
+    transform_special(
+        event,
+        &extent,
+        id,
+        |p| scale_point(p.clone(), pivot.clone(), fx, fy),
+        text_size,
+    )
+}
+
+/// The font height of a new text special object when the caller gives none, in millimetres.
+pub const DEFAULT_TEXT_SIZE_MM: f64 = 3.0;
+
+/// Changes the text, the font height or both of a text special object. The size is rounded to
+/// 0.01 mm; the text and size rules of the model apply, and a refused change leaves the event as it was.
+pub fn set_special_text(
+    event: &mut Event,
+    id: &str,
+    text: Option<String>,
+    size_mm: Option<f64>,
+) -> Result<(), EditError> {
+    apply(event, |e| {
+        let special = e
+            .specials
+            .iter_mut()
+            .find(|s| s.id() == id)
+            .ok_or_else(|| not_found("special object", id))?;
+        let SpecialObject::Text {
+            text: old_text,
+            size_mm: old_size,
+            ..
+        } = special
+        else {
+            return Err(EditError::NotAText { id: id.to_owned() });
+        };
+        if text.is_none() && size_mm.is_none() {
+            return Err(EditError::NothingToChange);
+        }
+        if let Some(text) = text {
+            *old_text = text;
+        }
+        if let Some(size) = size_mm {
+            *old_size = (size * 100.0).round() / 100.0;
+        }
         Ok(())
     })
 }

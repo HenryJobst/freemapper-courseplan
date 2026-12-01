@@ -462,17 +462,35 @@ fn special_objects_map_to_their_counterparts() {
                 map_mm: pt(80.0, -80.0),
                 courses: vec![],
             },
+            SpecialObject::Boundary {
+                id: "BOUNDARY1".to_owned(),
+                ppen_id: Some(6),
+                points: vec![pt(1.0, -1.0), pt(2.0, -2.0)],
+                courses: vec![],
+            },
+            SpecialObject::Line {
+                id: "LINE1".to_owned(),
+                ppen_id: Some(7),
+                points: vec![pt(1.0, -1.0), pt(2.0, -2.0)],
+                courses: vec![],
+            },
+            SpecialObject::Text {
+                id: "TEXT1".to_owned(),
+                ppen_id: Some(8),
+                map_mm: pt(1.0, -5.0),
+                text: "Hi".to_owned(),
+                size_mm: 4.0,
+                courses: vec![],
+            },
+            SpecialObject::WhiteOut {
+                id: "WHITEOUT1".to_owned(),
+                ppen_id: Some(9),
+                polygon: vec![pt(1.0, -1.0), pt(5.0, -1.0), pt(5.0, -5.0)],
+                courses: vec![],
+            },
         ]
     );
-    assert_eq!(
-        got.notes,
-        vec![
-            ImportNote::SpecialSkipped { kind: "boundary" },
-            ImportNote::SpecialSkipped { kind: "line" },
-            ImportNote::SpecialSkipped { kind: "text" },
-            ImportNote::SpecialSkipped { kind: "white-out" },
-        ]
-    );
+    assert_eq!(got.notes, vec![]);
 }
 
 #[test]
@@ -1053,4 +1071,170 @@ fn a_purple_pen_4_course_with_unknown_attribute_and_element_imports_with_notes()
         "{:?}",
         got.notes
     );
+}
+
+fn specials_body(specials: &str) -> PpenImport {
+    import(&format!("{}{}{specials}", controls(&[]), plain_course()))
+}
+
+fn last_specials(got: &PpenImport, n: usize) -> &[SpecialObject] {
+    &got.specials[got.specials.len() - n..]
+}
+
+#[test]
+fn boundary_is_imported_with_its_points() {
+    let got = specials_body(
+        r#"  <special-object id="6" kind="boundary"><location x="10" y="10" /><location x="20" y="15" /><location x="30" y="10" /><courses all="true" /></special-object>
+"#,
+    );
+    assert_eq!(
+        last_specials(&got, 1),
+        [SpecialObject::Boundary {
+            id: "BOUNDARY1".to_owned(),
+            ppen_id: Some(6),
+            points: vec![pt(10.0, -10.0), pt(20.0, -15.0), pt(30.0, -10.0)],
+            courses: vec![],
+        }]
+    );
+}
+
+#[test]
+fn line_is_imported() {
+    let got = specials_body(
+        r#"  <special-object id="7" kind="line"><appearance line-kind="single" color="purple" line-width="0.35" /><location x="10" y="10" /><location x="20" y="15" /><courses><course course="1" /></courses></special-object>
+"#,
+    );
+    assert_eq!(
+        last_specials(&got, 1),
+        [SpecialObject::Line {
+            id: "LINE1".to_owned(),
+            ppen_id: Some(7),
+            points: vec![pt(10.0, -10.0), pt(20.0, -15.0)],
+            courses: vec!["A".to_owned()],
+        }]
+    );
+}
+
+#[test]
+fn white_out_ring_is_imported_as_polygon() {
+    let got = specials_body(
+        r#"  <special-object id="9" kind="white-out"><location x="10" y="10" /><location x="20" y="10" /><location x="20" y="20" /><courses all="true" /></special-object>
+"#,
+    );
+    assert_eq!(
+        last_specials(&got, 1),
+        [SpecialObject::WhiteOut {
+            id: "WHITEOUT1".to_owned(),
+            ppen_id: Some(9),
+            polygon: vec![pt(10.0, -10.0), pt(20.0, -10.0), pt(20.0, -20.0)],
+            courses: vec![],
+        }]
+    );
+}
+
+#[test]
+fn white_out_with_two_rings_becomes_two_objects() {
+    let raw = read(ppen(&format!("{}{}", controls(&[]), plain_course())).as_bytes()).unwrap();
+    let mut fitted = freemapper_course::fit(raw, &sprint_map(), &FitOptions::default())
+        .unwrap()
+        .event;
+    let ring = |x: i32| {
+        vec![
+            MapCoord::new(x, -1000),
+            MapCoord::new(x + 5000, -1000),
+            MapCoord::new(x + 5000, -6000),
+        ]
+    };
+    fitted.specials.push(Special::WhiteOut {
+        id: Some(9),
+        rings: vec![ring(1000), ring(20000)],
+        courses: CourseFilter::All,
+    });
+    let got = from_fitted(fitted, MapKind::Sprint);
+    let whites: Vec<(&str, Option<u32>)> = got
+        .specials
+        .iter()
+        .filter(|s| matches!(s, SpecialObject::WhiteOut { .. }))
+        .map(|s| (s.id(), s.ppen_id()))
+        .collect();
+    assert_eq!(whites, vec![("WHITEOUT1", Some(9)), ("WHITEOUT2", None)]);
+}
+
+#[test]
+fn text_is_imported_with_corner_text_and_size() {
+    let got = specials_body(
+        r#"  <special-object id="8" kind="text"><text>Hello</text><font name="Arial" bold="false" italic="false" height="4.5" /><location x="30" y="40" /><location x="50" y="32" /><courses all="true" /></special-object>
+"#,
+    );
+    assert_eq!(
+        last_specials(&got, 1),
+        [SpecialObject::Text {
+            id: "TEXT1".to_owned(),
+            ppen_id: Some(8),
+            map_mm: pt(30.0, -40.0),
+            text: "Hello".to_owned(),
+            size_mm: 4.5,
+            courses: vec![],
+        }]
+    );
+    assert_eq!(got.notes, vec![]);
+}
+
+#[test]
+fn text_beyond_the_limits_is_fitted_and_noted() {
+    let got = specials_body(
+        r#"  <special-object id="8" kind="text"><text>Hi</text><font name="Arial" bold="false" italic="false" height="80" /><location x="30" y="40" /><location x="50" y="32" /><courses all="true" /></special-object>
+"#,
+    );
+    let SpecialObject::Text { size_mm, .. } = &got.specials[got.specials.len() - 1] else {
+        panic!("{:?}", got.specials);
+    };
+    assert_eq!(*size_mm, 50.0);
+    assert_eq!(got.notes.len(), 1, "{:?}", got.notes);
+}
+
+#[test]
+fn special_ids_are_unique_per_kind() {
+    let got = specials_body(
+        r#"  <special-object id="6" kind="boundary"><location x="10" y="10" /><location x="20" y="15" /><courses all="true" /></special-object>
+  <special-object id="7" kind="boundary"><location x="30" y="10" /><location x="40" y="15" /><courses all="true" /></special-object>
+  <special-object id="8" kind="line"><location x="30" y="10" /><location x="40" y="15" /><courses all="true" /></special-object>
+"#,
+    );
+    let ids: Vec<&str> = got.specials.iter().skip(2).map(SpecialObject::id).collect();
+    assert_eq!(ids, vec!["BOUNDARY1", "BOUNDARY2", "LINE1"]);
+}
+
+#[test]
+fn text_outside_the_map_is_left_out_with_the_off_map_note() {
+    let got = specials_body(
+        r#"  <special-object id="8" kind="text"><text>Far</text><location x="900" y="900" /><location x="910" y="890" /><courses all="true" /></special-object>
+"#,
+    );
+    assert_eq!(got.specials.len(), 2);
+    assert_eq!(got.notes, vec![ImportNote::SpecialOffMap { kind: "text" }]);
+}
+
+#[test]
+fn kinds_for_missing_courses_give_the_without_course_note() {
+    let score = r#"  <course id="3" kind="score" order="3"><name>S</name><first course-control="21" /></course>
+  <course-control id="21" control="3" />
+"#;
+    let specials = r#"  <special-object id="6" kind="boundary"><location x="10" y="10" /><location x="20" y="15" /><courses><course course="3" /></courses></special-object>
+  <special-object id="7" kind="line"><location x="10" y="10" /><location x="20" y="15" /><courses><course course="3" /></courses></special-object>
+  <special-object id="8" kind="text"><text>T</text><location x="30" y="40" /><location x="50" y="32" /><courses><course course="3" /></courses></special-object>
+  <special-object id="9" kind="white-out"><location x="10" y="10" /><location x="20" y="10" /><location x="20" y="20" /><courses><course course="3" /></courses></special-object>
+"#;
+    let got = import(&format!(
+        "{}{}{score}{specials}",
+        controls(&[]),
+        plain_course()
+    ));
+    assert_eq!(got.specials.len(), 2);
+    let without: Vec<&ImportNote> = got
+        .notes
+        .iter()
+        .filter(|n| matches!(n, ImportNote::SpecialWithoutCourse { .. }))
+        .collect();
+    assert_eq!(without.len(), 4, "{:?}", got.notes);
 }

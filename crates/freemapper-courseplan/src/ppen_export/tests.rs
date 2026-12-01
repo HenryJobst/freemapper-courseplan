@@ -1365,3 +1365,98 @@ fn gaps_of_a_course_reach_its_stops_and_legs() {
     assert_eq!(a.legs[2].gaps, vec![(0.5, 1.5)]);
     assert!(a.legs[1].gaps.is_empty());
 }
+
+// ---- boundary, line, white-out and text ----
+
+#[test]
+fn boundary_is_written() {
+    let mut ev = event(&[], vec![]);
+    ev.specials.push(SpecialObject::Boundary {
+        id: "BOUNDARY1".to_owned(),
+        ppen_id: Some(4),
+        points: vec![pt(0.0, 0.0), pt(10.0, 5.0)],
+        courses: vec![],
+    });
+    let got = sprint(&ev);
+    assert_eq!(
+        got.event.specials,
+        vec![Special::Boundary {
+            id: Some(4),
+            path: vec![rp(0.0, 0.0), rp(10.0, -5.0)],
+            courses: CourseFilter::All,
+        }]
+    );
+    assert_eq!(got.notes, vec![]);
+}
+
+#[test]
+fn line_is_written() {
+    let mut ev = event(&[("31", 10.0, 10.0)], vec![course("A", &["31"])]);
+    ev.specials.push(SpecialObject::Line {
+        id: "LINE1".to_owned(),
+        ppen_id: None,
+        points: vec![pt(1.0, 1.0), pt(2.0, 3.0)],
+        courses: vec!["A".to_owned()],
+    });
+    let got = sprint(&ev);
+    assert_eq!(
+        got.event.specials,
+        vec![Special::Line {
+            id: None,
+            path: vec![rp(1.0, -1.0), rp(2.0, -3.0)],
+            courses: CourseFilter::Only(vec!["A".to_owned()]),
+        }]
+    );
+}
+
+#[test]
+fn white_out_is_written_as_one_ring() {
+    let mut ev = event(&[], vec![]);
+    ev.specials.push(SpecialObject::WhiteOut {
+        id: "WHITEOUT1".to_owned(),
+        ppen_id: None,
+        polygon: vec![pt(0.0, 0.0), pt(4.0, 0.0), pt(4.0, 4.0)],
+        courses: vec![],
+    });
+    let got = sprint(&ev);
+    assert_eq!(
+        got.event.specials,
+        vec![Special::WhiteOut {
+            id: None,
+            rings: vec![vec![rp(0.0, 0.0), rp(4.0, 0.0), rp(4.0, -4.0)]],
+            courses: CourseFilter::All,
+        }]
+    );
+}
+
+#[test]
+fn text_without_a_base_file_is_skipped_with_a_note() {
+    let mut ev = event(&[("31", 10.0, 10.0)], vec![course("A", &["31"])]);
+    ev.specials.push(SpecialObject::Text {
+        id: "TEXT1".to_owned(),
+        ppen_id: None,
+        map_mm: pt(5.0, 5.0),
+        text: "Hello".to_owned(),
+        size_mm: 3.0,
+        courses: vec![],
+    });
+    let m = map(4000, vec![point_object(0, 10.0, 10.0)]);
+    let out = export_ppen(
+        &ev,
+        &m,
+        Target {
+            base: None,
+            linked: true,
+            map_path: "map.omap".to_owned(),
+            lang: "en",
+            delete: Deletions::default(),
+        },
+    )
+    .unwrap();
+    assert!(out.notes.contains(&ExportNote::SpecialSkipped {
+        id: "TEXT1".to_owned(),
+        why: "text not writable",
+    }));
+    assert!(!out.text.contains("kind=\"text\""), "{}", out.text);
+    assert!(out.ids.specials.iter().all(|(id, _)| id != "TEXT1"));
+}

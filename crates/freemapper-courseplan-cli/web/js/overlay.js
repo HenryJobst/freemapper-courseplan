@@ -7,6 +7,10 @@ import { CUES, middle } from "./specials.js";
 import { handlesOf, pointAlong, pointOnCircle } from "./gaps.js";
 
 const NS = "http://www.w3.org/2000/svg";
+// The renderer's font metrics (core, Arimo): the baseline lies ASCENT times the size below the top of a line,
+// and each further line LINE_SPACING times the size lower.
+const ASCENT = 1854 / 2048;
+const LINE_SPACING = (1854 + 434 + 67) / 2048;
 
 let layer = null;
 
@@ -176,6 +180,26 @@ function drawSpecial(s, o, selection, parent, halos) {
       }, group);
     },
     water: () => el("circle", { cx: first[0], cy: first[1], r: r * 0.6, "stroke-width": w, fill: "none" }, group),
+    // Solid lines of 0.35 mm on the map, the print's own width; the overlay's line width is that times the factor.
+    boundary: () => line({ "stroke-width": w }),
+    line: () => line({ "stroke-width": w }),
+    // A white fill that hides the map below at 85 percent; only the outline takes clicks (css), so the fill does
+    // not hide other objects from the pointer.
+    white_out: () => el("polygon", { points: pointList(s.points), "stroke-width": w * 0.5 }, group),
+    text: () => {
+      // The renderer puts the first line's baseline one ascent below the corner; a line break starts a new line.
+      const size = s.size_mm ?? o.sizes.number_h;
+      const node = el("text", {
+        x: first[0],
+        y: first[1],
+        "font-size": size,
+        class: "special-text",
+      }, group);
+      String(s.text ?? "").split("\n").forEach((part, i) => {
+        const row = el("tspan", { x: first[0], y: first[1] + (ASCENT + i * LINE_SPACING) * size }, node);
+        row.textContent = part;
+      });
+    },
   }[s.kind];
   if (shape) shape();
   // The cue letter sits beside the middle of the object, so the kind is also told by text.

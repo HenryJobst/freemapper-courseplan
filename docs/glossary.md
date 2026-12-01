@@ -50,7 +50,7 @@ SportSoftware (Auswertung), **ISSprOM**, **ISOM**, **IOF-XML 3.0**, **OOM** wie 
 | Auswertungsbogen | evaluation sheet | Markdown-Text zu einer Score-Bahn mit Zeitlimit, Abzug, Gleichstandsregel, Pflichtverbindungen und Postenwerten. `export --sheet` schreibt ihn (ADR 0070). | `score::sheet::evaluation_sheet` |
 | Bahnposten | course control | Ein Posten in einer Bahn, mit eigener Nummernlage und eigenen Knickpunkten der folgenden Strecke. | `CourseControl` |
 | geplanter Druckmaßstab | planned print scale | Maßstab, für den die Bahn gelegt wird. Grundlage für maßstabsabhängige Prüfungen; für freemapper-print nur ein Vorgabewert. | `planned_print_scale` |
-| Sonderobjekt | special object | Bahnobjekt außer Posten: Start, Ziel, Pflichtstrecke, Sperrgebiet, verbotene Route, Gefahrenbereich, Erste-Hilfe-Stelle, Verpflegungsstelle. | `SpecialObject` |
+| Sonderobjekt | special object | Bahnobjekt außer Posten: Start, Ziel, Pflichtstrecke, Sperrgebiet, verbotene Route, Gefahrenbereich, Erste-Hilfe-Stelle, Verpflegungsstelle, Grenzlinie, Linie, Weißfläche, Text. | `SpecialObject` |
 | Querungsstelle | crossing point | Pflichtübergang, etwa über eine Straße oder durch einen Zaun. Ein Posten, den die Bahn in ihrer Folge führt, der aber keine Nummer bekommt. | `ControlKind::CrossingPoint` |
 | abgeflaggte Strecke | taped leg | Strecke, die als Pflichtstrecke abgeflaggt ist; am Bahnposten oder, ab dem Start, an der Bahn. | `taped`, `start_taped` |
 | Streckengeometrie | leg geometry | Linienzug einer Strecke vom einen Bahnpunkt zum nächsten (Start, Posten, Querungsstelle, Ziel) über die Knickpunkte, mit Länge in Kartenmillimetern und Kennzeichen abgeflaggte Strecke. | `LegGeometry` |
@@ -70,6 +70,13 @@ SportSoftware (Auswertung), **ISSprOM**, **ISOM**, **IOF-XML 3.0**, **OOM** wie 
 | Gefahrenbereich | dangerous area | Fläche, vor der der Bahnaufdruck mit violetter Markierung warnt (WKB B 7.2.1). | `SpecialObject::DangerousArea` |
 | Erste-Hilfe-Stelle | first aid | Ort der Ersten Hilfe, auf der Karte eingezeichnet. | `SpecialObject::FirstAid` |
 | Verpflegungsstelle | water | Ort mit Getränken für die Läufer, auf der Karte eingezeichnet. | `SpecialObject::Water` |
+| Grenzlinie | boundary | Offener Linienzug aus mindestens zwei Punkten, den Purple Pen als Grenzlinie zeichnet. Sie gehört zu allen oder zu den genannten Bahnen. | `SpecialObject::Boundary` |
+| Linie | line | Offener Linienzug aus mindestens zwei Punkten, den Purple Pen als freie Linie zeichnet. Das Projekt kennt weder Farbe noch Strichstärke; eine eingelesene Linie behält beides in der `.ppen`-Datei. | `SpecialObject::Line` |
+| Weißfläche (Abdeckung) | white-out | Fläche aus mindestens drei Punkten, die die Karte darunter verdeckt. Eine Weißfläche mit mehreren Ringen wird beim Einlesen zu je einem Objekt je Ring. | `SpecialObject::WhiteOut` |
+| Text | text box | Text von 1 bis 200 Zeichen mit der oberen linken Ecke des Kastens in Kartenmillimetern und der Schrifthöhe in Millimetern auf dem Druck (1 bis 50). Breite und Schriftart kennt das Projekt nicht. | `SpecialObject::Text` |
+| Verschieben | move | Alle Punkte eines Sonderobjekts um einen Versatz in Kartenmillimetern verschieben (`y` nach unten). | `move_special` |
+| Drehen | rotate | Die Punkte eines Sonderobjekts um einen Drehpunkt drehen, in Grad im Uhrzeigersinn auf dem Papier. Ohne Angabe ist der Drehpunkt die Mitte des umgebenden Rechtecks. | `rotate_special` |
+| Strecken | stretch | Die Punkte eines Sonderobjekts um einen Drehpunkt mit je einem Faktor in x und y strecken oder stauchen. | `stretch_special` |
 | Sperrgebiet | out-of-bounds area | Fläche, die nicht betreten werden darf (ISOM/ISSprOM 709). | `OutOfBoundsArea` |
 | verbotene Route | forbidden route | Linie, die nicht begangen werden darf (ISOM/ISSprOM 711). Ein einzelner Punkt ist ein einzelnes Kreuz, wie Purple Pen es setzt. | `ForbiddenRoute` |
 | Text der Spalte F | column F text | Freier Text einer Postenbeschreibung in Spalte F (zum Beispiel eine Höhe oder ein Maß), höchstens 200 Zeichen, ohne Steuerzeichen. Leer heißt kein Text. Eine Querungsstelle und ein Ziel haben keinen. | `ControlDescription::f_text` |

@@ -135,6 +135,60 @@ pub enum SpecialCmd {
         point: Vec<String>,
         #[arg(long, value_name = "A,B", value_delimiter = ',')]
         courses: Vec<String>,
+        #[arg(long, value_name = "TEXT")]
+        text: Option<String>,
+        #[arg(long, value_name = "MM")]
+        size_mm: Option<f64>,
+    },
+    /// Change the text or the size of a text special object
+    #[command(group(
+        ArgGroup::new("change").required(true).multiple(true).args(["text", "size_mm"])
+    ))]
+    Text {
+        project: PathBuf,
+        id: String,
+        #[arg(long, value_name = "TEXT")]
+        text: Option<String>,
+        #[arg(long, value_name = "MM")]
+        size_mm: Option<f64>,
+    },
+    /// Move a special object
+    Move {
+        project: PathBuf,
+        id: String,
+        #[arg(long, value_name = "DX,DY", allow_hyphen_values = true)]
+        by: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Rotate a special object
+    Rotate {
+        project: PathBuf,
+        id: String,
+        #[arg(long, value_name = "DEGREES", allow_hyphen_values = true)]
+        degrees: String,
+        #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
+        pivot: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Stretch a special object
+    #[command(group(
+        ArgGroup::new("factors").required(true).multiple(true).args(["factor", "factor_x", "factor_y"])
+    ))]
+    Stretch {
+        project: PathBuf,
+        id: String,
+        #[arg(long, value_name = "F", allow_hyphen_values = true, conflicts_with_all = ["factor_x", "factor_y"])]
+        factor: Option<String>,
+        #[arg(long, value_name = "FX", allow_hyphen_values = true)]
+        factor_x: Option<String>,
+        #[arg(long, value_name = "FY", allow_hyphen_values = true)]
+        factor_y: Option<String>,
+        #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
+        pivot: Option<String>,
+        #[arg(long)]
+        json: bool,
     },
     /// Remove a special object
     Remove { project: PathBuf, id: String },
@@ -379,6 +433,11 @@ pub enum SpecialKind {
     DangerousArea,
     FirstAid,
     Water,
+    Boundary,
+    Line,
+    #[value(alias = "white_out")]
+    WhiteOut,
+    Text,
 }
 
 impl SpecialKind {
@@ -392,6 +451,10 @@ impl SpecialKind {
             Self::DangerousArea => "word-special-dangerous-area",
             Self::FirstAid => "word-special-first-aid",
             Self::Water => "word-special-water",
+            Self::Boundary => "word-special-boundary",
+            Self::Line => "word-special-line",
+            Self::WhiteOut => "word-special-white-out",
+            Self::Text => "word-special-text",
         }
     }
 }
@@ -798,6 +861,8 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
             at,
             point: points,
             courses,
+            text: text_arg,
+            size_mm,
         } => {
             let courses = codes(courses);
             let kind_word = text(lang, kind.word_id(), &[]);
@@ -809,7 +874,15 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
                     | SpecialKind::Finish
                     | SpecialKind::FirstAid
                     | SpecialKind::Water
+                    | SpecialKind::Text
             );
+            let is_text = matches!(kind, SpecialKind::Text);
+            if is_text && text_arg.is_none() {
+                return Err(wrong("cli-edit-text-needs-text"));
+            }
+            if !is_text && (text_arg.is_some() || size_mm.is_some()) {
+                return Err(wrong("cli-edit-text-only-for-text"));
+            }
             if is_point && (at.is_none() || !points.is_empty()) {
                 return Err(wrong("cli-edit-kind-needs-at"));
             }
@@ -880,6 +953,32 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
                     polygon: points,
                     courses,
                 },
+                SpecialKind::Boundary => SpecialObject::Boundary {
+                    id,
+                    ppen_id: None,
+                    points,
+                    courses,
+                },
+                SpecialKind::Line => SpecialObject::Line {
+                    id,
+                    ppen_id: None,
+                    points,
+                    courses,
+                },
+                SpecialKind::WhiteOut => SpecialObject::WhiteOut {
+                    id,
+                    ppen_id: None,
+                    polygon: points,
+                    courses,
+                },
+                SpecialKind::Text => SpecialObject::Text {
+                    id,
+                    ppen_id: None,
+                    map_mm: map_mm(),
+                    text: text_arg.unwrap_or_default(),
+                    size_mm: size_mm.unwrap_or(edit::DEFAULT_TEXT_SIZE_MM),
+                    courses,
+                },
             };
             let mut file = load(lang, &project)?;
             let extent = map_extent(lang, &file)?;
@@ -896,6 +995,112 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
                 args.push(("count", FluentValue::from(count)));
                 say(lang, "cli-edit-special-added-points", &args);
             }
+        }
+        SpecialCmd::Text {
+            project,
+            id,
+            text: new_text,
+            size_mm,
+        } => {
+            let mut file = load(lang, &project)?;
+            edit::set_special_text(&mut file.event, &id, new_text, size_mm)
+                .map_err(|e| refused(lang, e))?;
+            save(lang, &mut file)?;
+            // The library rounds the size; show what is stored.
+            if let Some(SpecialObject::Text {
+                text: stored,
+                size_mm: stored_size,
+                ..
+            }) = file.event.specials.iter().find(|s| s.id() == id)
+            {
+                say(
+                    lang,
+                    "cli-edit-special-text-set",
+                    &[
+                        ("id", v(id.clone())),
+                        ("text", v(stored.clone())),
+                        ("size", v(fmt(*stored_size))),
+                    ],
+                );
+            }
+        }
+        SpecialCmd::Move {
+            project,
+            id,
+            by,
+            json,
+        } => {
+            let by = parse_point(lang, &by)?;
+            let value = crate::query_cmd::run_tool(
+                lang,
+                &project,
+                "move_special",
+                serde_json::json!({ "id": id, "dx": by.x, "dy": by.y }),
+            )?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            say(
+                lang,
+                "cli-edit-special-moved",
+                &[("id", v(id)), ("dx", v(fmt(by.x))), ("dy", v(fmt(by.y)))],
+            );
+        }
+        SpecialCmd::Rotate {
+            project,
+            id,
+            degrees,
+            pivot,
+            json,
+        } => {
+            let degrees = parse_number(lang, &degrees)?;
+            let mut args = serde_json::json!({ "id": id, "degrees": degrees });
+            if let Some(pivot) = pivot {
+                let pivot = parse_point(lang, &pivot)?;
+                args["pivot"] = serde_json::json!({ "x": pivot.x, "y": pivot.y });
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "rotate_special", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            say(
+                lang,
+                "cli-edit-special-rotated",
+                &[("id", v(id)), ("degrees", v(fmt(degrees)))],
+            );
+        }
+        SpecialCmd::Stretch {
+            project,
+            id,
+            factor,
+            factor_x,
+            factor_y,
+            pivot,
+            json,
+        } => {
+            let parse = |value: Option<String>| value.map(|f| parse_number(lang, &f)).transpose();
+            let factor = parse(factor)?;
+            let (fx, fy) = match factor {
+                Some(f) => (f, f),
+                None => (
+                    parse(factor_x)?.unwrap_or(1.0),
+                    parse(factor_y)?.unwrap_or(1.0),
+                ),
+            };
+            let mut args = serde_json::json!({ "id": id, "factor_x": fx, "factor_y": fy });
+            if let Some(pivot) = pivot {
+                let pivot = parse_point(lang, &pivot)?;
+                args["pivot"] = serde_json::json!({ "x": pivot.x, "y": pivot.y });
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "stretch_special", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            say(
+                lang,
+                "cli-edit-special-stretched",
+                &[("id", v(id)), ("fx", v(fmt(fx))), ("fy", v(fmt(fy)))],
+            );
         }
         SpecialCmd::Remove { project, id } => {
             let mut file = load(lang, &project)?;

@@ -8,7 +8,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use serde_json::{Value, json};
 
-const TOOLS: [&str; 59] = [
+const TOOLS: [&str; 63] = [
     "event_info",
     "list_controls",
     "list_courses",
@@ -25,6 +25,10 @@ const TOOLS: [&str; 59] = [
     "add_special",
     "remove_special",
     "set_special_courses",
+    "set_special_text",
+    "move_special",
+    "rotate_special",
+    "stretch_special",
     "add_class",
     "remove_class",
     "set_class",
@@ -2015,12 +2019,39 @@ fn mcp_gap_tools_are_listed_and_counted() {
     let mut session = Session::start();
     let tools = session.request("tools/list", json!({}));
     let listed = tools["tools"].as_array().unwrap();
-    assert_eq!(listed.len(), 59);
+    assert_eq!(listed.len(), TOOLS.len());
     for name in ["set_circle_gaps", "set_leg_gaps"] {
         let tool = listed.iter().find(|t| t["name"] == name).unwrap();
         assert!(
             tool["inputSchema"]["properties"]["gaps"].is_object(),
             "{tool}"
         );
+    }
+}
+
+#[test]
+fn mcp_tool_list_and_count_include_the_three_transforms() {
+    let mut session = Session::start();
+    let tools = session.request("tools/list", json!({}));
+    let listed = tools["tools"].as_array().unwrap();
+    assert_eq!(listed.len(), 63);
+    for (name, needed) in [
+        ("move_special", vec!["id", "dx", "dy"]),
+        ("rotate_special", vec!["id", "degrees", "pivot"]),
+        (
+            "stretch_special",
+            vec!["id", "factor", "factor_x", "factor_y", "pivot"],
+        ),
+    ] {
+        let tool = listed
+            .iter()
+            .find(|t| t["name"] == name)
+            .unwrap_or_else(|| panic!("{name} is missing"));
+        for property in needed {
+            assert!(
+                tool["inputSchema"]["properties"][property].is_object(),
+                "{name}.{property}: {tool}"
+            );
+        }
     }
 }

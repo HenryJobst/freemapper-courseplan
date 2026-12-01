@@ -194,6 +194,7 @@ pub fn conflict_key(o: &FieldOutcome, v: &Views, m: &Matching) -> String {
         }
         // The identity of a special object's own field is its index among the special objects.
         FieldKey::Special(id) => format!("special/{}", escape(&special_name(id, v, m))),
+        FieldKey::SpecialText(id) => format!("special/{}/text", escape(&special_name(id, v, m))),
         FieldKey::SpecialColumn(id, field) => {
             let name = escape(&special_name(id, v, m));
             match field {
@@ -314,6 +315,9 @@ fn render_value(value: &FieldValue, v: &Views, m: &Matching) -> String {
                 s.push_str(&format!(" on {}", names.join(" ")));
             }
             s
+        }
+        FieldValue::TextBox { text, size_cm } => {
+            format!("\"{text}\", {:.2} mm", *size_cm as f64 / 100.0)
         }
         FieldValue::Stops(ids) => ids
             .iter()

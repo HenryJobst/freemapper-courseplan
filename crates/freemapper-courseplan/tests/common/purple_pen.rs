@@ -42,9 +42,26 @@ pub fn purple_pen_saves(base: &str, edit: impl FnOnce(&mut Event), pp4_defaults:
             delete.controls.extend(c.ppen_id);
         }
     }
+    // A start or finish is a control of the file, so its id is a control id; the other special objects have
+    // ids of their own, which may equal a control id.
+    let is_end = |s: &freemapper_courseplan_model::SpecialObject| {
+        matches!(
+            s,
+            freemapper_courseplan_model::SpecialObject::Start { .. }
+                | freemapper_courseplan_model::SpecialObject::Finish { .. }
+        )
+    };
     for c in &import.specials {
-        if !event.specials.iter().any(|e| e.ppen_id() == c.ppen_id()) {
-            delete.controls.extend(c.ppen_id());
+        let kept = event
+            .specials
+            .iter()
+            .any(|e| e.ppen_id() == c.ppen_id() && is_end(e) == is_end(c));
+        if !kept {
+            if is_end(c) {
+                delete.controls.extend(c.ppen_id());
+            } else {
+                delete.specials.extend(c.ppen_id());
+            }
         }
     }
     for c in &import.courses {

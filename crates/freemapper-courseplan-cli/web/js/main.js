@@ -12,6 +12,7 @@ import * as bends from "./bends.js";
 import * as gaps from "./gaps.js";
 import * as numbers from "./numbers.js";
 import * as specials from "./specials.js";
+import * as transform from "./transform.js";
 import * as findings from "./findings.js";
 import * as exchange from "./exchange.js";
 import * as sync from "./sync.js";
@@ -305,6 +306,7 @@ async function history(redo) {
 }
 
 const mmValue = (v) => Math.round(v * 100) / 100;
+const mmValue3 = (v) => Math.round(v * 1000) / 1000;
 
 async function moveControl(code, x, y) {
   const done = await runOp("move_control", { code, at: { x, y } });
@@ -415,6 +417,14 @@ document.getElementById("confirm-yes").addEventListener("click", () => {
 
 const kindSelect = document.getElementById("special-kind");
 const idInput = document.getElementById("special-id");
+const textOptions = document.getElementById("special-text-options");
+const textInput = document.getElementById("special-text");
+const sizeInput = document.getElementById("special-size");
+
+// The text field and the size are shown for the text kind only.
+function showTextOptions() {
+  textOptions.hidden = kindSelect.value !== "text";
+}
 
 function takenIds() {
   return state.data?.event.specials.map((s) => s.id) ?? [];
@@ -457,7 +467,8 @@ async function addSpecial(kind, points) {
     idInput.focus();
     return;
   }
-  const done = await runOp("add_special", specials.addBody(kind, id, points));
+  const extra = kind === "text" ? { text: textInput.value || specials.DEFAULT_TEXT, size_mm: Number.parseFloat(sizeInput.value.replace(",", ".")) || specials.DEFAULT_TEXT_SIZE_MM } : {};
+  const done = await runOp("add_special", specials.addBody(kind, id, points, extra));
   if (!done) return;
   draft = null;
   status.say("editor-status-special-added");
@@ -495,6 +506,11 @@ async function removeSpecial(id) {
   status.say("editor-status-special-deleted");
 }
 
+async function setSpecialText(id, text, size) {
+  const done = await runOp("set_special_text", specials.textBody(id, text, size));
+  if (done) status.say("editor-status-special-text-changed");
+}
+
 async function setSpecialCourses(id, names) {
   const done = await runOp("set_special_courses", specials.coursesBody(id, names));
   if (done) status.say("editor-status-special-courses");
@@ -503,6 +519,7 @@ async function setSpecialCourses(id, names) {
 kindSelect.addEventListener("change", () => {
   dropDraft();
   proposeId();
+  showTextOptions();
 });
 
 // --- Courses and categories ------------------------------------------------------------------------------------
@@ -881,6 +898,9 @@ const propActions = {
   setEvent,
   setTaped,
   setSpecialCourses,
+  setSpecialText,
+  rotateSpecial,
+  stretchSpecial,
   addCircleGap,
   addLegGap,
   sameScale,
@@ -1203,9 +1223,42 @@ let numberDrag = null;
 // moved }. The overlay's own list follows the pointer; the drop sends one operation.
 let gapDrag = null;
 
+// A selected special object being dragged, or null: { id, start (map mm under the pointer), orig (its points before),
+// moved }. The overlay's own entry follows the pointer; the drop sends one move_special.
+let specialDrag = null;
+
+// The overlay's entry of a special object, start and finish included: { entry, key ("points" or "at"), points }.
+function specialEntry(id) {
+  const o = state.overlay;
+  if (!o) return null;
+  const s = o.specials.find((x) => x.id === id);
+  if (s) return { entry: s, key: "points", points: s.points, kind: s.kind };
+  for (const [list, kind] of [[o.starts, "start"], [o.finishes, "finish"]]) {
+    const f = list.find((x) => x.id === id);
+    if (f) return { entry: f, key: "at", points: [f.at], kind };
+  }
+  return null;
+}
+
+function putSpecialPoints(found, points) {
+  if (found.key === "at") found.entry.at = points[0];
+  else found.entry.points = points;
+}
+
+// Puts a dragged object back where it was.
+function restoreSpecial(drag) {
+  const found = specialEntry(drag.id);
+  if (found) putSpecialPoints(found, drag.orig);
+}
+
 const gapOwner = (g) => (g.kind === "circle" ? controlAt(g.code) : legOf(g.after));
 
 function cancelDrag() {
+  if (specialDrag?.moved) {
+    restoreSpecial(specialDrag);
+    showOverlay();
+  }
+  specialDrag = null;
   if (gapDrag?.moved) {
     const owner = gapOwner(gapDrag);
     if (owner) owner.gaps = gapDrag.orig;
@@ -1409,6 +1462,60 @@ tools.onChange((name) => {
   showOverlay();
 });
 
+// The drag candidate for a press at `at` on `target`, when the press is on the selected special object.
+function specialPress(target, at) {
+  const sel = state.selection;
+  if (sel?.kind !== "special") return null;
+  const found = specialEntry(sel.id);
+  if (!found) return null;
+  const onNode = target.closest?.("[data-kind='special']")?.dataset.id === sel.id;
+  const shape = specials.info(found.kind)?.shape ?? "point";
+  const tol = state.overlay.sizes.circle_r;
+  if (!onNode && !transform.hits(found.points, shape, at, tol)) return null;
+  return { id: sel.id, start: at, orig: found.points.map((p) => [...p]), moved: false };
+}
+
+// The pointer moved with the selected object in hand: the overlay shows it translated, nothing is sent yet.
+function dragSpecial(at) {
+  const found = specialEntry(specialDrag.id);
+  if (!found) return;
+  specialDrag.moved = true;
+  putSpecialPoints(found, transform.shifted(specialDrag.orig, at[0] - specialDrag.start[0], at[1] - specialDrag.start[1]));
+  showOverlay();
+}
+
+// The drop: one move_special, or nothing when the object is back where it was.
+async function dropSpecial(done) {
+  const found = specialEntry(done.id);
+  if (!found) return;
+  const dx = mmValue3(found.points[0][0] - done.orig[0][0]);
+  const dy = mmValue3(found.points[0][1] - done.orig[0][1]);
+  if (dx === 0 && dy === 0) {
+    restoreSpecial(done);
+    showOverlay();
+    return;
+  }
+  const answer = await runOp("move_special", transform.moveBody(done.id, dx, dy));
+  if (answer) {
+    status.say("editor-status-special-moved");
+  } else {
+    restoreSpecial(done);
+    showOverlay();
+  }
+}
+
+// Rotate or stretch the selected special object about its centre: one operation.
+async function transformSpecial(tool, body, statusId) {
+  const answer = await runOp(tool, body);
+  if (answer) status.say(statusId);
+}
+function rotateSpecial(id, degrees) {
+  return transformSpecial("rotate_special", transform.rotateBody(id, degrees), "editor-status-special-rotated");
+}
+function stretchSpecial(id, fx, fy) {
+  return transformSpecial("stretch_special", transform.stretchBody(id, fx, fy), "editor-status-special-stretched");
+}
+
 function bindMapInput() {
   const view = state.view;
   // A press on the map: { id (the pointer), x, y (pixels), moved, target, at } or a control drag in `drag`.
@@ -1442,6 +1549,8 @@ function bindMapInput() {
     } else if (hit) {
       const c = state.overlay.controls.find((x) => x.code === hit);
       drag = { code: hit, start: at, orig: [...c.at], moved: false };
+    } else if (tools.getTool() === "select" && (specialDrag = specialPress(evt.target, at))) {
+      // A press on the selected special object: dragging moves it, a click only selects.
     } else if (tools.getTool() === "select") {
       const target = legTarget(at);
       if (target) {
@@ -1472,8 +1581,12 @@ function bindMapInput() {
     if (!ours(evt)) return;
     const dx = evt.clientX - press.x;
     const dy = evt.clientY - press.y;
-    if (!press.moved && Math.hypot(dx, dy) < DRAG_PIXELS) return;
+    if (!press.moved && !transform.exceedsThreshold([press.x, press.y], [evt.clientX, evt.clientY], DRAG_PIXELS)) return;
     press.moved = true;
+    if (specialDrag) {
+      dragSpecial(view.screenToMap(evt));
+      return;
+    }
     if (gapDrag) {
       dragGap(view.screenToMap(evt));
       return;
@@ -1514,10 +1627,12 @@ function bindMapInput() {
     const bending = legDrag;
     const carried = numberDrag;
     const gapping = gapDrag;
+    const sliding = specialDrag;
     press = null;
     drag = null;
     numberDrag = null;
     gapDrag = null;
+    specialDrag = null;
     if (gapping) {
       if (svg.hasPointerCapture(evt.pointerId)) svg.releasePointerCapture(evt.pointerId);
       if (gapping.moved) {
@@ -1545,6 +1660,11 @@ function bindMapInput() {
     if (bending?.moved) {
       if (svg.hasPointerCapture(evt.pointerId)) svg.releasePointerCapture(evt.pointerId);
       dropBend();
+      return;
+    }
+    if (sliding?.moved) {
+      if (svg.hasPointerCapture(evt.pointerId)) svg.releasePointerCapture(evt.pointerId);
+      dropSpecial(sliding);
       return;
     }
     legDrag = null;
@@ -1599,7 +1719,7 @@ function bindMapInput() {
     redo: () => history(true),
     remove: requestDelete,
     cancel: () => {
-      if (drag || nudge || legDrag || numberDrag || gapDrag) {
+      if (drag || nudge || legDrag || numberDrag || gapDrag || specialDrag) {
         if (nudge) {
           setCircle(nudge.code, nudge.orig);
           nudge = null;
@@ -1633,7 +1753,7 @@ function bindMapInput() {
 // Polling (plan D8): every two seconds while the page is visible, and at once when it gets the focus.
 let polling = false;
 // Whether a press holds map data of the loaded state: a reload would replace what the gesture moves.
-const gestureActive = () => !!(drag || nudge || legDrag || numberDrag || gapDrag);
+const gestureActive = () => !!(drag || nudge || legDrag || numberDrag || gapDrag || specialDrag);
 
 async function poll() {
   if (polling || document.hidden || state.closed || gestureActive() || busy) return;
