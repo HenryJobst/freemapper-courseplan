@@ -29,7 +29,9 @@
 //!   new course next to a gapped one does not disagree with it. A control that is cleared in one course
 //!   and not in another then shows as the writer's shared-gaps error. They are angles around the circle,
 //!   so they stay when the control moves *(Claude's call)*.
-//! - Special objects: the base file's when unchanged.
+//! - Special objects: the base file's when unchanged. A text the core writer cannot write is dealt with after
+//!   the overlay (`drop_unwritable_text`); registration marks and other kinds the model lacks are never in the
+//!   event and stay in the base bytes.
 //!
 //! Map exchange controls that a course of the event visits are taken from the base file, since the project
 //! has none.
@@ -397,7 +399,24 @@ fn same_special(a: &SpecialObject, b: &SpecialObject) -> bool {
         (S::ForbiddenRoute { points: p, .. }, S::ForbiddenRoute { points: q, .. })
         | (S::MarkedRoute { points: p, .. }, S::MarkedRoute { points: q, .. })
         | (S::OutOfBoundsArea { polygon: p, .. }, S::OutOfBoundsArea { polygon: q, .. })
-        | (S::DangerousArea { polygon: p, .. }, S::DangerousArea { polygon: q, .. }) => p == q,
+        | (S::DangerousArea { polygon: p, .. }, S::DangerousArea { polygon: q, .. })
+        | (S::Boundary { points: p, .. }, S::Boundary { points: q, .. })
+        | (S::Line { points: p, .. }, S::Line { points: q, .. })
+        | (S::WhiteOut { polygon: p, .. }, S::WhiteOut { polygon: q, .. }) => p == q,
+        (
+            S::Text {
+                map_mm: p,
+                text: t,
+                size_mm: z,
+                ..
+            },
+            S::Text {
+                map_mm: q,
+                text: u,
+                size_mm: y,
+                ..
+            },
+        ) => p == q && t == u && z == y,
         (S::FirstAid { map_mm: p, .. }, S::FirstAid { map_mm: q, .. })
         | (S::Water { map_mm: p, .. }, S::Water { map_mm: q, .. })
         | (S::Start { map_mm: p, .. }, S::Start { map_mm: q, .. })
@@ -604,9 +623,9 @@ pub(super) fn overlay(
         };
         let b = &base.specials[bi];
         let one_ring = match b {
-            Special::OutOfBounds { rings, .. } | Special::Dangerous { rings, .. } => {
-                rings.len() == 1
-            }
+            Special::OutOfBounds { rings, .. }
+            | Special::Dangerous { rings, .. }
+            | Special::WhiteOut { rings, .. } => rings.len() == 1,
             _ => true,
         };
         if one_ring && same_special(s, imported) {

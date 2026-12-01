@@ -24,8 +24,13 @@
 //!   frame (y down), so `dy_mm` changes sign. The import divides by the same ratio, so a placement comes
 //!   back within its rounding.
 //! - Special objects: out-of-bounds and dangerous areas, single-cross forbidden routes, first aid and water
-//!   points. A marked route special and a forbidden route of several points have no Purple Pen
-//!   counterpart and are skipped; so is an object whose course list names only courses not written.
+//!   points, boundaries, lines and white-outs (one ring each). A marked route special and a forbidden route of
+//!   several points have no Purple Pen counterpart and are skipped; so is an object whose course list names
+//!   only courses not written. A line the project creates gets core's default appearance; an unchanged one
+//!   keeps its base bytes. Core cannot write a text (it keeps no box width), so a text is written only as the
+//!   base file has it: a text that is new or changed is left out or reverted and reported
+//!   (`drop_unwritable_text`). Kinds the model does not hold (registration mark, temporary construction and
+//!   so on) are not in the event, so the patch leaves their bytes alone.
 //! - Ids: the Purple Pen ids of the project only when asked, that is when the target is the file the project
 //!   is linked to or a new file; ids from another file could capture unrelated objects there. Onto an
 //!   unlinked base file, starts, finishes and crossing points that pair neither by id nor by name pair by
@@ -249,6 +254,9 @@ pub fn export_ppen_as(
                 target.linked,
             );
             let (controls, courses, specials) = overlay::origins(event, &mapped);
+            let mut mapped = mapped;
+            let mut specials = specials;
+            drop_unwritable_text(&mut mapped.event, &mut specials, None, &mut mapped.notes);
             let options = ScratchOptions {
                 map: PpenMap::Ocad {
                     path: target.map_path.clone(),
@@ -289,12 +297,18 @@ pub fn export_ppen_as(
             let standard = base_standard(&base, bytes);
             let scaling = base.source.item_scaling.unwrap_or_default();
             let mapped = to_raw_in(event, kind, map_scale, scaling, &standard, target.linked);
-            let notes = mapped.notes.clone();
+            let mut notes = mapped.notes.clone();
             let frame = overlay::Frame {
                 kind,
                 linked: target.linked,
             };
-            let overlaid = overlay::overlay(mapped, event, &base, &import, &frame)?;
+            let mut overlaid = overlay::overlay(mapped, event, &base, &import, &frame)?;
+            drop_unwritable_text(
+                &mut overlaid.event,
+                &mut overlaid.specials,
+                Some((&base, &import)),
+                &mut notes,
+            );
             let options = PatchOptions {
                 delete: target.delete.clone(),
                 ids_from_base: target.linked,
@@ -694,6 +708,64 @@ fn to_raw_in(
     }
 }
 
+/// The reason of the note for a text the core writer cannot write.
+const TEXT_NOT_WRITABLE: &str = "text not writable";
+
+/// Core cannot write a text (the model keeps no box width), so the event handed to the writer may hold only
+/// texts the base file has already. For each text of `event` that equals the base file's text of the same
+/// Purple Pen id, nothing happens. Another text is taken out (a new one, or any text without a base file) or
+/// replaced by the base file's text (a changed one), and an [`ExportNote::SpecialSkipped`] says so.
+/// `special_ids` runs parallel to `event.specials` and loses the entries taken out.
+fn drop_unwritable_text(
+    event: &mut RawEvent,
+    special_ids: &mut Vec<String>,
+    base: Option<(&RawEvent, &PpenImport)>,
+    notes: &mut Vec<ExportNote>,
+) {
+    let mut keep = vec![true; event.specials.len()];
+    for (r, special) in event.specials.iter_mut().enumerate() {
+        if !matches!(special, Special::Text { .. }) {
+            continue;
+        }
+        let project_id = special_ids[r].as_str();
+        let from_base = base.and_then(|(raw, import)| {
+            // The base file's text this one belongs to: by the id the event carries, else the one the import
+            // made under the project's id.
+            let ppen_id = special.id().or_else(|| {
+                import
+                    .specials
+                    .iter()
+                    .find(|s| s.id() == project_id)
+                    .and_then(SpecialObject::ppen_id)
+            })?;
+            raw.specials
+                .iter()
+                .find(|b| matches!(b, Special::Text { .. }) && b.id() == Some(ppen_id))
+        });
+        match from_base {
+            Some(b) if *b == *special => {}
+            Some(b) => {
+                *special = b.clone();
+                notes.push(ExportNote::SpecialSkipped {
+                    id: project_id.to_owned(),
+                    why: TEXT_NOT_WRITABLE,
+                });
+            }
+            None => {
+                keep[r] = false;
+                notes.push(ExportNote::SpecialSkipped {
+                    id: project_id.to_owned(),
+                    why: TEXT_NOT_WRITABLE,
+                });
+            }
+        }
+    }
+    let mut flags = keep.iter();
+    event.specials.retain(|_| *flags.next().unwrap_or(&true));
+    let mut flags = keep.iter();
+    special_ids.retain(|_| *flags.next().unwrap_or(&true));
+}
+
 /// Map mm with y down to file mm with y up.
 fn raw_point(p: &MapPoint) -> RawPoint {
     RawPoint {
@@ -971,10 +1043,34 @@ fn raw_special(
     Some(match s {
         SpecialObject::Start { .. } | SpecialObject::Finish { .. } => unreachable!("handled above"),
         SpecialObject::MarkedRoute { .. } => return skip("marked route"),
-        SpecialObject::Boundary { .. }
-        | SpecialObject::Line { .. }
-        | SpecialObject::WhiteOut { .. }
-        | SpecialObject::Text { .. } => return skip("not written yet"),
+        SpecialObject::Boundary { points, .. } => Special::Boundary {
+            id,
+            path: raw_points(points),
+            courses,
+        },
+        SpecialObject::Line { points, .. } => Special::Line {
+            id,
+            path: raw_points(points),
+            courses,
+        },
+        SpecialObject::WhiteOut { polygon, .. } => Special::WhiteOut {
+            id,
+            rings: vec![raw_points(polygon)],
+            courses,
+        },
+        // The core writer cannot write a text; `drop_unwritable_text` deals with it after the overlay.
+        SpecialObject::Text {
+            map_mm,
+            text,
+            size_mm,
+            ..
+        } => Special::Text {
+            id,
+            pt: raw_point(map_mm),
+            text: text.clone(),
+            size_mm: *size_mm,
+            courses,
+        },
         SpecialObject::ForbiddenRoute { points, .. } => match points.as_slice() {
             [p] => Special::ForbiddenRoute {
                 id,

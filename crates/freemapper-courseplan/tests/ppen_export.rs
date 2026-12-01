@@ -1240,3 +1240,266 @@ fn leg_with_changed_tape_keeps_its_gaps_and_leg_with_changed_gaps_keeps_its_tape
     assert!(raw.courses[0].legs[4].marked_route);
     assert!(file_leg_gaps_at(&raw, "A", 4).is_empty());
 }
+
+// ---- boundary, line, white-out and text (S3a) ----
+
+fn special_mut<'a>(event: &'a mut Event, id: &str) -> &'a mut SpecialObject {
+    event
+        .specials
+        .iter_mut()
+        .find(|s| s.id() == id)
+        .unwrap_or_else(|| panic!("no special object {id}"))
+}
+
+fn raw_kinds(text: &str) -> Vec<&'static str> {
+    use freemapper_course::Special;
+    read(text)
+        .specials
+        .iter()
+        .map(|s| match s {
+            Special::Boundary { .. } => "boundary",
+            Special::Line { .. } => "line",
+            Special::WhiteOut { .. } => "white-out",
+            Special::Text { .. } => "text",
+            _ => "other",
+        })
+        .collect()
+}
+
+#[test]
+fn specials_fixture_exports_byte_for_byte() {
+    let (file, map, event) = imported("specials.ppen");
+    for linked in [true, false] {
+        let out = export(&event, &map, &file, linked);
+        assert_eq!(out.text.as_bytes(), file.as_slice(), "linked {linked}");
+        assert!(
+            out.notes
+                .iter()
+                .all(|n| !matches!(n, ExportNote::SpecialSkipped { .. })),
+            "{:?}",
+            out.notes
+        );
+    }
+}
+
+#[test]
+fn new_boundary_line_white_out_are_written_and_reimport_equal() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    let p = |x: f64, y: f64| MapPoint { x, y };
+    event.specials.extend([
+        SpecialObject::Boundary {
+            id: "BOUNDARY1".to_owned(),
+            ppen_id: None,
+            points: vec![p(80.0, -60.0), p(100.0, -70.0)],
+            courses: vec![],
+        },
+        SpecialObject::Line {
+            id: "LINE1".to_owned(),
+            ppen_id: None,
+            points: vec![p(90.0, -40.0), p(110.0, -50.0), p(120.0, -45.0)],
+            courses: vec!["Short".to_owned()],
+        },
+        SpecialObject::WhiteOut {
+            id: "WHITEOUT1".to_owned(),
+            ppen_id: None,
+            polygon: vec![p(75.0, -100.0), p(90.0, -100.0), p(90.0, -110.0)],
+            courses: vec![],
+        },
+    ]);
+    for linked in [true, false] {
+        let out = export(&event, &map, &file, linked);
+        assert_eq!(
+            raw_kinds(&out.text),
+            ["boundary", "line", "white-out"],
+            "{}",
+            out.text
+        );
+        assert!(out.text.contains("line-width=\"0.35\""), "{}", out.text);
+        let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+        for id in ["BOUNDARY1", "LINE1", "WHITEOUT1"] {
+            let want = event.specials.iter().find(|s| s.id() == id).unwrap();
+            let got = back.specials.iter().find(|s| s.id() == id).unwrap();
+            assert_eq!(got.points(), want.points(), "{id}");
+            assert_eq!(got.courses(), want.courses(), "{id}");
+        }
+    }
+}
+
+#[test]
+fn moved_boundary_replaces_the_base_geometry() {
+    let (file, map, mut event) = imported("specials.ppen");
+    let SpecialObject::Boundary { points, .. } = special_mut(&mut event, "BOUNDARY1") else {
+        panic!("not a boundary");
+    };
+    for p in points.iter_mut() {
+        p.x += 3.0;
+    }
+    let out = export(&event, &map, &file, true);
+    let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+    let got = back
+        .specials
+        .iter()
+        .find(|s| s.id() == "BOUNDARY1")
+        .unwrap();
+    let want = event
+        .specials
+        .iter()
+        .find(|s| s.id() == "BOUNDARY1")
+        .unwrap();
+    assert_eq!(got.points(), want.points());
+    // Nothing else changed: the other special objects keep their bytes.
+    let base = String::from_utf8(file).unwrap();
+    for needle in [
+        "kind=\"registration-mark\"",
+        "kind=\"temporary-construction\"",
+        "<text>Hello</text>",
+        "line-kind=\"double\" color=\"purple\" line-width=\"0.6\"",
+    ] {
+        assert!(base.contains(needle), "{needle}");
+        assert!(out.text.contains(needle), "{needle}");
+    }
+}
+
+#[test]
+fn changed_line_points_keep_or_reset_the_appearance() {
+    // Observed: core's patch rewrites only the `location` elements of a line whose points changed; the
+    // base file's `appearance` stays (ADR 0109).
+    let (file, map, mut event) = imported("specials.ppen");
+    let SpecialObject::Line { points, .. } = special_mut(&mut event, "LINE1") else {
+        panic!("not a line");
+    };
+    points[1].x += 2.0;
+    let out = export(&event, &map, &file, true);
+    assert!(
+        out.text
+            .contains("line-kind=\"double\" color=\"purple\" line-width=\"0.6\""),
+        "{}",
+        out.text
+    );
+    let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+    let got = back.specials.iter().find(|s| s.id() == "LINE1").unwrap();
+    let want = event.specials.iter().find(|s| s.id() == "LINE1").unwrap();
+    assert_eq!(got.points(), want.points());
+}
+
+#[test]
+fn unchanged_text_keeps_its_bytes() {
+    let (file, map, event) = imported("specials.ppen");
+    let out = export(&event, &map, &file, true);
+    assert!(out.text.contains("<text>Hello</text>"));
+    assert!(
+        out.text
+            .contains("<font name=\"Arial\" bold=\"false\" italic=\"false\" height=\"4.5\" />")
+    );
+}
+
+#[test]
+fn changed_text_keeps_the_base_text_and_notes_it() {
+    let (file, map, mut event) = imported("specials.ppen");
+    let SpecialObject::Text { text, .. } = special_mut(&mut event, "TEXT1") else {
+        panic!("not a text");
+    };
+    *text = "Changed".to_owned();
+    for linked in [true, false] {
+        let out = export(&event, &map, &file, linked);
+        assert!(out.text.contains("<text>Hello</text>"), "{}", out.text);
+        assert!(!out.text.contains("Changed"));
+        assert!(
+            out.notes.contains(&ExportNote::SpecialSkipped {
+                id: "TEXT1".to_owned(),
+                why: "text not writable",
+            }),
+            "{:?}",
+            out.notes
+        );
+        read_ppen(out.text.as_bytes()).unwrap();
+    }
+}
+
+#[test]
+fn new_text_is_not_written_and_notes_it() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    event.specials.push(SpecialObject::Text {
+        id: "TEXT1".to_owned(),
+        ppen_id: None,
+        map_mm: MapPoint { x: 100.0, y: -80.0 },
+        text: "New".to_owned(),
+        size_mm: 3.0,
+        courses: vec![],
+    });
+    let out = export(&event, &map, &file, true);
+    assert_eq!(out.text.as_bytes(), file.as_slice());
+    assert!(out.notes.contains(&ExportNote::SpecialSkipped {
+        id: "TEXT1".to_owned(),
+        why: "text not writable",
+    }));
+}
+
+#[test]
+fn removed_text_is_removed_from_the_file() {
+    // An export deletes nothing by itself: without a deletion the text stays and is noted as kept. The sync
+    // passes the deletion when Purple Pen's side did not remove it.
+    let (file, map, mut event) = imported("specials.ppen");
+    let text_ppen_id = event
+        .specials
+        .iter()
+        .find(|s| s.id() == "TEXT1")
+        .and_then(SpecialObject::ppen_id)
+        .unwrap();
+    event.specials.retain(|s| s.id() != "TEXT1");
+    let kept = export(&event, &map, &file, true);
+    assert!(kept.text.contains("<text>Hello</text>"));
+    assert!(
+        kept.notes
+            .iter()
+            .any(|n| matches!(n, ExportNote::Kept(KeptObject::Special { .. }))),
+        "{:?}",
+        kept.notes
+    );
+    let mut t = target(Some(&file), true);
+    t.delete.specials.push(text_ppen_id);
+    let out = export_ppen(&event, &map, t).unwrap();
+    assert!(!out.text.contains("Hello"), "{}", out.text);
+    assert_eq!(raw_kinds(&out.text), ["boundary", "line", "white-out"]);
+}
+
+#[test]
+fn unknown_special_kinds_survive_an_edit_of_another_special() {
+    let (file, map, mut event) = imported("specials.ppen");
+    let SpecialObject::Boundary { points, .. } = special_mut(&mut event, "BOUNDARY1") else {
+        panic!("not a boundary");
+    };
+    points[0].y -= 1.0;
+    let out = export(&event, &map, &file, true);
+    let base = String::from_utf8(file).unwrap();
+    let element = |text: &str, kind: &str| -> String {
+        let start = text.find(&format!("kind=\"{kind}\"")).unwrap();
+        let start = text[..start].rfind("<special-object").unwrap();
+        let end = start + text[start..].find("</special-object>").unwrap();
+        text[start..end].to_owned()
+    };
+    for kind in ["registration-mark", "temporary-construction"] {
+        assert_eq!(element(&out.text, kind), element(&base, kind), "{kind}");
+    }
+    assert_ne!(out.text, base);
+}
+
+#[test]
+fn export_after_text_edit_still_parses_with_read_ppen() {
+    let (file, map, mut event) = imported("specials.ppen");
+    let SpecialObject::Text {
+        map_mm, size_mm, ..
+    } = special_mut(&mut event, "TEXT1")
+    else {
+        panic!("not a text");
+    };
+    map_mm.x += 5.0;
+    *size_mm = 8.0;
+    let out = export(&event, &map, &file, true);
+    let back = read(&out.text);
+    assert_eq!(
+        raw_kinds(&out.text),
+        ["boundary", "line", "white-out", "text"]
+    );
+    assert!(back.specials.len() == 4);
+}
