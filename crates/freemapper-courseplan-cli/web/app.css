@@ -126,7 +126,11 @@ body {
 #map-svg[data-tool="special"] { cursor: crosshair; }
 .toolbar select, .toolbar input { font: inherit; padding: 0.15rem 0.3rem; background: var(--bg); color: var(--fg); border: 1px solid var(--line); }
 .toolbar .special-options { display: flex; gap: 0.2rem; align-items: center; }
-.toolbar .special-options[hidden] { display: none; }
+.toolbar .special-options[hidden], .toolbar #special-text-options[hidden] { display: none; }
+.toolbar #special-text-options { display: inline-flex; gap: 0.2rem; align-items: center; }
+#layer-overlay .special.boundary polyline:not(.hit-line), #layer-overlay .special.line polyline:not(.hit-line) { stroke: var(--course); }
+#layer-overlay .special.white_out polygon { fill: var(--map-bg); fill-opacity: 0.85; }
+#layer-overlay .special text.special-text { fill: var(--course); stroke: none; font-family: Arimo, Arial, system-ui, sans-serif; pointer-events: all; }
 .props .courses { grid-column: 1 / -1; margin: 0; padding: 0; border: 0; }
 .props .courses label { display: block; }
 .props .courses legend { padding: 0; opacity: 0.75; }
@@ -306,3 +310,4 @@ dialog button { font: inherit; }
 .start-list button, .start-main button { font: inherit; }
 .start-kind { color: var(--muted, inherit); font-size: 0.9em; }
 .start-where code { overflow-wrap: anywhere; }
+.props .text-panel { grid-column: 1 / -1; display: grid; gap: 0.25rem; margin: 0.4rem 0; }

@@ -415,6 +415,14 @@ document.getElementById("confirm-yes").addEventListener("click", () => {
 
 const kindSelect = document.getElementById("special-kind");
 const idInput = document.getElementById("special-id");
+const textOptions = document.getElementById("special-text-options");
+const textInput = document.getElementById("special-text");
+const sizeInput = document.getElementById("special-size");
+
+// The text field and the size are shown for the text kind only.
+function showTextOptions() {
+  textOptions.hidden = kindSelect.value !== "text";
+}
 
 function takenIds() {
   return state.data?.event.specials.map((s) => s.id) ?? [];
@@ -457,7 +465,8 @@ async function addSpecial(kind, points) {
     idInput.focus();
     return;
   }
-  const done = await runOp("add_special", specials.addBody(kind, id, points));
+  const extra = kind === "text" ? { text: textInput.value || specials.DEFAULT_TEXT, size_mm: Number.parseFloat(sizeInput.value.replace(",", ".")) || specials.DEFAULT_TEXT_SIZE_MM } : {};
+  const done = await runOp("add_special", specials.addBody(kind, id, points, extra));
   if (!done) return;
   draft = null;
   status.say("editor-status-special-added");
@@ -495,6 +504,11 @@ async function removeSpecial(id) {
   status.say("editor-status-special-deleted");
 }
 
+async function setSpecialText(id, text, size) {
+  const done = await runOp("set_special_text", specials.textBody(id, text, size));
+  if (done) status.say("editor-status-special-text-changed");
+}
+
 async function setSpecialCourses(id, names) {
   const done = await runOp("set_special_courses", specials.coursesBody(id, names));
   if (done) status.say("editor-status-special-courses");
@@ -503,6 +517,7 @@ async function setSpecialCourses(id, names) {
 kindSelect.addEventListener("change", () => {
   dropDraft();
   proposeId();
+  showTextOptions();
 });
 
 // --- Courses and categories ------------------------------------------------------------------------------------
@@ -881,6 +896,7 @@ const propActions = {
   setEvent,
   setTaped,
   setSpecialCourses,
+  setSpecialText,
   addCircleGap,
   addLegGap,
   sameScale,

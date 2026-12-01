@@ -313,6 +313,37 @@ function legRows(host, list, state, selection, overlay, actions) {
   gapPanel(host, leg, false, actions);
 }
 
+// The words and the size of a text special object, with "Apply": one set_special_text.
+function textPanel(host, special, actions) {
+  const group = document.createElement("div");
+  group.className = "text-panel";
+  const field = (id, labelId, input) => {
+    const label = document.createElement("label");
+    label.htmlFor = id;
+    label.textContent = t(labelId);
+    input.id = id;
+    group.append(label, input);
+  };
+  const words = document.createElement("textarea");
+  words.rows = 2;
+  words.maxLength = 200;
+  words.value = special.text ?? "";
+  field("prop-text", "editor-prop-text", words);
+  const size = document.createElement("input");
+  size.type = "text";
+  size.inputMode = "decimal";
+  size.size = 5;
+  size.value = String(special.size_mm ?? "");
+  field("prop-text-size", "editor-prop-text-size", size);
+  const apply = document.createElement("button");
+  apply.type = "button";
+  apply.id = "prop-text-apply";
+  apply.textContent = t("editor-prop-text-apply");
+  apply.addEventListener("click", () => actions.setSpecialText(special.id, words.value, size.value));
+  group.append(apply);
+  host.append(group);
+}
+
 // A selected special object: id, kind, position, the courses as check boxes (none ticked: all courses; start and
 // finish have no course list) and the delete button. No operation moves a special object, so the panel says to
 // delete and draw it again.
@@ -326,6 +357,7 @@ function specialRows(host, list, state, id, actions) {
   const count = (special.points ?? special.polygon ?? []).length;
   if (count > 1) row(list, "editor-prop-points", count);
   host.append(list);
+  if (special.kind === "text") textPanel(host, special, actions);
   if (special.kind !== "start" && special.kind !== "finish") {
     const ticked = special.courses ?? [];
     const group = document.createElement("fieldset");

@@ -22,6 +22,12 @@
           <select id="special-kind"></select>
           <label for="special-id" data-text="editor-special-id"></label>
           <input id="special-id" type="text" autocomplete="off" size="16">
+          <span id="special-text-options" hidden>
+            <label for="special-text" data-text="editor-special-text"></label>
+            <input id="special-text" type="text" autocomplete="off" size="16" maxlength="200">
+            <label for="special-size" data-text="editor-special-size"></label>
+            <input id="special-size" type="text" inputmode="decimal" autocomplete="off" size="4" value="3.0">
+          </span>
         </span>
         <button type="button" id="tool-course" data-text="editor-tool-course" aria-pressed="false"></button>
         <button type="button" id="preview-btn" data-text="editor-tool-preview" data-title="editor-tool-preview-hint" aria-pressed="false" disabled></button>
