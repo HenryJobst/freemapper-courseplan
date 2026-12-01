@@ -207,12 +207,20 @@ fn special_json(s: &SpecialObject) -> Value {
         SpecialObject::DangerousArea { polygon, .. } => {
             ("dangerous_area", ("points", pts(polygon)))
         }
+        SpecialObject::Boundary { points, .. } => ("boundary", ("points", pts(points))),
+        SpecialObject::Line { points, .. } => ("line", ("points", pts(points))),
+        SpecialObject::WhiteOut { polygon, .. } => ("white_out", ("points", pts(polygon))),
+        SpecialObject::Text { map_mm, .. } => ("text", ("at", pt(map_mm))),
     };
     let mut out = Map::new();
     out.insert("id".to_owned(), json!(s.id()));
     out.insert("kind".to_owned(), json!(kind));
     out.insert(geometry.0.to_owned(), geometry.1);
     out.insert("courses".to_owned(), json!(s.courses()));
+    if let SpecialObject::Text { text, size_mm, .. } = s {
+        out.insert("text".to_owned(), json!(text));
+        out.insert("size_mm".to_owned(), json!(size_mm));
+    }
     if let Some(d) = s.description().filter(|d| !d.is_empty()) {
         out.insert(
             "description".to_owned(),

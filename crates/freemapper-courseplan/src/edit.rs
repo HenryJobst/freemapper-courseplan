@@ -432,19 +432,6 @@ fn individual_or_score(course: &Course) -> Result<(), EditError> {
     }
 }
 
-fn special_points(special: &SpecialObject) -> Vec<&MapPoint> {
-    match special {
-        SpecialObject::Start { map_mm, .. }
-        | SpecialObject::Finish { map_mm, .. }
-        | SpecialObject::FirstAid { map_mm, .. }
-        | SpecialObject::Water { map_mm, .. } => vec![map_mm],
-        SpecialObject::MarkedRoute { points, .. }
-        | SpecialObject::ForbiddenRoute { points, .. } => points.iter().collect(),
-        SpecialObject::OutOfBoundsArea { polygon, .. }
-        | SpecialObject::DangerousArea { polygon, .. } => polygon.iter().collect(),
-    }
-}
-
 fn special_courses_mut(special: &mut SpecialObject) -> Option<&mut Vec<String>> {
     match special {
         SpecialObject::Start { .. } | SpecialObject::Finish { .. } => None,
@@ -453,6 +440,10 @@ fn special_courses_mut(special: &mut SpecialObject) -> Option<&mut Vec<String>> 
         | SpecialObject::ForbiddenRoute { courses, .. }
         | SpecialObject::DangerousArea { courses, .. }
         | SpecialObject::FirstAid { courses, .. }
+        | SpecialObject::Boundary { courses, .. }
+        | SpecialObject::Line { courses, .. }
+        | SpecialObject::WhiteOut { courses, .. }
+        | SpecialObject::Text { courses, .. }
         | SpecialObject::Water { courses, .. } => Some(courses),
     }
 }
@@ -743,7 +734,7 @@ pub fn add_special(
         if e.specials.iter().any(|s| s.id() == special.id()) {
             return Err(EditError::IdTaken(special.id().to_owned()));
         }
-        for p in special_points(&special) {
+        for p in special.points() {
             check_inside(&extent, p)?;
         }
         e.specials.push(special);

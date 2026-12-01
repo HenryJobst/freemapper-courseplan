@@ -99,7 +99,10 @@ pub enum ModelError {
     CodeClashesWithSpecial(crate::ControlCode),
     #[error("special object {id} lists course {course} more than once")]
     DuplicateCourseInSpecial { id: String, course: String },
-    /// `kind` is "marked route", "forbidden route", "out-of-bounds area" or "dangerous area".
+    #[error("special object {id} is not valid: {reason}")]
+    BadSpecial { id: String, reason: String },
+    /// `kind` is "marked route", "forbidden route", "out-of-bounds area", "dangerous area", "boundary",
+    /// "line" or "white-out".
     #[error("{kind} {id} needs at least {needed} {}", if *.needed == 1 { "point" } else { "points" })]
     TooFewPoints {
         id: String,

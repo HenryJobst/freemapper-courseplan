@@ -47,6 +47,11 @@ error-model-too-few-points = { $kind } { $id } braucht mindestens { $needed ->
     [one] { $needed } Punkt
    *[other] { $needed } Punkte
 }
+error-model-bad-special = Das Sonderobjekt { $id } ist ungültig: { $reason }
+error-special-text-blank = der Text ist leer oder besteht nur aus Leerzeichen
+error-special-text-too-long = der Text ist länger als { $max } Zeichen
+error-special-text-control-character = der Text enthält ein Steuerzeichen; erlaubt sind nur Zeilenumbrüche
+error-special-text-size-out-of-range = die Textgröße liegt nicht zwischen 1 und 50 mm
 error-model-date-not-a-date = Das Veranstaltungsdatum { $date } ist kein Datum. Schreibe es als JJJJ-MM-TT, ohne Uhrzeit und Zeitzone
 error-model-bad-gap = Bahn { $course } hat eine ungültige Lücke bei { $site }: { $reason }
 error-gap-empty = eine Lücke hat keine Ausdehnung
@@ -369,6 +374,10 @@ word-special-forbidden-route = Verbotene Route
 word-special-dangerous-area = Gefahrenbereich
 word-special-first-aid = Erste-Hilfe-Stelle
 word-special-water = Verpflegungsstelle
+word-special-boundary = Grenzlinie
+word-special-line = Linie
+word-special-white-out = Weißfläche
+word-special-text = Text
 
 cli-help-control = Posten anlegen, verschieben, beschreiben, nummerieren und entfernen
 cli-help-special = Sonderobjekte anlegen, Bahnen zuordnen und entfernen (Start, Ziel, Pflichtstrecken, Flächen, Erste-Hilfe- und Verpflegungsstellen)

@@ -1578,3 +1578,88 @@ fn unknown_key_next_to_gaps_is_still_refused() {
         vec![unknown_key("courses[0].controls[0]", "gaps")]
     );
 }
+
+const FOUR_KINDS: &str = r#"
+[[specials]]
+kind = "boundary"
+id = "BOUNDARY1"
+points = [[1.0, 1.0], [5.0, 5.0]]
+
+[[specials]]
+kind = "line"
+id = "LINE1"
+points = [[2.0, 1.0], [6.0, 5.0]]
+courses = ["A"]
+
+[[specials]]
+kind = "white_out"
+id = "WHITEOUT1"
+polygon = [[1.0, 1.0], [5.0, 1.0], [5.0, 5.0]]
+
+[[specials]]
+kind = "text"
+id = "TEXT1"
+map_mm = [7.0, 8.0]
+text = "Hello"
+size_mm = 3.0
+"#;
+
+fn minimal_with(dir: &Path, extra: &str) -> PathBuf {
+    let file = dir.join("event.toml");
+    let text = std::fs::read_to_string(fixture("minimal.toml")).unwrap();
+    std::fs::write(&file, format!("{text}{extra}")).unwrap();
+    file
+}
+
+#[test]
+fn all_four_kinds_round_trip_through_toml() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = minimal_with(dir.path(), FOUR_KINDS);
+    let mut project = ProjectFile::load(&file).unwrap();
+    assert_eq!(project.event.specials.len(), 6);
+    project.event.event.title = "Changed".to_owned();
+    project.save().unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("kind = \"white_out\""), "{text}");
+    assert!(text.contains("size_mm = 3.0"), "{text}");
+    assert_eq!(ProjectFile::load(&file).unwrap().event, project.event);
+}
+
+#[test]
+fn old_file_without_new_kinds_is_unchanged_on_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = copy_fixture(dir.path(), "minimal.toml");
+    let mut project = ProjectFile::load(&file).unwrap();
+    project.save().unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+    for key in ["boundary", "white_out", "size_mm", "kind = \"text\""] {
+        assert!(!text.contains(key), "{key} in {text}");
+    }
+    assert_eq!(
+        text,
+        std::fs::read_to_string(fixture("minimal.toml")).unwrap()
+    );
+}
+
+#[test]
+fn text_without_text_key_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = minimal_with(
+        dir.path(),
+        "\n[[specials]]\nkind = \"text\"\nid = \"TEXT1\"\nmap_mm = [7.0, 8.0]\nsize_mm = 3.0\n",
+    );
+    assert!(matches!(
+        ProjectFile::load(&file).unwrap_err(),
+        ProjectError::Parse { .. }
+    ));
+}
+
+#[test]
+fn unknown_key_next_to_text_is_still_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = minimal_with(
+        dir.path(),
+        "\n[[specials]]\nkind = \"text\"\nid = \"TEXT1\"\nmap_mm = [7.0, 8.0]\ntext = \"a\"\nsize_mm = 3.0\nfont = \"x\"\n",
+    );
+    assert_eq!(load_errors(&file), vec![unknown_key("specials[2]", "font")]);
+}

@@ -187,6 +187,11 @@ fn control_kind(kind: &ControlKind) -> &'static str {
 fn special_shape(special: &SpecialObject) -> Option<(&'static str, Vec<MapPoint>)> {
     Some(match special {
         SpecialObject::Start { .. } | SpecialObject::Finish { .. } => return None,
+        // Drawn in the editor from task 8 on.
+        SpecialObject::Boundary { .. }
+        | SpecialObject::Line { .. }
+        | SpecialObject::WhiteOut { .. }
+        | SpecialObject::Text { .. } => return None,
         SpecialObject::MarkedRoute { points, .. } => ("marked_route", points.clone()),
         SpecialObject::OutOfBoundsArea { polygon, .. } => ("out_of_bounds_area", polygon.clone()),
         SpecialObject::ForbiddenRoute { points, .. } => ("forbidden_route", points.clone()),

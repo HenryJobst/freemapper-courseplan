@@ -47,6 +47,11 @@ error-model-too-few-points = { $kind } { $id } needs at least { $needed ->
     [one] { $needed } point
    *[other] { $needed } points
 }
+error-model-bad-special = special object { $id } is not valid: { $reason }
+error-special-text-blank = the text is empty or blank
+error-special-text-too-long = the text is longer than { $max } characters
+error-special-text-control-character = the text contains a control character; only line breaks are allowed
+error-special-text-size-out-of-range = the text size is outside 1 to 50 mm
 error-model-date-not-a-date = event date { $date } is not a date; write it as YYYY-MM-DD, without time or offset
 error-model-bad-gap = course { $course } has an invalid gap at { $site }: { $reason }
 error-gap-empty = a gap has no extent
@@ -369,6 +374,10 @@ word-special-forbidden-route = forbidden route
 word-special-dangerous-area = dangerous area
 word-special-first-aid = first aid post
 word-special-water = water point
+word-special-boundary = boundary
+word-special-line = line
+word-special-white-out = white-out
+word-special-text = text
 
 cli-help-control = Add, move, describe, number and remove controls
 cli-help-special = Add, assign and remove special objects (start, finish, marked routes, areas, first aid, water)

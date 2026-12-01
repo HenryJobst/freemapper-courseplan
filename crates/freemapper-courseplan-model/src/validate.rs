@@ -7,8 +7,8 @@ use std::collections::{HashMap, HashSet};
 
 use crate::{
     ControlCode, Course, CourseKind, Event, FORMAT_VERSION, GapError, ModelError, RelayPart,
-    ScoreControl, ScoreLink, ScoreSettings, SpecialObject, normalise_circle_gaps,
-    normalise_leg_gaps,
+    ScoreControl, ScoreLink, ScoreSettings, SpecialObject, check_special_text,
+    normalise_circle_gaps, normalise_leg_gaps,
 };
 
 /// Longest control code or special object id, in characters (the limit of freemapper-course).
@@ -86,6 +86,14 @@ pub fn validate(event: &Event) -> Vec<ModelError> {
                 id: id.to_owned(),
                 kind,
                 needed,
+            });
+        }
+        if let SpecialObject::Text { text, size_mm, .. } = special
+            && let Err(reason) = check_special_text(text, *size_mm)
+        {
+            errors.push(ModelError::BadSpecial {
+                id: id.to_owned(),
+                reason: reason.to_string(),
             });
         }
         let mut listed: HashSet<&str> = HashSet::new();
@@ -287,6 +295,9 @@ fn shape(special: &SpecialObject) -> Option<(&'static str, usize, usize)> {
             Some(("out-of-bounds area", 3, polygon.len()))
         }
         SpecialObject::DangerousArea { polygon, .. } => Some(("dangerous area", 3, polygon.len())),
+        SpecialObject::Boundary { points, .. } => Some(("boundary", 2, points.len())),
+        SpecialObject::Line { points, .. } => Some(("line", 2, points.len())),
+        SpecialObject::WhiteOut { polygon, .. } => Some(("white-out", 3, polygon.len())),
         _ => None,
     }
 }

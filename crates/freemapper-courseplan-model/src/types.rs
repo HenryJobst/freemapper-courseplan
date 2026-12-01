@@ -237,6 +237,85 @@ pub enum SpecialObject {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         courses: Vec<String>,
     },
+    /// A boundary line: an open path of at least two points.
+    Boundary {
+        id: String,
+        /// Purple Pen's id of the special object, kept by the `.ppen` import (start and finish: the control id).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ppen_id: Option<u32>,
+        points: Vec<MapPoint>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        courses: Vec<String>,
+    },
+    /// A free line: an open path of at least two points.
+    Line {
+        id: String,
+        /// Purple Pen's id of the special object, kept by the `.ppen` import (start and finish: the control id).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ppen_id: Option<u32>,
+        points: Vec<MapPoint>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        courses: Vec<String>,
+    },
+    /// A white-out: a polygon that hides the map below it.
+    WhiteOut {
+        id: String,
+        /// Purple Pen's id of the special object, kept by the `.ppen` import (start and finish: the control id).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ppen_id: Option<u32>,
+        polygon: Vec<MapPoint>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        courses: Vec<String>,
+    },
+    /// A text box. `map_mm` is its top-left corner; `size_mm` the font height on the printed page.
+    Text {
+        id: String,
+        /// Purple Pen's id of the special object, kept by the `.ppen` import (start and finish: the control id).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ppen_id: Option<u32>,
+        map_mm: MapPoint,
+        text: String,
+        size_mm: f64,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        courses: Vec<String>,
+    },
+}
+
+/// Longest text of a text special object, in characters.
+pub const TEXT_MAX_CHARS: usize = 200;
+/// Allowed font height of a text special object on the printed page, in millimetres.
+pub const TEXT_SIZE_MM: std::ops::RangeInclusive<f64> = 1.0..=50.0;
+
+/// Why a text or its size is refused.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum SpecialTextError {
+    #[error("the text is empty or blank")]
+    Blank,
+    #[error("the text is longer than {max} characters")]
+    TooLong { max: usize },
+    #[error("the text contains a control character; only line breaks are allowed")]
+    ControlCharacter,
+    #[error("the text size is outside 1 to 50 mm")]
+    SizeOutOfRange,
+}
+
+/// Checks the text and font height of a text special object.
+pub fn check_special_text(text: &str, size_mm: f64) -> Result<(), SpecialTextError> {
+    if text.trim().is_empty() {
+        return Err(SpecialTextError::Blank);
+    }
+    if text.chars().count() > TEXT_MAX_CHARS {
+        return Err(SpecialTextError::TooLong {
+            max: TEXT_MAX_CHARS,
+        });
+    }
+    if text.chars().any(|c| c.is_control() && c != '\n') {
+        return Err(SpecialTextError::ControlCharacter);
+    }
+    if !TEXT_SIZE_MM.contains(&size_mm) {
+        return Err(SpecialTextError::SizeOutOfRange);
+    }
+    Ok(())
 }
 
 impl SpecialObject {
@@ -249,6 +328,10 @@ impl SpecialObject {
             | Self::ForbiddenRoute { id, .. }
             | Self::DangerousArea { id, .. }
             | Self::FirstAid { id, .. }
+            | Self::Boundary { id, .. }
+            | Self::Line { id, .. }
+            | Self::WhiteOut { id, .. }
+            | Self::Text { id, .. }
             | Self::Water { id, .. } => id,
         }
     }
@@ -263,6 +346,10 @@ impl SpecialObject {
             | Self::ForbiddenRoute { ppen_id, .. }
             | Self::DangerousArea { ppen_id, .. }
             | Self::FirstAid { ppen_id, .. }
+            | Self::Boundary { ppen_id, .. }
+            | Self::Line { ppen_id, .. }
+            | Self::WhiteOut { ppen_id, .. }
+            | Self::Text { ppen_id, .. }
             | Self::Water { ppen_id, .. } => *ppen_id,
         }
     }
@@ -277,6 +364,10 @@ impl SpecialObject {
             | Self::ForbiddenRoute { ppen_id, .. }
             | Self::DangerousArea { ppen_id, .. }
             | Self::FirstAid { ppen_id, .. }
+            | Self::Boundary { ppen_id, .. }
+            | Self::Line { ppen_id, .. }
+            | Self::WhiteOut { ppen_id, .. }
+            | Self::Text { ppen_id, .. }
             | Self::Water { ppen_id, .. } => *ppen_id = id,
         }
     }
@@ -297,6 +388,51 @@ impl SpecialObject {
         }
     }
 
+    /// The fewest points the object needs: lines 2, areas 3, a forbidden route and the point kinds 1.
+    pub fn min_points(&self) -> usize {
+        match self {
+            Self::Boundary { .. } | Self::Line { .. } | Self::MarkedRoute { .. } => 2,
+            Self::WhiteOut { .. } | Self::OutOfBoundsArea { .. } | Self::DangerousArea { .. } => 3,
+            _ => 1,
+        }
+    }
+
+    /// Every point of the object, in map millimetres; for a text its top-left corner.
+    pub fn points(&self) -> Vec<&MapPoint> {
+        match self {
+            Self::Start { map_mm, .. }
+            | Self::Finish { map_mm, .. }
+            | Self::FirstAid { map_mm, .. }
+            | Self::Water { map_mm, .. }
+            | Self::Text { map_mm, .. } => vec![map_mm],
+            Self::MarkedRoute { points, .. }
+            | Self::ForbiddenRoute { points, .. }
+            | Self::Boundary { points, .. }
+            | Self::Line { points, .. } => points.iter().collect(),
+            Self::OutOfBoundsArea { polygon, .. }
+            | Self::DangerousArea { polygon, .. }
+            | Self::WhiteOut { polygon, .. } => polygon.iter().collect(),
+        }
+    }
+
+    /// [`Self::points`] for changing.
+    pub fn points_mut(&mut self) -> Vec<&mut MapPoint> {
+        match self {
+            Self::Start { map_mm, .. }
+            | Self::Finish { map_mm, .. }
+            | Self::FirstAid { map_mm, .. }
+            | Self::Water { map_mm, .. }
+            | Self::Text { map_mm, .. } => vec![map_mm],
+            Self::MarkedRoute { points, .. }
+            | Self::ForbiddenRoute { points, .. }
+            | Self::Boundary { points, .. }
+            | Self::Line { points, .. } => points.iter_mut().collect(),
+            Self::OutOfBoundsArea { polygon, .. }
+            | Self::DangerousArea { polygon, .. }
+            | Self::WhiteOut { polygon, .. } => polygon.iter_mut().collect(),
+        }
+    }
+
     /// The courses the object is limited to; empty for all courses, and always empty for start and finish.
     pub fn courses(&self) -> &[String] {
         match self {
@@ -306,6 +442,10 @@ impl SpecialObject {
             | Self::ForbiddenRoute { courses, .. }
             | Self::DangerousArea { courses, .. }
             | Self::FirstAid { courses, .. }
+            | Self::Boundary { courses, .. }
+            | Self::Line { courses, .. }
+            | Self::WhiteOut { courses, .. }
+            | Self::Text { courses, .. }
             | Self::Water { courses, .. } => courses,
         }
     }

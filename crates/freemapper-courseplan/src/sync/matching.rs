@@ -73,6 +73,10 @@ fn special_item(s: &SpecialObject) -> Item {
         SpecialObject::DangerousArea { polygon, .. } => (5, quantize(polygon)),
         SpecialObject::FirstAid { map_mm, .. } => (6, quantize(std::slice::from_ref(map_mm))),
         SpecialObject::Water { map_mm, .. } => (7, quantize(std::slice::from_ref(map_mm))),
+        SpecialObject::Boundary { points, .. } => (8, quantize(points)),
+        SpecialObject::Line { points, .. } => (9, quantize(points)),
+        SpecialObject::WhiteOut { polygon, .. } => (10, quantize(polygon)),
+        SpecialObject::Text { map_mm, .. } => (11, quantize(std::slice::from_ref(map_mm))),
     };
     Item {
         id: s.ppen_id(),

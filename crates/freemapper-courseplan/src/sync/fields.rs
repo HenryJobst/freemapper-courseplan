@@ -195,10 +195,14 @@ fn special_points(s: &SpecialObject) -> Vec<(i64, i64)> {
         SpecialObject::Start { map_mm, .. }
         | SpecialObject::Finish { map_mm, .. }
         | SpecialObject::FirstAid { map_mm, .. }
+        | SpecialObject::Text { map_mm, .. }
         | SpecialObject::Water { map_mm, .. } => vec![point(map_mm)],
         SpecialObject::MarkedRoute { points: ps, .. }
+        | SpecialObject::Boundary { points: ps, .. }
+        | SpecialObject::Line { points: ps, .. }
         | SpecialObject::ForbiddenRoute { points: ps, .. } => points(ps),
         SpecialObject::OutOfBoundsArea { polygon, .. }
+        | SpecialObject::WhiteOut { polygon, .. }
         | SpecialObject::DangerousArea { polygon, .. } => points(polygon),
     }
 }

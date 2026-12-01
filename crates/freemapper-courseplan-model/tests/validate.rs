@@ -540,3 +540,133 @@ fn very_good_pace_must_be_below_the_good_pace() {
     let ok = "\n[score]\ngood_band_percent = [87, 93]\nvery_good_band_percent = [90, 100]\n";
     assert_eq!(validate(&event(ok)), vec![]);
 }
+
+fn text_special(text: &str, size: &str) -> Event {
+    event(&format!(
+        "\n[[specials]]\nkind = \"text\"\nid = \"TEXT1\"\nmap_mm = [5.0, 5.0]\ntext = {text}\nsize_mm = {size}\n"
+    ))
+}
+
+fn bad(id: &str, reason: &str) -> ModelError {
+    ModelError::BadSpecial {
+        id: id.to_owned(),
+        reason: reason.to_owned(),
+    }
+}
+
+#[test]
+fn boundary_with_one_point_is_refused() {
+    let e = event("\n[[specials]]\nkind = \"boundary\"\nid = \"B1\"\npoints = [[1.0, 1.0]]\n");
+    assert_eq!(
+        validate(&e),
+        vec![ModelError::TooFewPoints {
+            id: "B1".into(),
+            kind: "boundary",
+            needed: 2
+        }]
+    );
+}
+
+#[test]
+fn line_with_two_points_is_valid() {
+    let e =
+        event("\n[[specials]]\nkind = \"line\"\nid = \"L1\"\npoints = [[1.0, 1.0], [2.0, 2.0]]\n");
+    assert_eq!(validate(&e), vec![]);
+}
+
+#[test]
+fn white_out_with_two_points_is_refused() {
+    let e = event(
+        "\n[[specials]]\nkind = \"white_out\"\nid = \"W1\"\npolygon = [[1.0, 1.0], [2.0, 2.0]]\n",
+    );
+    assert_eq!(
+        validate(&e),
+        vec![ModelError::TooFewPoints {
+            id: "W1".into(),
+            kind: "white-out",
+            needed: 3
+        }]
+    );
+}
+
+#[test]
+fn text_with_empty_text_is_refused() {
+    assert_eq!(
+        validate(&text_special("\"  \"", "3.0")),
+        vec![bad("TEXT1", "the text is empty or blank")]
+    );
+}
+
+#[test]
+fn text_with_tab_is_refused() {
+    let errors = validate(&text_special("\"a\\tb\"", "3.0"));
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(matches!(&errors[0], ModelError::BadSpecial { id, .. } if id == "TEXT1"));
+}
+
+#[test]
+fn text_with_newline_is_valid() {
+    assert_eq!(validate(&text_special("\"a\\nb\"", "3.0")), vec![]);
+}
+
+#[test]
+fn text_over_200_characters_is_refused() {
+    let long = format!("\"{}\"", "x".repeat(201));
+    assert_eq!(validate(&text_special(&long, "3.0")).len(), 1);
+    let ok = format!("\"{}\"", "x".repeat(200));
+    assert_eq!(validate(&text_special(&ok, "3.0")), vec![]);
+}
+
+#[test]
+fn text_size_zero_and_sixty_are_refused() {
+    assert_eq!(validate(&text_special("\"a\"", "0.0")).len(), 1);
+    assert_eq!(validate(&text_special("\"a\"", "60.0")).len(), 1);
+    assert_eq!(validate(&text_special("\"a\"", "50.0")), vec![]);
+}
+
+#[test]
+fn refused_special_names_its_id() {
+    let e = validate(&text_special("\"\"", "3.0"));
+    assert_eq!(
+        e[0].to_string(),
+        "special object TEXT1 is not valid: the text is empty or blank"
+    );
+}
+
+#[test]
+fn points_and_min_points_per_kind() {
+    use freemapper_courseplan_model::{MapPoint, SpecialObject};
+    let p = |x: f64| MapPoint { x, y: 0.0 };
+    let mk = |kind: &str| -> SpecialObject {
+        let body = match kind {
+            "start" | "finish" | "first_aid" | "water" => "map_mm = [1.0, 0.0]".to_owned(),
+            "text" => "map_mm = [1.0, 0.0]\ntext = \"a\"\nsize_mm = 3.0".to_owned(),
+            "out_of_bounds_area" | "dangerous_area" | "white_out" => {
+                "polygon = [[1.0, 0.0], [2.0, 0.0], [3.0, 0.0]]".to_owned()
+            }
+            _ => "points = [[1.0, 0.0], [2.0, 0.0]]".to_owned(),
+        };
+        toml::from_str(&format!("kind = \"{kind}\"\nid = \"X\"\n{body}")).unwrap()
+    };
+    let cases = [
+        ("start", 1, 1),
+        ("finish", 1, 1),
+        ("first_aid", 1, 1),
+        ("water", 1, 1),
+        ("text", 1, 1),
+        ("marked_route", 2, 2),
+        ("forbidden_route", 1, 2),
+        ("boundary", 2, 2),
+        ("line", 2, 2),
+        ("out_of_bounds_area", 3, 3),
+        ("dangerous_area", 3, 3),
+        ("white_out", 3, 3),
+    ];
+    for (kind, min, count) in cases {
+        let mut s = mk(kind);
+        assert_eq!(s.min_points(), min, "{kind}");
+        assert_eq!(s.points().len(), count, "{kind}");
+        assert_eq!(s.points_mut().len(), count, "{kind}");
+        assert_eq!(*s.points()[0], p(1.0), "{kind}");
+    }
+}

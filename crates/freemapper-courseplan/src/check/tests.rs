@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use freemapper_courseplan_model::{AcceptedFinding, CourseKind, Discipline, LegRef};
+use freemapper_courseplan_model::{AcceptedFinding, CourseKind, Discipline, LegRef, MapPoint};
 
 use super::testing::*;
 use super::*;
@@ -498,4 +498,46 @@ fn a_non_standard_map_scale_is_noted_per_course() {
         "{en}"
     );
     assert!(de.contains("nur fürs Training"), "{de}");
+}
+
+#[test]
+fn new_special_kinds_do_not_change_findings() {
+    use crate::rules::load_rule_set;
+    let plain = sample_event();
+    let mut with = plain.clone();
+    let p = |x: f64, y: f64| MapPoint { x, y };
+    with.specials.extend([
+        SpecialObject::Boundary {
+            id: "BOUNDARY1".to_owned(),
+            ppen_id: None,
+            points: vec![p(5.0, 5.0), p(25.0, 5.0)],
+            courses: vec![],
+        },
+        SpecialObject::Line {
+            id: "LINE1".to_owned(),
+            ppen_id: None,
+            points: vec![p(5.0, 8.0), p(25.0, 9.0)],
+            courses: vec![],
+        },
+        SpecialObject::WhiteOut {
+            id: "WHITEOUT1".to_owned(),
+            ppen_id: None,
+            polygon: vec![p(9.0, 9.0), p(12.0, 9.0), p(12.0, 12.0)],
+            courses: vec![],
+        },
+        SpecialObject::Text {
+            id: "TEXT1".to_owned(),
+            ppen_id: None,
+            map_mm: p(15.0, 15.0),
+            text: "Hello".to_owned(),
+            size_mm: 3.0,
+            courses: vec![],
+        },
+    ]);
+    let rules = load_rule_set("wkb-2026", &[]).unwrap();
+    let map = map(4000, vec![]);
+    let a = check_event_as(&plain, &map, MapKind::Sprint, &rules);
+    let b = check_event_as(&with, &map, MapKind::Sprint, &rules);
+    assert_eq!(format!("{:?}", a.findings), format!("{:?}", b.findings));
+    assert_eq!(format!("{:?}", a.skipped), format!("{:?}", b.skipped));
 }

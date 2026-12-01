@@ -60,6 +60,11 @@ fn special(special: &SpecialObject) -> Option<Special<MapCoord>> {
     let id = None;
     Some(match special {
         SpecialObject::Start { .. } | SpecialObject::Finish { .. } => return None,
+        // Handed to the renderer from task 8 on.
+        SpecialObject::Boundary { .. }
+        | SpecialObject::Line { .. }
+        | SpecialObject::WhiteOut { .. }
+        | SpecialObject::Text { .. } => return None,
         SpecialObject::MarkedRoute {
             points, courses, ..
         } => Special::MarkedRoute {

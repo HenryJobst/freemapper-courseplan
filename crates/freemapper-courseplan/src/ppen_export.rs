@@ -971,6 +971,10 @@ fn raw_special(
     Some(match s {
         SpecialObject::Start { .. } | SpecialObject::Finish { .. } => unreachable!("handled above"),
         SpecialObject::MarkedRoute { .. } => return skip("marked route"),
+        SpecialObject::Boundary { .. }
+        | SpecialObject::Line { .. }
+        | SpecialObject::WhiteOut { .. }
+        | SpecialObject::Text { .. } => return skip("not written yet"),
         SpecialObject::ForbiddenRoute { points, .. } => match points.as_slice() {
             [p] => Special::ForbiddenRoute {
                 id,

@@ -119,6 +119,36 @@ fn gap_reason(lang: &Lang, reason: &GapError) -> String {
     }
 }
 
+/// The reason a text special object is refused, as the catalog words it. The model hands over the English
+/// sentence of `SpecialTextError`; a sentence that is none of the four stays as it is.
+fn special_text_reason(lang: &Lang, reason: &str) -> String {
+    use freemapper_courseplan_model::{SpecialTextError, TEXT_MAX_CHARS};
+    let known = [
+        (SpecialTextError::Blank, "error-special-text-blank"),
+        (
+            SpecialTextError::TooLong {
+                max: TEXT_MAX_CHARS,
+            },
+            "error-special-text-too-long",
+        ),
+        (
+            SpecialTextError::ControlCharacter,
+            "error-special-text-control-character",
+        ),
+        (
+            SpecialTextError::SizeOutOfRange,
+            "error-special-text-size-out-of-range",
+        ),
+    ];
+    known
+        .into_iter()
+        .find(|(e, _)| e.to_string() == reason)
+        .map_or_else(
+            || reason.to_owned(),
+            |(_, id)| text(lang, id, &[("max", v(TEXT_MAX_CHARS))]),
+        )
+}
+
 impl Localize for ModelError {
     fn localize(&self, lang: &Lang) -> String {
         match self {
@@ -201,6 +231,14 @@ impl Localize for ModelError {
                 lang,
                 "error-model-duplicate-course-in-special",
                 &[("id", v(id)), ("course", v(course))],
+            ),
+            ModelError::BadSpecial { id, reason } => text(
+                lang,
+                "error-model-bad-special",
+                &[
+                    ("id", v(id)),
+                    ("reason", v(special_text_reason(lang, reason))),
+                ],
             ),
             ModelError::TooFewPoints { id, kind, needed } => {
                 // The words of `special add`, which name the out-of-bounds area without "area".
@@ -1744,6 +1782,33 @@ mod tests {
                 id: s("o1"),
                 kind: "out-of-bounds area",
                 needed: 3,
+            },
+            ModelError::TooFewPoints {
+                id: s("b1"),
+                kind: "boundary",
+                needed: 2,
+            },
+            ModelError::TooFewPoints {
+                id: s("w1"),
+                kind: "white-out",
+                needed: 3,
+            },
+            ModelError::BadSpecial {
+                id: s("t1"),
+                reason: freemapper_courseplan_model::SpecialTextError::Blank.to_string(),
+            },
+            ModelError::BadSpecial {
+                id: s("t1"),
+                reason: freemapper_courseplan_model::SpecialTextError::TooLong { max: 200 }
+                    .to_string(),
+            },
+            ModelError::BadSpecial {
+                id: s("t1"),
+                reason: freemapper_courseplan_model::SpecialTextError::ControlCharacter.to_string(),
+            },
+            ModelError::BadSpecial {
+                id: s("t1"),
+                reason: freemapper_courseplan_model::SpecialTextError::SizeOutOfRange.to_string(),
             },
             ModelError::TooFewPoints {
                 id: s("r1"),

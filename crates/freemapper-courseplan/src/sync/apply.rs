@@ -122,6 +122,10 @@ fn set_id(s: &mut SpecialObject, new: &str) {
         | SpecialObject::ForbiddenRoute { id, .. }
         | SpecialObject::DangerousArea { id, .. }
         | SpecialObject::FirstAid { id, .. }
+        | SpecialObject::Boundary { id, .. }
+        | SpecialObject::Line { id, .. }
+        | SpecialObject::WhiteOut { id, .. }
+        | SpecialObject::Text { id, .. }
         | SpecialObject::Water { id, .. } => new.clone_into(id),
     }
 }
@@ -134,6 +138,10 @@ fn courses_mut(s: &mut SpecialObject) -> Option<&mut Vec<String>> {
         | SpecialObject::ForbiddenRoute { courses, .. }
         | SpecialObject::DangerousArea { courses, .. }
         | SpecialObject::FirstAid { courses, .. }
+        | SpecialObject::Boundary { courses, .. }
+        | SpecialObject::Line { courses, .. }
+        | SpecialObject::WhiteOut { courses, .. }
+        | SpecialObject::Text { courses, .. }
         | SpecialObject::Water { courses, .. } => Some(courses),
     }
 }
@@ -144,16 +152,20 @@ fn set_points(s: &mut SpecialObject, points: &[(i64, i64)]) {
         SpecialObject::Start { map_mm, .. }
         | SpecialObject::Finish { map_mm, .. }
         | SpecialObject::FirstAid { map_mm, .. }
+        | SpecialObject::Text { map_mm, .. }
         | SpecialObject::Water { map_mm, .. } => {
             if let Some(first) = p.first() {
                 *map_mm = first.clone();
             }
         }
         SpecialObject::MarkedRoute { points, .. }
+        | SpecialObject::Boundary { points, .. }
+        | SpecialObject::Line { points, .. }
         | SpecialObject::ForbiddenRoute { points, .. } => {
             *points = p;
         }
         SpecialObject::OutOfBoundsArea { polygon, .. }
+        | SpecialObject::WhiteOut { polygon, .. }
         | SpecialObject::DangerousArea { polygon, .. } => *polygon = p,
     }
 }
