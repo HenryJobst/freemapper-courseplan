@@ -923,6 +923,9 @@ impl Changed<'_, '_> {
             print_scale_hint: mapped.print_scale_hint,
             course_obj_ratio: mapped.course_obj_ratio,
             secondary_title: b.secondary_title.clone(),
+            load: b.load,
+            hide_from_reports: b.hide_from_reports,
+            first_control_number: b.first_control_number,
         }
     }
 }
