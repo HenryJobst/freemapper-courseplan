@@ -1739,6 +1739,32 @@ fn sync_adds_a_white_out_drawn_in_purple_pen() {
 }
 
 #[test]
+fn a_white_out_drawn_in_purple_pen_for_one_course_keeps_that_course() {
+    // A white-out bound to a course whose name the merge cannot find is dropped, so the course must be found.
+    let s = specials_setup();
+    let last = s.project.courses.last().unwrap().name.clone();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            e.specials.push(SpecialObject::WhiteOut {
+                id: "NEW".to_owned(),
+                ppen_id: None,
+                polygon: vec![p(-80.0, 40.0), p(-70.0, 40.0), p(-70.0, 50.0)],
+                courses: vec![last.clone()],
+            });
+        },
+        false,
+    );
+    let (project, _, _, _) = ready(s.run(&s.project, &theirs, &[]));
+    let new = project
+        .specials
+        .iter()
+        .find(|w| matches!(w, SpecialObject::WhiteOut { .. }) && w.points()[0].x == -80.0)
+        .expect("the new white-out");
+    assert_eq!(new.courses(), [last]);
+}
+
+#[test]
 fn sync_removes_a_line_deleted_in_purple_pen() {
     let s = specials_setup();
     let theirs = purple_pen_saves(&s.base, |e| e.specials.retain(|x| x.id() != "LINE1"), false);
