@@ -63,6 +63,7 @@ pub fn frame_map(file: &[u8]) -> MapDocument {
     let max = |v: &[f64]| v.iter().copied().fold(f64::NEG_INFINITY, f64::max).ceil() as i32;
     MapDocument {
         notes: String::new(),
+        import_notes: Vec::new(),
         georef: MapGeoref {
             scale_denominator: scale,
             ..MapGeoref::default()

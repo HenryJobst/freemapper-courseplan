@@ -17,6 +17,8 @@ shared crates start at versions already checked there.
 Amendment 2026-11-09: the suite's own crates (freemapper-core) are exempt. This app may pin a core release on
 the day it appears (core ADR 0004).
 
+Amendment 2026-12-07: a release that fixes a RustSec advisory may be taken on the day it appears (ADR 0110).
+
 ## Consequences
 
 - Every lock file change needs a check against this rule.

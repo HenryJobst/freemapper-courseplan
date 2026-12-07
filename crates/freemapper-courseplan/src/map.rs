@@ -286,6 +286,7 @@ mod tests {
         symbol_set.name = name.into();
         MapDocument {
             notes: String::new(),
+            import_notes: Vec::new(),
             georef: MapGeoref {
                 scale_denominator: scale,
                 declination_deg: 0.0,

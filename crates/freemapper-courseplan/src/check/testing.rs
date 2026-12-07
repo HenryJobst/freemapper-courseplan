@@ -126,6 +126,7 @@ pub(crate) fn furniture(mut object: MapObject, source: &str) -> MapObject {
 fn map_with(symbols: &str, scale: u32, objects: Vec<MapObject>) -> MapDocument {
     MapDocument {
         notes: String::new(),
+        import_notes: Vec::new(),
         georef: MapGeoref {
             scale_denominator: scale,
             declination_deg: 0.0,
