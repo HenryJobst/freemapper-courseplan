@@ -846,31 +846,17 @@ fn winner(o: &FieldOutcome, take: bool) -> Option<&FieldValue> {
 }
 
 impl Ctx<'_> {
-    /// Renames the controls and courses whose new code or name was taken from Purple Pen, all at once.
-    fn rename_taken(&mut self, outcomes: &[FieldOutcome], take: &[bool]) {
-        let mut code_renames = Vec::new();
-        let mut course_renames = Vec::new();
+    /// Adds the courses new in Purple Pen, or put back by a conflict, whose side was taken.
+    fn add_taken_courses(&mut self, outcomes: &[FieldOutcome], take: &[bool]) {
+        let (v, m) = (self.v, self.m);
         for (o, &t) in outcomes.iter().zip(take) {
-            if !t {
-                continue;
-            }
-            match (o.key, &o.theirs) {
-                (FieldKey::Control(id, ControlField::Code), Some(FieldValue::Code(to)))
-                    if self.ctl[id].as_ref().is_some_and(|c| c != to) =>
-                {
-                    code_renames.push((id, to.clone()));
-                }
-                (FieldKey::Course(id, CourseField::Name), Some(FieldValue::Name(to)))
-                    if self.co[id].as_ref().is_some_and(|c| c != to) =>
-                {
-                    course_renames.push((id, to.clone()));
-                }
-                _ => {}
+            if let (FieldKey::Object(ObjectKind::Course, id), true) = (o.key, t)
+                && let (Some(ti), None) = (m.courses[id].theirs, m.courses[id].ours)
+            {
+                let theirs = v.theirs.courses[ti].clone();
+                self.add_course(id, &theirs);
             }
         }
-        self.rename_controls(&code_renames);
-        self.rename_courses(&course_renames);
-        self.index_names();
     }
 }
 
@@ -901,7 +887,29 @@ pub fn apply(
         .collect();
 
     // Renames first, all at once.
-    cx.rename_taken(outcomes, &take);
+    let mut code_renames = Vec::new();
+    let mut course_renames = Vec::new();
+    for (o, &t) in outcomes.iter().zip(&take) {
+        if !t {
+            continue;
+        }
+        match (o.key, &o.theirs) {
+            (FieldKey::Control(id, ControlField::Code), Some(FieldValue::Code(to)))
+                if cx.ctl[id].as_ref().is_some_and(|c| c != to) =>
+            {
+                code_renames.push((id, to.clone()));
+            }
+            (FieldKey::Course(id, CourseField::Name), Some(FieldValue::Name(to)))
+                if cx.co[id].as_ref().is_some_and(|c| c != to) =>
+            {
+                course_renames.push((id, to.clone()));
+            }
+            _ => {}
+        }
+    }
+    cx.rename_controls(&code_renames);
+    cx.rename_courses(&course_renames);
+    cx.index_names();
 
     // Objects new in Purple Pen, or put back by a conflict: controls and special objects, then courses.
     for (o, &t) in outcomes.iter().zip(&take) {
@@ -929,14 +937,7 @@ pub fn apply(
             ObjectKind::Course => {}
         }
     }
-    for (o, &t) in outcomes.iter().zip(&take) {
-        if let (FieldKey::Object(ObjectKind::Course, id), true) = (o.key, t)
-            && let (Some(ti), None) = (m.courses[id].theirs, m.courses[id].ours)
-        {
-            let theirs = v.theirs.courses[ti].clone();
-            cx.add_course(id, &theirs);
-        }
-    }
+    cx.add_taken_courses(outcomes, &take);
     // The course lists of new special objects.
     for (idx, name) in cx.added_specials.clone() {
         let Some(ti) = m.specials[idx].theirs else {
