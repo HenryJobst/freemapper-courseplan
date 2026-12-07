@@ -6,6 +6,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+## [0.20.0] - 2026-12-07
+
 ### Hinzugefügt
 
 - Vier weitere Arten von Sonderobjekten: Begrenzung, Linie, Weißfläche und Text. Der Purple-Pen-Import übernimmt sie (eine Weißfläche mit mehreren Ringen wird zu einem Objekt je Ring), der Export schreibt Begrenzungen, Linien und Weißflächen, und `sync` gleicht ihre Form ab, bei einem Text auch Inhalt und Größe (`special/<id>/text`). Du legst sie mit `special add --kind boundary|line|white-out|text` an (`--point X,Y` je Punkt; ein Text nimmt `--at`, `--text` und `--size-mm`), änderst einen Text mit `special text` und dem MCP-Werkzeug `set_special_text` und zeichnest sie im Editor (Zeichen B, L, WO, T; der Text kommt aus Feldern im Eigenschaftenfeld). `check` ändert sich nicht. Der Importhinweis „Sonderobjekt übersprungen“ entfällt (ADR 0109).

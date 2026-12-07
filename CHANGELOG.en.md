@@ -6,6 +6,8 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-07
+
 ### Added
 
 - Four more kinds of special objects: boundary, line, white-out and text. The Purple Pen import takes them over (a white-out with several rings becomes one object per ring), the export writes boundaries, lines and white-outs, and `sync` merges their shape and, for a text, its content and size (`special/<id>/text`). You add them with `special add --kind boundary|line|white-out|text` (`--point X,Y` per point; a text takes `--at`, `--text` and `--size-mm`), change a text with `special text` and the MCP tool `set_special_text`, and draw them in the editor (signs B, L, WO, T; the text comes from fields in the panel). `check` is unchanged. The import note "special object skipped" is gone (ADR 0109).

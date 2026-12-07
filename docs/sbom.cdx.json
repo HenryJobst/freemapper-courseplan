@@ -222,7 +222,7 @@
       "version": "0.39.0"
     },
     {
-      "bom-ref": "path+file://./crates/freemapper-courseplan#0.19.0",
+      "bom-ref": "path+file://./crates/freemapper-courseplan#0.20.0",
       "description": "Course setting for orienteering: controls, courses, checks, Purple Pen and IOF XML exchange",
       "externalReferences": [
         {
@@ -236,13 +236,13 @@
         }
       ],
       "name": "freemapper-courseplan",
-      "purl": "pkg:cargo/freemapper-courseplan@0.19.0?download_url=file://../freemapper-courseplan",
+      "purl": "pkg:cargo/freemapper-courseplan@0.20.0?download_url=file://../freemapper-courseplan",
       "scope": "required",
       "type": "library",
-      "version": "0.19.0"
+      "version": "0.20.0"
     },
     {
-      "bom-ref": "path+file://./crates/freemapper-courseplan-model#0.19.0",
+      "bom-ref": "path+file://./crates/freemapper-courseplan-model#0.20.0",
       "description": "Event data model and project file of freemapper-courseplan, shared with the freemapper suite",
       "externalReferences": [
         {
@@ -256,10 +256,10 @@
         }
       ],
       "name": "freemapper-courseplan-model",
-      "purl": "pkg:cargo/freemapper-courseplan-model@0.19.0?download_url=file://../freemapper-courseplan-model",
+      "purl": "pkg:cargo/freemapper-courseplan-model@0.20.0?download_url=file://../freemapper-courseplan-model",
       "scope": "required",
       "type": "library",
-      "version": "0.19.0"
+      "version": "0.20.0"
     },
     {
       "author": "Jonas Schievink <jonasschievink@gmail.com>, oyvindln <oyvindln@users.noreply.github.com>",
@@ -6818,7 +6818,7 @@
       "dependsOn": [
         "git+https://github.com/HenryJobst/freemapper-core?tag=v0.39.0#freemapper-contract@0.39.0",
         "git+https://github.com/HenryJobst/freemapper-core?tag=v0.39.0#freemapper-course@0.39.0",
-        "path+file://./crates/freemapper-courseplan-model#0.19.0",
+        "path+file://./crates/freemapper-courseplan-model#0.20.0",
         "git+https://github.com/HenryJobst/freemapper-core?tag=v0.39.0#freemapper-omap@0.39.0",
         "git+https://github.com/HenryJobst/freemapper-core?tag=v0.39.0#freemapper-printrules@0.39.0",
         "git+https://github.com/HenryJobst/freemapper-core?tag=v0.39.0#freemapper-render@0.39.0",
@@ -6828,7 +6828,7 @@
         "registry+https://github.com/rust-lang/crates.io-index#thiserror@2.0.21",
         "registry+https://github.com/rust-lang/crates.io-index#toml@1.2.1+spec-1.1.0"
       ],
-      "ref": "path+file://./crates/freemapper-courseplan#0.19.0"
+      "ref": "path+file://./crates/freemapper-courseplan#0.20.0"
     },
     {
       "dependsOn": [
@@ -6836,8 +6836,8 @@
         "registry+https://github.com/rust-lang/crates.io-index#clap@4.6.7",
         "registry+https://github.com/rust-lang/crates.io-index#dirs@7.0.0",
         "git+https://github.com/HenryJobst/freemapper-core?tag=v0.39.0#freemapper-course@0.39.0",
-        "path+file://./crates/freemapper-courseplan#0.19.0",
-        "path+file://./crates/freemapper-courseplan-model#0.19.0",
+        "path+file://./crates/freemapper-courseplan#0.20.0",
+        "path+file://./crates/freemapper-courseplan-model#0.20.0",
         "git+https://github.com/HenryJobst/freemapper-core?tag=v0.39.0#freemapper-printrules@0.39.0",
         "git+https://github.com/HenryJobst/freemapper-core?tag=v0.39.0#freemapper-render@0.39.0",
         "git+https://github.com/HenryJobst/freemapper-core?tag=v0.39.0#freemapper-update@0.39.0",
@@ -6851,7 +6851,7 @@
         "registry+https://github.com/rust-lang/crates.io-index#toml@1.2.1+spec-1.1.0",
         "registry+https://github.com/rust-lang/crates.io-index#ureq@3.4.2"
       ],
-      "ref": "path+file://./crates/freemapper-courseplan-cli#0.19.0"
+      "ref": "path+file://./crates/freemapper-courseplan-cli#0.20.0"
     },
     {
       "dependsOn": [
@@ -6860,7 +6860,7 @@
         "registry+https://github.com/rust-lang/crates.io-index#toml@1.2.1+spec-1.1.0",
         "registry+https://github.com/rust-lang/crates.io-index#toml_edit@0.25.17+spec-1.1.0"
       ],
-      "ref": "path+file://./crates/freemapper-courseplan-model#0.19.0"
+      "ref": "path+file://./crates/freemapper-courseplan-model#0.20.0"
     },
     {
       "ref": "registry+https://github.com/rust-lang/crates.io-index#adler2@2.0.1"
@@ -8246,19 +8246,19 @@
   ],
   "metadata": {
     "component": {
-      "bom-ref": "path+file://./crates/freemapper-courseplan-cli#0.19.0",
+      "bom-ref": "path+file://./crates/freemapper-courseplan-cli#0.20.0",
       "components": [
         {
-          "bom-ref": "path+file://./crates/freemapper-courseplan-cli#0.19.0 bin-target-0",
+          "bom-ref": "path+file://./crates/freemapper-courseplan-cli#0.20.0 bin-target-0",
           "licenses": [
             {
               "expression": "AGPL-3.0-or-later"
             }
           ],
           "name": "freemapper-courseplan",
-          "purl": "pkg:cargo/freemapper-courseplan-cli@0.19.0?download_url=file://.#src/main.rs",
+          "purl": "pkg:cargo/freemapper-courseplan-cli@0.20.0?download_url=file://.#src/main.rs",
           "type": "application",
-          "version": "0.19.0"
+          "version": "0.20.0"
         }
       ],
       "description": "CLI, MCP server and course editor for freemapper-courseplan",
@@ -8274,10 +8274,10 @@
         }
       ],
       "name": "freemapper-courseplan-cli",
-      "purl": "pkg:cargo/freemapper-courseplan-cli@0.19.0?download_url=file://.",
+      "purl": "pkg:cargo/freemapper-courseplan-cli@0.20.0?download_url=file://.",
       "scope": "required",
       "type": "application",
-      "version": "0.19.0"
+      "version": "0.20.0"
     },
     "properties": [
       {
