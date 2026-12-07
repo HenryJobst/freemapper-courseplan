@@ -845,6 +845,34 @@ fn winner(o: &FieldOutcome, take: bool) -> Option<&FieldValue> {
     }
 }
 
+impl Ctx<'_> {
+    /// Gives each special object new from Purple Pen its course list; one whose courses are all gone is
+    /// dropped.
+    fn list_courses_of_added_specials(&mut self, v: &Views, m: &Matching) {
+        for (idx, name) in self.added_specials.clone() {
+            let Some(ti) = m.specials[idx].theirs else {
+                continue;
+            };
+            let ids: Vec<usize> = v.theirs.specials[ti]
+                .courses()
+                .iter()
+                .filter_map(|n| v.theirs.courses.iter().position(|c| &c.name == n))
+                .filter_map(|i| self.t_co[i])
+                .collect();
+            let list = self.course_list(&ids, &[]);
+            if list.is_empty() && !v.theirs.specials[ti].courses().is_empty() {
+                self.ev.specials.retain(|s| s.id() != name);
+                continue;
+            }
+            if let Some(s) = self.ev.specials.iter_mut().find(|s| s.id() == name)
+                && let Some(l) = courses_mut(s)
+            {
+                *l = list;
+            }
+        }
+    }
+}
+
 /// Applies the resolved merge to the project.
 ///
 /// `sides` is the side picked per conflict key (see `decide::resolve`); a conflict without a side keeps the
@@ -930,28 +958,7 @@ pub fn apply(
             cx.add_course(id, &theirs);
         }
     }
-    // The course lists of new special objects.
-    for (idx, name) in cx.added_specials.clone() {
-        let Some(ti) = m.specials[idx].theirs else {
-            continue;
-        };
-        let ids: Vec<usize> = v.theirs.specials[ti]
-            .courses()
-            .iter()
-            .filter_map(|n| v.theirs.courses.iter().position(|c| &c.name == n))
-            .filter_map(|i| cx.t_co[i])
-            .collect();
-        let list = cx.course_list(&ids, &[]);
-        if list.is_empty() && !v.theirs.specials[ti].courses().is_empty() {
-            cx.ev.specials.retain(|s| s.id() != name);
-            continue;
-        }
-        if let Some(s) = cx.ev.specials.iter_mut().find(|s| s.id() == name)
-            && let Some(l) = courses_mut(s)
-        {
-            *l = list;
-        }
-    }
+    cx.list_courses_of_added_specials(v, m);
 
     // Stops, then what hangs on them.
     for (o, &t) in outcomes.iter().zip(&take) {
