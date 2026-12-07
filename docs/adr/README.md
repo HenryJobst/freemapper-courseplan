@@ -153,3 +153,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0107](0107-text-of-column-f-and-descriptions-of-start-and-finish.md) | Text of column F and descriptions of start and finish | Accepted | 2026-11-30 |
 | [0108](0108-circle-gaps-and-leg-gaps.md) | Circle gaps and leg gaps | Accepted | 2026-11-30 |
 | [0109](0109-more-special-objects-and-moving-them.md) | More special objects, and moving, rotating and stretching them | Accepted | 2026-12-01 |
+| [0110](0110-security-fixes-exempt-from-the-age-rule.md) | Security fixes are exempt from the two-week rule | Accepted | 2026-12-07 |

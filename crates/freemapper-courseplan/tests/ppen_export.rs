@@ -162,6 +162,32 @@ fn changed_course_keeps_what_the_project_does_not_hold() {
 }
 
 #[test]
+fn changed_course_keeps_load_hiding_and_first_number_of_the_base() {
+    // The project holds none of the three; a changed course takes them from the base file, else the
+    // writer would reset them.
+    let text = String::from_utf8(bytes("lincoln-park.ppen"))
+        .unwrap()
+        .replace(
+            r#"<first course-control="1" />"#,
+            r#"<first course-control="1" control-number="5" />"#,
+        )
+        .replace(
+            r#"<options print-scale="5000" description-kind="symbols" />"#,
+            r#"<options print-scale="5000" description-kind="symbols" load="40" hide-from-reports="true" />"#,
+        );
+    let file = text.into_bytes();
+    let map = frame_map(&file);
+    let mut event = valid_event(&import_ppen(&file, &map).unwrap());
+    course_mut(&mut event, "Short").climb_m = Some(20);
+    let out = export(&event, &map, &file, false);
+    let back = read(&out.text);
+    let short = back.courses.iter().find(|c| c.name == "Short").unwrap();
+    assert_eq!(short.first_control_number, 5);
+    assert_eq!(short.load, Some(40));
+    assert!(short.hide_from_reports);
+}
+
+#[test]
 fn changed_description_keeps_column_f_text() {
     // Control 53 of sampleevent8 has the text "2" in column F.
     let (file, map, mut event) = imported("sampleevent8.ppen");

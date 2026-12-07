@@ -913,6 +913,7 @@ fn raw_course(
         bends: raw_points(&course.start_bends),
         gaps: leg_gaps(0, &course.start_leg_gaps),
         marked_route: course.start_taped,
+        flag_part: None,
     }];
     let mut number = 0;
     for (k, cc) in ccs.iter().enumerate() {
@@ -931,6 +932,7 @@ fn raw_course(
             bends: raw_points(&cc.bends),
             gaps: leg_gaps(k + 1, &cc.leg_gaps),
             marked_route: cc.taped,
+            flag_part: None,
         });
     }
     stops.push(stop(&course.finish, None, &course.finish_circle_gaps));
@@ -946,6 +948,9 @@ fn raw_course(
         print_scale_hint: print.hint,
         course_obj_ratio: Some(ratio),
         secondary_title: None,
+        load: None,
+        hide_from_reports: false,
+        first_control_number: 1,
     }
 }
 

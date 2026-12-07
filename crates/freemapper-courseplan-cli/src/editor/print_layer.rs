@@ -221,6 +221,7 @@ fn fitted(
             bends: coords(&leg.points[1..leg.points.len().saturating_sub(1).max(1)]),
             gaps: leg_gaps(after),
             marked_route: leg.taped,
+            flag_part: None,
         })
         .collect();
     let fit_course = FitCourse {
@@ -235,6 +236,9 @@ fn fitted(
         print_scale_hint: None,
         course_obj_ratio: None,
         secondary_title: None,
+        load: None,
+        hide_from_reports: false,
+        first_control_number: 1,
     };
     FittedEvent {
         controls,

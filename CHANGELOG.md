@@ -14,7 +14,12 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ### Geändert
 
-- freemapper-core wechselt auf v0.34.0. Dafür musste im Programm nichts geändert werden.
+- freemapper-core wechselt auf v0.39.0. Ändert der Export einen Kurs einer vorhandenen `.ppen`, behält der Kurs die erwartete Starterzahl, die Einstellung „in Berichten ausblenden“ und die Nummer des ersten Postens aus der Datei (ADR 0110).
+
+### Sicherheit
+
+- `serde_json` 1.0.157 behebt RUSTSEC-2026-0649. Das Programm nutzt den betroffenen `RawValue` nicht. Die Version ist jünger als zwei Wochen; Sicherheitskorrekturen sind von dieser Regel ausgenommen (ADR 0110).
+- `pin-project-lite` wechselt von 0.2.17 auf 0.2.19, weil alle Versionen von 0.2.14 bis 0.2.18 zurückgezogen sind und `cargo deny` zurückgezogene Versionen ablehnt (ADR 0110).
 
 ### Grenzen
 

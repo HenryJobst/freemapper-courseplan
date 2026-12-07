@@ -845,6 +845,21 @@ fn winner(o: &FieldOutcome, take: bool) -> Option<&FieldValue> {
     }
 }
 
+impl Ctx<'_> {
+    /// Adds the courses new in Purple Pen, or put back by a conflict, whose side was taken.
+    fn add_taken_courses(&mut self, outcomes: &[FieldOutcome], take: &[bool]) {
+        let (v, m) = (self.v, self.m);
+        for (o, &t) in outcomes.iter().zip(take) {
+            if let (FieldKey::Object(ObjectKind::Course, id), true) = (o.key, t)
+                && let (Some(ti), None) = (m.courses[id].theirs, m.courses[id].ours)
+            {
+                let theirs = v.theirs.courses[ti].clone();
+                self.add_course(id, &theirs);
+            }
+        }
+    }
+}
+
 /// Applies the resolved merge to the project.
 ///
 /// `sides` is the side picked per conflict key (see `decide::resolve`); a conflict without a side keeps the
@@ -922,14 +937,7 @@ pub fn apply(
             ObjectKind::Course => {}
         }
     }
-    for (o, &t) in outcomes.iter().zip(&take) {
-        if let (FieldKey::Object(ObjectKind::Course, id), true) = (o.key, t)
-            && let (Some(ti), None) = (m.courses[id].theirs, m.courses[id].ours)
-        {
-            let theirs = v.theirs.courses[ti].clone();
-            cx.add_course(id, &theirs);
-        }
-    }
+    cx.add_taken_courses(outcomes, &take);
     // The course lists of new special objects.
     for (idx, name) in cx.added_specials.clone() {
         let Some(ti) = m.specials[idx].theirs else {

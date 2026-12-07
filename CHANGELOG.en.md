@@ -14,7 +14,12 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ### Changed
 
-- freemapper-core moves to v0.34.0. Nothing in the program had to change for it.
+- freemapper-core moves to v0.39.0. When the export changes a course of an existing `.ppen`, the course keeps the expected number of starters, the "hide from reports" setting and the number of its first control from the file (ADR 0110).
+
+### Security
+
+- `serde_json` 1.0.157 fixes RUSTSEC-2026-0649. The program does not use the affected `RawValue`. The version is younger than two weeks; security fixes are exempt from that rule (ADR 0110).
+- `pin-project-lite` moves from 0.2.17 to 0.2.19, because every version from 0.2.14 to 0.2.18 is yanked and `cargo deny` refuses yanked versions (ADR 0110).
 
 ### Limits
 
