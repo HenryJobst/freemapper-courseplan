@@ -6,6 +6,10 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- freemapper-core wechselt auf v0.41.1 und serde auf 1.0.230, weil serde 1.0.229 zurückgezogen wurde. Mit der neuen Fassung wachsen die Bahnsymbole in einem freien Maßstab innerhalb des Bereichs der Kartenart mit, etwa im Sprint 1:2000 auf das Doppelte.
+
 ## [0.20.0] - 2026-12-07
 
 ### Hinzugefügt

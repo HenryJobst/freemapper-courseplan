@@ -6,6 +6,10 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+### Changed
+
+- freemapper-core moves to v0.41.1 and serde to 1.0.230, because serde 1.0.229 was yanked. With the new version the course symbols grow at a free scale inside the range of the map kind, for example to double size on a sprint map at 1:2000.
+
 ## [0.20.0] - 2026-12-07
 
 ### Added
