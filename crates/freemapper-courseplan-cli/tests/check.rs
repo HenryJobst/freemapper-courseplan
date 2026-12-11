@@ -76,6 +76,10 @@ fn project() -> (tempfile::TempDir, PathBuf) {
             "--controls",
             "31,32",
         ],
+        // The event audit (ADR 0112) asks for column D and a climb.
+        vec!["control", "describe", p, "31", "--d", "5.1"],
+        vec!["control", "describe", p, "32", "--d", "5.2"],
+        vec!["course", "set", p, "A", "--climb", "0"],
     ] {
         let out = run(dir.path(), &args);
         assert!(out.status.success(), "{args:?}: {}", stderr(&out));
@@ -355,8 +359,9 @@ fn a_finish_in_the_blank_part_beside_the_map_is_an_error_and_the_example_is_clea
     let p = project.to_str().unwrap();
     let out = run(dir.path(), &["check", p]);
     assert_eq!(code(&out), Some(0), "{}", stdout(&out));
+    // The example has no control descriptions and no climb, so the event audit gives five hints.
     assert!(
-        stdout(&out).contains("0 errors, 0 warnings, 0 hints"),
+        stdout(&out).contains("0 errors, 0 warnings, 5 hints"),
         "{}",
         stdout(&out)
     );

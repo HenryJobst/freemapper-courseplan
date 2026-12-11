@@ -17,7 +17,7 @@ a `.ppen`. You can see the map in the editor itself (`freemapper-courseplan edit
 - `rummelsburg.omap`: the map, with `ATTRIBUTION.txt` naming the author and the permission
 - `rummelsburg-sprint.courseplan.toml`: the project file
 - `transcript.de.txt`, `transcript.en.txt`: the commands and their output
-- `check.de.txt`, `check.en.txt`: the check of the course, with no findings
+- `check.de.txt`, `check.en.txt`: the check of the course, with five hints
 - `course-data.xml`: the course as IOF XML 3.0, made with `export`
 - `rummelsburg-sprint.ppen`: the course as a Purple Pen event, made with `export --ppen`
 
@@ -72,7 +72,8 @@ the editor before you use the course.
 
 ## Checking
 
-`check` finds nothing on this course: `0 errors, 0 warnings, 0 hints; 0 accepted, 6 skipped`. All angles at the
+`check` finds no error and no warning on this course: `0 errors, 0 warnings, 5 hints; 0 accepted, 6 skipped`. The
+hints come from the event audit: the four controls have no description and the course has no climb. All angles at the
 controls lie between 102° and 161°. Of the six skipped rules, four are the length and difficulty rules of a
 competition, which do not apply at a training. The fifth is the start capacity, because the event has no start
 window, and the sixth is the rule that the best running route must not lead through an out-of-bounds area: it needs

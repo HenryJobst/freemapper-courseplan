@@ -20,6 +20,7 @@ use freemapper_courseplan::numbers::{self, MAX_GAP_MM};
 use freemapper_courseplan::omap::OmapError;
 use freemapper_courseplan::omap::model::MapDocument;
 use freemapper_courseplan::omap::read::read_map_file;
+use freemapper_courseplan::report;
 use freemapper_courseplan::rules::{
     PROPOSAL_DOC, RuleSet, SourceRef, load_rule_set, print_scale_of,
 };
@@ -42,6 +43,7 @@ use rmcp::{
 use serde_json::{Map, Value, json};
 
 use crate::edit_cmd;
+use crate::report_json;
 use crate::sync_cmd::{SyncCmdError, store_decision, sync_file, sync_json};
 use crate::update::background::{CheckContext, check_for_server};
 use crate::update::command::{check_for_mcp, install_for_mcp};
@@ -977,6 +979,38 @@ impl CoursePlanServer {
         reply(self.event_info_op(req))
     }
 
+    #[tool(description = "Summarize the courses")]
+    async fn report_courses(
+        &self,
+        Parameters(req): Parameters<ProjectOnly>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.report_courses_op(req))
+    }
+
+    #[tool(description = "Which course visits which control")]
+    async fn report_cross_reference(
+        &self,
+        Parameters(req): Parameters<ProjectOnly>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.report_cross_reference_op(req))
+    }
+
+    #[tool(description = "Measure the legs")]
+    async fn report_leg_lengths(
+        &self,
+        Parameters(req): Parameters<ProjectOnly>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.report_leg_lengths_op(req))
+    }
+
+    #[tool(description = "Load of controls and legs")]
+    async fn report_load(
+        &self,
+        Parameters(req): Parameters<ProjectOnly>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.report_load_op(req))
+    }
+
     #[tool(description = "List the controls")]
     async fn list_controls(
         &self,
@@ -1519,6 +1553,34 @@ impl CoursePlanServer {
                 "courses": courses,
             }))
         }
+    }
+
+    fn report_courses_op(&self, req: ProjectOnly) -> Answer {
+        let file = self.load(&req.project)?;
+        let scale = self.read_map(&file)?.georef.scale_denominator;
+        Ok(report_json::courses(&report::course_summary(
+            &file.event,
+            scale,
+        )))
+    }
+
+    fn report_cross_reference_op(&self, req: ProjectOnly) -> Answer {
+        self.load(&req.project)
+            .map(|file| report_json::cross_reference(&report::cross_reference(&file.event)))
+    }
+
+    fn report_leg_lengths_op(&self, req: ProjectOnly) -> Answer {
+        let file = self.load(&req.project)?;
+        let scale = self.read_map(&file)?.georef.scale_denominator;
+        Ok(report_json::leg_lengths(&report::leg_lengths(
+            &file.event,
+            scale,
+        )))
+    }
+
+    fn report_load_op(&self, req: ProjectOnly) -> Answer {
+        self.load(&req.project)
+            .map(|file| report_json::load(&report::load_report(&file.event)))
     }
 
     fn list_controls_op(&self, req: ProjectOnly) -> Answer {
@@ -2936,8 +2998,17 @@ pub(crate) const EDITOR_TOOLS: &[&str] = &[
 /// Operations only the editor runs: they are no MCP tools and no CLI commands (ADR 0069).
 pub(crate) const EDITOR_ONLY: &[&str] = &["score_apply_draft"];
 
+/// The report tools by the name the editor's dialog asks for (`GET api/report/{kind}`).
+pub(crate) const EDITOR_REPORTS: [(&str, &str); 4] = [
+    ("courses", "report_courses"),
+    ("cross-reference", "report_cross_reference"),
+    ("leg-lengths", "report_leg_lengths"),
+    ("load", "report_load"),
+];
+
 /// Tools the editor does not run as operations: they take file paths, or they are reads served
-/// by dedicated routes. A new MCP tool must join one of the two lists (a test enforces it).
+/// by dedicated routes. A new MCP tool must join one of the two lists, or [`EDITOR_REPORTS`] (a test
+/// enforces it).
 #[cfg(test)]
 pub(crate) const EDITOR_EXCLUDED: &[&str] = &[
     "check_update",
@@ -3017,6 +3088,10 @@ impl CoursePlanServer {
             "list_courses" => run!(ProjectOnly, list_courses_op),
             "list_specials" => run!(ProjectOnly, list_specials_op),
             "list_classes" => run!(ProjectOnly, list_classes_op),
+            "report_courses" => run!(ProjectOnly, report_courses_op),
+            "report_cross_reference" => run!(ProjectOnly, report_cross_reference_op),
+            "report_leg_lengths" => run!(ProjectOnly, report_leg_lengths_op),
+            "report_load" => run!(ProjectOnly, report_load_op),
             "add_control" => run!(AddControl, add_control_op),
             "move_control" => run!(MoveControl, move_control_op),
             "remove_control" => run!(ControlRef, remove_control_op),
@@ -3290,7 +3365,9 @@ mod tests {
         let mut listed: Vec<String> = EDITOR_TOOLS
             .iter()
             .chain(EDITOR_EXCLUDED)
-            .map(|s| (*s).to_owned())
+            .copied()
+            .chain(EDITOR_REPORTS.iter().map(|(_, tool)| *tool))
+            .map(str::to_owned)
             .collect();
         listed.sort();
         let before = listed.len();
@@ -3611,7 +3688,7 @@ mod tests {
         for lang in available() {
             let server = CoursePlanServer::new(lang.clone());
             let tools = server.tool_router.list_all();
-            assert_eq!(tools.len(), 63);
+            assert_eq!(tools.len(), 67);
             let mut seen = 0;
             for tool in &tools {
                 let id = format!("mcp-tool-{}", tool.name.replace('_', "-"));

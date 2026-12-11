@@ -1185,6 +1185,39 @@ mod state {
     }
 
     #[tokio::test]
+    async fn a_report_route_gives_the_answer_of_its_mcp_tool() {
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        let path = numbered_project(dir.path());
+        let app = router_for(&path);
+        let server = crate::mcp::CoursePlanServer::new(Lang::english());
+        for (kind, tool) in [
+            ("courses", "report_courses"),
+            ("cross-reference", "report_cross_reference"),
+            ("leg-lengths", "report_leg_lengths"),
+            ("load", "report_load"),
+        ] {
+            let mut want = server.call_json(&path, tool, json!({})).unwrap();
+            want["ok"] = json!(true);
+            let (status, body) = get(&app, &format!("/tok/api/report/{kind}")).await;
+            assert_eq!(status, StatusCode::OK, "{kind}");
+            assert_eq!(body, want, "{kind}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_unknown_report_is_refused_and_a_broken_project_has_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = router_for(&numbered_project(dir.path()));
+        for kind in ["summary", "report_courses", "check"] {
+            let (status, _) = get(&app, &format!("/tok/api/report/{kind}")).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{kind}");
+        }
+        let (status, _) = get(&super::app(&Lang::english()), "/tok/api/report/courses").await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    #[tokio::test]
     async fn state_of_a_broken_file_has_only_error_and_revision() {
         let (status, body) = get(&app(&Lang::english()), "/tok/api/state").await;
         assert_eq!(status, StatusCode::OK);

@@ -212,6 +212,41 @@ pub static SCHEMA: Schema = Schema {
             values: None,
             without_filters: &[],
         },
+        KeySchema {
+            key: "repeated_control",
+            values: None,
+            without_filters: &[],
+        },
+        KeySchema {
+            key: "score_repeated_control",
+            values: None,
+            without_filters: &[],
+        },
+        KeySchema {
+            key: "reversed_leg",
+            values: None,
+            without_filters: &[],
+        },
+        KeySchema {
+            key: "unused_control",
+            values: None,
+            without_filters: &[],
+        },
+        KeySchema {
+            key: "empty_description",
+            values: None,
+            without_filters: &[],
+        },
+        KeySchema {
+            key: "missing_climb",
+            values: None,
+            without_filters: &[],
+        },
+        KeySchema {
+            key: "audit_closeness",
+            values: None,
+            without_filters: &[],
+        },
     ],
     units: &["metres", "mm", "degrees", "percent", "factor", "minutes"],
     tables: &[

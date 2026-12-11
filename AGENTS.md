@@ -93,7 +93,7 @@ Tell the person these limits before you start:
   replaced by unpacking a newer archive once.
 - The editor draws score courses with their mandatory links and has a Score panel for suggest, draft and length;
   candidates and drafts stay in the page until accepted or applied. The editor draws the real map, but a map
-  larger than one A3 sheet at map scale is clipped to its middle part; courses outside it stay on the overlay.
+  larger than one A3 sheet at map scale is clipped to its middle part; courses outside it stay on the overlay. Its "Reports" button shows the four reports of `report` as tables.
 - The program does not draw the print sheets; the installed freemapper-print (0.15.0 and later, optional) does.
   `print PROJECT` (tool `print_courses`, the editor's "Print" button) writes `<name>.print/event.ppen`, lets freemapper-print
   make `freemapper-print.toml` once and then write one PDF per course into `<name>.print/out/` (ADR 0104). The layout in
@@ -116,8 +116,10 @@ Tell the person these limits before you start:
   the finish a hint (`wkb2026.course.start_finish_distance`, ADR 0086). The last two apply to sprint and schoolyard maps only.
 - OCAD is not needed and not tested.
 - `check` tests distances, angles, codes, out-of-bounds areas and the mapped area, not whether a control stands at the
-  right feature.
-  The person looks at every position on the map.
+  right feature. The person looks at every position on the map.
+- `check` also runs Purple Pen's Event Audit (ADR 0112, rules `wkb2026.audit.*`): for example a control on no course,
+  an empty box in a description, a course without climb. A project without control descriptions gets one hint per
+  control on a course. That is expected and no reason to invent descriptions; they come from the person.
 
 ## Install
 
@@ -201,7 +203,7 @@ setting.
 
 If you can run commands on the person's computer (Claude Code, Codex and similar), use the command line. Each call
 is a blocking command, and you can chain a whole course into one shell call, so it takes few turns; through MCP
-every step is a tool turn that re-reads the whole context, and the schemas of about 63 tools sit in that context
+every step is a tool turn that re-reads the whole context, and the schemas of about 67 tools sit in that context
 as well. Use MCP only when you cannot run commands (see the next section).
 
 `freemapper-courseplan --help` lists the commands, `freemapper-courseplan <command> --help` their switches and
@@ -224,6 +226,7 @@ freemapper-courseplan check hall.courseplan.toml
 | `init <MAP>` | Makes the project file (`--project`, `--title`, `--ppen` to start from a Purple Pen event). |
 | `info <PROJECT>` | Summary of the project: counts, and per course controls, length and climb (a score course: controls, points, time limit). |
 | `list controls\|courses\|specials\|classes` | The details as a table; `--json` gives the MCP answer. |
+| `report courses\|cross-reference\|leg-lengths\|load` | Reports on the individual and score courses: summary, which course visits which control (`x`: a score course lists it), measured leg lengths with shortest, longest and mean leg, and expected runners per control and leg. A crossing point does not end a leg. Load from a score course is an upper bound. Courses hidden from reports are left out. `--json` gives the MCP answer, lengths in whole metres. |
 | `map extent`, `map near --at X,Y --radius MM` | Extent, scale and kind of the map; the map objects near a point (`--limit`, `--json`). |
 | `control`, `special`, `class`, `course` | Add, change and remove controls, special objects, classes and courses; `course set` also takes `--secondary-title TEXT`/`--no-secondary-title`, `--length M`/`--no-length`, `--load N`/`--no-load`, `--hide-from-reports`/`--show-in-reports`, `--first-number N` and `--json`; `course leg` sets bends (`--bend X,Y`, repeatable; without it the bends go), `--taped`, `--flag beginning\|end\|middle --flag-bend N` (bend counted from 1) or `--no-flag`; `control describe` sets description symbols and the text of column F (`--f-text TEXT`, `--clear-f-text`), `special describe` does the same for a start (all six columns) or a finish (column C with the IOF 2024 ids 16.3, 16.1, 16.2); `special add --kind boundary|line|white-out|text` (`--point X,Y` per point; a text takes `--at`, `--text`, `--size-mm`), `special text ID --text TEXT --size-mm MM`, `special move ID --by DX,DY`, `special rotate ID --degrees D [--pivot X,Y]` and `special stretch ID (--factor F | --factor-x FX --factor-y FY) [--pivot X,Y]` (the last three take `--json`; a start or finish can be moved too); `course numbers` places the control numbers; `course gap NAME` sets circle gaps (`--control N`, `--finish`) or leg gaps (`--leg-after N`, `--leg-from-start`) from `--range A,B` (repeatable; circle in degrees clockwise from east, leg in map millimetres from the centre of the first control) or `--clear`, and circle gaps go to the courses at the same print scale unless `--no-same-scale` is given; `course add --kind score --time-limit N [--penalty N]` adds a score course. Positions are `--at X,Y` in map millimetres. |
 | `score controls`, `score value`, `score link add\|remove`, `score settings`, `score course set` | Edit score courses: controls as `31,42=2` (the code carries the value), the value of one control, mandatory links, the event's score settings (`--value-max`, `--good-pace`, `--very-good-pace`, `--good-band`, `--very-good-band`, `--band-tolerance`, `--mix-hard`, `--seed`, `--dead-end-max`, `--start-finish-max`, `--map-margin`), time limit and penalty (`--no-penalty` restores the default). Each takes `--json`. |
@@ -316,6 +319,10 @@ whole number.
 | `list_courses` | none | Courses with start, finish, controls, classes, climb, print scale, length in km. |
 | `list_specials` | none | Special objects with geometry and courses. |
 | `list_classes` | none | Classes with rule category and expected starters. |
+| `report_courses` | none | One row per individual and score course: `name`, `score`, `controls` (visits, crossing points not counted), `length_m` (the length override when one is set; null for a score course), `climb_m`, `load`, `classes`. All four report tools leave out courses hidden from reports. |
+| `report_cross_reference` | none | `courses` and one row per control with `code` and `visits`, one list per course: the control numbers, empty when the course does not visit it. `[0]` means that a score course lists the control (it has no order); never show it as a number. |
+| `report_leg_lengths` | none | Per individual course the legs (`from`, `to`, `length_m`) with `min_m`, `max_m`, `mean_m`. A crossing point does not end a leg. |
+| `report_load` | none | Per control and per directed leg: `courses`, `load` (sum of their loads) and `courses_without_load`. A score course counts at each of its controls, so that load is an upper bound. |
 | `map_extent` | none | Smallest and largest corner of the map objects, scale, map kind. |
 | `map_features_near` | `x`, `y`, `radius_mm`, `limit?` | Map objects near a position, nearest first (default 20, at most 200). |
 | `add_control` | `at`, `code?`, `crossing_point?` | Adds a control; without `code` the lowest free one from 31. |

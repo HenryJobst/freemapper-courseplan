@@ -493,8 +493,8 @@ a length override and a first control number.
 - **First control number.** With 5, the controls are numbered 5, 6, 7 on the map, in the editor and in the IOF XML.
   A crossing point has no number and uses none. `--after` and `--control` on the command line still count positions
   from 1.
-- **Hide from reports.** The course is still checked, exported and printed. The program has no reports yet; `info` and
-  the lists mark such a course.
+- **Hide from reports.** The course is still checked, exported and printed. The reports leave it out (see "Reports on the
+  courses"); `info` and the lists mark such a course.
 - **Load.** A number for you and for Purple Pen. No rule of `check` uses it.
 
 Print has one limit, see "Printing with freemapper-print".
@@ -1026,6 +1026,26 @@ Several of these limits are proposals of freemapper-courseplan, not values from 
 says which. A finding at a pair of controls is accepted with `--controls`, one about the whole course with
 `--course`, as in the examples `examples/gleisdreieck/check.en.txt` and `examples/rummelsburger-bucht/check.en.txt`. Team and relay courses stay unchecked.
 
+### Event audit
+
+`check` also runs the checks of Purple Pen's Event Audit (ADR 0112). They apply to every discipline, map kind and print
+scale, and their ids start with `wkb2026.audit.`:
+
+- `repeated_control` (warning): an individual course visits a control twice in a row. A butterfly course comes back to
+  its central control after other controls and gets no finding.
+- `score_repeated_control` (warning): a score course lists a code more than once. The program's own edits refuse that,
+  so it comes from a project file changed by hand.
+- `reversed_leg` (hint): one individual course runs from control a to control b, and another one from b to a. Legs from
+  the start and to the finish do not count. Two legs of one course that run against each other are the business of
+  `wkb2026.leg.opposing`. For this rule and `repeated_control` a leg runs from control to control, so a crossing point
+  between two controls changes nothing.
+- `unused_control` (hint): a control or crossing point is on no course. Courses of every kind count.
+- `empty_box` (hint): a control on a course has nothing in column D, or nothing in column E although column F says
+  crossing (10.1) or junction (10.2) or column G says between (12.14). Crossing points are left out.
+- `missing_climb` (hint): an individual course has no climb. `course set --climb` enters it.
+- `closeness` (hint): two controls with the same symbol in column D are 100.5 m apart or less on the ground. Crossing
+  points are left out. The distance rules of the WKB (`wkb2026.distance.*`) apply besides it.
+
 ### Giving a reason for an exception
 
 Some findings are intended. You accept them with the id of the rule, the place and a note:
@@ -1107,6 +1127,40 @@ rules. `accept_finding` and `remove_accepted_finding` match `finding accept` and
 `set_rule_profile` matches `event profile`, `set_start_window` and `set_class` match `event start-window` and
 `class set`, and `set_event_details` matches `event set`. Ask it, for example, to check the courses, explain each finding in one sentence and ask you before it
 accepts one. You write the note or dictate it. The assistant should not invent one.
+
+### Reports on the courses
+
+Four reports give you the figures for all courses at once. They change nothing:
+
+```sh
+freemapper-courseplan report courses hall.courseplan.toml
+freemapper-courseplan report cross-reference hall.courseplan.toml
+freemapper-courseplan report leg-lengths hall.courseplan.toml
+freemapper-courseplan report load hall.courseplan.toml
+```
+
+- `courses` is the course summary with one line per course: kind, number of control visits (crossing points not counted), length, climb, load and
+  classes. The length is the announced one (the length override when set). A score course has none.
+- `cross-reference` has one line per control and one column per course. A cell holds the control numbers at which the
+  course visits the control, for example `1, 3`. In the column of a score course, `x` means that the course lists the
+  control.
+- `leg-lengths` lists the measured legs of each individual course, from the start leg to the finish leg, and below that
+  the shortest, longest and mean leg per course.
+- `load` adds up the load of all courses that visit a control or run a leg, and counts the courses without a load
+  beside it. A leg has a direction: from 31 to 32 and from 32 to 31 are two legs.
+
+In the leg lengths and the leg load a crossing point does not split a leg: the leg goes from the start or a control
+through the crossing point to the next control or the finish. The load of a score course is an upper bound, because a
+runner need not visit every control. Courses you hid from reports (`course set --hide-from-reports`) are left out of
+all four, and so are team and relay courses.
+
+Text output gives lengths in kilometres. With `--json` each report prints the answer of the MCP tool of the same
+name (`report_courses`, `report_cross_reference`, `report_leg_lengths`, `report_load`) with lengths in whole metres.
+In the cross-reference of that answer, `[0]` is what the table prints as `x`.
+
+In the editor, the "Reports" button in the toolbar opens a window with the tabs "Courses", "Cross-reference", "Leg
+lengths" and "Load", one table each (the load has one for the controls and one for the legs). A tab loads its report when you open it, so it shows the saved project. Lengths
+are in metres there. "Close" or Esc closes the window.
 
 ## 9. Exchanging with Purple Pen
 

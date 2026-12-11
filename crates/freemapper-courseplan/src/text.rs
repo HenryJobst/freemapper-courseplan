@@ -1664,6 +1664,8 @@ mod tests {
             "site",
             "reason",
             "to",
+            "there",
+            "back",
         ]
         .iter()
         .map(|n| (*n, v("sample")))
@@ -1737,8 +1739,9 @@ mod tests {
 
     /// Every non-test source file directly under `src/check/`; the guard test below fails when a
     /// new module is missing here, so its message ids are scanned.
-    const CHECK_SOURCES: [(&str, &str); 17] = [
+    const CHECK_SOURCES: [(&str, &str); 18] = [
         ("mod.rs", include_str!("check/mod.rs")),
+        ("audit.rs", include_str!("check/audit.rs")),
         ("codes.rs", include_str!("check/codes.rs")),
         ("context.rs", include_str!("check/context.rs")),
         ("distance.rs", include_str!("check/distance.rs")),

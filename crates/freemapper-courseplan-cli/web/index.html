@@ -33,6 +33,7 @@
         <button type="button" id="preview-btn" data-text="editor-tool-preview" data-title="editor-tool-preview-hint" aria-pressed="false" disabled></button>
         <button type="button" id="print-btn" data-text="editor-tool-print" data-title="editor-tool-print-hint" disabled></button>
         <button type="button" id="layout-btn" data-text="editor-tool-layout" data-title="editor-tool-layout-hint" disabled></button>
+        <button type="button" id="reports-btn" data-text="editor-tool-reports" data-title="editor-tool-reports-hint"></button>
         <span class="spacer"></span>
         <button type="button" id="undo-btn" data-text="editor-tool-undo" disabled></button>
         <button type="button" id="redo-btn" data-text="editor-tool-redo" disabled></button>
@@ -191,6 +192,22 @@
     <ul id="report-notes"></ul>
     <p id="report-no-notes" data-text="editor-report-no-notes"></p>
     <form method="dialog"><button type="submit" data-text="editor-report-close" autofocus></button></form>
+  </dialog>
+  <dialog id="reports-dialog" aria-labelledby="reports-title">
+    <h2 id="reports-title" data-text="editor-reports-title"></h2>
+    <div class="reports-tabs" role="tablist" data-label="editor-reports-title">
+      <button type="button" role="tab" id="reports-tab-courses" data-report="courses" data-text="editor-reports-tab-courses" aria-controls="reports-panel" aria-selected="false"></button>
+      <button type="button" role="tab" id="reports-tab-cross-reference" data-report="cross-reference" data-text="editor-reports-tab-cross-reference" aria-controls="reports-panel" aria-selected="false"></button>
+      <button type="button" role="tab" id="reports-tab-leg-lengths" data-report="leg-lengths" data-text="editor-reports-tab-leg-lengths" aria-controls="reports-panel" aria-selected="false"></button>
+      <button type="button" role="tab" id="reports-tab-load" data-report="load" data-text="editor-reports-tab-load" aria-controls="reports-panel" aria-selected="false"></button>
+    </div>
+    <div id="reports-panel" role="tabpanel" tabindex="0">
+      <p class="field-error" id="reports-error" role="alert" hidden></p>
+      <div id="reports-tables"></div>
+    </div>
+    <div class="dialog-buttons">
+      <button type="button" id="reports-close" data-text="editor-reports-close"></button>
+    </div>
   </dialog>
   <section class="drawer" id="findings-drawer" aria-labelledby="drawer-title" tabindex="-1" hidden>
     <div class="drawer-head">

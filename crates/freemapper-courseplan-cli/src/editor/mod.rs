@@ -25,7 +25,7 @@ use freemapper_web::{ServeOptions, WebError, embedded, open_browser, serve};
 use rust_embed::RustEmbed;
 use tokio::sync::{Mutex, Notify};
 
-use crate::mcp::CoursePlanServer;
+use crate::mcp::{CoursePlanServer, EDITOR_REPORTS, OpError};
 use api::Loaded;
 use map_view::{FileStamp, MapCache, MapResult, MapViewError, PageRect, load_map};
 
@@ -111,6 +111,7 @@ pub(crate) fn router(prefix: &str, state: Shared, stop: Arc<Notify>) -> Router {
         .route(&format!("{prefix}/api/revision"), get(api_revision))
         .route(&format!("{prefix}/api/overlay"), get(api_overlay))
         .route(&format!("{prefix}/api/check"), get(api_check))
+        .route(&format!("{prefix}/api/report/{{kind}}"), get(api_report))
         .route(&format!("{prefix}/api/number-at"), get(api_number_at))
         .route(&format!("{prefix}/api/map/view"), get(map_info))
         .route(&format!("{prefix}/api/map.svg"), get(map_svg))
@@ -542,6 +543,41 @@ async fn api_check(State(state): State<Shared>) -> Response {
             axum::Json(value.as_ref()).into_response()
         }
         Some(Err(e)) => plain(StatusCode::INTERNAL_SERVER_ERROR, e),
+        None => plain(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal error".to_owned(),
+        ),
+    }
+}
+
+/// `GET api/report/{kind}`: the answer of the MCP tool of that report, for the saved project file.
+async fn api_report(State(state): State<Shared>, Path(kind): Path<String>) -> Response {
+    let (lang, project) = {
+        let guard = state.lock().await;
+        (guard.lang.clone(), guard.project.clone())
+    };
+    let Some((_, tool)) = EDITOR_REPORTS.iter().find(|(name, _)| *name == kind) else {
+        return plain(StatusCode::NOT_FOUND, api::msg(&lang, "editor-op-unknown"));
+    };
+    let loaded = refreshed(&state).await;
+    if let Err(e) = &loaded.file {
+        return plain(StatusCode::UNPROCESSABLE_ENTITY, e.clone());
+    }
+    let work = move || {
+        CoursePlanServer::new(lang.clone())
+            .call_json(&project, tool, serde_json::json!({}))
+            .map(|mut value| {
+                value["ok"] = serde_json::Value::Bool(true);
+                value
+            })
+            .map_err(|e| match e {
+                OpError::Refused(message) => api::tidy(&message, &[&project]),
+                _ => api::msg(&lang, "editor-io-failed"),
+            })
+    };
+    match blocking(work).await {
+        Some(Ok(value)) => axum::Json(value).into_response(),
+        Some(Err(e)) => plain(StatusCode::UNPROCESSABLE_ENTITY, e),
         None => plain(
             StatusCode::INTERNAL_SERVER_ERROR,
             "internal error".to_owned(),

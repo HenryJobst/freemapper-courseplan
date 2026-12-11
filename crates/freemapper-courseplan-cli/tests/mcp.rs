@@ -8,12 +8,16 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use serde_json::{Value, json};
 
-const TOOLS: [&str; 63] = [
+const TOOLS: [&str; 67] = [
     "event_info",
     "list_controls",
     "list_courses",
     "list_specials",
     "list_classes",
+    "report_courses",
+    "report_cross_reference",
+    "report_leg_lengths",
+    "report_load",
     "add_control",
     "move_control",
     "remove_control",
@@ -966,6 +970,17 @@ fn checked_workspace(session: &mut Session) -> (tempfile::TempDir, PathBuf) {
     session.ok(
         "add_course",
         json!({ "project": project, "name": "A", "start": "S1", "finish": "F1", "controls": [31, 32] }),
+    );
+    // The event audit (ADR 0112) asks for column D and a climb.
+    for (code, d) in [(31, "5.1"), (32, "5.2")] {
+        session.ok(
+            "describe_control",
+            json!({ "project": project, "code": code, "d": d }),
+        );
+    }
+    session.ok(
+        "set_course_details",
+        json!({ "project": project, "name": "A", "climb_m": 0 }),
     );
     (dir, project)
 }
@@ -2034,7 +2049,7 @@ fn mcp_tool_list_and_count_include_the_three_transforms() {
     let mut session = Session::start();
     let tools = session.request("tools/list", json!({}));
     let listed = tools["tools"].as_array().unwrap();
-    assert_eq!(listed.len(), 63);
+    assert_eq!(listed.len(), 67);
     for (name, needed) in [
         ("move_special", vec!["id", "dx", "dy"]),
         ("rotate_special", vec!["id", "degrees", "pivot"]),

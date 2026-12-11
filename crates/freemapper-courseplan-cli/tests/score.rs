@@ -181,7 +181,7 @@ fn info_names_controls_points_and_limit_of_a_score_course() {
 }
 
 /// The Luebeck score project (tests/fixtures/luebeck-sprint, once an example) stays inside the bands and free of
-/// findings.
+/// errors and warnings. The event audit (ADR 0112) hints at the 16 controls without a description.
 #[test]
 fn luebeck_score_example_meets_its_bands_and_check_is_quiet() {
     let project = repo_root().join("tests/fixtures/luebeck-sprint/luebeck-score.courseplan.toml");
@@ -196,7 +196,7 @@ fn luebeck_score_example_meets_its_bands_and_check_is_quiet() {
     let o = run("en", &["check", p]);
     assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
     assert!(
-        out(&o).contains("0 errors, 0 warnings, 0 hints; 2 accepted"),
+        out(&o).contains("0 errors, 0 warnings, 16 hints; 2 accepted"),
         "{}",
         out(&o)
     );
@@ -206,7 +206,7 @@ fn luebeck_score_example_meets_its_bands_and_check_is_quiet() {
 /// the target (ADR 0083) on a fresh evaluation, exit 0, and `check` quiet apart from accepted findings: three code pairs
 /// whose notes are true (each note names the distance of the two controls) and the share of hard controls. No control stands deeper than 60 m in a dead end
 /// and no position is closer than 50 m to the edge of the mapped area (ADR 0085, ADR 0087), which the quiet `check`
-/// shows.
+/// shows. The hints are those of the event audit (ADR 0112): the example has no control descriptions.
 #[test]
 fn gleisdreieck_score_example_reaches_its_targets_and_check_is_quiet() {
     let project = repo_root().join("examples/gleisdreieck/gleisdreieck-score.courseplan.toml");
@@ -222,7 +222,7 @@ fn gleisdreieck_score_example_reaches_its_targets_and_check_is_quiet() {
     let o = run("en", &["check", p]);
     assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
     assert!(
-        out(&o).contains("0 errors, 0 warnings, 0 hints; 4 accepted"),
+        out(&o).contains("0 errors, 0 warnings, 26 hints; 4 accepted"),
         "{}",
         out(&o)
     );

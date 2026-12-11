@@ -73,9 +73,35 @@ event:
   warning controls 63, 93: codes 63 and 93 in score course Score 32 look alike when turned upside down or differ only by 6 and 9 (wkb2026.score.code_ambiguity, proposal of freemapper-courseplan)
   warning controls 61, 91: codes 61 and 91 in score course Score 32 look alike when turned upside down or differ only by 6 and 9 (wkb2026.score.code_ambiguity, proposal of freemapper-courseplan)
   warning controls 62, 92: codes 62 and 92 in score course Score 32 look alike when turned upside down or differ only by 6 and 9 (wkb2026.score.code_ambiguity, proposal of freemapper-courseplan)
+  hint control 44: column D of the description of control 44 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 35: column D of the description of control 35 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 72: column D of the description of control 72 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 64: column D of the description of control 64 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 73: column D of the description of control 73 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 32: column D of the description of control 32 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 63: column D of the description of control 63 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 53: column D of the description of control 53 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 93: column D of the description of control 93 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 91: column D of the description of control 91 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 83: column D of the description of control 83 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 81: column D of the description of control 81 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 52: column D of the description of control 52 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 82: column D of the description of control 82 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 43: column D of the description of control 43 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 51: column D of the description of control 51 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 34: column D of the description of control 34 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 61: column D of the description of control 61 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 71: column D of the description of control 71 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 42: column D of the description of control 42 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 31: column D of the description of control 31 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 62: column D of the description of control 62 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 92: column D of the description of control 92 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 41: column D of the description of control 41 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 33: column D of the description of control 33 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 54: column D of the description of control 54 is empty (wkb2026.audit.empty_box, PPA Event Audit)
 course Score 32:
   warning course Score 32: in score course Score 32 5 of 26 controls are hard, 19.2 percent. The setting asks for 40 percent, with a tolerance of 15 points (wkb2026.score.mix, decision of the project owner)
-0 errors, 4 warnings, 0 hints; 0 accepted, 5 skipped
+0 errors, 4 warnings, 26 hints; 0 accepted, 5 skipped
 check --all also lists the accepted findings, the acceptances that match no finding and the skipped rules
 
 $ freemapper-courseplan finding accept gleisdreieck-score.courseplan.toml wkb2026.score.code_ambiguity --controls 63,93 --note "Training: Controls 63 and 93 stand about 760 m apart, so mixing them up is unlikely."
@@ -91,10 +117,64 @@ $ freemapper-courseplan finding accept gleisdreieck-score.courseplan.toml wkb202
 accepted finding wkb2026.score.mix at course Score 32
 
 $ freemapper-courseplan check gleisdreieck-score.courseplan.toml
-0 errors, 0 warnings, 0 hints; 4 accepted, 5 skipped
+event:
+  hint control 44: column D of the description of control 44 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 35: column D of the description of control 35 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 72: column D of the description of control 72 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 64: column D of the description of control 64 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 73: column D of the description of control 73 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 32: column D of the description of control 32 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 63: column D of the description of control 63 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 53: column D of the description of control 53 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 93: column D of the description of control 93 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 91: column D of the description of control 91 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 83: column D of the description of control 83 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 81: column D of the description of control 81 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 52: column D of the description of control 52 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 82: column D of the description of control 82 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 43: column D of the description of control 43 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 51: column D of the description of control 51 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 34: column D of the description of control 34 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 61: column D of the description of control 61 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 71: column D of the description of control 71 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 42: column D of the description of control 42 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 31: column D of the description of control 31 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 62: column D of the description of control 62 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 92: column D of the description of control 92 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 41: column D of the description of control 41 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 33: column D of the description of control 33 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 54: column D of the description of control 54 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+0 errors, 0 warnings, 26 hints; 4 accepted, 5 skipped
 check --all also lists the accepted findings, the acceptances that match no finding and the skipped rules
 
 $ freemapper-courseplan check gleisdreieck-score.courseplan.toml --all
+event:
+  hint control 44: column D of the description of control 44 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 35: column D of the description of control 35 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 72: column D of the description of control 72 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 64: column D of the description of control 64 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 73: column D of the description of control 73 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 32: column D of the description of control 32 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 63: column D of the description of control 63 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 53: column D of the description of control 53 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 93: column D of the description of control 93 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 91: column D of the description of control 91 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 83: column D of the description of control 83 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 81: column D of the description of control 81 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 52: column D of the description of control 52 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 82: column D of the description of control 82 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 43: column D of the description of control 43 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 51: column D of the description of control 51 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 34: column D of the description of control 34 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 61: column D of the description of control 61 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 71: column D of the description of control 71 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 42: column D of the description of control 42 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 31: column D of the description of control 31 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 62: column D of the description of control 62 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 92: column D of the description of control 92 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 41: column D of the description of control 41 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 33: column D of the description of control 33 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 54: column D of the description of control 54 is empty (wkb2026.audit.empty_box, PPA Event Audit)
 accepted:
   warning controls 63, 93: codes 63 and 93 in score course Score 32 look alike when turned upside down or differ only by 6 and 9 (wkb2026.score.code_ambiguity, proposal of freemapper-courseplan)
     note: Training: Controls 63 and 93 stand about 760 m apart, so mixing them up is unlikely.
@@ -114,7 +194,7 @@ skipped:
   wkb2026.length.middle, event: not checked at a training
   wkb2026.length.ultralong, event: not checked at a training
   wkb2026.difficulty.mix, event: not checked at a training
-0 errors, 0 warnings, 0 hints; 4 accepted, 5 skipped
+0 errors, 0 warnings, 26 hints; 4 accepted, 5 skipped
 
 $ freemapper-courseplan export gleisdreieck-score.courseplan.toml --iof-xml course-data.xml
 wrote 1 course to course-data.xml

@@ -534,8 +534,8 @@ fn trimmed(value: &str) -> Result<String, std::convert::Infallible> {
 }
 
 /// The command groups whose texts [`localize_groups`] sets.
-pub const GROUPS: [&str; 9] = [
-    "control", "special", "class", "course", "score", "finding", "event", "list", "map",
+pub const GROUPS: [&str; 10] = [
+    "control", "special", "class", "course", "score", "finding", "event", "list", "report", "map",
 ];
 
 /// Sets the catalog texts on the command groups and everything below them, and the trimming

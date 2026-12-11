@@ -514,8 +514,8 @@ ausblenden“; eine Längenangabe und eine erste Postennummer lehnt sie ab.
 - **Erste Postennummer.** Mit 5 heißen die Posten auf der Karte, im Editor und im IOF-XML 5, 6, 7. Eine
   Querungsstelle hat keine Nummer und verbraucht keine. `--after` und `--control` auf der Kommandozeile zählen
   weiter die Positionen ab 1.
-- **Auswertung ausblenden.** Die Bahn wird weiter geprüft, exportiert und gedruckt. Berichte hat das Programm noch
-  nicht; `info` und die Listen kennzeichnen eine solche Bahn.
+- **Auswertung ausblenden.** Die Bahn wird weiter geprüft, exportiert und gedruckt. Die Berichte lassen sie aus (siehe
+  „Berichte über die Bahnen“); `info` und die Listen kennzeichnen eine solche Bahn.
 - **Teilnehmerzahl.** Eine Angabe für dich und für Purple Pen. Keine Prüfregel von `check` nutzt sie.
 
 Beim Drucken gibt es eine Einschränkung, siehe „Drucken mit freemapper-print“.
@@ -1080,6 +1080,26 @@ Zeile sagt, welche. Einen Befund an einem Postenpaar akzeptierst du mit `--contr
 `--course`, wie in den Beispielen `examples/gleisdreieck/check.de.txt` und `examples/rummelsburger-bucht/check.de.txt`. Mannschafts- und Staffelbahnen bleiben
 ungeprüft.
 
+### Prüfung der Veranstaltung
+
+`check` führt auch die Prüfungen aus, die Purple Pen unter „Event Audit“ zusammenfasst (ADR 0112). Sie gelten für jede
+Disziplin, Kartenart und jeden Druckmaßstab, und ihre Kennungen beginnen mit `wkb2026.audit.`:
+
+- `repeated_control` (Warnung): Eine Einzelbahn läuft einen Posten zweimal hintereinander an. Eine Schmetterlingsbahn
+  kommt erst nach anderen Posten zum mittleren Posten zurück und bekommt keinen Befund.
+- `score_repeated_control` (Warnung): Eine Score-Bahn führt einen Code mehrfach auf. Die Befehle des Programms lehnen
+  das ab, es entsteht also durch eine von Hand geänderte Projektdatei.
+- `reversed_leg` (Hinweis): Eine Einzelbahn läuft von Posten a zu Posten b, eine andere von b nach a. Strecken vom
+  Start und zum Ziel zählen nicht. Um zwei gegenläufige Strecken derselben Bahn kümmert sich `wkb2026.leg.opposing`. Für
+  diese Prüfregel und `repeated_control` führt eine Strecke von Posten zu Posten; eine Querungsstelle dazwischen ändert
+  nichts.
+- `unused_control` (Hinweis): Ein Posten oder eine Querungsstelle liegt auf keiner Bahn. Bahnen jeder Art zählen.
+- `empty_box` (Hinweis): Bei einem Posten auf einer Bahn ist Spalte D leer, oder Spalte E ist leer, obwohl Spalte F
+  eine Kreuzung (10.1) oder Gabelung (10.2) oder Spalte G „zwischen“ (12.14) nennt. Querungsstellen bleiben außen vor.
+- `missing_climb` (Hinweis): Einer Einzelbahn fehlt die Angabe zur Steigung. `course set --climb` trägt sie ein.
+- `closeness` (Hinweis): Zwei Posten mit demselben Symbol in Spalte D stehen am Boden höchstens 100,5 m auseinander.
+  Querungsstellen bleiben außen vor. Die Abstandsregeln der WKB (`wkb2026.distance.*`) gelten daneben.
+
 ### Eine Ausnahme begründen
 
 Manche Befunde sind gewollt. Du akzeptierst sie mit der Kennung der Prüfregel, dem Ort und einer Begründung:
@@ -1164,6 +1184,44 @@ remove`, `set_rule_profile` entspricht `event profile`, `set_start_window` und `
 start-window` und `class set`, `set_event_details` entspricht `event set`. Bitte ihn zum Beispiel, die Bahnen zu prüfen, jeden Befund in einem Satz zu
 erklären und dich zu fragen, bevor er einen akzeptiert. Die Begründung schreibst du oder diktierst sie ihm. Er soll
 sie nicht erfinden.
+
+### Berichte über die Bahnen
+
+Vier Berichte geben dir die Zahlen für alle Bahnen auf einmal. Sie ändern nichts:
+
+```sh
+freemapper-courseplan report courses hall.courseplan.toml
+freemapper-courseplan report cross-reference hall.courseplan.toml
+freemapper-courseplan report leg-lengths hall.courseplan.toml
+freemapper-courseplan report load hall.courseplan.toml
+```
+
+- `courses` ist die Bahnübersicht mit einer Zeile je Bahn: Art, Zahl der Postenbesuche (Querungsstellen zählen nicht), Länge, Steigung,
+  Teilnehmerzahl und Kategorien. Die Länge ist die angegebene (die Längenangabe, wenn eine gesetzt ist). Eine
+  Score-Bahn hat keine.
+- `cross-reference` ist die Posten-Kreuzliste mit einer Zeile je Posten und einer Spalte je Bahn. In einer Zelle stehen
+  die Postennummern, unter denen die Bahn den Posten anläuft, zum Beispiel `1, 3`. In der Spalte einer Score-Bahn heißt
+  `x`, dass die Bahn den Posten führt.
+- `leg-lengths` listet die gemessenen Strecken jeder Einzelbahn von der Start- bis zur Zielstrecke auf, darunter je
+  Bahn die kürzeste, die längste und die mittlere Strecke.
+- `load` zählt die Teilnehmerzahlen aller Bahnen zusammen, die einen Posten anlaufen oder eine Strecke laufen, und
+  nennt daneben die Zahl der Bahnen ohne Teilnehmerzahl. Eine Strecke hat eine Richtung: von 31 nach 32 und von 32
+  nach 31 sind zwei Strecken.
+
+Bei den Streckenlängen und der Streckenbelastung teilt eine Querungsstelle eine Strecke nicht: Die Strecke führt vom
+Start oder von einem Posten durch die Querungsstelle zum nächsten Posten oder zum Ziel. Die Belastung durch eine
+Score-Bahn ist eine Obergrenze, weil niemand jeden Posten anlaufen muss. Bahnen mit ausgeblendeter Auswertung
+(`course set --hide-from-reports`) fehlen in allen vier Berichten, ebenso Team- und Staffelbahnen.
+
+Die Textausgabe nennt Längen in Kilometern. Mit `--json` gibt jeder Bericht die Antwort des gleichnamigen
+MCP-Werkzeugs aus (`report_courses`, `report_cross_reference`, `report_leg_lengths`, `report_load`), mit Längen in
+ganzen Metern. In der Posten-Kreuzliste dieser Antwort steht `[0]` für das, was die Tabelle als `x` zeigt.
+
+Im Editor öffnet die Schaltfläche „Berichte“ in der Werkzeugleiste ein Fenster mit den Reitern „Bahnübersicht“,
+„Posten-Kreuzliste“, „Streckenlängen“ und „Belastung“, jeder mit einer Tabelle (die Belastung hat je eine für Posten und
+Strecken). Ein Reiter lädt seinen Bericht, wenn
+du ihn öffnest, und zeigt deshalb das gespeicherte Projekt. Längen stehen dort in Metern. „Schließen“ oder Esc
+schließt das Fenster.
 
 ## 9. Mit Purple Pen abgleichen
 
