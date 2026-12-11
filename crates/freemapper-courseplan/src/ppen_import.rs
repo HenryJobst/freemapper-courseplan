@@ -164,8 +164,27 @@ pub fn import_ppen_as(
     map: &MapDocument,
     kind: MapKind,
 ) -> Result<PpenImport, PpenImportError> {
+    import_with(bytes, map, kind, Widths::Printed)
+}
+
+/// Which number a number box is as wide as, when the file's offsets are read.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Widths {
+    /// The one printed, counted from the course's first control number.
+    #[default]
+    Printed,
+    /// The sequence number, as a version without first control numbers read it.
+    Sequence,
+}
+
+pub(crate) fn import_with(
+    bytes: &[u8],
+    map: &MapDocument,
+    kind: MapKind,
+    widths: Widths,
+) -> Result<PpenImport, PpenImportError> {
     let fitted = fit(read(bytes)?, map, &FitOptions::default())?;
-    let mut import = from_fitted_in(fitted.event, kind, map_bounds(map));
+    let mut import = from_fitted_in(fitted.event, kind, map_bounds(map), widths);
     let fit_notes = fitted
         .notes
         .into_iter()
@@ -210,11 +229,16 @@ fn worth_reporting(note: &FitNote) -> bool {
 
 /// Maps a fitted event onto the model; `kind` gives the overprint sizes for the number placements.
 pub fn from_fitted(event: FittedEvent, kind: MapKind) -> PpenImport {
-    from_fitted_in(event, kind, None)
+    from_fitted_in(event, kind, None, Widths::Printed)
 }
 
 /// Like [`from_fitted`]; special objects with a point outside `bounds` are left out and noted.
-fn from_fitted_in(event: FittedEvent, kind: MapKind, bounds: Option<Bounds>) -> PpenImport {
+fn from_fitted_in(
+    event: FittedEvent,
+    kind: MapKind,
+    bounds: Option<Bounds>,
+    widths: Widths,
+) -> PpenImport {
     let mut notes = Vec::new();
     for note in &event.notes {
         match note {
@@ -245,6 +269,7 @@ fn from_fitted_in(event: FittedEvent, kind: MapKind, bounds: Option<Bounds>) -> 
     let mut out = Builder {
         notes,
         bounds,
+        widths,
         ..Builder::default()
     };
     for c in &event.controls {
@@ -299,6 +324,7 @@ struct Builder {
     clamped: HashSet<String>,
     /// The map's bounding box; special objects outside it are left out.
     bounds: Option<Bounds>,
+    widths: Widths,
 }
 
 fn point(c: MapCoord) -> MapPoint {
@@ -567,7 +593,10 @@ impl Builder {
             if kinds[j] == PKind::Control {
                 number += 1;
                 // The box is as wide as the number printed in it.
-                let printed = data.first_control_number + number - 1;
+                let printed = match self.widths {
+                    Widths::Printed => data.first_control_number + number - 1,
+                    Widths::Sequence => number,
+                };
                 let placement = stop.number_text_at.map(|o| {
                     let (placement, clamped) = placement(o, kind, printed, ratio);
                     if clamped && self.clamped.insert(stop.control.clone()) {

@@ -707,7 +707,7 @@ import-ppen-note-fit-axis-against-format = die y-Achse im Projekt widerspricht d
 import-ppen-note-fit-other = die Anpassung an die Karte meldet etwas, wofür dieses Programm keinen Text hat
 import-ppen-note-map-exchange = Bahn { $course }: der Kartenwechsel { $control } wurde zu einem Knickpunkt der Strecke
 import-ppen-note-map-exchange-at-control = Bahn { $course }: der Kartenwechsel am Posten { $control } wird nicht übernommen
-export-ppen-note-course-data-adopted = Bahn { $course }: { $field } aus der Purple-Pen-Datei übernommen
+export-ppen-note-course-data-adopted = Bahn { $course }: aus der Purple-Pen-Datei ins Projekt übernommen: { $field }
 import-ppen-note-course-value-dropped = Bahn { $course }: { $field } im Event liegt außerhalb dessen, was ein Projekt aufnimmt, und entfällt
 import-ppen-note-flag-part-dropped = Bahn { $course }: die Teilabflaggung der Strecke { $from ->
     [start] ab dem Start
@@ -786,7 +786,6 @@ sync-decisions-stored = { $count ->
 sync-stale-decision = Die gespeicherte Entscheidung für { $key } passt nicht mehr, weil sich einer der Werte geändert hat. Sie wird ignoriert.
 sync-nothing-to-do = Das Projekt und { $path } stimmen schon überein. Nichts zu tun.
 sync-dry-run = Probelauf. Es wurde nichts geschrieben.
-sync-note-course-data-adopted = Bahn { $course }: { $field } aus der Purple-Pen-Datei übernommen
 sync-note-deletion-kept = Posten { $control } bleibt in der Purple-Pen-Datei, obwohl das Projekt ihn gelöscht hat, weil Bahn { $course } ihn noch anläuft
 sync-note-leg-change-dropped = die geänderten Knickpunkte oder die Flaggung der Strecke { $from } nach { $to } entfallen, weil keine Bahn diese Strecke mehr läuft
 sync-note-new-name-taken = das neue Objekt { $from } aus Purple Pen heißt im Projekt { $to }, weil das Projekt { $from } schon vergeben hat

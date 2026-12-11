@@ -15,7 +15,7 @@ use freemapper_courseplan::omap::MapDocument;
 use freemapper_courseplan::omap::read::read_map_file;
 use freemapper_courseplan::ppen_course_data::adopt_course_data;
 use freemapper_courseplan::ppen_export::{
-    Deletions, ExportNote, PpenExport, PpenExportError, Target, export_ppen,
+    Deletions, ExportNote, PpenExport, PpenExportError, Target, export_ppen, store_ids,
 };
 use freemapper_courseplan::ppen_import::import_ppen;
 use freemapper_courseplan_model::{
@@ -1800,21 +1800,22 @@ fn old_project_gains_the_course_data_of_the_file_and_a_later_removal_is_written(
     let (file, map, original) = imported(COURSE_DATA);
     let mut event = original.clone();
     as_linked_before(&mut event);
-    let adopted = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
-    let fields: Vec<(&str, &str)> = adopted
-        .iter()
-        .map(|a| (a.course.as_str(), a.field))
-        .collect();
+    let notes = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    let taken = |field| ExportNote::CourseDataAdopted {
+        course: "Long".to_owned(),
+        field,
+    };
     assert_eq!(
-        fields,
+        notes,
         [
-            ("Long", "secondary title"),
-            ("Long", "length"),
-            ("Long", "load"),
-            ("Long", "hide from reports"),
-            ("Long", "first control number"),
-            ("Long", "partial flagging"),
+            "secondary title",
+            "length",
+            "load",
+            "hide from reports",
+            "first control number",
+            "partial flagging",
         ]
+        .map(taken)
     );
     assert!(event.sources.ppen_course_data);
     assert_eq!(
@@ -1867,4 +1868,102 @@ fn a_file_without_course_data_writes_no_marker() {
     );
     assert_eq!(event, before);
     assert!(!event.sources.ppen_course_data);
+}
+
+/// Lincoln Park with a placed number on control 31, as it is and with `control-number="10"`.
+fn placed_number_files() -> (Vec<u8>, Vec<u8>) {
+    let plain = String::from_utf8(bytes("lincoln-park.ppen")).unwrap();
+    let cc = r#"<course-control id="2" control="2">"#;
+    assert!(plain.contains(cc));
+    let plain = plain.replace(cc, &format!(r#"{cc}<number-location x="5" y="0" />"#));
+    let first = r#"<first course-control="1" />"#;
+    assert!(plain.contains(first));
+    let tenth = plain.replace(first, r#"<first course-control="1" control-number="10" />"#);
+    (plain.into_bytes(), tenth.into_bytes())
+}
+
+#[test]
+fn adopting_the_first_number_keeps_the_number_placements() {
+    let (plain, tenth) = placed_number_files();
+    let map = frame_map(&plain);
+    // The old import read the offset with the width of the sequence number, as that of a file
+    // without a first number does.
+    let mut event = valid_event(&import_ppen(&plain, &map).unwrap());
+    adopt_course_data(&mut event, &map, map_kind(&map), &tenth).unwrap();
+    assert_eq!(event.courses[0].first_control_number, 10);
+    let out = export(&event, &map, &tenth, true);
+    assert_eq!(out.text, String::from_utf8(tenth.clone()).unwrap());
+    let fresh = valid_event(&import_ppen(&tenth, &map).unwrap());
+    assert_eq!(event.controls, fresh.controls);
+    assert_eq!(event.courses, fresh.courses);
+}
+
+#[test]
+fn a_flag_part_that_cannot_be_adopted_is_noted() {
+    let (file, map, mut event) = imported(COURSE_DATA);
+    as_linked_before(&mut event);
+    // The leg 31 to 32 got other bends, so its flag part has no bend to go to.
+    ccs(&mut event.courses[0])[0].bends = vec![MapPoint { x: 55.0, y: -25.0 }];
+    let notes = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    assert!(
+        notes.contains(&ExportNote::PartialFlaggingDropped {
+            course: "Long".to_owned(),
+            from: "31".to_owned(),
+            to: "32".to_owned(),
+        }),
+        "{notes:?}"
+    );
+}
+
+/// Course data with its course Long copied as a new course of the project, without flag parts.
+fn with_new_course_on_flagged_legs() -> (Vec<u8>, MapDocument, Event) {
+    let (file, map, mut event) = imported(COURSE_DATA);
+    let mut new = event.courses[0].clone();
+    new.name = "New".to_owned();
+    new.ppen_id = None;
+    new.start_flag_part = None;
+    ccs(&mut new).iter_mut().for_each(|cc| cc.flag_part = None);
+    event.courses.push(new);
+    (file, map, event)
+}
+
+fn flag_parts(course: &Course) -> Vec<Option<FlagPart>> {
+    let CourseKind::Individual { controls } = &course.kind else {
+        panic!("{course:?}");
+    };
+    std::iter::once(course.start_flag_part)
+        .chain(controls.iter().map(|c| c.flag_part))
+        .collect()
+}
+
+#[test]
+fn a_new_course_takes_over_the_flag_parts_of_the_legs_it_shares() {
+    let (file, map, mut event) = with_new_course_on_flagged_legs();
+    let out = export(&event, &map, &file, true);
+    store_ids(&mut event, &out.ids);
+    let long = flag_parts(&event.courses[0]);
+    let new = event.courses.iter().find(|c| c.name == "New").unwrap();
+    assert_eq!(flag_parts(new), long);
+    assert!(
+        out.notes.contains(&ExportNote::CourseDataAdopted {
+            course: "New".to_owned(),
+            field: "partial flagging",
+        }),
+        "{:?}",
+        out.notes
+    );
+    // The new course is in the file now, and the next export agrees with it.
+    let again = export(&event, &map, out.text.as_bytes(), true);
+    assert_eq!(again.text, out.text);
+}
+
+#[test]
+fn a_new_course_takes_over_the_flag_parts_in_a_file_from_scratch() {
+    let (_, map, mut event) = with_new_course_on_flagged_legs();
+    let out = export_ppen(&event, &map, target(None, true)).unwrap();
+    store_ids(&mut event, &out.ids);
+    assert_eq!(
+        flag_parts(event.courses.last().unwrap()),
+        flag_parts(&event.courses[0])
+    );
 }

@@ -451,10 +451,7 @@ pub fn sync_ppen(input: SyncInput<'_>) -> Result<SyncPlan, SyncError> {
     report.notes.extend(notes);
     report
         .notes
-        .extend(adopted.into_iter().map(|a| SyncNote::CourseDataAdopted {
-            course: a.course,
-            field: a.field,
-        }));
+        .extend(adopted.into_iter().map(SyncNote::Adoption));
 
     // D11 for the courses the import skips.
     let mut kept_ids: HashSet<u32> = HashSet::new();
@@ -583,6 +580,14 @@ pub fn sync_ppen(input: SyncInput<'_>) -> Result<SyncPlan, SyncError> {
     }
 
     store_ids(&mut event, &written.ids);
+    report.notes.extend(
+        written
+            .notes
+            .iter()
+            .filter(|n| matches!(n, ExportNote::CourseDataAdopted { .. }))
+            .cloned()
+            .map(SyncNote::Adoption),
+    );
     // The marker is set once the linked file has course data, and stays.
     event.sources.ppen_course_data |=
         holds_course_data(&v.theirs.courses) || holds_course_data(&event.courses);

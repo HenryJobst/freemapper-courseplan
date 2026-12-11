@@ -8,7 +8,7 @@ use common::purple_pen::{luebeck_map, purple_pen_saves, root};
 use freemapper_courseplan::map::MapKind;
 use freemapper_courseplan::omap::MapDocument;
 use freemapper_courseplan::ppen_export::{
-    Deletions, PpenExportError, Target, export_ppen_as, store_ids,
+    Deletions, ExportNote, PpenExportError, Target, export_ppen_as, store_ids,
 };
 use freemapper_courseplan::sync::apply::SyncNote;
 use freemapper_courseplan::sync::base::{BaseState, base_state, fnv1a64};
@@ -235,7 +235,6 @@ fn renamed_course_is_a_change_not_delete_plus_add() {
 
 #[test]
 fn team_course_is_reported_not_written() {
-    use freemapper_courseplan::ppen_export::ExportNote;
     use freemapper_courseplan::sync::apply::SyncNote;
     use freemapper_courseplan_model::{ControlCode, CourseControl};
     let s = setup();
@@ -2351,7 +2350,12 @@ fn adopted_notes(report: &freemapper_courseplan::sync::SyncReport) -> usize {
     report
         .notes
         .iter()
-        .filter(|n| matches!(n, SyncNote::CourseDataAdopted { course, .. } if course == "A"))
+        .filter(|n| {
+            matches!(
+                n,
+                SyncNote::Adoption(ExportNote::CourseDataAdopted { course, .. }) if course == "A"
+            )
+        })
         .count()
 }
 
@@ -2466,4 +2470,75 @@ fn a_secondary_title_is_never_translated() {
     for shown in [&c.ours, &c.theirs] {
         assert_eq!(&sync_value(&de, shown), shown);
     }
+}
+
+#[test]
+fn sync_adopting_the_first_number_reports_no_conflict() {
+    let plain = common::bytes("lincoln-park.ppen");
+    let plain = String::from_utf8(plain).unwrap().replace(
+        r#"<course-control id="2" control="2">"#,
+        r#"<course-control id="2" control="2"><number-location x="5" y="0" />"#,
+    );
+    let tenth = plain.replace(
+        r#"<first course-control="1" />"#,
+        r#"<first course-control="1" control-number="10" />"#,
+    );
+    let map = common::frame_map(plain.as_bytes());
+    let kind = freemapper_courseplan::map::map_kind(&map);
+    let old = freemapper_courseplan::ppen_import::import_ppen_as(plain.as_bytes(), &map, kind);
+    let s = Setup {
+        project: common::valid_event(&old.unwrap()),
+        map,
+        kind,
+        base: tenth,
+    };
+    let (project, ppen, _, report) = ready(s.run(&s.project, &s.base, &[]));
+    assert!(report.conflicts.is_empty(), "{:?}", report.conflicts);
+    assert!(ppen.is_none(), "{:?}", report.changes);
+    assert_eq!(project.courses[0].first_control_number, 10);
+}
+
+#[test]
+fn sync_notes_a_flag_part_that_cannot_be_adopted() {
+    let (s, mut old) = linked_before();
+    let bends = vec![beside(&old, "32", 4.0)];
+    controls_of(&mut old, "A")[1].bends = bends;
+    let (_, _, _, report) = ready(s.run(&old, &s.base, &[]));
+    assert!(
+        report.notes.iter().any(|n| matches!(
+            n,
+            SyncNote::Adoption(ExportNote::PartialFlaggingDropped { course, .. }) if course == "A"
+        )),
+        "{:?}",
+        report.notes
+    );
+}
+
+#[test]
+fn sync_lets_a_new_course_take_over_the_flag_parts_of_its_legs() {
+    let s = flagged_setup();
+    let mut ours = s.project.clone();
+    let mut new = course_a(&mut ours).clone();
+    new.name = "New".to_owned();
+    new.ppen_id = None;
+    new.classes.clear();
+    new.start_flag_part = None;
+    ours.courses.push(new);
+    controls_of(&mut ours, "New")
+        .iter_mut()
+        .for_each(|cc| cc.flag_part = None);
+    let (mut project, ppen, _, report) = ready(s.run(&ours, &s.base, &[]));
+    assert!(ppen.is_some());
+    assert_eq!(
+        controls_of(&mut project, "New")[1].flag_part,
+        part(FlagKind::End, 0)
+    );
+    assert!(
+        report.notes.iter().any(|n| matches!(
+            n,
+            SyncNote::Adoption(ExportNote::CourseDataAdopted { course, .. }) if course == "New"
+        )),
+        "{:?}",
+        report.notes
+    );
 }

@@ -7,22 +7,16 @@
 //! is the user's removal. Without the marker, export and sync first adopt the file's values. The marker
 //! is written only once the file has such values.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use freemapper_courseplan_model::{Course, CourseControl, CourseKind, Event, FlagPart, MapPoint};
+use freemapper_courseplan_model::{
+    Course, CourseControl, CourseKind, Event, FlagPart, MapPoint, NumberPlacement,
+};
 
 use crate::map::MapKind;
 use crate::omap::MapDocument;
-use crate::ppen_import::{PpenImport, PpenImportError, import_ppen_as};
-
-/// A value the project took over from the Purple Pen file.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Adopted {
-    pub course: String,
-    /// "secondary title", "length", "load", "hide from reports", "first control number" or
-    /// "partial flagging".
-    pub field: &'static str,
-}
+use crate::ppen_export::ExportNote;
+use crate::ppen_import::{PpenImport, PpenImportError, Widths, import_ppen_as, import_with};
 
 /// Whether an individual course holds course data other than the defaults, or a flag part.
 pub fn holds_course_data(courses: &[Course]) -> bool {
@@ -40,7 +34,9 @@ pub fn holds_course_data(courses: &[Course]) -> bool {
     })
 }
 
-/// [`adopt`] with the file `base`, the one the project is linked to.
+/// Gives every individual course of a project without the marker the values the file `base`, the one the
+/// project is linked to, has where the project holds the default, and sets the marker when the file has
+/// any. Returns the notes: what was taken over and what could not be.
 ///
 /// # Errors
 /// When `base` cannot be imported; a project that has the marker does not read it.
@@ -49,28 +45,52 @@ pub fn adopt_course_data(
     map: &MapDocument,
     kind: MapKind,
     base: &[u8],
-) -> Result<Vec<Adopted>, PpenImportError> {
+) -> Result<Vec<ExportNote>, PpenImportError> {
     if event.sources.ppen_course_data {
         return Ok(Vec::new());
     }
-    Ok(adopt(event, &import_ppen_as(base, map, kind)?))
+    let file = import_ppen_as(base, map, kind)?;
+    let old = import_with(base, map, kind, Widths::Sequence)?;
+    Ok(adopt(event, &file, &old))
 }
 
-/// Gives every individual course of a project without the marker the values `file` has where the project
-/// holds the default, and sets the marker when the file has any.
-pub fn adopt(event: &mut Event, file: &PpenImport) -> Vec<Adopted> {
-    if event.sources.ppen_course_data || !holds_course_data(&file.courses) {
+/// [`adopt_course_data`] with the file as this version reads it (`file`) and with the number widths of a
+/// version before first control numbers (`old`).
+fn adopt(event: &mut Event, file: &PpenImport, old: &PpenImport) -> Vec<ExportNote> {
+    if !holds_course_data(&file.courses) {
         return Vec::new();
     }
     event.sources.ppen_course_data = true;
-    // The file's names of the controls, as the project's.
+    let codes = project_codes(event, file);
+    let mut out = Vec::new();
+    // Courses that took over a first number, by project and file index.
+    let mut renumbered = Vec::new();
+    for (i, course) in event.courses.iter_mut().enumerate() {
+        let found = file
+            .courses
+            .iter()
+            .position(|c| c.ppen_id.is_some() && c.ppen_id == course.ppen_id)
+            .or_else(|| file.courses.iter().position(|c| c.name == course.name));
+        if let Some(j) = found {
+            let first = course.first_control_number;
+            adopt_course(course, &file.courses[j], &codes, &mut out);
+            if course.first_control_number != first {
+                renumbered.push((i, j));
+            }
+        }
+    }
+    keep_placements(event, file, old, &codes, &renumbered);
+    out
+}
+
+/// The file's names of the controls, as the project's.
+fn project_codes(event: &Event, file: &PpenImport) -> HashMap<String, String> {
     let by_id: HashMap<u32, &str> = event
         .controls
         .iter()
         .filter_map(|c| Some((c.ppen_id?, c.code.0.as_str())))
         .collect();
-    let codes: HashMap<String, String> = file
-        .controls
+    file.controls
         .iter()
         .map(|c| {
             let mine = c.ppen_id.and_then(|id| by_id.get(&id));
@@ -79,26 +99,106 @@ pub fn adopt(event: &mut Event, file: &PpenImport) -> Vec<Adopted> {
                 mine.map_or_else(|| c.code.0.clone(), |m| (*m).to_owned()),
             )
         })
+        .collect()
+}
+
+/// A number's offset in the file is read as a placement with the width of the number printed. A version
+/// without first control numbers read it with the width of the sequence number: where the project still
+/// has that placement, it takes the file's, so that the number stays where the file has it.
+fn keep_placements(
+    event: &mut Event,
+    file: &PpenImport,
+    old: &PpenImport,
+    codes: &HashMap<String, String>,
+    renumbered: &[(usize, usize)],
+) {
+    let central: HashMap<String, Option<NumberPlacement>> = event
+        .controls
+        .iter()
+        .map(|c| (c.code.0.clone(), c.number.clone()))
         .collect();
-    let mut out = Vec::new();
-    for course in &mut event.courses {
-        let theirs = file
-            .courses
-            .iter()
-            .find(|c| c.ppen_id.is_some() && c.ppen_id == course.ppen_id)
-            .or_else(|| file.courses.iter().find(|c| c.name == course.name));
-        if let Some(theirs) = theirs {
-            adopt_course(course, theirs, &codes, &mut out);
+    let shown_in = |import: &PpenImport, course: usize, stop: usize| {
+        let CourseKind::Individual { controls } = &import.courses[course].kind else {
+            return None;
+        };
+        let cc = &controls[stop];
+        let control = import.controls.iter().find(|c| c.code == cc.code);
+        cc.number
+            .clone()
+            .or_else(|| control.and_then(|c| c.number.clone()))
+    };
+    let mut changed = HashSet::new();
+    for &(i, j) in renumbered {
+        let CourseKind::Individual {
+            controls: file_controls,
+        } = &file.courses[j].kind
+        else {
+            continue;
+        };
+        let CourseKind::Individual { controls } = &mut event.courses[i].kind else {
+            continue;
+        };
+        let mut visits: HashMap<String, usize> = HashMap::new();
+        for cc in controls {
+            let visit = visits.entry(cc.code.0.clone()).or_insert(0);
+            let stop = file_controls
+                .iter()
+                .enumerate()
+                .filter(|(_, f)| codes.get(&f.code.0) == Some(&cc.code.0))
+                .nth(*visit)
+                .map(|(k, _)| k);
+            *visit += 1;
+            let Some(k) = stop else {
+                continue;
+            };
+            let mine = cc
+                .number
+                .clone()
+                .or_else(|| central.get(&cc.code.0).cloned().flatten());
+            let (was, is) = (shown_in(old, j, k), shown_in(file, j, k));
+            if mine == was && was != is {
+                cc.number = is;
+                changed.insert(cc.code.0.clone());
+            }
         }
     }
-    out
+    // One placement for every stop of a control is the control's own.
+    for control in &mut event.controls {
+        if !changed.contains(&control.code.0) {
+            continue;
+        }
+        let mut shown = event.courses.iter().filter_map(|c| match &c.kind {
+            CourseKind::Individual { controls } => Some(controls),
+            _ => None,
+        });
+        let all: Vec<Option<NumberPlacement>> = shown
+            .by_ref()
+            .flatten()
+            .filter(|cc| cc.code == control.code)
+            .map(|cc| cc.number.clone().or_else(|| control.number.clone()))
+            .collect();
+        let Some(first) = all.first().cloned().flatten() else {
+            continue;
+        };
+        if all.iter().any(|p| p.as_ref() != Some(&first)) {
+            continue;
+        }
+        control.number = Some(first);
+        for course in &mut event.courses {
+            if let CourseKind::Individual { controls } = &mut course.kind {
+                for cc in controls.iter_mut().filter(|cc| cc.code == control.code) {
+                    cc.number = None;
+                }
+            }
+        }
+    }
 }
 
 fn adopt_course(
     p: &mut Course,
     file: &Course,
     codes: &HashMap<String, String>,
-    out: &mut Vec<Adopted>,
+    out: &mut Vec<ExportNote>,
 ) {
     let CourseKind::Individual { controls } = &p.kind else {
         return;
@@ -116,7 +216,7 @@ fn adopt_course(
     });
 
     let mut taken = |field| {
-        out.push(Adopted {
+        out.push(ExportNote::CourseDataAdopted {
             course: p.name.clone(),
             field,
         });
@@ -177,10 +277,17 @@ fn adopt_course(
         if let Some(bend) = same_bend(own, bends, part) {
             *slot = Some(FlagPart { bend, ..part });
             flagged = true;
+        } else {
+            let name = |stop: &Option<String>, end: &str| stop.clone().unwrap_or(end.to_owned());
+            out.push(ExportNote::PartialFlaggingDropped {
+                course: p.name.clone(),
+                from: name(&mine[k], &p.start),
+                to: name(&mine[k + 1], &p.finish),
+            });
         }
     }
     if flagged {
-        out.push(Adopted {
+        out.push(ExportNote::CourseDataAdopted {
             course: p.name.clone(),
             field: "partial flagging",
         });
@@ -202,4 +309,129 @@ fn same_bend(own: &[MapPoint], file: &[MapPoint], part: FlagPart) -> Option<u16>
         .position(|b| (b.x - at.x).abs() < 0.0005 && (b.y - at.y).abs() < 0.0005)
         .and_then(|i| u16::try_from(i).ok())
         .or_else(|| (own.len() == file.len()).then_some(part.bend))
+}
+
+/// A flag part a course took over from another course on the same leg: course name, leg (0 is the one
+/// from the start) and the part.
+pub(crate) type Inherited = (String, usize, FlagPart);
+
+/// A leg by the names of its stops, with its bends.
+struct LegRef<'a> {
+    from: &'a str,
+    to: &'a str,
+    bends: &'a [MapPoint],
+    taped: bool,
+    part: Option<FlagPart>,
+}
+
+fn legs(course: &Course) -> Vec<LegRef<'_>> {
+    let CourseKind::Individual { controls } = &course.kind else {
+        return Vec::new();
+    };
+    (0..=controls.len())
+        .map(|k| {
+            let before = k.checked_sub(1).map(|i| &controls[i]);
+            LegRef {
+                from: before.map_or(course.start.as_str(), |c| c.code.0.as_str()),
+                to: controls
+                    .get(k)
+                    .map_or(course.finish.as_str(), |c| c.code.0.as_str()),
+                bends: before.map_or(&course.start_bends, |c| &c.bends),
+                taped: before.map_or(course.start_taped, |c| c.taped),
+                part: before.map_or(course.start_flag_part, |c| c.flag_part),
+            }
+        })
+        .collect()
+}
+
+/// Purple Pen keeps one leg per pair of controls, so a course that is not in the file yet gets the flag
+/// part of a leg it shares: that of a course of the file, else of another course of the project, else of
+/// a course only the file holds. Returns the parts it set; `file` is `None` for a new file.
+pub(crate) fn inherit_flag_parts(
+    event: &mut Event,
+    file: Option<&PpenImport>,
+    linked: bool,
+) -> Vec<Inherited> {
+    let counterpart = |course: &Course, other: &Course| {
+        (linked && other.ppen_id.is_some() && other.ppen_id == course.ppen_id)
+            || other.name == course.name
+    };
+    let in_file: Vec<bool> = event
+        .courses
+        .iter()
+        .map(|c| file.is_some_and(|f| f.courses.iter().any(|o| counterpart(c, o))))
+        .collect();
+    // The file's courses the project no longer holds, with their stops as the project names them.
+    let codes = file.map(|f| project_codes(event, f)).unwrap_or_default();
+    let only_file: Vec<Course> = file
+        .iter()
+        .flat_map(|f| &f.courses)
+        .filter(|o| !event.courses.iter().any(|c| counterpart(c, o)))
+        .map(|o| {
+            let mut o = o.clone();
+            if let CourseKind::Individual { controls } = &mut o.kind {
+                for cc in controls {
+                    if let Some(mine) = codes.get(&cc.code.0) {
+                        cc.code.0.clone_from(mine);
+                    }
+                }
+            }
+            o
+        })
+        .collect();
+
+    let mut found = Vec::new();
+    for (i, course) in event.courses.iter().enumerate() {
+        if in_file[i] {
+            continue;
+        }
+        for (k, leg) in legs(course).into_iter().enumerate() {
+            if leg.taped || leg.part.is_some() {
+                continue;
+            }
+            let same = |o: &LegRef<'_>| {
+                o.from == leg.from && o.to == leg.to && o.bends == leg.bends && !o.taped
+            };
+            let held = event
+                .courses
+                .iter()
+                .zip(&in_file)
+                .filter(|(_, held)| **held)
+                .find_map(|(c, _)| legs(c).into_iter().find(same));
+            let part = match held {
+                Some(held) => held.part,
+                None => event
+                    .courses
+                    .iter()
+                    .chain(&only_file)
+                    .flat_map(legs)
+                    .filter(same)
+                    .find_map(|o| o.part),
+            };
+            if let Some(part) = part {
+                found.push((course.name.clone(), k, part));
+            }
+        }
+    }
+    set_flag_parts(event, &found);
+    found
+}
+
+/// Puts the parts [`inherit_flag_parts`] found into the courses.
+pub(crate) fn set_flag_parts(event: &mut Event, parts: &[Inherited]) {
+    for (name, k, part) in parts {
+        let Some(course) = event.courses.iter_mut().find(|c| &c.name == name) else {
+            continue;
+        };
+        match k.checked_sub(1) {
+            None => course.start_flag_part = Some(*part),
+            Some(i) => {
+                if let CourseKind::Individual { controls } = &mut course.kind
+                    && let Some(cc) = controls.get_mut(i)
+                {
+                    cc.flag_part = Some(*part);
+                }
+            }
+        }
+    }
 }

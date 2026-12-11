@@ -56,8 +56,9 @@ pub enum SyncNote {
     NotWritten(ExportNote),
     /// A value of the Purple Pen file that the project cannot hold.
     NotTaken(ImportNote),
-    /// A project linked before it could hold the value took it over from the Purple Pen file.
-    CourseDataAdopted { course: String, field: &'static str },
+    /// What the project took over from the Purple Pen file, or could not: a project linked before it
+    /// could hold course data, or a new course on a flagged leg.
+    Adoption(ExportNote),
 }
 
 /// The merged event and what the writer must delete from the Purple Pen file.
@@ -1471,6 +1472,7 @@ mod tests {
             notes: vec![],
         };
         let ids = ExportIds {
+            flag_parts: Vec::new(),
             controls: ours
                 .controls
                 .iter()

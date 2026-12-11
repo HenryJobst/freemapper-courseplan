@@ -336,11 +336,11 @@ fn export_adopts_the_course_data_for_a_project_linked_before() {
     for (lang, note) in [
         (
             "en",
-            "note: course Short: the load is taken over from the Purple Pen file",
+            "note: course Short: taken over from the Purple Pen file into the project: load",
         ),
         (
             "de",
-            "Hinweis: Bahn Short: die Teilnehmerzahl aus der Purple-Pen-Datei übernommen",
+            "Hinweis: Bahn Short: aus der Purple-Pen-Datei ins Projekt übernommen: die Teilnehmerzahl",
         ),
     ] {
         let dir = with_course_data();
@@ -388,4 +388,43 @@ fn a_file_without_course_data_leaves_no_marker_in_the_project() {
     let export = ["export", "park.courseplan.toml", "--ppen", "park.ppen"];
     assert!(run(dir.path(), "en", &export).status.success());
     assert!(!read(&project(dir.path())).contains("ppen_course_data"));
+}
+
+#[test]
+fn export_new_onto_the_linked_file_adopts_the_course_data_too() {
+    let dir = with_course_data();
+    let init = ["init", "park.omap", "--ppen", "park.ppen"];
+    assert!(run(dir.path(), "en", &init).status.success());
+    let path = project(dir.path());
+    let old: String = read(&path)
+        .lines()
+        .filter(|l| {
+            !["ppen_course_data", "secondary_title", "load"]
+                .iter()
+                .any(|key| l.starts_with(key))
+        })
+        .map(|l| format!("{l}\n"))
+        .collect();
+    std::fs::write(&path, old).unwrap();
+    let export = [
+        "export",
+        "park.courseplan.toml",
+        "--ppen",
+        "park.ppen",
+        "--new",
+    ];
+    let out = run(dir.path(), "en", &export);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        stdout(&out).contains("note: course Short:"),
+        "{}",
+        stdout(&out)
+    );
+    let ppen = read(&dir.path().join("park.ppen"));
+    assert!(ppen.contains(r#"load="40""#), "{ppen}");
+    assert!(
+        ppen.contains("<secondary-title>Women</secondary-title>"),
+        "{ppen}"
+    );
+    assert!(read(&path).contains("ppen_course_data = true"));
 }

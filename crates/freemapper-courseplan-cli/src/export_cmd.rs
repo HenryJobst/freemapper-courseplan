@@ -335,11 +335,18 @@ pub(crate) fn export_ppen_file(
     let kind = map_kind_for_file(&doc, &file.map_path());
     let mut event = file.event.clone();
     // A project linked before it could hold course data and flag parts takes them over from its
-    // linked file, so that writing it does not delete them.
+    // linked file, so that writing it does not delete them. With `--new` the file is read for this
+    // alone, and one that cannot be read is simply replaced.
     let adopted = match &base {
-        Some(bytes) if linked => adopt_course_data(&mut event, &doc, kind, bytes).map_err(|e| {
-            ExportError::Ppen(target.to_path_buf(), Box::new(PpenExportError::Base(e)))
-        })?,
+        Some(bytes) if linked_file => {
+            adopt_course_data(&mut event, &doc, kind, bytes).map_err(|e| {
+                ExportError::Ppen(target.to_path_buf(), Box::new(PpenExportError::Base(e)))
+            })?
+        }
+        None if linked_file && target.exists() => read_course_file(target)
+            .ok()
+            .and_then(|bytes| adopt_course_data(&mut event, &doc, kind, &bytes).ok())
+            .unwrap_or_default(),
         _ => Vec::new(),
     };
     let mut exported = export_ppen_as(
@@ -373,12 +380,7 @@ pub(crate) fn export_ppen_file(
                 .map_err(|e| ExportError::IdsNotStored(target.to_path_buf(), e))?;
         }
     }
-    exported
-        .notes
-        .extend(adopted.into_iter().map(|a| ExportNote::CourseDataAdopted {
-            course: a.course,
-            field: a.field,
-        }));
+    exported.notes.extend(adopted);
     Ok(PpenReport {
         courses: exported.courses,
         notes: exported.notes,

@@ -713,7 +713,7 @@ import-ppen-note-fit-axis-against-format = the y axis in the project goes agains
 import-ppen-note-fit-other = the fit to the map reported something that has no text in this program
 import-ppen-note-map-exchange = course { $course }: map exchange { $control } became a bend of the leg
 import-ppen-note-map-exchange-at-control = course { $course }: the map exchange at control { $control } is not kept
-export-ppen-note-course-data-adopted = course { $course }: the { $field } is taken over from the Purple Pen file into the project
+export-ppen-note-course-data-adopted = course { $course }: taken over from the Purple Pen file into the project: { $field }
 import-ppen-note-course-value-dropped = course { $course }: the { $field } in the event is outside what a project can hold and is left out
 import-ppen-note-flag-part-dropped = course { $course }: the partial flagging of the leg { $from ->
     [start] from the start
@@ -792,7 +792,6 @@ sync-decisions-stored = { $count ->
 sync-stale-decision = The stored decision for { $key } no longer fits, because one of its values changed. It is ignored.
 sync-nothing-to-do = The project and { $path } already agree. Nothing to do.
 sync-dry-run = Dry run. Nothing was written.
-sync-note-course-data-adopted = course { $course }: the { $field } is taken over from the Purple Pen file into the project
 sync-note-deletion-kept = control { $control } stays in the Purple Pen file, although the project deleted it, because course { $course } still visits it
 sync-note-leg-change-dropped = the changed bends or marking of the leg { $from } to { $to } are dropped, because no course runs that leg any more
 sync-note-new-name-taken = the new object { $from } from Purple Pen is called { $to } in the project, because the project already uses { $from }

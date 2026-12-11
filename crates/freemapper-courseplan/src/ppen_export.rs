@@ -81,6 +81,7 @@ use crate::course::course_legs;
 use crate::map::{MapKind, map_kind};
 use crate::numbers::{circle_outer_radius_mm, number_box_mm};
 use crate::omap::MapDocument;
+use crate::ppen_course_data::{inherit_flag_parts, set_flag_parts};
 use crate::ppen_import::{PpenImport, PpenImportError};
 
 /// The project mapped onto a Purple Pen event, with what the mapping left out or changed.
@@ -176,6 +177,9 @@ pub struct ExportIds {
     pub controls: Vec<(ControlCode, u32)>,
     pub courses: Vec<(String, u32)>,
     pub specials: Vec<(String, u32)>,
+    /// The flag parts courses took over from a leg they share (course, leg from 0 at the start, part);
+    /// the project keeps them with the ids.
+    pub flag_parts: Vec<(String, usize, FlagPart)>,
 }
 
 /// Why a project could not be exported to a `.ppen`.
@@ -247,8 +251,11 @@ pub fn export_ppen_as(
     let map_scale = map.georef.scale_denominator;
     // Project names of starts, finishes and crossing points paired by their order, by the base file's name.
     let mut back: HashMap<String, String> = HashMap::new();
-    let (overlaid, written, mut notes) = match target.base {
+    let (overlaid, written, mut notes, inherited) = match target.base {
         None => {
+            let mut event = event.clone();
+            let inherited = inherit_flag_parts(&mut event, None, target.linked);
+            let event = &event;
             let mapped = to_raw_in(
                 event,
                 kind,
@@ -280,7 +287,7 @@ pub fn export_ppen_as(
                 courses,
                 specials,
             };
-            (overlaid, written, mapped.notes)
+            (overlaid, written, mapped.notes, inherited)
         }
         Some(bytes) => {
             let base = crate::ppen_import::read(bytes)?;
@@ -298,6 +305,9 @@ pub fn export_ppen_as(
                 back = renames.into_iter().map(|(p, b)| (b, p)).collect();
                 &renamed
             };
+            let mut event = event.clone();
+            let inherited = inherit_flag_parts(&mut event, Some(&import), target.linked);
+            let event = &event;
             let standard = base_standard(&base, bytes);
             let scaling = base.source.item_scaling.unwrap_or_default();
             let mapped = to_raw_in(event, kind, map_scale, scaling, &standard, target.linked);
@@ -318,7 +328,7 @@ pub fn export_ppen_as(
                 ids_from_base: target.linked,
             };
             let written = write_ppen_patch(bytes, &overlaid.event, &options)?;
-            (overlaid, written, notes)
+            (overlaid, written, notes, inherited)
         }
     };
 
@@ -333,8 +343,21 @@ pub fn export_ppen_as(
         });
     }
     notes.extend(written.kept.iter().cloned().map(ExportNote::Kept));
+    let mut noted = HashSet::new();
+    notes.extend(
+        inherited
+            .iter()
+            .filter(|(course, _, _)| noted.insert(course.clone()))
+            .map(|(course, _, _)| ExportNote::CourseDataAdopted {
+                course: course.clone(),
+                field: "partial flagging",
+            }),
+    );
 
-    let mut ids = ExportIds::default();
+    let mut ids = ExportIds {
+        flag_parts: inherited,
+        ..ExportIds::default()
+    };
     for (origin, id) in overlaid.controls.iter().zip(&written.ids.controls) {
         match origin {
             overlay::Origin::Control(code) => ids.controls.push((code.clone(), *id)),
@@ -387,8 +410,10 @@ pub fn export_ppen_as(
     })
 }
 
-/// Puts the Purple Pen ids the export assigned into `event`; returns how many objects had none before.
+/// Puts the Purple Pen ids the export assigned into `event`, and the flag parts its courses took over;
+/// returns how many objects had no id before.
 pub fn store_ids(event: &mut Event, ids: &ExportIds) -> usize {
+    set_flag_parts(event, &ids.flag_parts);
     let mut new = 0;
     let mut put = |slot: Option<u32>, id: u32| -> Option<u32> {
         new += usize::from(slot.is_none());

@@ -851,13 +851,7 @@ impl Localize for SyncNote {
                 t("sync-note-not-written", &[("note", v(note.localize(lang)))])
             }
             SyncNote::NotTaken(note) => note.localize(lang),
-            SyncNote::CourseDataAdopted { course, field } => t(
-                "sync-note-course-data-adopted",
-                &[
-                    ("course", v(course)),
-                    ("field", v(word(lang, "word-import-field", field))),
-                ],
-            ),
+            SyncNote::Adoption(note) => note.localize(lang),
         }
     }
 }
@@ -2733,10 +2727,10 @@ mod tests {
         // A note that was not written carries the text of the export note inside its own.
         let wrapped = SyncNote::NotWritten(ExportNote::CodeNotStored { code: s("CODE88") });
         speaks(&wrapped, &["CODE88"]);
-        let adopted = SyncNote::CourseDataAdopted {
+        let adopted = SyncNote::Adoption(ExportNote::CourseDataAdopted {
             course: s("KURS7"),
             field: "load",
-        };
+        });
         speaks(&adopted, &["KURS7"]);
         // The reason of an ignored base copy is a German phrase, not the English key.
         for why in ["missing", "other link", "hash"] {

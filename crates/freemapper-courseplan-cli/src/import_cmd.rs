@@ -177,14 +177,11 @@ fn bring_in(
     event.controls = import.controls;
     event.specials = import.specials;
     event.courses = import.courses;
-    // The project holds the file's course data now. An upload has no link and leaves what the marker
-    // says about the linked file, unless it brings course data itself.
-    let holds = holds_course_data(&event.courses);
+    // The marker describes the linked file: a new link starts from this one. An upload has no link
+    // and says nothing about the linked file.
     if link.is_some() {
+        event.sources.ppen_course_data = holds_course_data(&event.courses);
         event.sources.ppen = link;
-        event.sources.ppen_course_data = holds;
-    } else {
-        event.sources.ppen_course_data |= holds;
     }
     Ok(report)
 }
@@ -299,4 +296,41 @@ pub(crate) fn import(
     let report = import_ppen_file(project, ppen, replace).map_err(|e| failure(lang, e))?;
     print_report(lang, &report, ppen);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The Lübeck fixture project linked to its Purple Pen file, with the marker as given, then an
+    /// upload of that file with a load on its course.
+    fn marker_after_upload(marker: bool) -> bool {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures");
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("luebeck-sprint.courseplan.toml");
+        let fixture = root.join("luebeck-sprint");
+        std::fs::copy(fixture.join("luebeck-sprint.courseplan.toml"), &project).unwrap();
+        let mut file = ProjectFile::load(&project).unwrap();
+        file.event.sources.map = root.join("maps/luebeck.omap").canonicalize().unwrap();
+        file.event.sources.ppen = Some("linked.ppen".into());
+        file.event.sources.ppen_course_data = marker;
+        file.save().unwrap();
+        let ppen = std::fs::read_to_string(fixture.join("luebeck-sprint.ppen")).unwrap();
+        let upload = ppen.replacen("<options ", r#"<options load="40" "#, 1);
+        assert_ne!(upload, ppen);
+        import_ppen_bytes(&project, upload.as_bytes(), true)
+            .map_err(|_| "the upload failed")
+            .unwrap();
+        ProjectFile::load(&project)
+            .unwrap()
+            .event
+            .sources
+            .ppen_course_data
+    }
+
+    #[test]
+    fn an_upload_leaves_the_marker_of_the_linked_file_alone() {
+        assert!(!marker_after_upload(false));
+        assert!(marker_after_upload(true));
+    }
 }
