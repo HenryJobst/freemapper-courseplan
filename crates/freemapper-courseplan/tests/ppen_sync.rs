@@ -15,8 +15,8 @@ use freemapper_courseplan::sync::base::{BaseState, base_state, fnv1a64};
 use freemapper_courseplan::sync::decide::Take;
 use freemapper_courseplan::sync::{SyncError, SyncInput, SyncPlan, sync_ppen};
 use freemapper_courseplan_model::{
-    CircleGap, ControlCode, CourseControl, CourseKind, Event, LegGap, MapPoint, ProjectFile, Side,
-    SyncState,
+    CircleGap, ControlCode, Course, CourseControl, CourseKind, Event, FlagKind, FlagPart, LegGap,
+    MapPoint, ProjectFile, Side, SyncState,
 };
 use std::path::{Path, PathBuf};
 
@@ -237,7 +237,7 @@ fn renamed_course_is_a_change_not_delete_plus_add() {
 fn team_course_is_reported_not_written() {
     use freemapper_courseplan::ppen_export::ExportNote;
     use freemapper_courseplan::sync::apply::SyncNote;
-    use freemapper_courseplan_model::{ControlCode, Course, CourseControl};
+    use freemapper_courseplan_model::{ControlCode, CourseControl};
     let s = setup();
     let mut ours = s.project.clone();
     let cc = |c: &str| CourseControl {
@@ -1956,4 +1956,305 @@ fn sync_takes_a_special_moved_in_purple_pen_after_a_local_rotation_elsewhere() {
     {
         assert!((a.x - b.x).abs() < 2e-3 && (a.y - b.y).abs() < 2e-3);
     }
+}
+// ---- course data and leg flagging ----
+
+/// The Lübeck project changed by `edit`, exported as the common base.
+fn setup_with(edit: impl FnOnce(&mut Event)) -> Setup {
+    let mut s = setup();
+    let mut project = s.project.clone();
+    edit(&mut project);
+    for c in &mut project.controls {
+        c.ppen_id = None;
+    }
+    for c in &mut project.courses {
+        c.ppen_id = None;
+    }
+    let exported = export_ppen_as(
+        &project,
+        &s.map,
+        s.kind,
+        Target {
+            base: None,
+            linked: true,
+            map_path: "../maps/luebeck.omap".to_owned(),
+            lang: "en",
+            delete: Deletions::default(),
+        },
+    )
+    .unwrap();
+    store_ids(&mut project, &exported.ids);
+    s.project = project;
+    s.base = exported.text;
+    s
+}
+
+fn course_a(e: &mut Event) -> &mut Course {
+    e.courses.iter_mut().find(|c| c.name == "A").unwrap()
+}
+
+/// A bend `d` mm beside the control `code`.
+fn beside(e: &Event, code: &str, d: f64) -> MapPoint {
+    let at = &e.controls.iter().find(|c| c.code.0 == code).unwrap().map_mm;
+    MapPoint {
+        x: at.x + d,
+        y: at.y + d,
+    }
+}
+
+fn part(kind: FlagKind, bend: u16) -> Option<FlagPart> {
+    Some(FlagPart { kind, bend })
+}
+
+/// Course A with two bends on the leg from the start and two on the leg from its second control, each
+/// with a part flagged.
+fn flagged_setup() -> Setup {
+    setup_with(|e| {
+        let start = vec![beside(e, "31", 3.0), beside(e, "31", 6.0)];
+        let second = vec![beside(e, "32", 3.0), beside(e, "32", 6.0)];
+        let a = course_a(e);
+        a.start_bends = start;
+        a.start_flag_part = part(FlagKind::Beginning, 1);
+        let cc = &mut controls_of(e, "A")[1];
+        cc.bends = second;
+        cc.flag_part = part(FlagKind::End, 0);
+    })
+}
+
+fn code_of(e: &mut Event, k: usize) -> String {
+    controls_of(e, "A")[k].code.0.clone()
+}
+
+#[test]
+fn sync_takes_first_number_changed_in_purple_pen() {
+    let s = setup();
+    let theirs = purple_pen_saves(&s.base, |e| course_a(e).first_control_number = 5, false);
+    let (mut project, ppen, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    assert_eq!(course_a(&mut project).first_control_number, 5);
+    assert!(report.conflicts.is_empty());
+    assert!(ppen.is_none());
+}
+
+#[test]
+fn sync_keeps_load_changed_here() {
+    let s = setup();
+    let theirs = purple_pen_saves(&s.base, |_| {}, false);
+    let mut ours = s.project.clone();
+    course_a(&mut ours).load = Some(40);
+    let (mut project, ppen, _, _) = ready(s.run(&ours, &theirs, &[]));
+    assert_eq!(course_a(&mut project).load, Some(40));
+    assert!(ppen.unwrap().contains(r#"load="40""#));
+}
+
+#[test]
+fn sync_reports_a_conflict_when_both_changed_the_length_override() {
+    let s = setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| course_a(e).length_override_m = Some(4200.0),
+        false,
+    );
+    let mut ours = s.project.clone();
+    course_a(&mut ours).length_override_m = Some(4100.5);
+    let report = match s.run(&ours, &theirs, &[]).unwrap() {
+        SyncPlan::Conflicts(report) => report,
+        SyncPlan::Ready { .. } => panic!("no conflict"),
+    };
+    assert_eq!(report.conflicts.len(), 1, "{:?}", report.conflicts);
+    let c = &report.conflicts[0];
+    assert_eq!(c.key, "course/A/length_override");
+    assert_eq!(
+        (c.base.as_str(), c.ours.as_str(), c.theirs.as_str()),
+        ("none", "4100.50 m", "4200.00 m")
+    );
+    for (side, want) in [(Side::Theirs, 4200.0), (Side::Ours, 4100.5)] {
+        let (mut project, _, _, _) = ready(s.run(&ours, &theirs, &[Take::All(side)]));
+        assert_eq!(course_a(&mut project).length_override_m, Some(want));
+    }
+}
+
+#[test]
+fn sync_takes_hide_flag_set_in_purple_pen() {
+    let s = setup();
+    let theirs = purple_pen_saves(&s.base, |e| course_a(e).hide_from_reports = true, false);
+    let (mut project, _, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    assert!(course_a(&mut project).hide_from_reports);
+    assert!(report.conflicts.is_empty());
+}
+
+#[test]
+fn sync_takes_secondary_title_removed_in_purple_pen() {
+    let s = setup_with(|e| course_a(e).secondary_title = Some("Women|Long".to_owned()));
+    let theirs = purple_pen_saves(&s.base, |e| course_a(e).secondary_title = None, false);
+    assert!(!theirs.contains("secondary-title"), "{theirs}");
+    let (mut project, _, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    assert_eq!(course_a(&mut project).secondary_title, None);
+    assert!(report.conflicts.is_empty());
+}
+
+#[test]
+fn sync_takes_flag_part_added_in_purple_pen() {
+    let s = setup_with(|e| {
+        let bends = vec![beside(e, "32", 3.0)];
+        controls_of(e, "A")[1].bends = bends;
+    });
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| controls_of(e, "A")[1].flag_part = part(FlagKind::Middle, 0),
+        false,
+    );
+    let (mut project, ppen, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    assert_eq!(
+        controls_of(&mut project, "A")[1].flag_part,
+        part(FlagKind::Middle, 0)
+    );
+    assert!(report.conflicts.is_empty());
+    assert!(ppen.is_none());
+}
+
+#[test]
+fn sync_keeps_flag_part_changed_here() {
+    let s = flagged_setup();
+    let theirs = purple_pen_saves(&s.base, |_| {}, false);
+    let mut ours = s.project.clone();
+    controls_of(&mut ours, "A")[1].flag_part = part(FlagKind::Beginning, 1);
+    let (mut project, ppen, _, _) = ready(s.run(&ours, &theirs, &[]));
+    assert_eq!(
+        controls_of(&mut project, "A")[1].flag_part,
+        part(FlagKind::Beginning, 1)
+    );
+    assert!(ppen.unwrap().contains("beginning-part"));
+}
+
+#[test]
+fn sync_reports_a_conflict_when_both_changed_the_flagging_of_a_leg() {
+    let s = flagged_setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| controls_of(e, "A")[1].flag_part = part(FlagKind::Middle, 1),
+        false,
+    );
+    let mut ours = s.project.clone();
+    controls_of(&mut ours, "A")[1].flag_part = part(FlagKind::Beginning, 1);
+    let report = match s.run(&ours, &theirs, &[]).unwrap() {
+        SyncPlan::Conflicts(report) => report,
+        SyncPlan::Ready { .. } => panic!("no conflict"),
+    };
+    assert_eq!(report.conflicts.len(), 1, "{:?}", report.conflicts);
+    let c = &report.conflicts[0];
+    assert!(c.key.starts_with("leg/32-"), "{}", c.key);
+    assert!(c.base.ends_with(", flagged end at bend 1"), "{}", c.base);
+    assert!(
+        c.ours.ends_with(", flagged beginning at bend 2"),
+        "{}",
+        c.ours
+    );
+    assert!(
+        c.theirs.ends_with(", flagged middle at bend 2"),
+        "{}",
+        c.theirs
+    );
+    let (mut project, _, _, _) = ready(s.run(&ours, &theirs, &[Take::All(Side::Theirs)]));
+    assert_eq!(
+        controls_of(&mut project, "A")[1].flag_part,
+        part(FlagKind::Middle, 1)
+    );
+}
+
+#[test]
+fn sync_of_unchanged_course_data_is_a_no_op() {
+    let mut s = flagged_setup();
+    let a = course_a(&mut s.project);
+    a.secondary_title = Some("Women".to_owned());
+    a.length_override_m = Some(4100.5);
+    a.load = Some(12);
+    a.hide_from_reports = true;
+    a.first_control_number = 7;
+    let s = setup_with(|e| *e = s.project.clone());
+    let (project, ppen, _, report) = ready(s.run(&s.project, &s.base, &[]));
+    assert!(ppen.is_none());
+    assert!(report.changes.is_empty(), "{:?}", report.changes);
+    assert_eq!(project.courses, s.project.courses);
+}
+
+#[test]
+fn sync_drops_the_start_flag_part_with_the_start_bends_when_the_first_control_changes() {
+    let mut s = flagged_setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            let a = course_a(e);
+            a.start_bends.clear();
+            a.start_flag_part = None;
+            controls_of(e, "A").remove(0);
+        },
+        false,
+    );
+    let second = code_of(&mut s.project, 1);
+    let (mut project, _, _, _) = ready(s.run(&s.project, &theirs, &[]));
+    assert_eq!(code_of(&mut project, 0), second);
+    let a = course_a(&mut project);
+    assert!(a.start_bends.is_empty());
+    assert_eq!(a.start_flag_part, None);
+}
+
+#[test]
+fn sync_takes_a_leg_taped_in_purple_pen_without_the_old_part() {
+    let s = flagged_setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            let a = course_a(e);
+            a.start_taped = true;
+            a.start_flag_part = None;
+            let cc = &mut controls_of(e, "A")[1];
+            cc.taped = true;
+            cc.flag_part = None;
+        },
+        false,
+    );
+    let (mut project, _, _, _) = ready(s.run(&s.project, &theirs, &[]));
+    let a = course_a(&mut project);
+    assert_eq!((a.start_taped, a.start_flag_part), (true, None));
+    let cc = &controls_of(&mut project, "A")[1];
+    assert_eq!((cc.taped, cc.flag_part), (true, None));
+}
+
+#[test]
+fn sync_takes_bends_removed_in_purple_pen_with_their_part() {
+    let s = flagged_setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            let cc = &mut controls_of(e, "A")[1];
+            cc.bends.clear();
+            cc.flag_part = None;
+        },
+        false,
+    );
+    let (mut project, _, _, _) = ready(s.run(&s.project, &theirs, &[]));
+    let cc = &controls_of(&mut project, "A")[1];
+    assert!(cc.bends.is_empty());
+    assert_eq!(cc.flag_part, None);
+}
+
+#[test]
+fn sync_keeps_the_flag_part_of_an_unchanged_leg_when_purple_pen_changes_the_stops() {
+    let s = flagged_setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            let controls = controls_of(e, "A");
+            let last = controls.len() - 1;
+            controls.remove(last);
+        },
+        false,
+    );
+    let (mut project, _, _, _) = ready(s.run(&s.project, &theirs, &[]));
+    let before = course_a(&mut s.project.clone()).start_flag_part;
+    assert_eq!(course_a(&mut project).start_flag_part, before);
+    assert_eq!(
+        controls_of(&mut project, "A")[1].flag_part,
+        part(FlagKind::End, 0)
+    );
 }

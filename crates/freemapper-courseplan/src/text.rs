@@ -848,10 +848,12 @@ impl Localize for SyncNote {
 }
 
 /// The words of a rendered sync value that a front end translates.
-const SYNC_WORDS: [&str; 7] = [
+const SYNC_WORDS: [&str; 9] = [
     "deleted",
     "none",
     "empty",
+    "yes",
+    "no",
     "control",
     "crossing point",
     "start",
@@ -864,13 +866,13 @@ pub fn is_sync_word(raw: &str) -> bool {
 }
 
 /// A value of a sync conflict or change as the user reads it. The values are rendered in English; the
-/// whole-value words (`deleted`, the control kinds, `none`, `empty`) are translated, in a value of several
+/// whole-value words (`deleted`, the control kinds, `none`, `empty`, `yes`, `no`) are translated, in a value of several
 /// parts (`35; control; empty`) each part, any other value (positions, stop lists) is language-neutral and
 /// stays.
 pub fn sync_value(lang: &Lang, raw: &str) -> String {
     raw.split("; ")
         .map(|part| {
-            let prefix = if matches!(part, "deleted" | "none" | "empty") {
+            let prefix = if matches!(part, "deleted" | "none" | "empty" | "yes" | "no") {
                 "word-sync-value"
             } else {
                 "word-sync-kind"
@@ -1609,6 +1611,8 @@ mod tests {
         // A name that reads like a word is quoted by the renderer and stays.
         assert_eq!(sync_value(&de, "\"none\""), "\"none\"");
         assert_eq!(sync_value(&de, "crossing point"), "Querungsstelle");
+        assert_eq!(sync_value(&de, "yes"), "ja");
+        assert_eq!(sync_value(&de, "no"), "nein");
         assert_eq!(sync_value(&de, "-1.200, 12.400 mm"), "-1.200, 12.400 mm");
         let en = Lang::english();
         assert_eq!(sync_value(&en, "finish"), "finish");
@@ -1833,7 +1837,7 @@ mod tests {
         for why in ["missing", "other-link", "hash"] {
             ids.insert(format!("word-sync-why-{why}"));
         }
-        for value in ["deleted", "none", "empty"] {
+        for value in ["deleted", "none", "empty", "yes", "no"] {
             ids.insert(format!("word-sync-value-{value}"));
         }
         for kind in [
