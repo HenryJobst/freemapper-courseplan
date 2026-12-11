@@ -66,12 +66,12 @@ fn plain() -> tempfile::TempDir {
     setup(|s| s)
 }
 
-/// The park event with a secondary title on its course, which the import leaves out and notes.
+/// The park event with a secondary title of five lines on its course, which the import leaves out and notes.
 fn with_note() -> tempfile::TempDir {
     setup(|s| {
         s.replace(
             "<name>Short</name>",
-            "<name>Short</name><secondary-title>Second</secondary-title>",
+            "<name>Short</name><secondary-title>a|b|c|d|e</secondary-title>",
         )
     })
 }
@@ -121,7 +121,7 @@ fn notes_come_in_the_language_of_the_user() {
         &["init", "park.omap", "--ppen", "park.ppen"],
     );
     assert!(
-        stdout(&out).contains("note: course Short: the secondary title \"Second\" is not kept"),
+        stdout(&out).contains("note: course Short: the secondary title in the event is outside"),
         "{}",
         stdout(&out)
     );
@@ -137,7 +137,7 @@ fn notes_come_in_the_language_of_the_user() {
         "{shown}"
     );
     assert!(
-        shown.contains("Hinweis: Bahn Short: der zweite Titel „Second“ wird nicht übernommen"),
+        shown.contains("Hinweis: Bahn Short: der Zweittitel im Event liegt außerhalb"),
         "{shown}"
     );
 }

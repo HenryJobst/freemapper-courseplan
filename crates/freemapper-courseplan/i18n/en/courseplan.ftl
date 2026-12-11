@@ -713,7 +713,11 @@ import-ppen-note-fit-axis-against-format = the y axis in the project goes agains
 import-ppen-note-fit-other = the fit to the map reported something that has no text in this program
 import-ppen-note-map-exchange = course { $course }: map exchange { $control } became a bend of the leg
 import-ppen-note-map-exchange-at-control = course { $course }: the map exchange at control { $control } is not kept
-import-ppen-note-secondary-title = course { $course }: the secondary title "{ $title }" is not kept
+import-ppen-note-course-value-dropped = course { $course }: the { $field } in the event is outside what a project can hold and is left out
+import-ppen-note-flag-part-dropped = course { $course }: the partial flagging of the leg { $from ->
+    [start] from the start
+   *[control] after control { $control }
+} is left out, because its point is no bend of that leg or the leg was joined across a map exchange
 import-ppen-note-map-issue-as-start = map issue point { $id } was imported as a start
 import-ppen-note-special-without-course = a special object of kind { $kind } applies only to courses that were left out and is left out too
 import-ppen-note-course-renamed = course "{ $from }" is called "{ $to }" in the project; course names are unique and have no white space at the ends
@@ -730,6 +734,10 @@ word-import-why-no-start = it does not begin at a start
 word-import-why-no-finish = it does not end at a finish
 word-import-why-start-or-finish-inside-the-course = a start or finish lies inside the course
 word-import-why-no-name = it has no name
+word-import-field-secondary-title = secondary title
+word-import-field-length = course length
+word-import-field-load = load
+word-import-field-first-control-number = first control number
 word-import-special-out-of-bounds = out-of-bounds area
 word-import-special-dangerous-area = dangerous area
 word-import-special-forbidden-route = forbidden route

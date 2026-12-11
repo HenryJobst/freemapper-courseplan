@@ -12,7 +12,8 @@ use freemapper_courseplan::map::map_kind;
 use freemapper_courseplan::omap::read::read_map_file;
 use freemapper_courseplan::ppen_import::{ImportNote, PpenImport, PpenImportError, import_ppen};
 use freemapper_courseplan_model::{
-    ControlKind, Course, CourseControl, CourseKind, NumberPlacement, SpecialObject,
+    ControlKind, Course, CourseControl, CourseKind, FlagKind, FlagPart, NumberPlacement,
+    SpecialObject,
 };
 
 fn import(name: &str) -> PpenImport {
@@ -281,4 +282,38 @@ fn specials_fixture_imports_four_kinds_and_reports_the_other_two() {
     assert!(unknown.iter().any(|w| w.contains("registration-mark")));
     assert!(unknown.iter().any(|w| w.contains("temporary-construction")));
     assert_eq!(got.notes.len(), 2, "{:?}", got.notes);
+}
+
+#[test]
+fn course_data_fixture_imports_every_value() {
+    let got = import("course-data.ppen");
+    valid_event(&got);
+    let long = course(&got, "Long");
+    assert_eq!(long.secondary_title.as_deref(), Some("Damen|Lang"));
+    assert_eq!(long.length_override_m, Some(3200.0));
+    assert_eq!(long.load, Some(120));
+    assert!(long.hide_from_reports);
+    assert_eq!(long.first_control_number, 5);
+    let part = |kind, bend| Some(FlagPart { kind, bend });
+    assert_eq!(long.start_flag_part, part(FlagKind::Beginning, 0));
+    assert_eq!(long.start_bends.len(), 1);
+    assert!((long.start_bends[0].x - 25.0).abs() < 1e-6);
+    assert!((long.start_bends[0].y + 12.0).abs() < 1e-6);
+    let ccs = course_controls(long);
+    assert_eq!(ccs[0].flag_part, part(FlagKind::End, 0));
+    assert!(ccs[1].taped && ccs[1].flag_part.is_none());
+    assert_eq!(ccs[2].flag_part, part(FlagKind::Middle, 0));
+}
+
+#[test]
+fn course_data_fixture_notes_are_empty_apart_from_unrelated_ones() {
+    let got = import("course-data.ppen");
+    // The file's course Short ends at a control, which no project course can.
+    assert_eq!(
+        got.notes,
+        vec![ImportNote::Skipped {
+            course: "Short".to_owned(),
+            why: "no finish",
+        }]
+    );
 }

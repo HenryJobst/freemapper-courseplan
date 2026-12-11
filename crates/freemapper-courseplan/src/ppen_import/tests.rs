@@ -2,8 +2,8 @@
 
 use freemapper_course::{FitError, Special};
 use freemapper_courseplan_model::{
-    CircleGap, Control, ControlDescription, ControlKind, Course, CourseControl, CourseKind, LegGap,
-    MapPoint, NumberPlacement, SpecialObject,
+    CircleGap, Control, ControlDescription, ControlKind, Course, CourseControl, CourseKind,
+    FlagKind, FlagPart, LegGap, MapPoint, NumberPlacement, SpecialObject,
 };
 
 use super::*;
@@ -383,7 +383,26 @@ fn unmapped_2004_symbol_is_only_noted_not_kept() {
 }
 
 #[test]
-fn climb_print_scale_and_secondary_title() {
+fn secondary_title_is_imported_without_a_note() {
+    let got = import_course_data(
+        r#"<secondary-title>Men|Women</secondary-title><options print-scale="5000" climb="35.4" />"#,
+    );
+    let a = course_named(&got, "A");
+    assert_eq!(a.climb_m, Some(35));
+    assert_eq!(a.planned_print_scale, Some(5000));
+    assert_eq!(a.secondary_title.as_deref(), Some("Men|Women"));
+    assert_eq!(got.notes, vec![]);
+}
+
+#[test]
+fn length_override_is_imported() {
+    let got = import_course_data(r#"<options course-length="2100.25" />"#);
+    assert_eq!(course_named(&got, "A").length_override_m, Some(2100.25));
+    assert_eq!(got.notes, vec![]);
+}
+
+#[test]
+fn load_hide_and_first_number_are_imported() {
     let body = format!(
         "{}{}",
         controls(&[]),
@@ -392,20 +411,241 @@ fn climb_print_scale_and_secondary_title() {
             "A",
             1,
             &[1, 3, 4, 2],
-            r#"<secondary-title>Men|Women</secondary-title><options print-scale="5000" climb="35.4" course-length="2100" />"#,
+            r#"<options load="0" hide-from-reports="true" />"#,
             &[]
+        )
+        .replace(
+            r#"<first course-control="1" />"#,
+            r#"<first course-control="1" control-number="7" />"#
         )
     );
     let got = import(&body);
     let a = course_named(&got, "A");
-    assert_eq!(a.climb_m, Some(35));
-    assert_eq!(a.planned_print_scale, Some(5000));
+    assert_eq!(
+        (a.load, a.hide_from_reports, a.first_control_number),
+        (Some(0), true, 7)
+    );
+    assert_eq!(got.notes, vec![]);
+}
+
+#[test]
+fn course_without_course_data_gets_the_defaults() {
+    let got = import_course_data("");
+    let a = course_named(&got, "A");
+    assert_eq!(a.secondary_title, None);
+    assert_eq!(a.length_override_m, None);
+    assert_eq!(a.load, None);
+    assert!(!a.hide_from_reports);
+    assert_eq!(a.first_control_number, 1);
+    assert_eq!(a.start_flag_part, None);
+    assert!(course_controls(a).iter().all(|c| c.flag_part.is_none()));
+}
+
+#[test]
+fn first_number_over_limit_is_dropped_with_a_note() {
+    let body = format!("{}{}", controls(&[]), plain_course()).replace(
+        r#"<first course-control="1" />"#,
+        r#"<first course-control="1" control-number="10000" />"#,
+    );
+    let got = import(&body);
+    assert_eq!(course_named(&got, "A").first_control_number, 1);
+    assert_eq!(got.notes, vec![value_dropped("first control number")]);
+}
+
+#[test]
+fn length_over_limit_is_dropped_with_a_note() {
+    let got = import_course_data(r#"<options course-length="1000000" load="100001" />"#);
+    let a = course_named(&got, "A");
+    assert_eq!((a.length_override_m, a.load), (None, None));
     assert_eq!(
         got.notes,
-        vec![ImportNote::SecondaryTitle {
-            course: "A".to_owned(),
-            title: "Men|Women".to_owned(),
-        }]
+        vec![value_dropped("length"), value_dropped("load")]
+    );
+}
+
+#[test]
+fn secondary_title_over_limit_is_dropped_with_a_note() {
+    let got = import_course_data("<secondary-title>a|b|c|d|e</secondary-title>");
+    assert_eq!(course_named(&got, "A").secondary_title, None);
+    assert_eq!(got.notes, vec![value_dropped("secondary title")]);
+}
+
+fn flag_leg(id: u32, from: u32, to: u32, flagging: &str, bends: &[(f64, f64)]) -> String {
+    let bends: String = bends
+        .iter()
+        .map(|(x, y)| format!(r#"<location x="{x}" y="{y}" />"#))
+        .collect();
+    format!(
+        r#"  <leg id="{id}" start-control="{from}" end-control="{to}">{flagging}<bends>{bends}</bends></leg>
+"#
+    )
+}
+
+#[test]
+fn beginning_end_and_middle_parts_are_imported_as_bend_indexes() {
+    let legs = [
+        flag_leg(
+            1,
+            1,
+            3,
+            r#"<flagging kind="beginning-part" x="20" y="15" />"#,
+            &[(20.0, 15.0)],
+        ),
+        flag_leg(
+            2,
+            3,
+            4,
+            r#"<flagging kind="end-part" x="50" y="45" />"#,
+            &[(40.0, 35.0), (50.0, 45.0)],
+        ),
+        flag_leg(
+            3,
+            4,
+            2,
+            r#"<flagging kind="map-issue-middle" x="80" y="20" />"#,
+            &[(80.0, 20.0)],
+        ),
+    ]
+    .concat();
+    let got = import(&format!("{}{}{legs}", controls(&[]), plain_course()));
+    let a = course_named(&got, "A");
+    let part = |kind, bend| Some(FlagPart { kind, bend });
+    assert_eq!(a.start_flag_part, part(FlagKind::Beginning, 0));
+    assert!(!a.start_taped);
+    let ccs = course_controls(a);
+    assert_eq!(ccs[0].flag_part, part(FlagKind::End, 1));
+    assert_eq!(ccs[1].flag_part, part(FlagKind::Middle, 0));
+    assert!(ccs.iter().all(|c| !c.taped));
+    assert_eq!(got.notes, vec![]);
+}
+
+#[test]
+fn flag_part_whose_point_is_no_bend_is_dropped_with_a_note() {
+    let legs = [
+        flag_leg(
+            1,
+            1,
+            3,
+            r#"<flagging kind="beginning-part" x="21" y="15" />"#,
+            &[(20.0, 15.0)],
+        ),
+        flag_leg(
+            2,
+            3,
+            4,
+            r#"<flagging kind="end-part" x="1" y="1" />"#,
+            &[(40.0, 35.0)],
+        ),
+    ]
+    .concat();
+    let got = import(&format!("{}{}{legs}", controls(&[]), plain_course()));
+    let a = course_named(&got, "A");
+    assert_eq!(a.start_flag_part, None);
+    assert!(course_controls(a).iter().all(|c| c.flag_part.is_none()));
+    assert_eq!(
+        got.notes,
+        vec![
+            ImportNote::FlagPartDropped {
+                course: "A".to_owned(),
+                control: None,
+            },
+            ImportNote::FlagPartDropped {
+                course: "A".to_owned(),
+                control: Some("31".to_owned()),
+            },
+        ]
+    );
+}
+
+/// Course A runs from control 3 through the map exchange 5 to control 4.
+fn across_an_exchange(into: &str, out: &str) -> PpenImport {
+    let body = format!(
+        r#"{}  <control id="5" kind="map-exchange"><location x="45" y="45" /></control>
+{}{}{}"#,
+        controls(&[]),
+        course(1, "A", 1, &[1, 3, 5, 4, 2], "", &[]),
+        flag_leg(1, 3, 5, into, &[(35.0, 40.0)]),
+        flag_leg(2, 5, 4, out, &[(50.0, 55.0)]),
+    );
+    import(&body)
+}
+
+#[test]
+fn flag_part_on_a_leg_merged_across_a_map_exchange_is_dropped_with_a_note() {
+    // Purple Pen tapes the leg into a map exchange as a whole, so only the leg out can hold a part.
+    let got = across_an_exchange("", r#"<flagging kind="end-part" x="50" y="55" />"#);
+    let ccs = course_controls(course_named(&got, "A"));
+    assert!(
+        ccs.iter().all(|c| c.flag_part.is_none() && !c.taped),
+        "{ccs:?}"
+    );
+    assert_eq!(
+        got.notes,
+        vec![
+            ImportNote::MapExchange {
+                course: "A".to_owned(),
+                control: "XCHG1".to_owned(),
+            },
+            ImportNote::FlagPartDropped {
+                course: "A".to_owned(),
+                control: Some("31".to_owned()),
+            },
+        ]
+    );
+}
+
+#[test]
+fn all_across_a_map_exchange_still_merges_as_taped() {
+    let all = r#"<flagging kind="all" />"#;
+    let got = across_an_exchange(all, all);
+    let ccs = course_controls(course_named(&got, "A"));
+    assert!(ccs[0].taped);
+    assert_eq!(ccs[0].flag_part, None);
+    assert_eq!(got.notes.len(), 1);
+}
+
+/// Course A over the controls 31 and 32, `inner` between its name and its first control or after.
+fn import_course_data(inner: &str) -> PpenImport {
+    import(&format!(
+        "{}{}",
+        controls(&[]),
+        course(1, "A", 1, &[1, 3, 4, 2], inner, &[])
+    ))
+}
+
+fn value_dropped(field: &'static str) -> ImportNote {
+    ImportNote::CourseValueDropped {
+        course: "A".to_owned(),
+        field,
+    }
+}
+
+#[test]
+fn number_offsets_are_read_with_the_width_of_the_printed_number() {
+    let at = [(3, r#"<number-location x="5" y="0" />"#)];
+    let body = format!(
+        "{}{}",
+        controls(&[]),
+        course(
+            1,
+            "A",
+            1,
+            &[1, 3, 4, 2],
+            r#"<options print-scale="4000" />"#,
+            &at
+        )
+    );
+    let one = import(&body);
+    let two = import(&body.replace(
+        r#"<first course-control="1" />"#,
+        r#"<first course-control="1" control-number="10" />"#,
+    ));
+    let gap = |i: &PpenImport| control(i, "31").number.as_ref().unwrap().gap_mm;
+    assert!(
+        gap(&two) < gap(&one),
+        "a wider box at the same centre is closer to the circle: {} and {}",
+        gap(&two),
+        gap(&one)
     );
 }
 

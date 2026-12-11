@@ -652,9 +652,27 @@ impl Localize for ImportNote {
                 "import-ppen-note-map-exchange-at-control",
                 &[("course", v(course)), ("control", v(control))],
             ),
-            ImportNote::SecondaryTitle { course, title } => t(
-                "import-ppen-note-secondary-title",
-                &[("course", v(course)), ("title", v(title))],
+            ImportNote::CourseValueDropped { course, field } => t(
+                "import-ppen-note-course-value-dropped",
+                &[
+                    ("course", v(course)),
+                    ("field", v(word(lang, "word-import-field", field))),
+                ],
+            ),
+            ImportNote::FlagPartDropped { course, control } => t(
+                "import-ppen-note-flag-part-dropped",
+                &[
+                    ("course", v(course)),
+                    (
+                        "from",
+                        v(if control.is_some() {
+                            "control"
+                        } else {
+                            "start"
+                        }),
+                    ),
+                    ("control", v(control.as_deref().unwrap_or_default())),
+                ],
             ),
             ImportNote::MapIssueAsStart { id } => {
                 t("import-ppen-note-map-issue-as-start", &[("id", v(id))])
@@ -1374,6 +1392,8 @@ mod tests {
             "page",
             "platform",
             "needed",
+            "field",
+            "from",
             "after",
             "current",
             "text",
@@ -1629,6 +1649,7 @@ mod tests {
             "word-special",
             "word-score-problem",
             "word-import-why",
+            "word-import-field",
             "word-import-special",
             "word-export-why",
             "word-sync-why",
@@ -1805,6 +1826,9 @@ mod tests {
             "white-out",
         ] {
             ids.insert(format!("word-import-special-{kind}"));
+        }
+        for field in ["secondary-title", "length", "load", "first-control-number"] {
+            ids.insert(format!("word-import-field-{field}"));
         }
         for why in ["missing", "other-link", "hash"] {
             ids.insert(format!("word-sync-why-{why}"));
@@ -2438,11 +2462,25 @@ mod tests {
                 vec!["KURS7", "CTL44"],
             ),
             (
-                ImportNote::SecondaryTitle {
+                ImportNote::CourseValueDropped {
                     course: s("KURS7"),
-                    title: s("TITEL2"),
+                    field: "load",
                 },
-                vec!["KURS7", "TITEL2"],
+                vec!["KURS7"],
+            ),
+            (
+                ImportNote::FlagPartDropped {
+                    course: s("KURS7"),
+                    control: None,
+                },
+                vec!["KURS7"],
+            ),
+            (
+                ImportNote::FlagPartDropped {
+                    course: s("KURS7"),
+                    control: Some(s("XCHG1")),
+                },
+                vec!["KURS7", "XCHG1"],
             ),
             (ImportNote::MapIssueAsStart { id: s("MI12") }, vec!["MI12"]),
             (ImportNote::SpecialWithoutCourse { kind: "water" }, vec![]),

@@ -1555,12 +1555,12 @@ fn import_ppen_takes_over_the_event_and_returns_counts_and_notes() {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/ppen/lincoln-park.ppen"),
     )
     .unwrap();
-    // A secondary title is left out and noted.
+    // A secondary title of five lines is left out and noted.
     std::fs::write(
         &ppen,
         fixture.replace(
             "<name>Short</name>",
-            "<name>Short</name><secondary-title>Second</secondary-title>",
+            "<name>Short</name><secondary-title>a|b|c|d|e</secondary-title>",
         ),
     )
     .unwrap();

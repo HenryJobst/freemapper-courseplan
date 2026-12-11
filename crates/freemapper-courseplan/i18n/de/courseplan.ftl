@@ -707,7 +707,11 @@ import-ppen-note-fit-axis-against-format = die y-Achse im Projekt widerspricht d
 import-ppen-note-fit-other = die Anpassung an die Karte meldet etwas, wofür dieses Programm keinen Text hat
 import-ppen-note-map-exchange = Bahn { $course }: der Kartenwechsel { $control } wurde zu einem Knickpunkt der Strecke
 import-ppen-note-map-exchange-at-control = Bahn { $course }: der Kartenwechsel am Posten { $control } wird nicht übernommen
-import-ppen-note-secondary-title = Bahn { $course }: der zweite Titel „{ $title }“ wird nicht übernommen
+import-ppen-note-course-value-dropped = Bahn { $course }: { $field } im Event liegt außerhalb dessen, was ein Projekt aufnimmt, und entfällt
+import-ppen-note-flag-part-dropped = Bahn { $course }: die Teilabflaggung der Strecke { $from ->
+    [start] ab dem Start
+   *[control] nach Posten { $control }
+} entfällt, weil ihr Punkt kein Knickpunkt dieser Strecke ist oder die Strecke über einen Kartenwechsel zusammengesetzt wurde
 import-ppen-note-map-issue-as-start = Kartenausgabe { $id } wurde als Start übernommen
 import-ppen-note-special-without-course = ein Sonderobjekt der Art { $kind } gilt nur für ausgelassene Bahnen und entfällt auch
 import-ppen-note-course-renamed = Bahn „{ $from }“ heißt im Projekt „{ $to }“; Bahnnamen sind eindeutig und haben keine Leerzeichen an den Enden
@@ -724,6 +728,10 @@ word-import-why-no-start = sie beginnt nicht an einem Start
 word-import-why-no-finish = sie endet nicht an einem Ziel
 word-import-why-start-or-finish-inside-the-course = ein Start oder Ziel liegt mitten in der Bahn
 word-import-why-no-name = sie hat keinen Namen
+word-import-field-secondary-title = der Zweittitel
+word-import-field-length = die Längenangabe
+word-import-field-load = die Teilnehmerzahl
+word-import-field-first-control-number = die erste Postennummer
 word-import-special-out-of-bounds = Sperrgebiet
 word-import-special-dangerous-area = Gefahrenbereich
 word-import-special-forbidden-route = verbotene Route
