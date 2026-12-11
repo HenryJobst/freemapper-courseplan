@@ -6,6 +6,8 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-11
+
 ### Added
 
 - Course data: secondary title, length override (replaces the measured length), load, "hide from reports" and first control number. You set them in the editor's "Course data" section, with `course set` (`--secondary-title`, `--length`, `--load`, `--hide-from-reports`, `--first-number` and their counterparts; now also with `--json`) or with the MCP tool `set_course_details`. `check` and `score` keep using the measured length. A score course takes no length override and no first control number (ADR 0111).

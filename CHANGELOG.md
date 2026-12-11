@@ -6,6 +6,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+## [0.21.0] - 2026-12-11
+
 ### Hinzugefügt
 
 - Bahndaten: Zweittitel, Längenangabe (ersetzt die gemessene Länge), Teilnehmerzahl, „Auswertung ausblenden“ und erste Postennummer. Du setzt sie im Editor im Abschnitt „Bahndaten“, mit `course set` (`--secondary-title`, `--length`, `--load`, `--hide-from-reports`, `--first-number` und die Gegenschalter; neu mit `--json`) oder mit dem MCP-Werkzeug `set_course_details`. `check` und `score` rechnen weiter mit der gemessenen Länge. Eine Score-Bahn nimmt keine Längenangabe und keine erste Postennummer (ADR 0111).
