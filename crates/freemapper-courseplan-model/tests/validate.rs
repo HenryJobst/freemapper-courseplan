@@ -740,7 +740,7 @@ fn load_zero_is_valid_and_over_limit_is_refused() {
 
 #[test]
 fn length_override_zero_nan_infinite_and_over_limit_are_refused() {
-    for m in [0.0, 0.99, f64::NAN, f64::INFINITY, -5.0, 200_000.5] {
+    for m in [0.0, 0.94, f64::NAN, f64::INFINITY, -5.0, 200_000.5] {
         assert_eq!(
             check_length_override(m),
             Err(CourseDataError::LengthOutOfRange),

@@ -669,8 +669,9 @@ pub fn normalise_secondary_title(text: &str) -> Result<Option<String>, CourseDat
 
 /// A length override rounded to 0.1 m.
 pub fn check_length_override(m: f64) -> Result<f64, CourseDataError> {
-    if LENGTH_OVERRIDE_M.contains(&m) {
-        Ok((m * 10.0).round() / 10.0)
+    let rounded = (m * 10.0).round() / 10.0;
+    if LENGTH_OVERRIDE_M.contains(&rounded) {
+        Ok(rounded)
     } else {
         Err(CourseDataError::LengthOutOfRange)
     }
@@ -1663,5 +1664,14 @@ controls = [
             start_flag_part: None,
         };
         assert_eq!(got, want);
+    }
+
+    #[test]
+    fn length_override_is_rounded_before_the_range_is_checked() {
+        assert_eq!(check_length_override(200_000.04), Ok(200_000.0));
+        assert_eq!(check_length_override(0.96), Ok(1.0));
+        assert!(check_length_override(200_000.06).is_err());
+        assert!(check_length_override(0.94).is_err());
+        assert!(check_length_override(f64::NAN).is_err());
     }
 }
