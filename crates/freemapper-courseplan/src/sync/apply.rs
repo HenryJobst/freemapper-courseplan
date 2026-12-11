@@ -873,6 +873,32 @@ fn winner(o: &FieldOutcome, take: bool) -> Option<&FieldValue> {
 }
 
 impl Ctx<'_> {
+    /// Takes the renames of controls and courses over, all of each kind at once.
+    fn take_renames(&mut self, outcomes: &[FieldOutcome], take: &[bool]) {
+        let mut code_renames = Vec::new();
+        let mut course_renames = Vec::new();
+        for (o, &t) in outcomes.iter().zip(take) {
+            if !t {
+                continue;
+            }
+            match (o.key, &o.theirs) {
+                (FieldKey::Control(id, ControlField::Code), Some(FieldValue::Code(to)))
+                    if self.ctl[id].as_ref().is_some_and(|c| c != to) =>
+                {
+                    code_renames.push((id, to.clone()));
+                }
+                (FieldKey::Course(id, CourseField::Name), Some(FieldValue::Name(to)))
+                    if self.co[id].as_ref().is_some_and(|c| c != to) =>
+                {
+                    course_renames.push((id, to.clone()));
+                }
+                _ => {}
+            }
+        }
+        self.rename_controls(&code_renames);
+        self.rename_courses(&course_renames);
+    }
+
     /// Adds the courses new in Purple Pen, or put back by a conflict, whose side was taken.
     fn add_taken_courses(&mut self, outcomes: &[FieldOutcome], take: &[bool]) {
         let (v, m) = (self.v, self.m);
@@ -913,29 +939,7 @@ pub fn apply(
         })
         .collect();
 
-    // Renames first, all at once.
-    let mut code_renames = Vec::new();
-    let mut course_renames = Vec::new();
-    for (o, &t) in outcomes.iter().zip(&take) {
-        if !t {
-            continue;
-        }
-        match (o.key, &o.theirs) {
-            (FieldKey::Control(id, ControlField::Code), Some(FieldValue::Code(to)))
-                if cx.ctl[id].as_ref().is_some_and(|c| c != to) =>
-            {
-                code_renames.push((id, to.clone()));
-            }
-            (FieldKey::Course(id, CourseField::Name), Some(FieldValue::Name(to)))
-                if cx.co[id].as_ref().is_some_and(|c| c != to) =>
-            {
-                course_renames.push((id, to.clone()));
-            }
-            _ => {}
-        }
-    }
-    cx.rename_controls(&code_renames);
-    cx.rename_courses(&course_renames);
+    cx.take_renames(outcomes, &take);
     cx.index_names();
 
     // Objects new in Purple Pen, or put back by a conflict: controls and special objects, then courses.
