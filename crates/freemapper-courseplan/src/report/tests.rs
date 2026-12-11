@@ -209,9 +209,7 @@ fn load_counts_a_course_once_and_marks_missing_load() {
             ("31", "32", 2, 30, 1),
             ("31", "F1", 1, 5, 0),
             ("32", "31", 2, 35, 0),
-            ("32", "50", 1, 0, 1),
-            ("32", "F1", 1, 30, 0),
-            ("50", "F1", 1, 0, 1),
+            ("32", "F1", 2, 30, 1),
             ("S1", "31", 2, 30, 1),
             ("S1", "32", 1, 5, 0),
         ]
@@ -266,5 +264,56 @@ fn empty_event_gives_empty_reports() {
             controls: vec![],
             legs: vec![]
         }
+    );
+}
+
+#[test]
+fn crossing_point_does_not_split_a_leg() {
+    // 50 and 51 are crossing points: right after the start, twice in a row between 31 and 32, and
+    // before the finish. Course B runs 31 -> 32 directly.
+    let mut a = course("A", &["50", "31", "50", "51", "32", "51"]);
+    a.load = Some(30);
+    let mut b = course("B", &["31", "32"]);
+    b.load = Some(5);
+    let mut e = sample(vec![a, b]);
+    let mut second = e.controls[3].clone();
+    second.code = code("51");
+    second.map_mm.x = 75.0;
+    e.controls.push(second);
+
+    // A in map mm: S1 -> 50 -> 31 (50 + 75), 31 -> 50 -> 51 -> 32 (75 + 25 + 50),
+    // 32 -> 51 -> F1 (50 + 25), times 4.
+    let got = leg_lengths(&e, SCALE);
+    let legs: Vec<(&str, &str, f64)> = got[0]
+        .legs
+        .iter()
+        .map(|l| (l.from.as_str(), l.to.as_str(), l.length_m))
+        .collect();
+    assert_eq!(
+        legs,
+        [
+            ("S1", "31", 500.0),
+            ("31", "32", 600.0),
+            ("32", "F1", 300.0)
+        ]
+    );
+    assert_eq!(got[0].min_m, Some(300.0));
+    assert_eq!(got[0].max_m, Some(600.0));
+    assert_eq!(got[0].mean_m, Some(1400.0 / 3.0));
+
+    let load = load_report(&e);
+    let legs: Vec<(&str, &str, &[String], u32)> = load
+        .legs
+        .iter()
+        .map(|l| (l.from.as_str(), l.to.as_str(), &l.courses[..], l.load))
+        .collect();
+    let both = ["A", "B"].map(str::to_owned);
+    assert_eq!(
+        legs,
+        [
+            ("31", "32", &both[..], 35),
+            ("32", "F1", &both[..], 35),
+            ("S1", "31", &both[..], 35),
+        ]
     );
 }

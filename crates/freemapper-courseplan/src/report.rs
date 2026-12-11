@@ -51,7 +51,7 @@ pub struct CrossRow {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CourseLegRows {
     pub course: String,
-    /// In running order, start and finish legs included.
+    /// In running order, start and finish legs included; a crossing point does not end a leg.
     pub legs: Vec<LegRow>,
     pub min_m: Option<f64>,
     pub max_m: Option<f64>,
@@ -139,9 +139,27 @@ fn numbered_codes(event: &Event) -> Vec<&ControlCode> {
     codes
 }
 
-/// The legs of the course; `None` for a score course and for a course that cannot be built.
+/// The legs of the course; `None` for a score course and for a course that cannot be built. Unlike
+/// [`course_legs`], a crossing point does not end a leg: it is a compulsory passage inside the leg
+/// from the start or a control to the next control or the finish.
 fn legs_of(event: &Event, course: &Course) -> Option<Vec<LegGeometry>> {
-    course_legs(event, course).ok()
+    let crossing = crossing_points(event);
+    let mut legs: Vec<LegGeometry> = Vec::new();
+    // Whether the last leg so far stops at a crossing point and so goes on.
+    let mut open = false;
+    for leg in course_legs(event, course).ok()? {
+        let ends_at_crossing = crossing.iter().any(|code| code.0 == leg.to);
+        match legs.last_mut() {
+            Some(last) if open => {
+                last.to = leg.to;
+                last.length_mm += leg.length_mm;
+                last.points.extend(leg.points.into_iter().skip(1));
+            }
+            _ => legs.push(leg),
+        }
+        open = ends_at_crossing;
+    }
+    Some(legs)
 }
 
 /// One row per listed course, in the order of the event.
