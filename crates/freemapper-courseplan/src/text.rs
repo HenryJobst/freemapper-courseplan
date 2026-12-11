@@ -806,6 +806,20 @@ impl Localize for ExportNote {
                     ("field", v(word(lang, "word-import-field", field))),
                 ],
             ),
+            ExportNote::DescriptionAdopted { control, field } => t(
+                "export-ppen-note-description-adopted",
+                &[
+                    ("control", v(control)),
+                    ("field", v(word(lang, "word-import-field", field))),
+                ],
+            ),
+            ExportNote::DescriptionRemoved { control, field } => t(
+                "export-ppen-note-description-removed",
+                &[
+                    ("control", v(control)),
+                    ("field", v(word(lang, "word-import-field", field))),
+                ],
+            ),
             ExportNote::LegGapsDropped { course, from, to } => t(
                 "export-ppen-note-leg-gaps-dropped",
                 &[("course", v(course)), ("from", v(from)), ("to", v(to))],
@@ -2726,6 +2740,20 @@ mod tests {
                     field: "load",
                 },
                 vec!["KURS7"],
+            ),
+            (
+                ExportNote::DescriptionAdopted {
+                    control: s("XCHG1"),
+                    field: "column text",
+                },
+                vec!["XCHG1"],
+            ),
+            (
+                ExportNote::DescriptionRemoved {
+                    control: s("XCHG1"),
+                    field: "description",
+                },
+                vec!["XCHG1"],
             ),
             (
                 ExportNote::LegGapsDropped {

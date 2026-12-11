@@ -19,8 +19,9 @@ use freemapper_courseplan::ppen_export::{
 };
 use freemapper_courseplan::ppen_import::import_ppen;
 use freemapper_courseplan_model::{
-    CircleGap, Control, ControlCode, ControlKind, Course, CourseControl, CourseKind, Event,
-    FlagKind, FlagPart, LegGap, MapPoint, NumberPlacement, ProjectFile, SpecialObject,
+    CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course, CourseControl,
+    CourseKind, Event, FlagKind, FlagPart, LegGap, MapPoint, NumberPlacement, ProjectFile,
+    SpecialObject,
 };
 
 fn target(base: Option<&[u8]>, linked: bool) -> Target<'_> {
@@ -1859,7 +1860,9 @@ fn adoption_keeps_what_the_project_holds_itself() {
 
 #[test]
 fn a_file_without_course_data_writes_no_marker() {
+    // The finish keeps its default symbol 14.3, which every file has: it is no course data.
     let file = without_gap_elements(&String::from_utf8(bytes("lincoln-park.ppen")).unwrap());
+    assert!(file.contains(r#"<description box="all" iof-2004-ref="14.3" />"#));
     let map = frame_map(file.as_bytes());
     let mut event = valid_event(&import_ppen(file.as_bytes(), &map).unwrap());
     let file = file.into_bytes();
@@ -2102,4 +2105,118 @@ fn a_file_that_is_not_linked_claims_nothing_for_the_project() {
             out.notes
         );
     }
+}
+
+/// Lincoln Park without gaps and without the description of its finish, with `edit` written into it.
+/// Returns the file, the map and what the file imports as.
+fn described_file(edit: impl FnOnce(&mut Event)) -> (Vec<u8>, MapDocument, Event) {
+    let plain = without_gap_elements(&String::from_utf8(bytes("lincoln-park.ppen")).unwrap())
+        .replace(
+            "    <description box=\"all\" iof-2004-ref=\"14.3\" />\n",
+            "",
+        );
+    let map = frame_map(plain.as_bytes());
+    let mut event = valid_event(&import_ppen(plain.as_bytes(), &map).unwrap());
+    edit(&mut event);
+    let out = export(&event, &map, plain.as_bytes(), true);
+    let event = valid_event(&import_ppen(out.text.as_bytes(), &map).unwrap());
+    (out.text.into_bytes(), map, event)
+}
+
+fn control_mut<'a>(event: &'a mut Event, code: &str) -> &'a mut Control {
+    event
+        .controls
+        .iter_mut()
+        .find(|c| c.code.0 == code)
+        .unwrap()
+}
+
+/// The description of the start (`"STA1"`) or finish (`"FIN1"`).
+fn special_description<'a>(event: &'a mut Event, id: &str) -> &'a mut ControlDescription {
+    let found = event.specials.iter_mut().find(|s| s.id() == id).unwrap();
+    found.description_mut().unwrap()
+}
+
+fn all_descriptions(event: &mut Event) {
+    control_mut(event, "31").description.f_text = Some("5x5|3".to_owned());
+    control_mut(event, "32").description.f_text = Some("2.0".to_owned());
+    special_description(event, "STA1").d = Some("1.10".to_owned());
+    special_description(event, "FIN1").c = Some("16.1".to_owned());
+}
+
+/// The project as 0.18 left it: no text of column F, no description of a start or finish.
+fn without_descriptions(event: &mut Event) {
+    event.sources.ppen_course_data = false;
+    event
+        .controls
+        .iter_mut()
+        .for_each(|c| c.description.f_text = None);
+    for s in &mut event.specials {
+        if let Some(d) = s.description_mut() {
+            *d = ControlDescription::default();
+        }
+    }
+}
+
+fn adopted(control: &str, field: &'static str) -> ExportNote {
+    ExportNote::DescriptionAdopted {
+        control: control.to_owned(),
+        field,
+    }
+}
+
+#[test]
+fn a_project_linked_before_descriptions_gets_them_back_and_a_later_removal_is_written() {
+    let (file, map, original) = described_file(all_descriptions);
+    let mut event = original.clone();
+    without_descriptions(&mut event);
+    let notes = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    assert_eq!(
+        notes,
+        [
+            adopted("31", "column text"),
+            adopted("32", "column text"),
+            adopted("STA1", "description"),
+            adopted("FIN1", "description"),
+        ]
+    );
+    assert_eq!(event.controls, original.controls);
+    assert_eq!(event.specials, original.specials);
+    // Descriptions alone set the marker.
+    assert!(event.sources.ppen_course_data);
+    let out = export(&event, &map, &file, true);
+    assert_eq!(out.text.as_bytes(), file.as_slice());
+
+    control_mut(&mut event, "31").description.f_text = None;
+    assert!(
+        adopt_course_data(&mut event, &map, map_kind(&map), &file)
+            .unwrap()
+            .is_empty()
+    );
+    let out = export(&event, &map, &file, true);
+    assert!(!out.text.contains("5x5|3"), "{}", out.text);
+    assert!(out.text.contains("2.0"), "{}", out.text);
+}
+
+#[test]
+fn a_project_that_holds_a_description_of_its_own_keeps_its_own_and_names_what_goes() {
+    let (file, map, mut event) = described_file(all_descriptions);
+    without_descriptions(&mut event);
+    // As `control describe 31 --f-text 1x1` on an old project.
+    control_mut(&mut event, "31").description.f_text = Some("1x1".to_owned());
+    let notes = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    let removed = |control: &str, field| ExportNote::DescriptionRemoved {
+        control: control.to_owned(),
+        field,
+    };
+    assert_eq!(
+        notes,
+        [
+            removed("32", "column text"),
+            removed("STA1", "description"),
+            removed("FIN1", "description"),
+        ]
+    );
+    assert_eq!(control_mut(&mut event, "32").description.f_text, None);
+    assert!(special_description(&mut event, "STA1").is_empty());
 }

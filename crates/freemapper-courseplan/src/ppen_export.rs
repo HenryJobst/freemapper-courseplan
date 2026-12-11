@@ -153,6 +153,18 @@ pub enum ExportNote {
     },
     /// A project linked before it could hold the value took it over from the base file.
     CourseDataAdopted { course: String, field: &'static str },
+    /// A project linked before it could hold the text of column F of a control, or the description of a
+    /// start or finish, took it over from the base file. `control` is the code or the id.
+    DescriptionAdopted {
+        control: String,
+        field: &'static str,
+    },
+    /// A project that holds such descriptions of its own lacks this one of the base file, so it is
+    /// removed.
+    DescriptionRemoved {
+        control: String,
+        field: &'static str,
+    },
     /// The base file's gaps of a leg could not be taken over, because the project's bends differ.
     LegGapsDropped {
         course: String,

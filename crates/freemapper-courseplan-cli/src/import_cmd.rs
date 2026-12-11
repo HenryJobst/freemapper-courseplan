@@ -180,7 +180,8 @@ fn bring_in(
     // The marker describes the linked file: a new link starts from this one. An upload has no link
     // and says nothing about the linked file.
     if link.is_some() {
-        event.sources.ppen_course_data = holds_course_data(&event.courses);
+        event.sources.ppen_course_data =
+            holds_course_data(&event.controls, &event.specials, &event.courses);
         event.sources.ppen = link;
     }
     Ok(report)

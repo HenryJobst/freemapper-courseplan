@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Course data, partial flagging and gaps of a project linked to a `.ppen` before it could hold them.
+//! Course data, partial flagging, gaps and descriptions of a project linked to a `.ppen` before it could
+//! hold them.
 //!
 //! Such a project has the defaults where the file has values, and writing it would delete them. The
 //! marker `sources.ppen_course_data` says that the project holds what the linked file has, so a default
@@ -10,11 +11,15 @@
 //! Gaps in circles and legs are older than the marker: a version that had them left none. So a project
 //! without the marker that holds any gap keeps its own, removals included, and a note names the file's
 //! gaps it does not have; one that holds none takes the file's.
+//!
+//! The text of column F and the descriptions of starts and finishes are older than the marker too, and
+//! follow the same rule, apart from the gaps: a project that holds any of them keeps its own.
 
 use std::collections::{HashMap, HashSet};
 
 use freemapper_courseplan_model::{
-    CircleGap, Course, CourseControl, CourseKind, Event, FlagPart, MapPoint, NumberPlacement,
+    CircleGap, Control, ControlDescription, ControlKind, Course, CourseControl, CourseKind, Event,
+    FlagPart, MapPoint, NumberPlacement, SpecialObject,
 };
 
 use crate::map::MapKind;
@@ -22,9 +27,15 @@ use crate::omap::MapDocument;
 use crate::ppen_export::ExportNote;
 use crate::ppen_import::{PpenImport, PpenImportError, Widths, import_ppen_as, import_with};
 
-/// Whether an individual course holds course data other than the defaults, a flag part or a gap.
-pub fn holds_course_data(courses: &[Course]) -> bool {
-    holds_gaps(courses)
+/// Whether there is a text of column F, a description of a start or finish, or an individual course
+/// with course data other than the defaults, a flag part or a gap.
+pub fn holds_course_data(
+    controls: &[Control],
+    specials: &[SpecialObject],
+    courses: &[Course],
+) -> bool {
+    holds_descriptions(controls, specials)
+        || holds_gaps(courses)
         || courses.iter().any(|c| {
             let CourseKind::Individual { controls } = &c.kind else {
                 return false;
@@ -73,15 +84,36 @@ fn holds_gaps(courses: &[Course]) -> bool {
     })
 }
 
+/// The description of a start or finish, if it says anything: Purple Pen needs a symbol for every finish
+/// and the writer gives one without a description the default 14.3 (IOF 16.3), which every file therefore
+/// has and no project can lose.
+fn described(special: &SpecialObject) -> Option<&ControlDescription> {
+    let default_finish = ControlDescription {
+        c: Some("16.3".to_owned()),
+        ..ControlDescription::default()
+    };
+    let finish = matches!(special, SpecialObject::Finish { .. });
+    special
+        .description()
+        .filter(|d| !d.is_empty() && !(finish && **d == default_finish))
+}
+
+/// Whether a control has a text of column F, or a start or finish a description.
+fn holds_descriptions(controls: &[Control], specials: &[SpecialObject]) -> bool {
+    controls.iter().any(|c| c.description.f_text.is_some())
+        || specials.iter().any(|s| described(s).is_some())
+}
+
 /// [`adopt_course_data`] with the file as this version reads it (`file`) and with the number widths of a
 /// version before first control numbers (`old`).
 fn adopt(event: &mut Event, file: &PpenImport, old: &PpenImport) -> Vec<ExportNote> {
-    if !holds_course_data(&file.courses) {
+    if !holds_course_data(&file.controls, &file.specials, &file.courses) {
         return Vec::new();
     }
     event.sources.ppen_course_data = true;
-    // Evaluated before anything is taken over: see the module on gaps.
+    // Evaluated before anything is taken over: see the module on gaps and descriptions.
     let take_gaps = !holds_gaps(&event.courses);
+    let take_descriptions = !holds_descriptions(&event.controls, &event.specials);
     let codes = project_codes(event, file);
     let mut out = Vec::new();
     // Courses that took over a first number, by project and file index.
@@ -106,7 +138,97 @@ fn adopt(event: &mut Event, file: &PpenImport, old: &PpenImport) -> Vec<ExportNo
         }
     }
     keep_placements(event, file, old, &codes, &renumbered);
+    adopt_descriptions(event, file, &codes, take_descriptions, &mut out);
     out
+}
+
+/// With `take`, gives the project the file's texts of column F and descriptions of starts and finishes;
+/// otherwise names those of the file it lacks.
+fn adopt_descriptions(
+    event: &mut Event,
+    file: &PpenImport,
+    codes: &HashMap<String, String>,
+    take: bool,
+    out: &mut Vec<ExportNote>,
+) {
+    let mut note = |control: &str, field| {
+        let control = control.to_owned();
+        out.push(if take {
+            ExportNote::DescriptionAdopted { control, field }
+        } else {
+            ExportNote::DescriptionRemoved { control, field }
+        });
+    };
+    for theirs in &file.controls {
+        let Some(text) = &theirs.description.f_text else {
+            continue;
+        };
+        let code = codes.get(&theirs.code.0).unwrap_or(&theirs.code.0);
+        // A crossing point takes no text.
+        let Some(mine) = event
+            .controls
+            .iter_mut()
+            .find(|c| &c.code.0 == code && c.kind == ControlKind::Control)
+        else {
+            continue;
+        };
+        if mine.description.f_text.is_none() {
+            if take {
+                mine.description.f_text = Some(text.clone());
+            }
+            note(&mine.code.0, "column text");
+        }
+    }
+    for theirs in &file.specials {
+        let Some(description) = described(theirs) else {
+            continue;
+        };
+        // By Purple Pen id, else by the special object's id, and a start only with a start.
+        let kind = std::mem::discriminant(theirs);
+        let same_kind = |s: &&SpecialObject| std::mem::discriminant(*s) == kind;
+        let found = event
+            .specials
+            .iter()
+            .filter(same_kind)
+            .position(|s| s.ppen_id().is_some() && s.ppen_id() == theirs.ppen_id())
+            .or_else(|| {
+                event
+                    .specials
+                    .iter()
+                    .filter(same_kind)
+                    .position(|s| s.id() == theirs.id())
+            });
+        let Some(mine) = found.and_then(|i| {
+            event
+                .specials
+                .iter_mut()
+                .filter(|s| std::mem::discriminant(&**s) == kind)
+                .nth(i)
+        }) else {
+            continue;
+        };
+        let id = mine.id().to_owned();
+        let Some(own) = mine.description_mut() else {
+            continue;
+        };
+        if lacks_column(own, description) {
+            if take {
+                own.clone_from(description);
+            }
+            note(&id, "description");
+        }
+    }
+}
+
+/// Whether `file` fills a column, or has a text, where `own` has none.
+fn lacks_column(own: &ControlDescription, file: &ControlDescription) -> bool {
+    let columns = |d: &ControlDescription| {
+        [&d.c, &d.d, &d.e, &d.f, &d.g, &d.h, &d.f_text].map(Option::is_some)
+    };
+    columns(own)
+        .into_iter()
+        .zip(columns(file))
+        .any(|(mine, theirs)| theirs && !mine)
 }
 
 /// The file's names of the controls, as the project's.

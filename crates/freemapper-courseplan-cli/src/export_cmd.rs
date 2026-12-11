@@ -344,11 +344,13 @@ pub(crate) fn export_ppen_file(
                 ExportError::Ppen(target.to_path_buf(), Box::new(PpenExportError::Base(e)))
             })?
         }
-        None if linked_file && target.exists() => read_course_file(target)
-            .ok()
-            .filter(|bytes| import_ppen_as(bytes, &doc, kind).is_ok())
-            .and_then(|bytes| adopt_course_data(&mut event, &doc, kind, &bytes).ok())
-            .unwrap_or_else(|| vec![ExportNote::LinkedFileNotRead]),
+        None if linked_file && target.exists() && !event.sources.ppen_course_data => {
+            read_course_file(target)
+                .ok()
+                .filter(|bytes| import_ppen_as(bytes, &doc, kind).is_ok())
+                .and_then(|bytes| adopt_course_data(&mut event, &doc, kind, &bytes).ok())
+                .unwrap_or_else(|| vec![ExportNote::LinkedFileNotRead])
+        }
         _ => Vec::new(),
     };
     let mut exported = export_ppen_as(
@@ -369,7 +371,7 @@ pub(crate) fn export_ppen_file(
     let linked_now = linked && !linked_file;
     if linked {
         // The marker is set once the linked file has course data. A new link starts from this file.
-        let holds = holds_course_data(&event.courses);
+        let holds = holds_course_data(&event.controls, &event.specials, &event.courses);
         event.sources.ppen_course_data = holds || (!linked_now && event.sources.ppen_course_data);
         ids_stored = store_ids(&mut event, &exported.ids);
         if linked_now {

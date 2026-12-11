@@ -469,3 +469,26 @@ fn export_new_says_when_the_linked_file_cannot_be_read() {
         stdout(&out)
     );
 }
+
+#[test]
+fn export_new_reads_nothing_when_the_project_has_the_marker() {
+    let dir = with_course_data();
+    let init = ["init", "park.omap", "--ppen", "park.ppen"];
+    assert!(run(dir.path(), "en", &init).status.success());
+    assert!(read(&project(dir.path())).contains("ppen_course_data = true"));
+    std::fs::write(dir.path().join("park.ppen"), "<course-scribe-event>").unwrap();
+    let export = [
+        "export",
+        "park.courseplan.toml",
+        "--ppen",
+        "park.ppen",
+        "--new",
+    ];
+    let out = run(dir.path(), "en", &export);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        !stdout(&out).contains("could not be read"),
+        "{}",
+        stdout(&out)
+    );
+}

@@ -2586,3 +2586,67 @@ fn sync_names_the_file_gaps_it_removes_for_an_old_project_with_a_gap_of_its_own(
         report.notes
     );
 }
+
+/// A file with a text of column F on control 32 and a description of the start, and the project as
+/// 0.18 left it.
+fn linked_before_descriptions() -> (Setup, Event) {
+    let s = setup_with(|e| {
+        control(e, "31").description.f_text = Some("2.0".to_owned());
+        control(e, "32").description.f_text = Some("5x5|3".to_owned());
+        let start = e.specials.iter_mut().find(|s| s.id() == "S1").unwrap();
+        start.description_mut().unwrap().d = Some("1.10".to_owned());
+    });
+    let mut old = s.project.clone();
+    old.sources.ppen_course_data = false;
+    old.controls
+        .iter_mut()
+        .for_each(|c| c.description.f_text = None);
+    for special in &mut old.specials {
+        if let Some(d) = special.description_mut() {
+            *d = Default::default();
+        }
+    }
+    (s, old)
+}
+
+#[test]
+fn sync_adopts_the_descriptions_for_a_project_linked_before_them() {
+    let (s, old) = linked_before_descriptions();
+    for base in [Some(s.base.as_bytes()), None] {
+        let plan = sync_ppen(SyncInput {
+            project: &old,
+            base,
+            theirs: s.base.as_bytes(),
+            map: &s.map,
+            kind: s.kind,
+            take: &[],
+            base_note: None,
+        });
+        let (project, ppen, _, report) = ready(plan);
+        assert!(ppen.is_none(), "{:?}", report.changes);
+        assert_eq!(project.controls, s.project.controls);
+        assert_eq!(project.specials, s.project.specials);
+        assert!(project.sources.ppen_course_data);
+        let adopted = report
+            .notes
+            .iter()
+            .filter(|n| matches!(n, SyncNote::Adoption(ExportNote::DescriptionAdopted { .. })));
+        assert_eq!(adopted.count(), 3, "{:?}", report.notes);
+    }
+}
+
+#[test]
+fn sync_names_the_file_descriptions_it_removes_for_an_old_project_with_one_of_its_own() {
+    let (s, mut old) = linked_before_descriptions();
+    control(&mut old, "31").description.f_text = Some("1x1".to_owned());
+    let removed = |report: &freemapper_courseplan::sync::SyncReport| {
+        report
+            .notes
+            .iter()
+            .filter(|n| matches!(n, SyncNote::Adoption(ExportNote::DescriptionRemoved { .. })))
+            .count()
+    };
+    let (_, ppen, _, report) = ready(s.run(&old, &s.base, &[]));
+    assert!(!ppen.unwrap().contains("5x5|3"));
+    assert_eq!(removed(&report), 2, "{:?}", report.notes);
+}

@@ -457,7 +457,9 @@ pub fn sync_ppen(input: SyncInput<'_>) -> Result<SyncPlan, SyncError> {
                 base.is_some()
                     || !matches!(
                         n,
-                        ExportNote::CircleGapsRemoved { .. } | ExportNote::LegGapsRemoved { .. }
+                        ExportNote::CircleGapsRemoved { .. }
+                            | ExportNote::LegGapsRemoved { .. }
+                            | ExportNote::DescriptionRemoved { .. }
                     )
             })
             .map(SyncNote::Adoption),
@@ -599,8 +601,10 @@ pub fn sync_ppen(input: SyncInput<'_>) -> Result<SyncPlan, SyncError> {
             .map(SyncNote::Adoption),
     );
     // The marker is set once the linked file has course data, and stays.
+    let seen = &v.theirs;
     event.sources.ppen_course_data |=
-        holds_course_data(&v.theirs.courses) || holds_course_data(&event.courses);
+        holds_course_data(&seen.controls, &seen.specials, &seen.courses)
+            || holds_course_data(&event.controls, &event.specials, &event.courses);
 
     // Verify: the result reads back, and the merged project and the written file agree.
     let read_back = import_ppen_as(written.text.as_bytes(), map, kind)
