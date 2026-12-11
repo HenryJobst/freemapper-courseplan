@@ -8,9 +8,10 @@
 
 use freemapper_courseplan_model::{
     AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
-    Course, CourseControl, CourseKind, Event, FindingKey, GapError, LegGap, LegRef, MapPoint,
-    ModelError, NumberPlacement, SpecialObject, normalise_circle_gaps, normalise_leg_gaps,
-    validate,
+    Course, CourseControl, CourseDataError, CourseKind, Event, FindingKey, FlagPart, Flagging,
+    GapError, LegGap, LegRef, MapPoint, ModelError, NumberPlacement, SpecialObject,
+    check_first_control_number, check_length_override, check_load, normalise_circle_gaps,
+    normalise_leg_gaps, normalise_secondary_title, validate,
 };
 
 mod score;
@@ -183,6 +184,27 @@ pub enum EditError {
     /// A crossing point has no control circle, so no circle gaps.
     #[error("{code} is a crossing point and has no circle gaps")]
     NoCircleGaps { code: String },
+    /// A value of the course data is out of its limits.
+    #[error("course {course}: invalid course data: {reason}")]
+    BadCourseData {
+        course: String,
+        reason: CourseDataError,
+    },
+    /// The partial flagging names a bend that the leg does not have. `bend` is the index into the
+    /// bends, from 0, as in [`FlagPart`]; the message counts from 1.
+    #[error(
+        "course {course}: the flagging names bend {}, but the number of bends on the leg is {bends}",
+        bend + 1
+    )]
+    FlagBendOutOfRange {
+        course: String,
+        bend: usize,
+        bends: usize,
+    },
+    /// A score course shows codes and is measured by `score length`, so it takes neither a length
+    /// override nor a first control number.
+    #[error("course {course} is a score course; it takes no {what}")]
+    NotForScoreCourse { course: String, what: &'static str },
     /// The rule profile or an overlay cannot be loaded.
     #[error(transparent)]
     Rules(#[from] RulesError),
@@ -222,8 +244,8 @@ pub enum LegStart {
     After(usize),
 }
 
-/// A leg whose bends and taped flag an edit removed, because the leg now runs to another stop
-/// (ruling R12).
+/// A leg whose bends, flagging (whole or partial) or gaps an edit removed, because the leg now
+/// runs to another stop (ruling R12).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClearedLeg {
     pub course: String,
@@ -305,7 +327,7 @@ fn remap_accepted_legs(
     lost
 }
 
-/// After a change of an individual course's sequence: clears the bends and taped flag of every
+/// After a change of an individual course's sequence: clears the bends, flagging and gaps of every
 /// leg whose next stop changed and returns the legs that had any (ruling R12). `old_first` is the
 /// first stop before the change; `old_next[j]` is the stop that the leg leaving new position `j`
 /// ran to before. `None` stands for the finish, and also for new visits, which carry no leg data.
@@ -318,6 +340,7 @@ fn clear_changed_legs(
         name,
         start_bends,
         start_taped,
+        start_flag_part,
         start_leg_gaps,
         kind,
         ..
@@ -326,27 +349,37 @@ fn clear_changed_legs(
         return Vec::new();
     };
     let mut cleared = Vec::new();
-    let mut clear =
-        |bends: &mut Vec<MapPoint>, taped: &mut bool, gaps: &mut Vec<LegGap>, after: usize| {
-            if !bends.is_empty() || *taped || !gaps.is_empty() {
-                bends.clear();
-                *taped = false;
-                gaps.clear();
-                cleared.push(ClearedLeg {
-                    course: name.clone(),
-                    after,
-                });
-            }
-        };
+    let mut clear = |bends: &mut Vec<MapPoint>,
+                     taped: &mut bool,
+                     part: &mut Option<FlagPart>,
+                     gaps: &mut Vec<LegGap>,
+                     after: usize| {
+        if !bends.is_empty() || *taped || part.is_some() || !gaps.is_empty() {
+            bends.clear();
+            *taped = false;
+            *part = None;
+            gaps.clear();
+            cleared.push(ClearedLeg {
+                course: name.clone(),
+                after,
+            });
+        }
+    };
     if controls.first().map(|c| &c.code) != old_first.as_ref() {
-        clear(start_bends, start_taped, start_leg_gaps, 0);
+        clear(start_bends, start_taped, start_flag_part, start_leg_gaps, 0);
     }
     let next: Vec<Option<ControlCode>> = (0..controls.len())
         .map(|j| controls.get(j + 1).map(|c| c.code.clone()))
         .collect();
     for (j, cc) in controls.iter_mut().enumerate() {
         if next[j] != old_next.get(j).cloned().flatten() {
-            clear(&mut cc.bends, &mut cc.taped, &mut cc.leg_gaps, j + 1);
+            clear(
+                &mut cc.bends,
+                &mut cc.taped,
+                &mut cc.flag_part,
+                &mut cc.leg_gaps,
+                j + 1,
+            );
         }
     }
     cleared
@@ -1086,6 +1119,7 @@ pub fn set_course_controls(
                         number: None,
                         bends: vec![],
                         taped: false,
+                        flag_part: None,
                     }),
             );
         }
@@ -1097,15 +1131,16 @@ pub fn set_course_controls(
     })
 }
 
-/// Sets the bends and the marked-route flag of one leg of an individual course. Every bend must lie
-/// on the map (when its `extent` is known) and a leg takes at most [`MAX_BENDS`] bends.
+/// Sets the bends and the flagging of one leg of an individual course. Every bend must lie on the
+/// map (when its `extent` is known), a leg takes at most [`MAX_BENDS`] bends, and a partial flagging
+/// must name one of the bends given here.
 pub fn set_leg(
     event: &mut Event,
     extent: Option<(MapPoint, MapPoint)>,
     name: &str,
     leg: LegStart,
     bends: Vec<MapPoint>,
-    taped: bool,
+    flagging: Flagging,
 ) -> Result<(), EditError> {
     apply(event, |e| {
         if bends.len() > MAX_BENDS {
@@ -1117,12 +1152,29 @@ pub fn set_leg(
         for bend in &bends {
             check_inside(&extent, bend)?;
         }
+        let (taped, part) = match flagging {
+            Flagging::None => (false, None),
+            Flagging::All => (true, None),
+            Flagging::Part(part) => (false, Some(part)),
+        };
+        let missing_bend = part
+            .map(|p| usize::from(p.bend))
+            .filter(|&bend| bend >= bends.len())
+            .map(|bend| EditError::FlagBendOutOfRange {
+                course: name.to_owned(),
+                bend,
+                bends: bends.len(),
+            });
         let course = course_mut(e, name)?;
         match leg {
             LegStart::Start => {
                 individual_mut(course)?;
+                if let Some(error) = missing_bend {
+                    return Err(error);
+                }
                 course.start_bends = bends;
                 course.start_taped = taped;
+                course.start_flag_part = part;
             }
             LegStart::After(index) => {
                 let course_name = course.name.clone();
@@ -1132,11 +1184,85 @@ pub fn set_leg(
                         course: course_name,
                         index,
                     })?;
+                if let Some(error) = missing_bend {
+                    return Err(error);
+                }
                 cc.bends = bends;
                 cc.taped = taped;
+                cc.flag_part = part;
             }
         }
         Ok(())
+    })
+}
+
+/// How close a new bend must be to the flagged one to count as the same point: half of the
+/// 0.001 mm step in which coordinates are shown, rounded up.
+const SAME_BEND_MM: f64 = 0.001;
+
+/// What is taped of one leg of an individual course; [`Flagging::None`] for a leg that does not
+/// exist.
+pub fn leg_flagging(event: &Event, name: &str, leg: LegStart) -> Flagging {
+    let Some(course) = event.courses.iter().find(|c| c.name == name) else {
+        return Flagging::None;
+    };
+    match (leg, &course.kind) {
+        (LegStart::Start, CourseKind::Individual { .. }) => course.start_flagging(),
+        (LegStart::After(i), CourseKind::Individual { controls }) => controls
+            .get(i)
+            .map_or(Flagging::None, CourseControl::flagging),
+        _ => Flagging::None,
+    }
+}
+
+/// Sets the bends of one leg without naming a flagging, as [`set_leg`] does with
+/// [`Flagging::None`], except that a partial flagging stays when its bend point is still one of
+/// the bends. Its index follows the point.
+///
+/// # Errors
+/// As for [`set_leg`].
+pub fn set_leg_bends(
+    event: &mut Event,
+    extent: Option<(MapPoint, MapPoint)>,
+    name: &str,
+    leg: LegStart,
+    bends: Vec<MapPoint>,
+) -> Result<(), EditError> {
+    let flagging = match leg_flagging(event, name, leg) {
+        Flagging::Part(part) => kept_part(event, name, leg, part, &bends),
+        Flagging::All | Flagging::None => None,
+    }
+    .map_or(Flagging::None, Flagging::Part);
+    set_leg(event, extent, name, leg, bends, flagging)
+}
+
+/// `part` with the index its bend point has among `bends`, or `None` when the point is gone. Of
+/// two bends at the point, the one closer to the old index wins.
+fn kept_part(
+    event: &Event,
+    name: &str,
+    leg: LegStart,
+    part: FlagPart,
+    bends: &[MapPoint],
+) -> Option<FlagPart> {
+    let course = event.courses.iter().find(|c| c.name == name)?;
+    let old = match (leg, &course.kind) {
+        (LegStart::Start, _) => &course.start_bends,
+        (LegStart::After(i), CourseKind::Individual { controls }) => &controls.get(i)?.bends,
+        _ => return None,
+    };
+    let old_index = usize::from(part.bend);
+    let point = old.get(old_index)?;
+    let (index, _) = bends
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| {
+            (b.x - point.x).abs() <= SAME_BEND_MM && (b.y - point.y).abs() <= SAME_BEND_MM
+        })
+        .min_by_key(|(i, _)| i.abs_diff(old_index))?;
+    Some(FlagPart {
+        bend: u16::try_from(index).ok()?,
+        ..part
     })
 }
 
@@ -1353,25 +1479,82 @@ pub fn set_course_number(
     })
 }
 
-/// Changes class list, climb or planned print scale of an individual course. `None` leaves a value
-/// as it is; `Some(None)` clears climb or print scale.
+/// What [`set_course_details`] changes. `None` leaves a value as it is; `Some(None)` clears it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CourseDetails {
+    pub classes: Option<Vec<String>>,
+    pub climb_m: Option<Option<u32>>,
+    pub planned_print_scale: Option<Option<u32>>,
+    /// Trimmed; a blank title is none.
+    pub secondary_title: Option<Option<String>>,
+    /// In metres, rounded to 0.1 m. Individual courses only.
+    pub length_override_m: Option<Option<f64>>,
+    pub load: Option<Option<u32>>,
+    pub hide_from_reports: Option<bool>,
+    /// Individual courses only.
+    pub first_control_number: Option<u32>,
+}
+
+/// Changes the course data of an individual or score course. A refused value leaves the event as
+/// it was.
+///
+/// # Errors
+/// [`EditError::NothingToChange`] when every field of `change` is `None`,
+/// [`EditError::NotForScoreCourse`] for a length override or first control number on a score
+/// course, and [`EditError::BadCourseData`] for a value out of its limits.
 pub fn set_course_details(
     event: &mut Event,
     name: &str,
-    classes: Option<Vec<String>>,
-    climb_m: Option<Option<u32>>,
-    planned_print_scale: Option<Option<u32>>,
+    change: CourseDetails,
 ) -> Result<(), EditError> {
     apply(event, |e| {
         let course = course_mut(e, name)?;
         individual_or_score(course)?;
-        if let Some(classes) = classes {
+        if change == CourseDetails::default() {
+            return Err(EditError::NothingToChange);
+        }
+        if matches!(course.kind, CourseKind::Score { .. }) {
+            let refused = |what| EditError::NotForScoreCourse {
+                course: name.to_owned(),
+                what,
+            };
+            if matches!(change.length_override_m, Some(Some(_))) {
+                return Err(refused("length override"));
+            }
+            if change.first_control_number.is_some() {
+                return Err(refused("first control number"));
+            }
+        }
+        let bad = |reason| EditError::BadCourseData {
+            course: name.to_owned(),
+            reason,
+        };
+        if let Some(title) = change.secondary_title {
+            course.secondary_title = match title {
+                Some(title) => normalise_secondary_title(&title).map_err(bad)?,
+                None => None,
+            };
+        }
+        if let Some(length) = change.length_override_m {
+            course.length_override_m =
+                length.map(check_length_override).transpose().map_err(bad)?;
+        }
+        if let Some(load) = change.load {
+            course.load = load.map(check_load).transpose().map_err(bad)?;
+        }
+        if let Some(hide) = change.hide_from_reports {
+            course.hide_from_reports = hide;
+        }
+        if let Some(first) = change.first_control_number {
+            course.first_control_number = check_first_control_number(first).map_err(bad)?;
+        }
+        if let Some(classes) = change.classes {
             course.classes = classes;
         }
-        if let Some(climb) = climb_m {
+        if let Some(climb) = change.climb_m {
             course.climb_m = climb;
         }
-        if let Some(scale) = planned_print_scale {
+        if let Some(scale) = change.planned_print_scale {
             course.planned_print_scale = scale;
         }
         Ok(())
@@ -1856,6 +2039,7 @@ mod tests {
             number: None,
             bends: vec![],
             taped: false,
+            flag_part: None,
         }
     }
 
@@ -1874,6 +2058,12 @@ mod tests {
             planned_print_scale: None,
             ppen_id: None,
             kind,
+            secondary_title: None,
+            length_override_m: None,
+            load: None,
+            hide_from_reports: false,
+            first_control_number: 1,
+            start_flag_part: None,
         }
     }
 

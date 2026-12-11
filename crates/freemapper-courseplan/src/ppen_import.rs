@@ -12,7 +12,9 @@
 //!   special objects named by the code the reader gives them (`STA1`, `FIN1`, …). A separate map exchange
 //!   control has no counterpart: in a course it becomes a bend of the leg through it.
 //! - Courses: a normal course from a start to a finish becomes an individual course with bends and taped
-//!   legs. Score courses, courses with variations and courses without a start or finish are skipped and
+//!   legs. Secondary title, course length, load, hiding from reports and first control number are
+//!   taken over; a value outside the project's limits is noted. A leg taped in part keeps the part as
+//!   the index of the bend it names. Score courses, courses with variations and courses without a start or finish are skipped and
 //!   named. Purple Pen has no classes, so none are created.
 //! - Number offsets become number placements with the circle and number box sizes of the number placement
 //!   ([`crate::numbers`]), at the course's `CourseObjRatio`. When every course that numbers a control places
@@ -36,12 +38,15 @@ pub use freemapper_course::model::MAX_COURSE_FILE_BYTES;
 use freemapper_course::model::{Description, Offset};
 use freemapper_course::{
     ControlKind as PKind, CourseError, CourseFilter, CourseKind as PCourseKind, CourseNote,
-    FitError, FitNote, FittedEvent, RawEvent, Special, fit, placement_from_offset, read_ppen,
+    FitError, FitNote, FittedEvent, LegFlagKind, LegFlagPart, RawEvent, Special, fit,
+    placement_from_offset, read_ppen,
 };
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course, CourseControl,
-    CourseKind, LegGap, MAX_GAPS_PER_SITE, MapPoint, NumberPlacement, SpecialObject,
-    TEXT_MAX_CHARS, TEXT_SIZE_MM, check_special_text, normalise_circle_gaps, normalise_leg_gaps,
+    CourseKind, FlagKind, FlagPart, LegGap, MAX_GAPS_PER_SITE, MapPoint, NumberPlacement,
+    SpecialObject, TEXT_MAX_CHARS, TEXT_SIZE_MM, check_first_control_number, check_length_override,
+    check_load, check_special_text, normalise_circle_gaps, normalise_leg_gaps,
+    normalise_secondary_title,
 };
 
 use crate::map::{MapKind, map_kind};
@@ -86,8 +91,16 @@ pub enum ImportNote {
     MapExchange { course: String, control: String },
     /// A map exchange at a normal control; the control stays, the exchange is not kept.
     MapExchangeAtControl { course: String, control: String },
-    /// The course's secondary title, which the model has no field for.
-    SecondaryTitle { course: String, title: String },
+    /// A value of the course data is outside the project's limits and is left out; `field` is
+    /// "secondary title", "length", "load" or "first control number".
+    CourseValueDropped { course: String, field: &'static str },
+    /// The partial flagging of a leg is left out: its point is no bend of the leg, or the leg was
+    /// merged across a map exchange. `control` is the control the leg leaves from, `None` for the
+    /// leg from the start.
+    FlagPartDropped {
+        course: String,
+        control: Option<String>,
+    },
     /// A map issue point, imported as a start.
     MapIssueAsStart { id: String },
     /// A point of the special object lies outside the map's bounding box (grown by the margin the fit
@@ -151,8 +164,27 @@ pub fn import_ppen_as(
     map: &MapDocument,
     kind: MapKind,
 ) -> Result<PpenImport, PpenImportError> {
+    import_with(bytes, map, kind, Widths::Printed)
+}
+
+/// Which number a number box is as wide as, when the file's offsets are read.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Widths {
+    /// The one printed, counted from the course's first control number.
+    #[default]
+    Printed,
+    /// The sequence number, as a version without first control numbers read it.
+    Sequence,
+}
+
+pub(crate) fn import_with(
+    bytes: &[u8],
+    map: &MapDocument,
+    kind: MapKind,
+    widths: Widths,
+) -> Result<PpenImport, PpenImportError> {
     let fitted = fit(read(bytes)?, map, &FitOptions::default())?;
-    let mut import = from_fitted_in(fitted.event, kind, map_bounds(map));
+    let mut import = from_fitted_in(fitted.event, kind, map_bounds(map), widths);
     let fit_notes = fitted
         .notes
         .into_iter()
@@ -197,11 +229,16 @@ fn worth_reporting(note: &FitNote) -> bool {
 
 /// Maps a fitted event onto the model; `kind` gives the overprint sizes for the number placements.
 pub fn from_fitted(event: FittedEvent, kind: MapKind) -> PpenImport {
-    from_fitted_in(event, kind, None)
+    from_fitted_in(event, kind, None, Widths::Printed)
 }
 
 /// Like [`from_fitted`]; special objects with a point outside `bounds` are left out and noted.
-fn from_fitted_in(event: FittedEvent, kind: MapKind, bounds: Option<Bounds>) -> PpenImport {
+fn from_fitted_in(
+    event: FittedEvent,
+    kind: MapKind,
+    bounds: Option<Bounds>,
+    widths: Widths,
+) -> PpenImport {
     let mut notes = Vec::new();
     for note in &event.notes {
         match note {
@@ -232,6 +269,7 @@ fn from_fitted_in(event: FittedEvent, kind: MapKind, bounds: Option<Bounds>) -> 
     let mut out = Builder {
         notes,
         bounds,
+        widths,
         ..Builder::default()
     };
     for c in &event.controls {
@@ -286,6 +324,7 @@ struct Builder {
     clamped: HashSet<String>,
     /// The map's bounding box; special objects outside it are left out.
     bounds: Option<Bounds>,
+    widths: Widths,
 }
 
 fn point(c: MapCoord) -> MapPoint {
@@ -490,15 +529,18 @@ impl Builder {
             });
         }
 
+        let data = self.course_data(&name, pc);
         let course_index = self.courses.len();
         let ratio = pc.course_obj_ratio.unwrap_or(1.0);
         let mut ccs: Vec<CourseControl> = Vec::new();
         let mut start_bends = Vec::new();
         let mut start_taped = false;
+        let mut start_flag_part = None;
         // The leg leaving the last stop taken over: its bends and whether it is taped.
         let leg = |i: usize| pc.legs.get(i);
         let mut bends: Vec<MapPoint> = leg(0).map(|l| points(l.bends.clone())).unwrap_or_default();
         let mut taped = leg(0).is_some_and(|l| l.marked_route);
+        let mut flag = LegFlag::of(leg(0));
         let mut limited = false;
         let take_leg_gaps = |leg: Option<&freemapper_course::Leg<MapCoord>>, limited: &mut bool| {
             let (gaps, cut) = leg.map(|l| import_leg_gaps(&l.gaps)).unwrap_or_default();
@@ -515,6 +557,7 @@ impl Builder {
                 bends.push(self.kinds[&stop.control].1.clone());
                 bends.extend(out.map(|l| points(l.bends.clone())).unwrap_or_default());
                 taped &= out.is_some_and(|l| l.marked_route);
+                flag.join(out);
                 self.notes.push(ImportNote::MapExchange {
                     course: name.clone(),
                     control: stop.control.clone(),
@@ -532,12 +575,14 @@ impl Builder {
                 leg_gaps_now = Vec::new();
                 continue;
             }
+            let flag_part = flag.resolve(&bends, &name, ccs.last(), &mut self.notes);
             close_leg(
                 &mut ccs,
                 &mut start_bends,
                 &mut start_taped,
+                &mut start_flag_part,
                 &mut start_leg_gaps,
-                (bends, taped, std::mem::take(&mut leg_gaps_now)),
+                (bends, taped, flag_part, std::mem::take(&mut leg_gaps_now)),
             );
             if stop.kind == Some(PKind::MapExchange) {
                 self.notes.push(ImportNote::MapExchangeAtControl {
@@ -547,8 +592,13 @@ impl Builder {
             }
             if kinds[j] == PKind::Control {
                 number += 1;
+                // The box is as wide as the number printed in it.
+                let printed = match self.widths {
+                    Widths::Printed => data.first_control_number + number - 1,
+                    Widths::Sequence => number,
+                };
                 let placement = stop.number_text_at.map(|o| {
-                    let (placement, clamped) = placement(o, kind, number, ratio);
+                    let (placement, clamped) = placement(o, kind, printed, ratio);
                     if clamped && self.clamped.insert(stop.control.clone()) {
                         self.notes.push(ImportNote::NumberGapClamped {
                             control: stop.control.clone(),
@@ -574,14 +624,17 @@ impl Builder {
             ccs.push(cc);
             bends = out.map(|l| points(l.bends.clone())).unwrap_or_default();
             taped = out.is_some_and(|l| l.marked_route);
+            flag = LegFlag::of(out);
             leg_gaps_now = take_leg_gaps(out, &mut limited);
         }
+        let flag_part = flag.resolve(&bends, &name, ccs.last(), &mut self.notes);
         close_leg(
             &mut ccs,
             &mut start_bends,
             &mut start_taped,
+            &mut start_flag_part,
             &mut start_leg_gaps,
-            (bends, taped, leg_gaps_now),
+            (bends, taped, flag_part, leg_gaps_now),
         );
         let (finish_circle_gaps, cut) = pc
             .stops
@@ -593,12 +646,6 @@ impl Builder {
             self.notes.push(ImportNote::GapsLimited {
                 course: name.clone(),
                 limit: MAX_GAPS_PER_SITE,
-            });
-        }
-        if let Some(title) = &pc.secondary_title {
-            self.notes.push(ImportNote::SecondaryTitle {
-                course: name.clone(),
-                title: title.clone(),
             });
         }
         let (Some(start), Some(finish)) = (pc.stops.first(), pc.stops.last()) else {
@@ -618,8 +665,57 @@ impl Builder {
             planned_print_scale: pc.print_scale_hint,
             ppen_id: pc.id,
             kind: CourseKind::Individual { controls: ccs },
+            secondary_title: data.secondary_title,
+            length_override_m: data.length_override_m,
+            load: data.load,
+            hide_from_reports: pc.hide_from_reports,
+            first_control_number: data.first_control_number,
+            start_flag_part,
         });
         Some(name)
+    }
+
+    /// The course data of `pc` that a project can hold; each value outside its limits is noted and
+    /// left out.
+    fn course_data(&mut self, name: &str, pc: &freemapper_course::Course<MapCoord>) -> CourseData {
+        let mut dropped = |field| {
+            self.notes.push(ImportNote::CourseValueDropped {
+                course: name.to_owned(),
+                field,
+            });
+        };
+        let secondary_title = pc.secondary_title.as_deref().and_then(|title| {
+            normalise_secondary_title(title).unwrap_or_else(|_| {
+                dropped("secondary title");
+                None
+            })
+        });
+        // The length stays as the file has it; only the range is checked.
+        let length_override_m = pc.length_m.filter(|&m| {
+            let fits = check_length_override(m).is_ok();
+            if !fits {
+                dropped("length");
+            }
+            fits
+        });
+        let load = pc.load.filter(|&n| {
+            let fits = check_load(n).is_ok();
+            if !fits {
+                dropped("load");
+            }
+            fits
+        });
+        let first_control_number = check_first_control_number(pc.first_control_number)
+            .unwrap_or_else(|_| {
+                dropped("first control number");
+                1
+            });
+        CourseData {
+            secondary_title,
+            length_override_m,
+            load,
+            first_control_number,
+        }
     }
 
     /// Puts each control's number placements into place: central when every course that numbers the
@@ -881,24 +977,91 @@ impl Builder {
     }
 }
 
-/// Gives the leg leaving the last stop taken over its bends and tape: the start's when no control is
-/// taken over yet.
+/// The values of a course that have limits.
+struct CourseData {
+    secondary_title: Option<String>,
+    length_override_m: Option<f64>,
+    load: Option<u32>,
+    first_control_number: u32,
+}
+
+/// The partial flagging of the leg being collected, which a map exchange can join from several legs of
+/// the file.
+struct LegFlag {
+    part: Option<LegFlagPart<MapCoord>>,
+    joined: bool,
+    lost: bool,
+}
+
+impl LegFlag {
+    fn of(leg: Option<&freemapper_course::Leg<MapCoord>>) -> LegFlag {
+        LegFlag {
+            part: leg.and_then(|l| l.flag_part),
+            joined: false,
+            lost: false,
+        }
+    }
+
+    /// Joins the leg after a map exchange: "beginning" and "end" of a part would mean something else
+    /// on the joined leg, so it is lost.
+    fn join(&mut self, next: Option<&freemapper_course::Leg<MapCoord>>) {
+        self.lost |= self.part.is_some() || next.is_some_and(|l| l.flag_part.is_some());
+        self.part = None;
+        self.joined = true;
+    }
+
+    /// The part on a leg with `bends`; notes one that cannot be kept. `from` is the control the leg
+    /// leaves from.
+    fn resolve(
+        &self,
+        bends: &[MapPoint],
+        course: &str,
+        from: Option<&CourseControl>,
+        notes: &mut Vec<ImportNote>,
+    ) -> Option<FlagPart> {
+        let part = self.part.filter(|_| !self.joined).and_then(|p| {
+            let at = point(p.at);
+            let bend = bends.iter().position(|b| *b == at)?;
+            Some(FlagPart {
+                kind: match p.kind {
+                    LegFlagKind::Beginning => FlagKind::Beginning,
+                    LegFlagKind::End => FlagKind::End,
+                    LegFlagKind::IssuePointMiddle => FlagKind::Middle,
+                },
+                bend: u16::try_from(bend).ok()?,
+            })
+        });
+        if self.lost || (part.is_none() && self.part.is_some()) {
+            notes.push(ImportNote::FlagPartDropped {
+                course: course.to_owned(),
+                control: from.map(|c| c.code.0.clone()),
+            });
+        }
+        part
+    }
+}
+
+/// Gives the leg leaving the last stop taken over its bends and flagging: the start's when no control
+/// is taken over yet.
 fn close_leg(
     ccs: &mut [CourseControl],
     start_bends: &mut Vec<MapPoint>,
     start_taped: &mut bool,
+    start_flag_part: &mut Option<FlagPart>,
     start_leg_gaps: &mut Vec<LegGap>,
-    (bends, taped, gaps): (Vec<MapPoint>, bool, Vec<LegGap>),
+    (bends, taped, flag_part, gaps): (Vec<MapPoint>, bool, Option<FlagPart>, Vec<LegGap>),
 ) {
     match ccs.last_mut() {
         Some(cc) => {
             cc.bends = bends;
             cc.taped = taped;
+            cc.flag_part = flag_part;
             cc.leg_gaps = gaps;
         }
         None => {
             *start_bends = bends;
             *start_taped = taped;
+            *start_flag_part = flag_part;
             *start_leg_gaps = gaps;
         }
     }

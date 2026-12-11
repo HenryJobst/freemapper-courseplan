@@ -17,8 +17,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use freemapper_courseplan_model::{
-    CircleGap, Control, ControlDescription, ControlKind, Course, CourseKind, Event, LegGap,
-    MapPoint, SpecialObject,
+    CircleGap, Control, ControlDescription, ControlKind, Course, CourseKind, Event, FlagKind,
+    FlagPart, LegGap, MapPoint, SpecialObject,
 };
 
 use super::matching::{Matching, Triple};
@@ -54,6 +54,11 @@ pub enum CourseField {
     Stops,
     Climb,
     PrintScale,
+    SecondaryTitle,
+    LengthOverride,
+    Load,
+    HideFromReports,
+    FirstNumber,
     /// The shown number placement of the `visit`-th (1-based) stop at `control`.
     Number {
         control: usize,
@@ -105,13 +110,19 @@ pub enum FieldValue {
     },
     Name(String),
     Stops(Vec<usize>),
-    /// Bends and whether the leg is a marked route.
-    Leg(Vec<(i64, i64)>, bool),
+    /// Bends, whether the leg is a marked route, and the part of it that is flagged: a code of the kind
+    /// (0 beginning, 1 end, 2 middle) and the index of its bend.
+    Leg(Vec<(i64, i64)>, bool, Option<(u8, usize)>),
     Number(Option<(i64, i64)>),
     /// Gap ranges in thousandths: of a degree for a circle, of a millimetre for a leg.
     Ranges(Vec<(i64, i64)>),
-    /// Climb in metres or print scale.
+    /// A whole number, or none: climb in metres, print scale, load or first control number.
     Scale(Option<u32>),
+    /// A text, or none.
+    OptText(Option<String>),
+    /// A length in metres, or none, as the bits of the single-precision number a `.ppen` holds.
+    Length(Option<u32>),
+    Flag(bool),
     /// All field values of a whole object, for outcomes on `FieldKey::Object`.
     Object(Vec<FieldValue>),
 }
@@ -270,6 +281,17 @@ fn leg_ranges(gaps: &[LegGap]) -> Vec<(i64, i64)> {
         .collect()
 }
 
+fn flag_code(part: Option<FlagPart>) -> Option<(u8, usize)> {
+    part.map(|p| {
+        let kind = match p.kind {
+            FlagKind::Beginning => 0,
+            FlagKind::End => 1,
+            FlagKind::Middle => 2,
+        };
+        (kind, usize::from(p.bend))
+    })
+}
+
 fn course_fields(
     out: &mut BTreeMap<FieldKey, FieldValue>,
     side: &Side<'_>,
@@ -283,6 +305,23 @@ fn course_fields(
         key(CourseField::PrintScale),
         FieldValue::Scale(c.planned_print_scale),
     );
+    out.insert(
+        key(CourseField::SecondaryTitle),
+        FieldValue::OptText(c.secondary_title.clone()),
+    );
+    out.insert(
+        key(CourseField::LengthOverride),
+        FieldValue::Length(c.length_override_m.map(|m| (m as f32).to_bits())),
+    );
+    out.insert(key(CourseField::Load), FieldValue::Scale(c.load));
+    out.insert(
+        key(CourseField::HideFromReports),
+        FieldValue::Flag(c.hide_from_reports),
+    );
+    out.insert(
+        key(CourseField::FirstNumber),
+        FieldValue::Scale(Some(c.first_control_number)),
+    );
     let CourseKind::Individual { controls } = &c.kind else {
         return;
     };
@@ -290,14 +329,18 @@ fn course_fields(
     let finish = side.special_identity(&c.finish);
     // The stops in order, each with the leg that leaves it.
     let mut chain: Vec<Option<usize>> = vec![start];
-    let mut legs: Vec<(Vec<(i64, i64)>, bool)> = vec![(points(&c.start_bends), c.start_taped)];
+    let mut legs = vec![(
+        points(&c.start_bends),
+        c.start_taped,
+        flag_code(c.start_flag_part),
+    )];
     let mut leg_gaps: Vec<Vec<(i64, i64)>> = vec![leg_ranges(&c.start_leg_gaps)];
     let mut visits: HashMap<usize, u32> = HashMap::new();
     for cc in controls {
         let found = side.by_code.get(cc.code.0.as_str()).copied();
         let id = found.and_then(|i| side.controls[i]);
         chain.push(id);
-        legs.push((points(&cc.bends), cc.taped));
+        legs.push((points(&cc.bends), cc.taped, flag_code(cc.flag_part)));
         leg_gaps.push(leg_ranges(&cc.leg_gaps));
         if let (Some(i), Some(id)) = (found, id) {
             let visit = visits.entry(id).or_insert(0);
@@ -333,10 +376,10 @@ fn course_fields(
         key(CourseField::Stops),
         FieldValue::Stops(chain.iter().flatten().copied().collect()),
     );
-    for (k, (bends, taped)) in legs.into_iter().enumerate() {
+    for (k, (bends, taped, part)) in legs.into_iter().enumerate() {
         if let (Some(from), Some(to)) = (chain[k], chain[k + 1]) {
             out.entry(FieldKey::Leg(from, to))
-                .or_insert(FieldValue::Leg(bends, taped));
+                .or_insert(FieldValue::Leg(bends, taped, part));
             out.entry(FieldKey::LegGaps(from, to))
                 .or_insert(FieldValue::Ranges(leg_gaps[k].clone()));
         }
@@ -547,6 +590,7 @@ mod tests {
             number: None,
             bends: vec![],
             taped: false,
+            flag_part: None,
         }
     }
 
@@ -567,6 +611,12 @@ mod tests {
             kind: CourseKind::Individual {
                 controls: codes.iter().map(|c| cc(c)).collect(),
             },
+            secondary_title: None,
+            length_override_m: None,
+            load: None,
+            hide_from_reports: false,
+            first_control_number: 1,
+            start_flag_part: None,
         }
     }
 
@@ -601,6 +651,7 @@ mod tests {
             base,
             ours,
             theirs,
+            theirs_notes: Vec::new(),
             ours_ids: Default::default(),
             ours_names: Default::default(),
             skipped: vec![],
@@ -620,6 +671,7 @@ mod tests {
                 start_window_min: None,
             },
             sources: Sources {
+                ppen_course_data: false,
                 map: "m.omap".into(),
                 ppen: None,
             },
@@ -950,7 +1002,7 @@ mod tests {
         assert_eq!(legs[0].pick, Pick::Theirs);
         assert_eq!(
             legs[0].theirs,
-            Some(FieldValue::Leg(vec![(15_000, 3_000)], false))
+            Some(FieldValue::Leg(vec![(15_000, 3_000)], false, None))
         );
     }
 

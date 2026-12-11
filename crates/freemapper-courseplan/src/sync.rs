@@ -23,6 +23,7 @@ use self::merge3::Pick;
 use self::view::{Views, views};
 use crate::map::MapKind;
 use crate::omap::MapDocument;
+use crate::ppen_course_data::{adopt_course_data, holds_course_data};
 use crate::ppen_export::{ExportNote, Target, export_ppen_as, store_ids};
 use crate::ppen_import::import_ppen_as;
 
@@ -395,6 +396,16 @@ pub fn sync_ppen(input: SyncInput<'_>) -> Result<SyncPlan, SyncError> {
         Err(e) => return Err(SyncError::Export(e.into())),
     }
 
+    // A project linked before it could hold course data and flag parts takes them over first, from the
+    // base copy, so that they do not count as removed here.
+    let mut project = project.clone();
+    let adopted = match base {
+        Some(bytes) => {
+            adopt_course_data(&mut project, map, kind, bytes).map_err(SyncError::Base)?
+        }
+        None => adopt_course_data(&mut project, map, kind, theirs).map_err(SyncError::Theirs)?,
+    };
+    let project = &project;
     let v = views(project, base, theirs, map, kind)?;
     // The project's Purple Pen ids belong to the linked file, unless the base copy was ignored because the
     // link changed: then they may come from another file (M12).
@@ -420,6 +431,9 @@ pub fn sync_ppen(input: SyncInput<'_>) -> Result<SyncPlan, SyncError> {
     };
     report
         .notes
+        .extend(v.theirs_notes.iter().cloned().map(SyncNote::NotTaken));
+    report
+        .notes
         .extend(v.skipped.iter().cloned().map(SyncNote::NotWritten));
     if !resolution.open.is_empty() {
         return Ok(SyncPlan::Conflicts(report));
@@ -435,6 +449,21 @@ pub fn sync_ppen(input: SyncInput<'_>) -> Result<SyncPlan, SyncError> {
     report.notes.clear();
     report.notes.extend(base_note);
     report.notes.extend(notes);
+    // Without a base copy a gap the project lacks is a difference to settle, not a removal.
+    report.notes.extend(
+        adopted
+            .into_iter()
+            .filter(|n| {
+                base.is_some()
+                    || !matches!(
+                        n,
+                        ExportNote::CircleGapsRemoved { .. }
+                            | ExportNote::LegGapsRemoved { .. }
+                            | ExportNote::DescriptionRemoved { .. }
+                    )
+            })
+            .map(SyncNote::Adoption),
+    );
 
     // D11 for the courses the import skips.
     let mut kept_ids: HashSet<u32> = HashSet::new();
@@ -563,6 +592,19 @@ pub fn sync_ppen(input: SyncInput<'_>) -> Result<SyncPlan, SyncError> {
     }
 
     store_ids(&mut event, &written.ids);
+    report.notes.extend(
+        written
+            .notes
+            .iter()
+            .filter(|n| matches!(n, ExportNote::CourseDataAdopted { .. }))
+            .cloned()
+            .map(SyncNote::Adoption),
+    );
+    // The marker is set once the linked file has course data, and stays.
+    let seen = &v.theirs;
+    event.sources.ppen_course_data |=
+        holds_course_data(&seen.controls, &seen.specials, &seen.courses)
+            || holds_course_data(&event.controls, &event.specials, &event.courses);
 
     // Verify: the result reads back, and the merged project and the written file agree.
     let read_back = import_ppen_as(written.text.as_bytes(), map, kind)
@@ -632,6 +674,7 @@ mod tests {
             base: empty.clone(),
             ours: empty,
             theirs,
+            theirs_notes: Vec::new(),
             ours_ids: Default::default(),
             ours_names: Default::default(),
             skipped: Vec::new(),

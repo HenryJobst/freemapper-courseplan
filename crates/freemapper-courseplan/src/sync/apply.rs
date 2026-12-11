@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlCode, ControlDescription, Course, CourseControl, CourseKind, Event,
-    LegGap, MapPoint, NumberPlacement, Side, SpecialObject, validate,
+    FlagKind, FlagPart, LegGap, MapPoint, NumberPlacement, Side, SpecialObject, validate,
 };
 
 use super::SyncError;
@@ -21,6 +21,7 @@ use super::merge3::Pick;
 use super::view::Views;
 use crate::edit::{rename_control, rename_course};
 use crate::ppen_export::{Deletions, ExportNote};
+use crate::ppen_import::ImportNote;
 
 /// Sets the symbol of one description column, `'c'` to `'h'`.
 fn set_column(d: &mut ControlDescription, letter: char, text: &Option<String>) {
@@ -53,6 +54,11 @@ pub enum SyncNote {
     BaseRepaired,
     /// An object the project holds that Purple Pen's normal courses cannot.
     NotWritten(ExportNote),
+    /// A value of the Purple Pen file that the project cannot hold.
+    NotTaken(ImportNote),
+    /// What the project took over from the Purple Pen file, or could not: a project linked before it
+    /// could hold course data, or a new course on a flagged leg.
+    Adoption(ExportNote),
 }
 
 /// The merged event and what the writer must delete from the Purple Pen file.
@@ -516,7 +522,8 @@ impl<'a> Ctx<'a> {
         };
         let old_start = course.start.clone();
         let old_finish = course.finish.clone();
-        let mut old_legs: HashMap<(String, String), (Vec<MapPoint>, bool)> = HashMap::new();
+        // A leg keeps its bends, tape and flag part together: the part names one of the bends.
+        let mut old_legs: HashMap<(String, String), LegShape> = HashMap::new();
         let mut old_leg_gaps: HashMap<(String, String), Vec<LegGap>> = HashMap::new();
         let mut old_circle_gaps: HashMap<(String, u32), Vec<CircleGap>> = HashMap::new();
         let mut old_numbers: HashMap<(String, u32), Option<NumberPlacement>> = HashMap::new();
@@ -531,7 +538,7 @@ impl<'a> Ctx<'a> {
             let to = controls.get(k + 1).map_or(&old_finish, |n| &n.code.0);
             old_legs.insert(
                 (cc.code.0.clone(), to.clone()),
-                (cc.bends.clone(), cc.taped),
+                (cc.bends.clone(), cc.taped, cc.flag_part),
             );
             old_leg_gaps.insert((cc.code.0.clone(), to.clone()), cc.leg_gaps.clone());
             let visit = visits.entry(cc.code.0.as_str()).or_insert(0);
@@ -543,14 +550,15 @@ impl<'a> Ctx<'a> {
         let old_first = controls
             .first()
             .map_or_else(|| old_finish.clone(), |c| c.code.0.clone());
-        let (start_bends, start_taped, start_leg_gaps) = if old_first == first {
+        let (start_bends, start_taped, start_flag_part, start_leg_gaps) = if old_first == first {
             (
                 course.start_bends.clone(),
                 course.start_taped,
+                course.start_flag_part,
                 course.start_leg_gaps.clone(),
             )
         } else {
-            (Vec::new(), false, Vec::new())
+            (Vec::new(), false, None, Vec::new())
         };
         let new_finish = finish.unwrap_or(old_finish);
         let mut seen: HashMap<String, u32> = HashMap::new();
@@ -559,7 +567,7 @@ impl<'a> Ctx<'a> {
             let visit = seen.entry(code.clone()).or_insert(0);
             *visit += 1;
             let next = codes.get(k + 1).unwrap_or(&new_finish);
-            let (bends, taped) = old_legs
+            let (bends, taped, flag_part) = old_legs
                 .get(&(code.clone(), next.clone()))
                 .cloned()
                 .unwrap_or_default();
@@ -578,11 +586,13 @@ impl<'a> Ctx<'a> {
                 number: old_numbers.get(&(code.clone(), *visit)).cloned().flatten(),
                 bends,
                 taped,
+                flag_part,
             });
         }
         *controls = out;
         course.start_bends = start_bends;
         course.start_taped = start_taped;
+        course.start_flag_part = start_flag_part;
         course.start_leg_gaps = start_leg_gaps;
         if let Some(s) = start {
             course.start = s;
@@ -781,8 +791,7 @@ impl<'a> Ctx<'a> {
         &mut self,
         index: &LegIndex,
         (a, b): (String, String),
-        bends: &[(i64, i64)],
-        taped: bool,
+        (bends, taped, part): (&[(i64, i64)], bool, Option<FlagPart>),
         only_added: bool,
     ) {
         let bends = map_points(bends);
@@ -797,9 +806,11 @@ impl<'a> Ctx<'a> {
             if k == 0 {
                 course.start_bends.clone_from(&bends);
                 course.start_taped = taped;
+                course.start_flag_part = part;
             } else {
                 controls[k - 1].bends.clone_from(&bends);
                 controls[k - 1].taped = taped;
+                controls[k - 1].flag_part = part;
             }
         }
     }
@@ -833,8 +844,24 @@ impl Ctx<'_> {
     }
 }
 
+/// The bends of a leg, whether it is taped and the part of it that is flagged.
+type LegShape = (Vec<MapPoint>, bool, Option<FlagPart>);
+
 /// Legs to the courses and chain positions that run them.
 type LegIndex = HashMap<(String, String), Vec<(usize, usize)>>;
+
+/// The flag part a `FieldValue::Leg` holds.
+fn flag_part(code: Option<(u8, usize)>) -> Option<FlagPart> {
+    let (kind, bend) = code?;
+    Some(FlagPart {
+        kind: match kind {
+            0 => FlagKind::Beginning,
+            1 => FlagKind::End,
+            _ => FlagKind::Middle,
+        },
+        bend: u16::try_from(bend).ok()?,
+    })
+}
 
 /// The value of the winning side of an outcome.
 fn winner(o: &FieldOutcome, take: bool) -> Option<&FieldValue> {
@@ -1022,6 +1049,26 @@ pub fn apply(
                     (CourseField::PrintScale, Some(FieldValue::Scale(s))) => {
                         cx.ev.courses[ci].planned_print_scale = *s;
                     }
+                    (CourseField::SecondaryTitle, Some(FieldValue::OptText(t))) => {
+                        cx.ev.courses[ci].secondary_title.clone_from(t);
+                    }
+                    (CourseField::LengthOverride, _) => {
+                        // The field compares as the file holds a number; the project takes the
+                        // value itself.
+                        if let Some(ti) = m.courses[id].theirs {
+                            cx.ev.courses[ci].length_override_m =
+                                v.theirs.courses[ti].length_override_m;
+                        }
+                    }
+                    (CourseField::Load, Some(FieldValue::Scale(n))) => {
+                        cx.ev.courses[ci].load = *n;
+                    }
+                    (CourseField::HideFromReports, Some(FieldValue::Flag(on))) => {
+                        cx.ev.courses[ci].hide_from_reports = *on;
+                    }
+                    (CourseField::FirstNumber, Some(FieldValue::Scale(Some(n)))) => {
+                        cx.ev.courses[ci].first_control_number = *n;
+                    }
                     (
                         CourseField::Number { control, visit },
                         Some(FieldValue::Number(placement)),
@@ -1090,9 +1137,9 @@ pub fn apply(
         let (Some(a), Some(b)) = (cx.stop_name(a), cx.stop_name(b)) else {
             continue;
         };
-        if let Some(FieldValue::Leg(bends, taped)) = winner(o, t) {
+        if let Some(FieldValue::Leg(bends, taped, part)) = winner(o, t) {
             // Purple Pen's value wins on every drawing; the project's own value only reaches new courses.
-            cx.set_leg(&leg_index, (a, b), bends, *taped, !t);
+            cx.set_leg(&leg_index, (a, b), (bends, *taped, flag_part(*part)), !t);
         }
     }
     for (o, &t) in outcomes.iter().zip(&take) {
@@ -1228,7 +1275,7 @@ pub fn apply(
         let value = winner(o, t).or(o.ours.as_ref()).or(o.theirs.as_ref());
         let changed = value.is_some_and(|w| {
             Some(w) != o.base.as_ref()
-                && !matches!(w, FieldValue::Leg(bends, false) if bends.is_empty())
+                && !matches!(w, FieldValue::Leg(bends, false, _) if bends.is_empty())
                 && !matches!(w, FieldValue::Ranges(ranges) if ranges.is_empty())
         });
         if !changed {
@@ -1242,6 +1289,8 @@ pub fn apply(
         }
     }
 
+    cx.notes
+        .extend(v.theirs_notes.iter().cloned().map(SyncNote::NotTaken));
     for n in &v.skipped {
         cx.notes.push(SyncNote::NotWritten(n.clone()));
     }
@@ -1316,9 +1365,16 @@ mod tests {
                         number: None,
                         bends: vec![],
                         taped: false,
+                        flag_part: None,
                     })
                     .collect(),
             },
+            secondary_title: None,
+            length_override_m: None,
+            load: None,
+            hide_from_reports: false,
+            first_control_number: 1,
+            start_flag_part: None,
         }
     }
 
@@ -1377,6 +1433,7 @@ mod tests {
                 start_window_min: None,
             },
             sources: Sources {
+                ppen_course_data: false,
                 map: "m.omap".into(),
                 ppen: None,
             },
@@ -1415,6 +1472,7 @@ mod tests {
             notes: vec![],
         };
         let ids = ExportIds {
+            flag_parts: Vec::new(),
             controls: ours
                 .controls
                 .iter()
@@ -1435,6 +1493,7 @@ mod tests {
             base,
             ours,
             theirs,
+            theirs_notes: Vec::new(),
             ours_ids: ids,
             ours_names: Default::default(),
             skipped: vec![],
@@ -1598,6 +1657,7 @@ mod tests {
                 number: None,
                 bends: vec![],
                 taped: false,
+                flag_part: None,
             }],
             free: vec![ControlCode("34".to_owned())],
         };

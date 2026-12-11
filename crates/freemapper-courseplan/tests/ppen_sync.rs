@@ -8,15 +8,15 @@ use common::purple_pen::{luebeck_map, purple_pen_saves, root};
 use freemapper_courseplan::map::MapKind;
 use freemapper_courseplan::omap::MapDocument;
 use freemapper_courseplan::ppen_export::{
-    Deletions, PpenExportError, Target, export_ppen_as, store_ids,
+    Deletions, ExportNote, PpenExportError, Target, export_ppen_as, store_ids,
 };
 use freemapper_courseplan::sync::apply::SyncNote;
 use freemapper_courseplan::sync::base::{BaseState, base_state, fnv1a64};
 use freemapper_courseplan::sync::decide::Take;
 use freemapper_courseplan::sync::{SyncError, SyncInput, SyncPlan, sync_ppen};
 use freemapper_courseplan_model::{
-    CircleGap, ControlCode, CourseControl, CourseKind, Event, LegGap, MapPoint, ProjectFile, Side,
-    SyncState,
+    CircleGap, ControlCode, Course, CourseControl, CourseKind, Event, FlagKind, FlagPart, LegGap,
+    MapPoint, ProjectFile, Side, SyncState,
 };
 use std::path::{Path, PathBuf};
 
@@ -235,9 +235,8 @@ fn renamed_course_is_a_change_not_delete_plus_add() {
 
 #[test]
 fn team_course_is_reported_not_written() {
-    use freemapper_courseplan::ppen_export::ExportNote;
     use freemapper_courseplan::sync::apply::SyncNote;
-    use freemapper_courseplan_model::{ControlCode, Course, CourseControl};
+    use freemapper_courseplan_model::{ControlCode, CourseControl};
     let s = setup();
     let mut ours = s.project.clone();
     let cc = |c: &str| CourseControl {
@@ -247,6 +246,7 @@ fn team_course_is_reported_not_written() {
         number: None,
         bends: vec![],
         taped: false,
+        flag_part: None,
     };
     ours.courses.push(Course {
         start_leg_gaps: Vec::new(),
@@ -266,6 +266,12 @@ fn team_course_is_reported_not_written() {
             mandatory: vec![cc("31"), cc("32")],
             free: vec![ControlCode("33".to_owned())],
         },
+        secondary_title: None,
+        length_override_m: None,
+        load: None,
+        hide_from_reports: false,
+        first_control_number: 1,
+        start_flag_part: None,
     });
     let (project, ppen, _, report) = ready(s.run(&ours, &s.base, &[]));
     assert!(report.notes.iter().any(|n| matches!(
@@ -656,6 +662,7 @@ fn set_stops(e: &mut Event, course: &str, codes: &[&str]) {
                 .and_then(|o| o.number.clone()),
             bends: vec![],
             taped: false,
+            flag_part: None,
         })
         .collect();
 }
@@ -1036,6 +1043,7 @@ fn a_number_reset_keeps_the_placement_of_team_and_relay_stops() {
         number: None,
         bends: vec![],
         taped: false,
+        flag_part: None,
     };
     let template = project.courses[0].clone();
     let mut team = template.clone();
@@ -1360,6 +1368,7 @@ fn setup_two_courses() -> Setup {
                 number: None,
                 bends: Vec::new(),
                 taped: false,
+                flag_part: None,
             })
             .collect(),
     };
@@ -1946,4 +1955,698 @@ fn sync_takes_a_special_moved_in_purple_pen_after_a_local_rotation_elsewhere() {
     {
         assert!((a.x - b.x).abs() < 2e-3 && (a.y - b.y).abs() < 2e-3);
     }
+}
+// ---- course data and leg flagging ----
+
+/// The Lübeck project changed by `edit`, exported as the common base.
+fn setup_with(edit: impl FnOnce(&mut Event)) -> Setup {
+    let mut s = setup();
+    let mut project = s.project.clone();
+    edit(&mut project);
+    for c in &mut project.controls {
+        c.ppen_id = None;
+    }
+    for c in &mut project.courses {
+        c.ppen_id = None;
+    }
+    let exported = export_ppen_as(
+        &project,
+        &s.map,
+        s.kind,
+        Target {
+            base: None,
+            linked: true,
+            map_path: "../maps/luebeck.omap".to_owned(),
+            lang: "en",
+            delete: Deletions::default(),
+        },
+    )
+    .unwrap();
+    store_ids(&mut project, &exported.ids);
+    s.project = project;
+    s.base = exported.text;
+    s
+}
+
+fn course_a(e: &mut Event) -> &mut Course {
+    e.courses.iter_mut().find(|c| c.name == "A").unwrap()
+}
+
+/// A bend `d` mm beside the control `code`.
+fn beside(e: &Event, code: &str, d: f64) -> MapPoint {
+    let at = &e.controls.iter().find(|c| c.code.0 == code).unwrap().map_mm;
+    MapPoint {
+        x: at.x + d,
+        y: at.y + d,
+    }
+}
+
+fn part(kind: FlagKind, bend: u16) -> Option<FlagPart> {
+    Some(FlagPart { kind, bend })
+}
+
+/// Course A with two bends on the leg from the start and two on the leg from its second control, each
+/// with a part flagged.
+fn flagged_setup() -> Setup {
+    setup_with(|e| {
+        let start = vec![beside(e, "31", 3.0), beside(e, "31", 6.0)];
+        let second = vec![beside(e, "32", 3.0), beside(e, "32", 6.0)];
+        let a = course_a(e);
+        a.start_bends = start;
+        a.start_flag_part = part(FlagKind::Beginning, 1);
+        let cc = &mut controls_of(e, "A")[1];
+        cc.bends = second;
+        cc.flag_part = part(FlagKind::End, 0);
+    })
+}
+
+fn code_of(e: &mut Event, k: usize) -> String {
+    controls_of(e, "A")[k].code.0.clone()
+}
+
+#[test]
+fn sync_takes_first_number_changed_in_purple_pen() {
+    let s = setup();
+    let theirs = purple_pen_saves(&s.base, |e| course_a(e).first_control_number = 5, false);
+    let (mut project, ppen, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    assert_eq!(course_a(&mut project).first_control_number, 5);
+    assert!(report.conflicts.is_empty());
+    assert!(ppen.is_none());
+}
+
+#[test]
+fn sync_keeps_load_changed_here() {
+    let s = setup();
+    let theirs = purple_pen_saves(&s.base, |_| {}, false);
+    let mut ours = s.project.clone();
+    course_a(&mut ours).load = Some(40);
+    let (mut project, ppen, _, _) = ready(s.run(&ours, &theirs, &[]));
+    assert_eq!(course_a(&mut project).load, Some(40));
+    assert!(ppen.unwrap().contains(r#"load="40""#));
+}
+
+#[test]
+fn sync_reports_a_conflict_when_both_changed_the_length_override() {
+    let s = setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| course_a(e).length_override_m = Some(4200.0),
+        false,
+    );
+    let mut ours = s.project.clone();
+    course_a(&mut ours).length_override_m = Some(4100.5);
+    let report = match s.run(&ours, &theirs, &[]).unwrap() {
+        SyncPlan::Conflicts(report) => report,
+        SyncPlan::Ready { .. } => panic!("no conflict"),
+    };
+    assert_eq!(report.conflicts.len(), 1, "{:?}", report.conflicts);
+    let c = &report.conflicts[0];
+    assert_eq!(c.key, "course/A/length_override");
+    assert_eq!(
+        (c.base.as_str(), c.ours.as_str(), c.theirs.as_str()),
+        ("none", "4100.5 m", "4200 m")
+    );
+    for (side, want) in [(Side::Theirs, 4200.0), (Side::Ours, 4100.5)] {
+        let (mut project, _, _, _) = ready(s.run(&ours, &theirs, &[Take::All(side)]));
+        assert_eq!(course_a(&mut project).length_override_m, Some(want));
+    }
+}
+
+#[test]
+fn sync_takes_hide_flag_set_in_purple_pen() {
+    let s = setup();
+    let theirs = purple_pen_saves(&s.base, |e| course_a(e).hide_from_reports = true, false);
+    let (mut project, _, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    assert!(course_a(&mut project).hide_from_reports);
+    assert!(report.conflicts.is_empty());
+}
+
+#[test]
+fn sync_takes_secondary_title_removed_in_purple_pen() {
+    let s = setup_with(|e| course_a(e).secondary_title = Some("Women|Long".to_owned()));
+    let theirs = purple_pen_saves(&s.base, |e| course_a(e).secondary_title = None, false);
+    assert!(!theirs.contains("secondary-title"), "{theirs}");
+    let (mut project, _, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    assert_eq!(course_a(&mut project).secondary_title, None);
+    assert!(report.conflicts.is_empty());
+}
+
+#[test]
+fn sync_takes_flag_part_added_in_purple_pen() {
+    let s = setup_with(|e| {
+        let bends = vec![beside(e, "32", 3.0)];
+        controls_of(e, "A")[1].bends = bends;
+    });
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| controls_of(e, "A")[1].flag_part = part(FlagKind::Middle, 0),
+        false,
+    );
+    let (mut project, ppen, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    assert_eq!(
+        controls_of(&mut project, "A")[1].flag_part,
+        part(FlagKind::Middle, 0)
+    );
+    assert!(report.conflicts.is_empty());
+    assert!(ppen.is_none());
+}
+
+#[test]
+fn sync_keeps_flag_part_changed_here() {
+    let s = flagged_setup();
+    let theirs = purple_pen_saves(&s.base, |_| {}, false);
+    let mut ours = s.project.clone();
+    controls_of(&mut ours, "A")[1].flag_part = part(FlagKind::Beginning, 1);
+    let (mut project, ppen, _, _) = ready(s.run(&ours, &theirs, &[]));
+    assert_eq!(
+        controls_of(&mut project, "A")[1].flag_part,
+        part(FlagKind::Beginning, 1)
+    );
+    assert!(ppen.unwrap().contains("beginning-part"));
+}
+
+#[test]
+fn sync_reports_a_conflict_when_both_changed_the_flagging_of_a_leg() {
+    let s = flagged_setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| controls_of(e, "A")[1].flag_part = part(FlagKind::Middle, 1),
+        false,
+    );
+    let mut ours = s.project.clone();
+    controls_of(&mut ours, "A")[1].flag_part = part(FlagKind::Beginning, 1);
+    let report = match s.run(&ours, &theirs, &[]).unwrap() {
+        SyncPlan::Conflicts(report) => report,
+        SyncPlan::Ready { .. } => panic!("no conflict"),
+    };
+    assert_eq!(report.conflicts.len(), 1, "{:?}", report.conflicts);
+    let c = &report.conflicts[0];
+    assert!(c.key.starts_with("leg/32-"), "{}", c.key);
+    assert!(c.base.ends_with(", flagged end at bend 1"), "{}", c.base);
+    assert!(
+        c.ours.ends_with(", flagged beginning at bend 2"),
+        "{}",
+        c.ours
+    );
+    assert!(
+        c.theirs.ends_with(", flagged middle at bend 2"),
+        "{}",
+        c.theirs
+    );
+    let (mut project, _, _, _) = ready(s.run(&ours, &theirs, &[Take::All(Side::Theirs)]));
+    assert_eq!(
+        controls_of(&mut project, "A")[1].flag_part,
+        part(FlagKind::Middle, 1)
+    );
+}
+
+#[test]
+fn sync_of_unchanged_course_data_is_a_no_op() {
+    let mut s = flagged_setup();
+    let a = course_a(&mut s.project);
+    a.secondary_title = Some("Women".to_owned());
+    a.length_override_m = Some(4100.5);
+    a.load = Some(12);
+    a.hide_from_reports = true;
+    a.first_control_number = 7;
+    let s = setup_with(|e| *e = s.project.clone());
+    let (project, ppen, _, report) = ready(s.run(&s.project, &s.base, &[]));
+    assert!(ppen.is_none());
+    assert!(report.changes.is_empty(), "{:?}", report.changes);
+    assert_eq!(project.courses, s.project.courses);
+}
+
+#[test]
+fn sync_drops_the_start_flag_part_with_the_start_bends_when_the_first_control_changes() {
+    let mut s = flagged_setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            let a = course_a(e);
+            a.start_bends.clear();
+            a.start_flag_part = None;
+            controls_of(e, "A").remove(0);
+        },
+        false,
+    );
+    let second = code_of(&mut s.project, 1);
+    let (mut project, _, _, _) = ready(s.run(&s.project, &theirs, &[]));
+    assert_eq!(code_of(&mut project, 0), second);
+    let a = course_a(&mut project);
+    assert!(a.start_bends.is_empty());
+    assert_eq!(a.start_flag_part, None);
+}
+
+#[test]
+fn sync_takes_a_leg_taped_in_purple_pen_without_the_old_part() {
+    let s = flagged_setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            let a = course_a(e);
+            a.start_taped = true;
+            a.start_flag_part = None;
+            let cc = &mut controls_of(e, "A")[1];
+            cc.taped = true;
+            cc.flag_part = None;
+        },
+        false,
+    );
+    let (mut project, _, _, _) = ready(s.run(&s.project, &theirs, &[]));
+    let a = course_a(&mut project);
+    assert_eq!((a.start_taped, a.start_flag_part), (true, None));
+    let cc = &controls_of(&mut project, "A")[1];
+    assert_eq!((cc.taped, cc.flag_part), (true, None));
+}
+
+#[test]
+fn sync_takes_bends_removed_in_purple_pen_with_their_part() {
+    let s = flagged_setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            let cc = &mut controls_of(e, "A")[1];
+            cc.bends.clear();
+            cc.flag_part = None;
+        },
+        false,
+    );
+    let (mut project, _, _, _) = ready(s.run(&s.project, &theirs, &[]));
+    let cc = &controls_of(&mut project, "A")[1];
+    assert!(cc.bends.is_empty());
+    assert_eq!(cc.flag_part, None);
+}
+
+#[test]
+fn sync_keeps_the_flag_part_of_an_unchanged_leg_when_purple_pen_changes_the_stops() {
+    let s = flagged_setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            let controls = controls_of(e, "A");
+            let last = controls.len() - 1;
+            controls.remove(last);
+        },
+        false,
+    );
+    let (mut project, _, _, _) = ready(s.run(&s.project, &theirs, &[]));
+    let before = course_a(&mut s.project.clone()).start_flag_part;
+    assert_eq!(course_a(&mut project).start_flag_part, before);
+    assert_eq!(
+        controls_of(&mut project, "A")[1].flag_part,
+        part(FlagKind::End, 0)
+    );
+}
+
+/// The course data fixture with fine coordinates, imported as the project, and linked to it.
+fn fine_setup() -> Setup {
+    let base = common::course_data_with_decimals();
+    let map = common::frame_map(&base);
+    let kind = freemapper_courseplan::map::map_kind(&map);
+    let import = freemapper_courseplan::ppen_import::import_ppen_as(&base, &map, kind).unwrap();
+    let project = common::valid_event(&import);
+    Setup {
+        map,
+        kind,
+        project,
+        base: String::from_utf8(base).unwrap(),
+    }
+}
+
+fn course_named<'a>(e: &'a mut Event, name: &str) -> &'a mut Course {
+    e.courses.iter_mut().find(|c| c.name == name).unwrap()
+}
+
+#[test]
+fn sync_keeps_a_flag_part_changed_here_on_a_leg_with_fine_coordinates() {
+    let s = fine_setup();
+    let mut ours = s.project.clone();
+    course_named(&mut ours, "Short").start_flag_part = part(FlagKind::End, 0);
+    let long = course_named(&mut ours, "Long");
+    long.start_flag_part = part(FlagKind::End, 0);
+    controls_of(&mut ours, "Long")[0].flag_part = part(FlagKind::Beginning, 1);
+    let (mut project, ppen, _, _) = ready(s.run(&ours, &s.base, &[]));
+    assert_eq!(
+        course_named(&mut project, "Long").start_flag_part,
+        part(FlagKind::End, 0)
+    );
+    assert_eq!(
+        controls_of(&mut project, "Long")[0].flag_part,
+        part(FlagKind::Beginning, 1)
+    );
+    let ppen = ppen.expect("the change goes to the file");
+    // The file itself holds the new flagging.
+    let written =
+        freemapper_courseplan::ppen_import::import_ppen_as(ppen.as_bytes(), &s.map, s.kind)
+            .unwrap();
+    let mut written = common::valid_event(&written);
+    assert_eq!(
+        course_named(&mut written, "Long").start_flag_part,
+        part(FlagKind::End, 0)
+    );
+    assert_eq!(
+        controls_of(&mut written, "Long")[0].flag_part,
+        part(FlagKind::Beginning, 1)
+    );
+    // A second sync of the result finds nothing.
+    let again = Setup {
+        base: ppen.clone(),
+        ..s
+    };
+    let (mut second, none, _, report) = ready(again.run(&project, &ppen, &[]));
+    assert!(none.is_none(), "{:?}", report.changes);
+    assert_eq!(
+        controls_of(&mut second, "Long")[0].flag_part,
+        part(FlagKind::Beginning, 1)
+    );
+}
+
+/// The flagged project with every course value set, and the same project as a version before this
+/// slice left it.
+fn linked_before() -> (Setup, Event) {
+    let mut s = flagged_setup();
+    let mut full = s.project.clone();
+    let a = course_a(&mut full);
+    a.secondary_title = Some("Women".to_owned());
+    a.length_override_m = Some(4100.5);
+    a.load = Some(12);
+    a.hide_from_reports = true;
+    a.first_control_number = 7;
+    s = setup_with(|e| *e = full.clone());
+    let mut old = s.project.clone();
+    old.sources.ppen_course_data = false;
+    let a = course_a(&mut old);
+    a.secondary_title = None;
+    a.length_override_m = None;
+    a.load = None;
+    a.hide_from_reports = false;
+    a.first_control_number = 1;
+    a.start_flag_part = None;
+    controls_of(&mut old, "A")[1].flag_part = None;
+    (s, old)
+}
+
+fn adopted_notes(report: &freemapper_courseplan::sync::SyncReport) -> usize {
+    report
+        .notes
+        .iter()
+        .filter(|n| {
+            matches!(
+                n,
+                SyncNote::Adoption(ExportNote::CourseDataAdopted { course, .. }) if course == "A"
+            )
+        })
+        .count()
+}
+
+#[test]
+fn sync_adopts_the_course_data_for_a_project_linked_before() {
+    let (s, old) = linked_before();
+    let (mut project, ppen, _, report) = ready(s.run(&old, &s.base, &[]));
+    assert!(ppen.is_none(), "the file stays as it is");
+    assert_eq!(course_a(&mut project).load, Some(12));
+    assert_eq!(
+        course_a(&mut project).start_flag_part,
+        part(FlagKind::Beginning, 1)
+    );
+    assert!(project.sources.ppen_course_data);
+    assert_eq!(adopted_notes(&report), 6, "{:?}", report.notes);
+
+    // From now on a removal is the user's.
+    course_a(&mut project).load = None;
+    let (mut after, ppen, _, report) = ready(s.run(&project, &s.base, &[]));
+    assert_eq!(course_a(&mut after).load, None);
+    assert!(!ppen.unwrap().contains("load="));
+    assert_eq!(adopted_notes(&report), 0);
+}
+
+#[test]
+fn sync_without_a_base_adopts_the_course_data_from_the_linked_file() {
+    let (s, old) = linked_before();
+    let plan = sync_ppen(SyncInput {
+        project: &old,
+        base: None,
+        theirs: s.base.as_bytes(),
+        map: &s.map,
+        kind: s.kind,
+        take: &[],
+        base_note: None,
+    });
+    let (mut project, ppen, _, report) = ready(plan);
+    assert!(ppen.is_none());
+    assert_eq!(course_a(&mut project).first_control_number, 7);
+    assert_eq!(adopted_notes(&report), 6, "{:?}", report.notes);
+}
+
+#[test]
+fn sync_of_a_file_without_course_data_writes_no_marker() {
+    let s = setup();
+    let (project, _, _, _) = ready(s.run(&s.project, &s.base, &[]));
+    assert!(!project.sources.ppen_course_data);
+}
+
+#[test]
+fn sync_reports_the_values_of_the_purple_pen_file_it_cannot_take() {
+    let s = flagged_setup();
+    let theirs = purple_pen_saves(&s.base, |e| course_a(e).load = Some(40), false)
+        .replace(r#"load="40""#, r#"load="100001""#);
+    // A flag point that is no bend of its leg.
+    let key = r#"kind="end-part" x=""#;
+    let (head, tail) = theirs.split_once(key).expect("a flagged leg");
+    let (_, rest) = tail.split_once('"').expect("a closed value");
+    let theirs = format!("{head}{key}0\"{rest}");
+    let (_, _, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    use freemapper_courseplan::ppen_import::ImportNote;
+    assert!(
+        report.notes.iter().any(|n| matches!(
+            n,
+            SyncNote::NotTaken(ImportNote::CourseValueDropped { field: "load", .. })
+        )),
+        "{:?}",
+        report.notes
+    );
+    assert!(
+        report
+            .notes
+            .iter()
+            .any(|n| matches!(n, SyncNote::NotTaken(ImportNote::FlagPartDropped { .. }))),
+        "{:?}",
+        report.notes
+    );
+}
+
+#[test]
+fn sync_takes_the_exact_length_override_of_purple_pen() {
+    let s = setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| course_a(e).length_override_m = Some(3200.123),
+        false,
+    );
+    assert!(theirs.contains(r#"course-length="3200.123""#), "{theirs}");
+    let (mut project, ppen, _, _) = ready(s.run(&s.project, &theirs, &[]));
+    assert_eq!(course_a(&mut project).length_override_m, Some(3200.123));
+    assert!(ppen.is_none(), "nothing goes back to Purple Pen");
+}
+
+#[test]
+fn a_secondary_title_is_never_translated() {
+    use freemapper_courseplan::text::{Lang, available, sync_value};
+    let s = setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| course_a(e).secondary_title = Some("Damen; yes".to_owned()),
+        false,
+    );
+    let mut ours = s.project.clone();
+    course_a(&mut ours).secondary_title = Some("Herren; none; deleted".to_owned());
+    let report = match s.run(&ours, &theirs, &[]).unwrap() {
+        SyncPlan::Conflicts(report) => report,
+        SyncPlan::Ready { .. } => panic!("no conflict"),
+    };
+    let c = &report.conflicts[0];
+    assert_eq!(c.key, "course/A/secondary_title");
+    let de: Lang = available().into_iter().find(|l| l.code() == "de").unwrap();
+    for shown in [&c.ours, &c.theirs] {
+        assert_eq!(&sync_value(&de, shown), shown);
+    }
+}
+
+#[test]
+fn sync_adopting_the_first_number_reports_no_conflict() {
+    let plain = common::bytes("lincoln-park.ppen");
+    let plain = String::from_utf8(plain).unwrap().replace(
+        r#"<course-control id="2" control="2">"#,
+        r#"<course-control id="2" control="2"><number-location x="5" y="0" />"#,
+    );
+    let tenth = plain.replace(
+        r#"<first course-control="1" />"#,
+        r#"<first course-control="1" control-number="10" />"#,
+    );
+    let map = common::frame_map(plain.as_bytes());
+    let kind = freemapper_courseplan::map::map_kind(&map);
+    let old = freemapper_courseplan::ppen_import::import_ppen_as(plain.as_bytes(), &map, kind);
+    let s = Setup {
+        project: common::valid_event(&old.unwrap()),
+        map,
+        kind,
+        base: tenth,
+    };
+    let (project, ppen, _, report) = ready(s.run(&s.project, &s.base, &[]));
+    assert!(report.conflicts.is_empty(), "{:?}", report.conflicts);
+    assert!(ppen.is_none(), "{:?}", report.changes);
+    assert_eq!(project.courses[0].first_control_number, 10);
+}
+
+#[test]
+fn sync_notes_a_flag_part_that_cannot_be_adopted() {
+    let (s, mut old) = linked_before();
+    let bends = vec![beside(&old, "32", 4.0)];
+    controls_of(&mut old, "A")[1].bends = bends;
+    let (_, _, _, report) = ready(s.run(&old, &s.base, &[]));
+    assert!(
+        report.notes.iter().any(|n| matches!(
+            n,
+            SyncNote::Adoption(ExportNote::PartialFlaggingDropped { course, .. }) if course == "A"
+        )),
+        "{:?}",
+        report.notes
+    );
+}
+
+#[test]
+fn sync_lets_a_new_course_take_over_the_flag_parts_of_its_legs() {
+    let s = flagged_setup();
+    let mut ours = s.project.clone();
+    let mut new = course_a(&mut ours).clone();
+    new.name = "New".to_owned();
+    new.ppen_id = None;
+    new.classes.clear();
+    new.start_flag_part = None;
+    ours.courses.push(new);
+    controls_of(&mut ours, "New")
+        .iter_mut()
+        .for_each(|cc| cc.flag_part = None);
+    let (mut project, ppen, _, report) = ready(s.run(&ours, &s.base, &[]));
+    assert!(ppen.is_some());
+    assert_eq!(
+        controls_of(&mut project, "New")[1].flag_part,
+        part(FlagKind::End, 0)
+    );
+    assert!(
+        report.notes.iter().any(|n| matches!(
+            n,
+            SyncNote::Adoption(ExportNote::CourseDataAdopted { course, .. }) if course == "New"
+        )),
+        "{:?}",
+        report.notes
+    );
+}
+
+#[test]
+fn sync_adopts_the_gaps_for_a_project_linked_before_them() {
+    let s = setup_with(|e| {
+        let a = course_a(e);
+        a.finish_circle_gaps = vec![cgap(10.0, 40.0)];
+        a.start_leg_gaps = vec![lgap(0.5, 1.5)];
+        let cc = &mut controls_of(e, "A")[1];
+        cc.circle_gaps = vec![cgap(100.0, 130.0)];
+        cc.leg_gaps = vec![lgap(0.5, 1.0)];
+    });
+    let mut old = s.project.clone();
+    old.sources.ppen_course_data = false;
+    let a = course_a(&mut old);
+    a.finish_circle_gaps.clear();
+    a.start_leg_gaps.clear();
+    let cc = &mut controls_of(&mut old, "A")[1];
+    cc.circle_gaps.clear();
+    cc.leg_gaps.clear();
+    let (project, ppen, _, report) = ready(s.run(&old, &s.base, &[]));
+    assert!(ppen.is_none(), "{:?}", report.changes);
+    assert_eq!(project.courses, s.project.courses);
+    assert!(project.sources.ppen_course_data);
+}
+
+#[test]
+fn sync_names_the_file_gaps_it_removes_for_an_old_project_with_a_gap_of_its_own() {
+    let s = setup_with(|e| controls_of(e, "A")[1].circle_gaps = vec![cgap(100.0, 130.0)]);
+    let mut old = s.project.clone();
+    old.sources.ppen_course_data = false;
+    controls_of(&mut old, "A")[1].circle_gaps.clear();
+    controls_of(&mut old, "A")[2].circle_gaps = vec![cgap(10.0, 40.0)];
+    let (_, ppen, _, report) = ready(s.run(&old, &s.base, &[]));
+    assert!(ppen.is_some());
+    assert!(
+        report.notes.iter().any(|n| matches!(
+            n,
+            SyncNote::Adoption(ExportNote::CircleGapsRemoved { course, control })
+                if course == "A" && control == "32"
+        )),
+        "{:?}",
+        report.notes
+    );
+}
+
+/// A file with a text of column F on control 32 and a description of the start, and the project as
+/// 0.18 left it.
+fn linked_before_descriptions() -> (Setup, Event) {
+    let s = setup_with(|e| {
+        control(e, "31").description.f_text = Some("2.0".to_owned());
+        control(e, "32").description.f_text = Some("5x5|3".to_owned());
+        let start = e.specials.iter_mut().find(|s| s.id() == "S1").unwrap();
+        start.description_mut().unwrap().d = Some("1.10".to_owned());
+    });
+    let mut old = s.project.clone();
+    old.sources.ppen_course_data = false;
+    old.controls
+        .iter_mut()
+        .for_each(|c| c.description.f_text = None);
+    for special in &mut old.specials {
+        if let Some(d) = special.description_mut() {
+            *d = Default::default();
+        }
+    }
+    (s, old)
+}
+
+#[test]
+fn sync_adopts_the_descriptions_for_a_project_linked_before_them() {
+    let (s, old) = linked_before_descriptions();
+    for base in [Some(s.base.as_bytes()), None] {
+        let plan = sync_ppen(SyncInput {
+            project: &old,
+            base,
+            theirs: s.base.as_bytes(),
+            map: &s.map,
+            kind: s.kind,
+            take: &[],
+            base_note: None,
+        });
+        let (project, ppen, _, report) = ready(plan);
+        assert!(ppen.is_none(), "{:?}", report.changes);
+        assert_eq!(project.controls, s.project.controls);
+        assert_eq!(project.specials, s.project.specials);
+        assert!(project.sources.ppen_course_data);
+        let adopted = report
+            .notes
+            .iter()
+            .filter(|n| matches!(n, SyncNote::Adoption(ExportNote::DescriptionAdopted { .. })));
+        assert_eq!(adopted.count(), 3, "{:?}", report.notes);
+    }
+}
+
+#[test]
+fn sync_names_the_file_descriptions_it_removes_for_an_old_project_with_one_of_its_own() {
+    let (s, mut old) = linked_before_descriptions();
+    control(&mut old, "31").description.f_text = Some("1x1".to_owned());
+    let removed = |report: &freemapper_courseplan::sync::SyncReport| {
+        report
+            .notes
+            .iter()
+            .filter(|n| matches!(n, SyncNote::Adoption(ExportNote::DescriptionRemoved { .. })))
+            .count()
+    };
+    let (_, ppen, _, report) = ready(s.run(&old, &s.base, &[]));
+    assert!(!ppen.unwrap().contains("5x5|3"));
+    assert_eq!(removed(&report), 2, "{:?}", report.notes);
 }

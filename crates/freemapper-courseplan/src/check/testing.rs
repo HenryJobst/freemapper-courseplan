@@ -162,6 +162,7 @@ pub(crate) fn course_control(s: &str) -> CourseControl {
         number: None,
         bends: vec![],
         taped: false,
+        flag_part: None,
     }
 }
 
@@ -183,6 +184,12 @@ pub(crate) fn course(name: &str, codes: &[&str]) -> Course {
         kind: CourseKind::Individual {
             controls: codes.iter().map(|c| course_control(c)).collect(),
         },
+        secondary_title: None,
+        length_override_m: None,
+        load: None,
+        hide_from_reports: false,
+        first_control_number: 1,
+        start_flag_part: None,
     }
 }
 
@@ -201,6 +208,7 @@ pub(crate) fn event(controls: &[(&str, f64, f64)], courses: Vec<Course>) -> Even
             start_window_min: None,
         },
         sources: Sources {
+            ppen_course_data: false,
             map: "map.omap".into(),
             ppen: None,
         },

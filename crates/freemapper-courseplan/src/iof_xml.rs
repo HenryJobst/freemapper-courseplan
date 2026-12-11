@@ -21,7 +21,7 @@ use freemapper_courseplan_model::{
 use quick_xml::Writer;
 use quick_xml::events::{BytesDecl, BytesText, Event as Xml};
 
-use crate::course::{CourseError, control_numbers, course_legs, course_length_m};
+use crate::course::{CourseError, control_numbers, course_legs, course_reported_length_m};
 use crate::map::MapKind;
 use crate::numbers::number_centre;
 
@@ -120,7 +120,7 @@ fn plan_course<'a>(
         unreachable!("only individual courses are planned");
     };
     let legs = course_legs(event, course)?;
-    let length_m = course_length_m(event, course, map_scale)?;
+    let length_m = course_reported_length_m(event, course, map_scale)?;
     let numbers = control_numbers(event, course);
     let leg_m = |i: usize| {
         legs.get(i)

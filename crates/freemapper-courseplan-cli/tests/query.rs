@@ -289,3 +289,28 @@ fn errors_go_to_stderr_with_the_exit_codes() {
     assert_eq!(o.status.code(), Some(1));
     assert_eq!(out(&o), "");
 }
+
+#[test]
+fn course_set_json_equals_the_mcp_answer() {
+    same(
+        &[
+            "course",
+            "set",
+            "A",
+            "--secondary-title",
+            "Night",
+            "--length",
+            "4100",
+            "--load",
+            "30",
+            "--hide-from-reports",
+            "--first-number",
+            "5",
+        ],
+        "set_course_details",
+        json!({
+            "name": "A", "secondary_title": "Night", "length_override_m": 4100.0, "load": 30,
+            "hide_from_reports": true, "first_control_number": 5
+        }),
+    );
+}

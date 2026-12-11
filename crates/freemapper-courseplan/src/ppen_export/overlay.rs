@@ -15,14 +15,13 @@
 //!
 //! - Controls: the position if it did not move, the description if it did not change.
 //! - Starts and finishes: the position if it did not move, the description if it did not change.
-//! - Courses: secondary title, course length and family, load, hiding from reports and the first control
-//!   number; the print scale and `CourseObjRatio`, and with
+//! - Courses: the family; secondary title, course length, load, hiding from reports and the first control
+//!   number each if it is the imported one; the print scale and `CourseObjRatio`, and with
 //!   them each number offset whose placement and sequence number did not change, when the planned print
 //!   scale is the imported one; the climb if it is the imported one; per stop its map exchange and map
-//!   flip. A leg whose bends and tape did not change is the base file's, with its gaps (and partial
-//!   flagging, which the writer keeps for unchanged bends) and with the map exchange controls the import
-//!   turned into bends. A leg whose bends did not change but whose tape or gaps did keeps the base leg and
-//!   takes the project's tape and gaps: what changed comes from the project, what did not, from the file.
+//!   flip. A leg whose bends, tape and flag part did not change is the base file's, with its gaps and with
+//!   the map exchange controls the import turned into bends. A leg whose bends did not change but whose
+//!   tape, flag part or gaps did keeps the base leg and takes the project's: what changed comes from the project, what did not, from the file.
 //! - Circle gaps belong to a control and a scale in Purple Pen, shared by every course. A stop whose gaps
 //!   are the ones the import made of its visit gets the base file's gaps of its control at the scale its
 //!   course uses them at; a stop whose gaps the project changed (also to none) keeps the project's; a stop
@@ -40,18 +39,21 @@
 use std::collections::{HashMap, HashSet};
 
 use freemapper_course::{
-    Control as PControl, ControlKind as PKind, Course as PCourse, ItemScaling, Leg, RawEvent,
-    RawPoint, Special, Stop,
+    Control as PControl, ControlKind as PKind, Course as PCourse, ItemScaling, Leg, LegFlagPart,
+    RawEvent, RawPoint, Special, Stop,
 };
 use freemapper_courseplan_model::{
-    CircleGap, Control, ControlCode, ControlKind, Course, CourseControl, CourseKind, Event, LegGap,
-    MapPoint, NumberPlacement, SpecialObject, normalise_circle_gaps, normalise_leg_gaps,
+    CircleGap, Control, ControlCode, ControlKind, Course, CourseControl, CourseKind, Event,
+    FlagPart, LegGap, MapPoint, NumberPlacement, SpecialObject, normalise_circle_gaps,
+    normalise_leg_gaps,
 };
 
 use freemapper_course::model::MAX_TOTAL_POINTS;
 
 use super::{PpenExportError, PrintScale, ToRaw, file_circle_gaps, leg_lengths, raw_course};
+use crate::course::number_controls;
 use crate::map::MapKind;
+use crate::numbers::number_box_mm;
 use crate::ppen_import::PpenImport;
 
 /// The print scale Purple Pen assumes for a course without one (its `CourseView` default).
@@ -266,9 +268,31 @@ impl<'a> Sides<'a> {
 struct Segment<'a> {
     bends: &'a [MapPoint],
     taped: bool,
+    flag_part: Option<FlagPart>,
     gaps: &'a [LegGap],
     legs: &'a [Leg<RawPoint>],
     inner: &'a [Stop],
+}
+
+/// What the project holds of one leg: bends, tape, flag part and gaps.
+type LegData<'a> = (&'a [MapPoint], bool, Option<FlagPart>, &'a [LegGap]);
+
+/// Leg `k` of `course`, whose controls are `ccs`.
+fn leg_of<'a>(course: &'a Course, ccs: &'a [CourseControl], k: usize) -> LegData<'a> {
+    match k.checked_sub(1) {
+        None => (
+            &course.start_bends,
+            course.start_taped,
+            course.start_flag_part,
+            &course.start_leg_gaps,
+        ),
+        Some(i) => (
+            &ccs[i].bends,
+            ccs[i].taped,
+            ccs[i].flag_part,
+            &ccs[i].leg_gaps,
+        ),
+    }
 }
 
 /// The legs of an imported course, by pair of stops, as the base course `b` has them; empty when the
@@ -299,18 +323,7 @@ fn segments<'a>(
     }
     let mut out = Vec::with_capacity(codes.len().saturating_sub(1));
     for k in 0..codes.len() - 1 {
-        let (bends, taped, gaps) = match k {
-            0 => (
-                imported.start_bends.as_slice(),
-                imported.start_taped,
-                imported.start_leg_gaps.as_slice(),
-            ),
-            _ => (
-                ccs[k - 1].bends.as_slice(),
-                ccs[k - 1].taped,
-                ccs[k - 1].leg_gaps.as_slice(),
-            ),
-        };
+        let (bends, taped, flag_part, gaps) = leg_of(imported, ccs, k);
         let (from, to) = (at[k], at[k + 1]);
         out.push((
             codes[k].to_owned(),
@@ -318,6 +331,7 @@ fn segments<'a>(
             Segment {
                 bends,
                 taped,
+                flag_part,
                 gaps,
                 legs: &b.legs[from..to],
                 inner: &b.stops[from + 1..to],
@@ -327,34 +341,49 @@ fn segments<'a>(
     out
 }
 
+/// Placement, sequence number and box size of a number.
+type ShownNumber = (Option<NumberPlacement>, u32, (f64, f64));
+
 /// The number placement each control of a course shows, with its sequence number; `None` for a
-/// crossing point (which has no number) and for a control `controls` does not know.
+/// crossing point (which has no number) and for a control `controls` does not know. The box is that of
+/// the number printed there, which the offset in the file depends on.
 fn shown_numbers(
     course: &Course,
     controls: &HashMap<&str, &Control>,
-) -> Vec<Option<(Option<NumberPlacement>, u32)>> {
+    kind: MapKind,
+) -> Vec<Option<ShownNumber>> {
     let CourseKind::Individual { controls: ccs } = &course.kind else {
         return Vec::new();
     };
-    let mut n = 0;
+    let numbers = number_controls(course.first_control_number, ccs, |code| {
+        !controls
+            .get(code.0.as_str())
+            .is_some_and(|c| c.kind == ControlKind::Control)
+    });
+    let mut sequence = 0;
     ccs.iter()
-        .map(|cc| match controls.get(cc.code.0.as_str()) {
-            Some(c) if c.kind == ControlKind::Control => {
-                n += 1;
-                Some((cc.number.clone().or(c.number.clone()), n))
-            }
-            _ => None,
+        .zip(numbers)
+        .map(|(cc, number)| {
+            let number = number?;
+            let control = controls.get(cc.code.0.as_str())?;
+            sequence += 1;
+            Some((
+                cc.number.clone().or(control.number.clone()),
+                sequence,
+                number_box_mm(kind, number),
+            ))
         })
         .collect()
 }
 
-/// The project course equals the imported one in everything the file holds: stops, bends, tape, climb,
-/// print scale and the number each stop shows.
+/// The project course equals the imported one in everything the file holds: stops, bends, tape, flag
+/// parts, climb, print scale, course data and the number each stop shows.
 fn same_course(
     p: &Course,
     i: &Course,
     p_controls: &HashMap<&str, &Control>,
     i_controls: &HashMap<&str, &Control>,
+    kind: MapKind,
 ) -> bool {
     let (CourseKind::Individual { controls: a }, CourseKind::Individual { controls: b }) =
         (&p.kind, &i.kind)
@@ -366,6 +395,12 @@ fn same_course(
         && p.finish == i.finish
         && p.start_bends == i.start_bends
         && p.start_taped == i.start_taped
+        && p.start_flag_part == i.start_flag_part
+        && p.secondary_title == i.secondary_title
+        && p.length_override_m == i.length_override_m
+        && p.load == i.load
+        && p.hide_from_reports == i.hide_from_reports
+        && p.first_control_number == i.first_control_number
         && same_leg_gaps(&p.start_leg_gaps, &i.start_leg_gaps)
         && same_circle_gaps(&p.finish_circle_gaps, &i.finish_circle_gaps)
         && p.climb_m == i.climb_m
@@ -375,10 +410,11 @@ fn same_course(
             x.code == y.code
                 && x.bends == y.bends
                 && x.taped == y.taped
+                && x.flag_part == y.flag_part
                 && same_leg_gaps(&x.leg_gaps, &y.leg_gaps)
                 && same_circle_gaps(&x.circle_gaps, &y.circle_gaps)
         })
-        && shown_numbers(p, p_controls) == shown_numbers(i, i_controls)
+        && shown_numbers(p, p_controls, kind) == shown_numbers(i, i_controls, kind)
 }
 
 /// Two lists of circle gaps are the same gaps, whatever order or overlap they are written in.
@@ -527,7 +563,7 @@ pub(super) fn overlay(
             continue;
         };
         let b = &base.courses[bi];
-        if same_course(p, imported, &p_controls, &i_controls) {
+        if same_course(p, imported, &p_controls, &i_controls, frame.kind) {
             *out = b.clone();
             continue;
         }
@@ -658,6 +694,32 @@ pub(super) fn overlay(
     })
 }
 
+/// The base leg of `seg` under the same bends, with the project's tape, flag part and gaps where they
+/// differ from the import's. The flag point is the base leg's own bend: the project's is rounded to the
+/// map's µm, and the writer drops a point that is no bend of the leg.
+fn changed_leg(
+    seg: &Segment<'_>,
+    mapped: &Leg<RawPoint>,
+    flag_part: Option<FlagPart>,
+    gaps: &[LegGap],
+) -> Leg<RawPoint> {
+    let mut leg = seg.legs[0].clone();
+    leg.marked_route = mapped.marked_route;
+    if seg.flag_part != flag_part {
+        leg.flag_part = mapped.flag_part.zip(flag_part).and_then(|(part, project)| {
+            let at = *leg.bends.get(usize::from(project.bend))?;
+            Some(LegFlagPart {
+                kind: part.kind,
+                at,
+            })
+        });
+    }
+    if !same_leg_gaps(seg.gaps, gaps) {
+        leg.gaps = mapped.gaps.clone();
+    }
+    leg
+}
+
 /// A course with no counterpart in the base file draws the legs that another course already draws between the
 /// same controls exactly as the base file has them: Purple Pen keeps one leg per pair of controls, and the
 /// writer refuses two courses that differ in it, also by the rounding of a number.
@@ -670,28 +732,21 @@ fn share_legs(
         return;
     };
     for k in 0..out.legs.len().min(out.stops.len().saturating_sub(1)) {
-        let (bends, taped, gaps) = match k {
-            0 => (
-                p.start_bends.as_slice(),
-                p.start_taped,
-                p.start_leg_gaps.as_slice(),
-            ),
-            _ => (
-                ccs[k - 1].bends.as_slice(),
-                ccs[k - 1].taped,
-                ccs[k - 1].leg_gaps.as_slice(),
-            ),
-        };
+        let (bends, taped, flag_part, gaps) = leg_of(p, ccs, k);
         let key = (
             out.stops[k].control.clone(),
             out.stops[k + 1].control.clone(),
         );
         if let Some(seg) = direct.get(&key)
             && seg.bends == bends
-            && seg.taped == taped
-            && same_leg_gaps(seg.gaps, gaps)
         {
-            out.legs[k] = seg.legs[0].clone();
+            let same =
+                seg.taped == taped && seg.flag_part == flag_part && same_leg_gaps(seg.gaps, gaps);
+            out.legs[k] = if same {
+                seg.legs[0].clone()
+            } else {
+                changed_leg(seg, &out.legs[k], flag_part, gaps)
+            };
         }
     }
 }
@@ -810,8 +865,8 @@ impl Changed<'_, '_> {
             return mapped;
         };
         let codes: Vec<&str> = mapped.stops.iter().map(|s| s.control.as_str()).collect();
-        let p_numbers = shown_numbers(p, self.p_controls);
-        let i_numbers = shown_numbers(imported, self.i_controls);
+        let p_numbers = shown_numbers(p, self.p_controls, self.frame.kind);
+        let i_numbers = shown_numbers(imported, self.i_controls, self.frame.kind);
         let i_codes: Vec<&str> = match &imported.kind {
             CourseKind::Individual { controls } => {
                 controls.iter().map(|c| c.code.0.as_str()).collect()
@@ -853,7 +908,7 @@ impl Changed<'_, '_> {
             stops.push(s);
         }
 
-        // Legs: the base file's where bends and tape are as imported.
+        // Legs: the base file's where bends, tape and flag part are as imported.
         let mut out_stops = Vec::with_capacity(stops.len());
         let mut legs = Vec::with_capacity(mapped.legs.len());
         let mut stops = stops.into_iter();
@@ -861,18 +916,7 @@ impl Changed<'_, '_> {
             out_stops.push(first);
         }
         for (k, stop) in stops.enumerate() {
-            let (bends, taped, gaps) = match k {
-                0 => (
-                    p.start_bends.as_slice(),
-                    p.start_taped,
-                    p.start_leg_gaps.as_slice(),
-                ),
-                _ => (
-                    ccs[k - 1].bends.as_slice(),
-                    ccs[k - 1].taped,
-                    ccs[k - 1].leg_gaps.as_slice(),
-                ),
-            };
+            let (bends, taped, flag_part, gaps) = leg_of(p, ccs, k);
             let key = (codes[k].to_owned(), codes[k + 1].to_owned());
             let mapped_leg = &mapped.legs[k];
             // The course's own visits of the pair, else the leg another course draws between them.
@@ -881,7 +925,10 @@ impl Changed<'_, '_> {
                 _ => self.direct.get(&key).into_iter().collect(),
             };
             let exact = candidates.iter().find(|seg| {
-                seg.bends == bends && seg.taped == taped && same_leg_gaps(seg.gaps, gaps)
+                seg.bends == bends
+                    && seg.taped == taped
+                    && seg.flag_part == flag_part
+                    && same_leg_gaps(seg.gaps, gaps)
             });
             let retaped = candidates
                 .iter()
@@ -895,19 +942,13 @@ impl Changed<'_, '_> {
                         }
                     }
                 }
-                (None, Some(seg)) => {
-                    let mut leg = seg.legs[0].clone();
-                    leg.marked_route = mapped_leg.marked_route;
-                    if !same_leg_gaps(seg.gaps, gaps) {
-                        leg.gaps = mapped_leg.gaps.clone();
-                    }
-                    legs.push(leg);
-                }
+                (None, Some(seg)) => legs.push(changed_leg(seg, mapped_leg, flag_part, gaps)),
                 (None, None) => legs.push(mapped_leg.clone()),
             }
             out_stops.push(stop);
         }
 
+        // A value of the course data is the base file's when the project holds what the import made of it.
         PCourse {
             id: b.id,
             name: mapped.name.clone(),
@@ -920,13 +961,33 @@ impl Changed<'_, '_> {
             } else {
                 mapped.climb_m
             },
-            length_m: b.length_m,
+            length_m: if p.length_override_m == imported.length_override_m {
+                b.length_m
+            } else {
+                mapped.length_m
+            },
             print_scale_hint: mapped.print_scale_hint,
             course_obj_ratio: mapped.course_obj_ratio,
-            secondary_title: b.secondary_title.clone(),
-            load: b.load,
-            hide_from_reports: b.hide_from_reports,
-            first_control_number: b.first_control_number,
+            secondary_title: if p.secondary_title == imported.secondary_title {
+                b.secondary_title.clone()
+            } else {
+                mapped.secondary_title.clone()
+            },
+            load: if p.load == imported.load {
+                b.load
+            } else {
+                mapped.load
+            },
+            hide_from_reports: if p.hide_from_reports == imported.hide_from_reports {
+                b.hide_from_reports
+            } else {
+                mapped.hide_from_reports
+            },
+            first_control_number: if p.first_control_number == imported.first_control_number {
+                b.first_control_number
+            } else {
+                mapped.first_control_number
+            },
         }
     }
 }

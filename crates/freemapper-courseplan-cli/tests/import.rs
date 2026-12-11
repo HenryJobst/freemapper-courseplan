@@ -66,12 +66,12 @@ fn plain() -> tempfile::TempDir {
     setup(|s| s)
 }
 
-/// The park event with a secondary title on its course, which the import leaves out and notes.
+/// The park event with a secondary title of five lines on its course, which the import leaves out and notes.
 fn with_note() -> tempfile::TempDir {
     setup(|s| {
         s.replace(
             "<name>Short</name>",
-            "<name>Short</name><secondary-title>Second</secondary-title>",
+            "<name>Short</name><secondary-title>a|b|c|d|e</secondary-title>",
         )
     })
 }
@@ -121,7 +121,7 @@ fn notes_come_in_the_language_of_the_user() {
         &["init", "park.omap", "--ppen", "park.ppen"],
     );
     assert!(
-        stdout(&out).contains("note: course Short: the secondary title \"Second\" is not kept"),
+        stdout(&out).contains("note: course Short: the secondary title in the event is outside"),
         "{}",
         stdout(&out)
     );
@@ -137,7 +137,7 @@ fn notes_come_in_the_language_of_the_user() {
         "{shown}"
     );
     assert!(
-        shown.contains("Hinweis: Bahn Short: der zweite Titel „Second“ wird nicht übernommen"),
+        shown.contains("Hinweis: Bahn Short: der Zweittitel im Event liegt außerhalb"),
         "{shown}"
     );
 }
@@ -315,4 +315,180 @@ fn a_missing_ppen_file_is_named() {
     );
     assert_eq!(out.status.code(), Some(1));
     assert!(stderr(&out).contains("nope.ppen"), "{}", stderr(&out));
+}
+
+/// The park event with a secondary title and a load on its course.
+fn with_course_data() -> tempfile::TempDir {
+    setup(|s| {
+        s.replace(
+            "<name>Short</name>",
+            "<name>Short</name><secondary-title>Women</secondary-title>",
+        )
+        .replace(
+            r#"<options print-scale="5000""#,
+            r#"<options load="40" print-scale="5000""#,
+        )
+    })
+}
+
+#[test]
+fn export_adopts_the_course_data_for_a_project_linked_before() {
+    for (lang, note) in [
+        (
+            "en",
+            "note: course Short: taken over from the Purple Pen file into the project: load",
+        ),
+        (
+            "de",
+            "Hinweis: Bahn Short: aus der Purple-Pen-Datei ins Projekt übernommen: die Teilnehmerzahl",
+        ),
+    ] {
+        let dir = with_course_data();
+        let init = ["init", "park.omap", "--ppen", "park.ppen"];
+        assert!(run(dir.path(), "en", &init).status.success());
+        let path = project(dir.path());
+        let toml = read(&path);
+        assert!(toml.contains("ppen_course_data = true"), "{toml}");
+        // As a version before could not hold the values, nor the marker.
+        let old: String = toml
+            .lines()
+            .filter(|l| {
+                !["ppen_course_data", "secondary_title", "load"]
+                    .iter()
+                    .any(|key| l.starts_with(key))
+            })
+            .map(|l| format!("{l}\n"))
+            .collect();
+        std::fs::write(&path, old).unwrap();
+        let ppen = read(&dir.path().join("park.ppen"));
+
+        let export = ["export", "park.courseplan.toml", "--ppen", "park.ppen"];
+        let out = run(dir.path(), lang, &export);
+        assert!(out.status.success(), "{}", stderr(&out));
+        assert!(stdout(&out).contains(note), "{}", stdout(&out));
+        assert_eq!(read(&dir.path().join("park.ppen")), ppen);
+        let toml = read(&path);
+        assert!(toml.contains("load = 40"), "{toml}");
+        assert!(toml.contains("ppen_course_data = true"), "{toml}");
+
+        // A removal afterwards is written.
+        std::fs::write(&path, toml.replace("load = 40\n", "")).unwrap();
+        let out = run(dir.path(), lang, &export);
+        assert!(out.status.success(), "{}", stderr(&out));
+        assert!(!read(&dir.path().join("park.ppen")).contains(r#"load="40""#));
+        assert!(!read(&path).contains("load = "));
+    }
+}
+
+#[test]
+fn a_file_without_course_data_leaves_no_marker_in_the_project() {
+    // Lincoln Park without its circle and leg gaps.
+    let dir = setup(|s| {
+        let mut out = String::new();
+        let mut inside = false;
+        for line in s.split_inclusive('\n') {
+            inside |= line.trim() == "<gaps>";
+            if !inside && !line.contains("<gaps ") && !line.contains("<circle-gaps ") {
+                out.push_str(line);
+            }
+            inside &= line.trim() != "</gaps>";
+        }
+        out
+    });
+    let init = ["init", "park.omap", "--ppen", "park.ppen"];
+    assert!(run(dir.path(), "en", &init).status.success());
+    let export = ["export", "park.courseplan.toml", "--ppen", "park.ppen"];
+    assert!(run(dir.path(), "en", &export).status.success());
+    assert!(!read(&project(dir.path())).contains("ppen_course_data"));
+}
+
+#[test]
+fn export_new_onto_the_linked_file_adopts_the_course_data_too() {
+    let dir = with_course_data();
+    let init = ["init", "park.omap", "--ppen", "park.ppen"];
+    assert!(run(dir.path(), "en", &init).status.success());
+    let path = project(dir.path());
+    let old: String = read(&path)
+        .lines()
+        .filter(|l| {
+            !["ppen_course_data", "secondary_title", "load"]
+                .iter()
+                .any(|key| l.starts_with(key))
+        })
+        .map(|l| format!("{l}\n"))
+        .collect();
+    std::fs::write(&path, old).unwrap();
+    let export = [
+        "export",
+        "park.courseplan.toml",
+        "--ppen",
+        "park.ppen",
+        "--new",
+    ];
+    let out = run(dir.path(), "en", &export);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        stdout(&out).contains("note: course Short:"),
+        "{}",
+        stdout(&out)
+    );
+    let ppen = read(&dir.path().join("park.ppen"));
+    assert!(ppen.contains(r#"load="40""#), "{ppen}");
+    assert!(
+        ppen.contains("<secondary-title>Women</secondary-title>"),
+        "{ppen}"
+    );
+    assert!(read(&path).contains("ppen_course_data = true"));
+}
+
+#[test]
+fn export_new_says_when_the_linked_file_cannot_be_read() {
+    let dir = with_course_data();
+    let init = ["init", "park.omap", "--ppen", "park.ppen"];
+    assert!(run(dir.path(), "en", &init).status.success());
+    let path = project(dir.path());
+    let old: String = read(&path)
+        .lines()
+        .filter(|l| !l.starts_with("ppen_course_data"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    std::fs::write(&path, old).unwrap();
+    std::fs::write(dir.path().join("park.ppen"), "<course-scribe-event>").unwrap();
+    let export = [
+        "export",
+        "park.courseplan.toml",
+        "--ppen",
+        "park.ppen",
+        "--new",
+    ];
+    let out = run(dir.path(), "en", &export);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        stdout(&out).contains("note: the linked Purple Pen file could not be read"),
+        "{}",
+        stdout(&out)
+    );
+}
+
+#[test]
+fn export_new_reads_nothing_when_the_project_has_the_marker() {
+    let dir = with_course_data();
+    let init = ["init", "park.omap", "--ppen", "park.ppen"];
+    assert!(run(dir.path(), "en", &init).status.success());
+    assert!(read(&project(dir.path())).contains("ppen_course_data = true"));
+    std::fs::write(dir.path().join("park.ppen"), "<course-scribe-event>").unwrap();
+    let export = [
+        "export",
+        "park.courseplan.toml",
+        "--ppen",
+        "park.ppen",
+        "--new",
+    ];
+    let out = run(dir.path(), "en", &export);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        !stdout(&out).contains("could not be read"),
+        "{}",
+        stdout(&out)
+    );
 }

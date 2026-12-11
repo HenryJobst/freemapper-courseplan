@@ -120,6 +120,71 @@ fn gap_reason(lang: &Lang, reason: &GapError) -> String {
     }
 }
 
+/// The reason a value of the course data is refused. The model hands over the English sentence of
+/// `CourseDataError`; a sentence that is none of the six stays as it is.
+fn course_data_reason(lang: &Lang, reason: &str) -> String {
+    use freemapper_courseplan_model::{
+        CourseDataError, LOAD_MAX, SECONDARY_TITLE_MAX_CHARS, SECONDARY_TITLE_MAX_LINES,
+    };
+    let known = [
+        (
+            CourseDataError::TitleTooLong {
+                max: SECONDARY_TITLE_MAX_CHARS,
+            },
+            "error-course-data-title-too-long",
+            SECONDARY_TITLE_MAX_CHARS,
+        ),
+        (
+            CourseDataError::TitleControlCharacter,
+            "error-course-data-title-control-character",
+            0,
+        ),
+        (
+            CourseDataError::TitleTooManyLines {
+                max: SECONDARY_TITLE_MAX_LINES,
+            },
+            "error-course-data-title-too-many-lines",
+            SECONDARY_TITLE_MAX_LINES,
+        ),
+        (
+            CourseDataError::LengthOutOfRange,
+            "error-course-data-length-out-of-range",
+            0,
+        ),
+        (
+            CourseDataError::LoadTooLarge {
+                max: LOAD_MAX as usize,
+            },
+            "error-course-data-load-too-large",
+            LOAD_MAX as usize,
+        ),
+        (
+            CourseDataError::FirstNumberOutOfRange,
+            "error-course-data-first-number-out-of-range",
+            0,
+        ),
+    ];
+    known
+        .into_iter()
+        .find(|(e, _, _)| e.to_string() == reason)
+        .map_or_else(
+            || reason.to_owned(),
+            |(_, id, max)| text(lang, id, &[("max", v(max))]),
+        )
+}
+
+/// The reason a partial flagging is refused, worded like [`course_data_reason`].
+fn flag_part_reason(lang: &Lang, reason: &str) -> String {
+    use freemapper_courseplan_model::FlagPartError;
+    [
+        (FlagPartError::NoSuchBend, "error-flag-part-no-such-bend"),
+        (FlagPartError::WithTaped, "error-flag-part-with-taped"),
+    ]
+    .into_iter()
+    .find(|(e, _)| e.to_string() == reason)
+    .map_or_else(|| reason.to_owned(), |(_, id)| text(lang, id, &[]))
+}
+
 /// The reason a text special object is refused, as the catalog words it. The model hands over the English
 /// sentence of `SpecialTextError`; a sentence that is none of the four stays as it is.
 fn special_text_reason(lang: &Lang, reason: &str) -> String {
@@ -324,6 +389,27 @@ impl Localize for ModelError {
                     ("course", v(course)),
                     ("site", v(site)),
                     ("reason", v(gap_reason(lang, reason))),
+                ],
+            ),
+            ModelError::BadCourseData { course, reason } => text(
+                lang,
+                "error-model-bad-course-data",
+                &[
+                    ("course", v(course)),
+                    ("reason", v(course_data_reason(lang, reason))),
+                ],
+            ),
+            ModelError::BadFlagPart {
+                course,
+                after,
+                reason,
+            } => text(
+                lang,
+                "error-model-bad-flag-part",
+                &[
+                    ("course", v(course)),
+                    ("after", v(after)),
+                    ("reason", v(flag_part_reason(lang, reason))),
                 ],
             ),
             ModelError::UnsupportedFormat(format) => text(
@@ -566,9 +652,27 @@ impl Localize for ImportNote {
                 "import-ppen-note-map-exchange-at-control",
                 &[("course", v(course)), ("control", v(control))],
             ),
-            ImportNote::SecondaryTitle { course, title } => t(
-                "import-ppen-note-secondary-title",
-                &[("course", v(course)), ("title", v(title))],
+            ImportNote::CourseValueDropped { course, field } => t(
+                "import-ppen-note-course-value-dropped",
+                &[
+                    ("course", v(course)),
+                    ("field", v(word(lang, "word-import-field", field))),
+                ],
+            ),
+            ImportNote::FlagPartDropped { course, control } => t(
+                "import-ppen-note-flag-part-dropped",
+                &[
+                    ("course", v(course)),
+                    (
+                        "from",
+                        v(if control.is_some() {
+                            "control"
+                        } else {
+                            "start"
+                        }),
+                    ),
+                    ("control", v(control.as_deref().unwrap_or_default())),
+                ],
             ),
             ImportNote::MapIssueAsStart { id } => {
                 t("import-ppen-note-map-issue-as-start", &[("id", v(id))])
@@ -695,6 +799,40 @@ impl Localize for ExportNote {
                 "export-ppen-note-partial-flagging-dropped",
                 &[("course", v(course)), ("from", v(from)), ("to", v(to))],
             ),
+            ExportNote::CourseDataAdopted { course, field } => t(
+                "export-ppen-note-course-data-adopted",
+                &[
+                    ("course", v(course)),
+                    ("field", v(word(lang, "word-import-field", field))),
+                ],
+            ),
+            ExportNote::DescriptionAdopted { control, field } => t(
+                "export-ppen-note-description-adopted",
+                &[
+                    ("control", v(control)),
+                    ("field", v(word(lang, "word-import-field", field))),
+                ],
+            ),
+            ExportNote::DescriptionRemoved { control, field } => t(
+                "export-ppen-note-description-removed",
+                &[
+                    ("control", v(control)),
+                    ("field", v(word(lang, "word-import-field", field))),
+                ],
+            ),
+            ExportNote::LegGapsDropped { course, from, to } => t(
+                "export-ppen-note-leg-gaps-dropped",
+                &[("course", v(course)), ("from", v(from)), ("to", v(to))],
+            ),
+            ExportNote::CircleGapsRemoved { course, control } => t(
+                "export-ppen-note-circle-gaps-removed",
+                &[("course", v(course)), ("control", v(control))],
+            ),
+            ExportNote::LegGapsRemoved { course, from, to } => t(
+                "export-ppen-note-leg-gaps-removed",
+                &[("course", v(course)), ("from", v(from)), ("to", v(to))],
+            ),
+            ExportNote::LinkedFileNotRead => t("export-ppen-note-linked-file-not-read", &[]),
             ExportNote::Kept(KeptObject::Control { id, code }) => t(
                 "export-ppen-kept-control",
                 &[("id", v(id)), ("code", v(code))],
@@ -739,15 +877,19 @@ impl Localize for SyncNote {
             SyncNote::NotWritten(note) => {
                 t("sync-note-not-written", &[("note", v(note.localize(lang)))])
             }
+            SyncNote::NotTaken(note) => note.localize(lang),
+            SyncNote::Adoption(note) => note.localize(lang),
         }
     }
 }
 
 /// The words of a rendered sync value that a front end translates.
-const SYNC_WORDS: [&str; 7] = [
+const SYNC_WORDS: [&str; 9] = [
     "deleted",
     "none",
     "empty",
+    "yes",
+    "no",
     "control",
     "crossing point",
     "start",
@@ -760,13 +902,13 @@ pub fn is_sync_word(raw: &str) -> bool {
 }
 
 /// A value of a sync conflict or change as the user reads it. The values are rendered in English; the
-/// whole-value words (`deleted`, the control kinds, `none`, `empty`) are translated, in a value of several
+/// whole-value words (`deleted`, the control kinds, `none`, `empty`, `yes`, `no`) are translated, in a value of several
 /// parts (`35; control; empty`) each part, any other value (positions, stop lists) is language-neutral and
 /// stays.
 pub fn sync_value(lang: &Lang, raw: &str) -> String {
     raw.split("; ")
         .map(|part| {
-            let prefix = if matches!(part, "deleted" | "none" | "empty") {
+            let prefix = if matches!(part, "deleted" | "none" | "empty" | "yes" | "no") {
                 "word-sync-value"
             } else {
                 "word-sync-kind"
@@ -1054,6 +1196,35 @@ impl Localize for EditError {
                 },
                 &[],
             ),
+            EditError::BadCourseData { course, reason } => text(
+                lang,
+                "error-course-data",
+                &[
+                    ("course", v(course)),
+                    ("reason", v(course_data_reason(lang, &reason.to_string()))),
+                ],
+            ),
+            EditError::FlagBendOutOfRange {
+                course,
+                bend,
+                bends,
+            } => text(
+                lang,
+                "error-flag-bend-out-of-range",
+                &[
+                    ("course", v(course)),
+                    ("bend", v(bend + 1)),
+                    ("bends", v(bends)),
+                ],
+            ),
+            EditError::NotForScoreCourse { course, what } => text(
+                lang,
+                "error-not-for-score-course",
+                &[
+                    ("course", v(course)),
+                    ("what", v(word(lang, "word-what", what))),
+                ],
+            ),
             EditError::Rules(e) => e.localize(lang),
             EditError::ScoreCourse { course } => {
                 text(lang, "error-edit-score-course", &[("course", v(course))])
@@ -1263,6 +1434,7 @@ mod tests {
     use super::*;
     use crate::sync::decide::KindWord;
     use freemapper_courseplan_model::{ControlCode, MapPoint};
+    use freemapper_courseplan_model::{CourseDataError, FlagPartError};
     use std::collections::BTreeSet;
     use std::path::PathBuf;
 
@@ -1274,6 +1446,10 @@ mod tests {
     fn sample_args() -> Vec<(&'static str, FluentValue<'static>)> {
         [
             "found",
+            "load",
+            "measured",
+            "first",
+            "clear",
             "new",
             "old",
             "released",
@@ -1287,6 +1463,9 @@ mod tests {
             "page",
             "platform",
             "needed",
+            "field",
+            "from",
+            "after",
             "current",
             "text",
             "code",
@@ -1362,6 +1541,7 @@ mod tests {
             "gap",
             "codes",
             "bends",
+            "bend",
             "taped",
             "km",
             "controls",
@@ -1501,6 +1681,8 @@ mod tests {
         // A name that reads like a word is quoted by the renderer and stays.
         assert_eq!(sync_value(&de, "\"none\""), "\"none\"");
         assert_eq!(sync_value(&de, "crossing point"), "Querungsstelle");
+        assert_eq!(sync_value(&de, "yes"), "ja");
+        assert_eq!(sync_value(&de, "no"), "nein");
         assert_eq!(sync_value(&de, "-1.200, 12.400 mm"), "-1.200, 12.400 mm");
         let en = Lang::english();
         assert_eq!(sync_value(&en, "finish"), "finish");
@@ -1541,6 +1723,7 @@ mod tests {
             "word-special",
             "word-score-problem",
             "word-import-why",
+            "word-import-field",
             "word-import-special",
             "word-export-why",
             "word-sync-why",
@@ -1718,10 +1901,22 @@ mod tests {
         ] {
             ids.insert(format!("word-import-special-{kind}"));
         }
+        for field in [
+            "secondary-title",
+            "length",
+            "load",
+            "first-control-number",
+            "hide-from-reports",
+            "partial-flagging",
+            "circle-gaps",
+            "leg-gaps",
+        ] {
+            ids.insert(format!("word-import-field-{field}"));
+        }
         for why in ["missing", "other-link", "hash"] {
             ids.insert(format!("word-sync-why-{why}"));
         }
-        for value in ["deleted", "none", "empty"] {
+        for value in ["deleted", "none", "empty", "yes", "no"] {
             ids.insert(format!("word-sync-value-{value}"));
         }
         for kind in [
@@ -1759,6 +1954,37 @@ mod tests {
 
     fn s(x: &str) -> String {
         x.to_owned()
+    }
+
+    fn bad_course_data(reason: CourseDataError) -> ModelError {
+        ModelError::BadCourseData {
+            course: s("A"),
+            reason: reason.to_string(),
+        }
+    }
+
+    fn bad_flag_part(reason: FlagPartError) -> ModelError {
+        ModelError::BadFlagPart {
+            course: s("A"),
+            after: 1,
+            reason: reason.to_string(),
+        }
+    }
+
+    /// A reason left in English would still pass `check`, because the sentence around it is German.
+    #[test]
+    fn course_data_and_flag_part_reasons_speak_german() {
+        let mut seen = BTreeSet::new();
+        for e in model_errors() {
+            if let ModelError::BadCourseData { reason, .. }
+            | ModelError::BadFlagPart { reason, .. } = &e
+            {
+                let german = e.localize(&de());
+                assert!(!german.contains(reason.as_str()), "{german}");
+                seen.insert(german);
+            }
+        }
+        assert_eq!(seen.len(), 8, "{seen:#?}");
     }
 
     fn model_errors() -> Vec<ModelError> {
@@ -1866,6 +2092,14 @@ mod tests {
                     length_mm: 12.0,
                 },
             },
+            bad_course_data(CourseDataError::TitleTooLong { max: 200 }),
+            bad_course_data(CourseDataError::TitleControlCharacter),
+            bad_course_data(CourseDataError::TitleTooManyLines { max: 4 }),
+            bad_course_data(CourseDataError::LengthOutOfRange),
+            bad_course_data(CourseDataError::LoadTooLarge { max: 100_000 }),
+            bad_course_data(CourseDataError::FirstNumberOutOfRange),
+            bad_flag_part(FlagPartError::NoSuchBend),
+            bad_flag_part(FlagPartError::WithTaped),
             ModelError::UnsupportedFormat(7),
             ModelError::UnknownKey {
                 table: s(""),
@@ -2067,6 +2301,23 @@ mod tests {
             EditError::BadTransform(TransformError::AngleOutOfRange),
             EditError::BadTransform(TransformError::TextSizeOutOfRange),
             EditError::NothingToChange,
+            EditError::BadCourseData {
+                course: s("A"),
+                reason: CourseDataError::LengthOutOfRange,
+            },
+            EditError::FlagBendOutOfRange {
+                course: s("A"),
+                bend: 1,
+                bends: 1,
+            },
+            EditError::NotForScoreCourse {
+                course: s("Sc"),
+                what: "length override",
+            },
+            EditError::NotForScoreCourse {
+                course: s("Sc"),
+                what: "first control number",
+            },
             EditError::Rules(RulesError::NotABase(s("nor-bb-2021"))),
         ];
         let p = |x, y| MapPoint { x, y };
@@ -2311,11 +2562,25 @@ mod tests {
                 vec!["KURS7", "CTL44"],
             ),
             (
-                ImportNote::SecondaryTitle {
+                ImportNote::CourseValueDropped {
                     course: s("KURS7"),
-                    title: s("TITEL2"),
+                    field: "load",
                 },
-                vec!["KURS7", "TITEL2"],
+                vec!["KURS7"],
+            ),
+            (
+                ImportNote::FlagPartDropped {
+                    course: s("KURS7"),
+                    control: None,
+                },
+                vec!["KURS7"],
+            ),
+            (
+                ImportNote::FlagPartDropped {
+                    course: s("KURS7"),
+                    control: Some(s("XCHG1")),
+                },
+                vec!["KURS7", "XCHG1"],
             ),
             (ImportNote::MapIssueAsStart { id: s("MI12") }, vec!["MI12"]),
             (ImportNote::SpecialWithoutCourse { kind: "water" }, vec![]),
@@ -2470,6 +2735,51 @@ mod tests {
                 vec!["KURS7", "FROM1", "TO1"],
             ),
             (
+                ExportNote::CourseDataAdopted {
+                    course: s("KURS7"),
+                    field: "load",
+                },
+                vec!["KURS7"],
+            ),
+            (
+                ExportNote::DescriptionAdopted {
+                    control: s("XCHG1"),
+                    field: "column text",
+                },
+                vec!["XCHG1"],
+            ),
+            (
+                ExportNote::DescriptionRemoved {
+                    control: s("XCHG1"),
+                    field: "description",
+                },
+                vec!["XCHG1"],
+            ),
+            (
+                ExportNote::LegGapsDropped {
+                    course: s("KURS7"),
+                    from: s("31"),
+                    to: s("XCHG1"),
+                },
+                vec!["KURS7", "XCHG1"],
+            ),
+            (
+                ExportNote::CircleGapsRemoved {
+                    course: s("KURS7"),
+                    control: s("XCHG1"),
+                },
+                vec!["KURS7", "XCHG1"],
+            ),
+            (
+                ExportNote::LegGapsRemoved {
+                    course: s("KURS7"),
+                    from: s("31"),
+                    to: s("XCHG1"),
+                },
+                vec!["KURS7", "XCHG1"],
+            ),
+            (ExportNote::LinkedFileNotRead, vec![]),
+            (
                 ExportNote::PartialFlaggingDropped {
                     course: s("KURS7"),
                     from: s("FROM1"),
@@ -2535,6 +2845,11 @@ mod tests {
         // A note that was not written carries the text of the export note inside its own.
         let wrapped = SyncNote::NotWritten(ExportNote::CodeNotStored { code: s("CODE88") });
         speaks(&wrapped, &["CODE88"]);
+        let adopted = SyncNote::Adoption(ExportNote::CourseDataAdopted {
+            course: s("KURS7"),
+            field: "load",
+        });
+        speaks(&adopted, &["KURS7"]);
         // The reason of an ignored base copy is a German phrase, not the English key.
         for why in ["missing", "other link", "hash"] {
             let out = SyncNote::BaseIgnored { why }.localize(&de());

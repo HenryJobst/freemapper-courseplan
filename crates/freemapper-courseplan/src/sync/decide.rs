@@ -211,6 +211,11 @@ pub fn conflict_key(o: &FieldOutcome, v: &Views, m: &Matching) -> String {
                 CourseField::Stops => format!("course/{name}/stops"),
                 CourseField::Climb => format!("course/{name}/climb"),
                 CourseField::PrintScale => format!("course/{name}/print_scale"),
+                CourseField::SecondaryTitle => format!("course/{name}/secondary_title"),
+                CourseField::LengthOverride => format!("course/{name}/length_override"),
+                CourseField::Load => format!("course/{name}/load"),
+                CourseField::HideFromReports => format!("course/{name}/hide_from_reports"),
+                CourseField::FirstNumber => format!("course/{name}/first_control_number"),
                 CourseField::Number { control: c, visit } if visit > 1 => {
                     format!("course/{name}/number/{}#{visit}", control(c))
                 }
@@ -295,16 +300,18 @@ impl KindWord {
     }
 }
 
+/// A text of the user; one that reads like a word a front end translates is quoted, so it stays a text.
+fn quoted(s: &str) -> String {
+    if crate::text::is_sync_word(s) {
+        format!("\"{s}\"")
+    } else {
+        s.to_owned()
+    }
+}
+
 fn render_value(value: &FieldValue, v: &Views, m: &Matching) -> String {
     match value {
-        // A name that reads like one of the words a front end translates is quoted, so it stays a name.
-        FieldValue::Code(s) | FieldValue::Name(s) => {
-            if crate::text::is_sync_word(s) {
-                format!("\"{s}\"")
-            } else {
-                s.clone()
-            }
-        }
+        FieldValue::Code(s) | FieldValue::Name(s) => quoted(s),
         FieldValue::Kind(k) => KindWord::of(*k).as_str().to_owned(),
         FieldValue::Point(x, y) => format!("{}, {} mm", mm(*x), mm(*y)),
         FieldValue::Column(c) => c.clone().unwrap_or_else(|| "empty".to_owned()),
@@ -324,7 +331,7 @@ fn render_value(value: &FieldValue, v: &Views, m: &Matching) -> String {
             .map(|&id| stop_name(id, v, m))
             .collect::<Vec<_>>()
             .join(" "),
-        FieldValue::Leg(bends, taped) => {
+        FieldValue::Leg(bends, taped, part) => {
             let mut s = if bends.is_empty() {
                 "straight".to_owned()
             } else {
@@ -332,6 +339,14 @@ fn render_value(value: &FieldValue, v: &Views, m: &Matching) -> String {
             };
             if *taped {
                 s.push_str(", taped");
+            }
+            if let Some((kind, bend)) = part {
+                let kind = match kind {
+                    0 => "beginning",
+                    1 => "end",
+                    _ => "middle",
+                };
+                s.push_str(&format!(", flagged {kind} at bend {}", bend + 1));
             }
             s
         }
@@ -348,6 +363,16 @@ fn render_value(value: &FieldValue, v: &Views, m: &Matching) -> String {
             .collect::<Vec<_>>()
             .join(", "),
         FieldValue::Scale(s) => scale(*s),
+        // A title is the user's text: no part of it is a word to translate, also after "; ".
+        FieldValue::OptText(t) => t.as_deref().map_or_else(
+            || "none".to_owned(),
+            |t| quoted(&t.replace("; ", ";\u{a0}")),
+        ),
+        FieldValue::Length(bits) => bits.map_or_else(
+            || "none".to_owned(),
+            |bits| format!("{} m", f32::from_bits(bits)),
+        ),
+        FieldValue::Flag(on) => if *on { "yes" } else { "no" }.to_owned(),
         FieldValue::Object(parts) => parts
             .iter()
             .map(|p| render_value(p, v, m))
@@ -547,6 +572,12 @@ mod tests {
             planned_print_scale: None,
             ppen_id: None,
             kind: CourseKind::Individual { controls: vec![] },
+            secondary_title: None,
+            length_override_m: None,
+            load: None,
+            hide_from_reports: false,
+            first_control_number: 1,
+            start_flag_part: None,
         };
         let import = PpenImport {
             controls: vec![],
@@ -558,6 +589,7 @@ mod tests {
             base: import.clone(),
             ours: import.clone(),
             theirs: import,
+            theirs_notes: Vec::new(),
             ours_ids: Default::default(),
             ours_names: Default::default(),
             skipped: vec![],
@@ -595,6 +627,7 @@ mod tests {
             base: empty.clone(),
             ours: empty.clone(),
             theirs: empty,
+            theirs_notes: Vec::new(),
             ours_ids: Default::default(),
             ours_names: Default::default(),
             skipped: vec![],

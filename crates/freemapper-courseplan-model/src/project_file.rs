@@ -125,6 +125,15 @@ pub enum ModelError {
         site: String,
         reason: crate::GapError,
     },
+    #[error("course {course} has invalid course data: {reason}")]
+    BadCourseData { course: String, reason: String },
+    /// `after` is the position whose leg it is, as in `LegRef`: 0 is the leg from the start.
+    #[error("course {course} has invalid flagging on the leg after position {after}: {reason}")]
+    BadFlagPart {
+        course: String,
+        after: usize,
+        reason: String,
+    },
     #[error("project file format {0} is newer than this program supports")]
     UnsupportedFormat(u32),
     /// `table` is a dotted path such as `courses[0]` or `controls[2].description`, empty for
@@ -342,8 +351,12 @@ fn tidy(table: &mut Table) {
         table.remove(&key);
     }
     for (mut key, mut item) in table.iter_mut() {
-        // Leg references are short; the format writes them inline, as `{ course = "A", after = 3 }`.
-        if key.get() == "legs" && matches!(item, Item::ArrayOfTables(_)) {
+        // Leg references and flag parts are short; the format writes them inline, as
+        // `{ course = "A", after = 3 }`.
+        if (key.get() == "legs" && matches!(item, Item::ArrayOfTables(_)))
+            || (matches!(key.get(), "flag_part" | "start_flag_part")
+                && matches!(item, Item::Table(_)))
+        {
             item.make_value();
             if let Some(value) = item.as_value_mut() {
                 value.decor_mut().set_prefix(" ");
@@ -428,7 +441,7 @@ fn walk_table(
             (None, Some(t)) if omitted_when_empty(path, key) => {
                 walk_table(t, &Table::new(), &child, errors);
             }
-            (None, None) if omitted_when_empty(path, key) && is_default(item) => {}
+            (None, None) if omitted_when_empty(path, key) && is_default(key, item) => {}
             (None, _) => errors.push(ModelError::UnknownKey {
                 table: path.to_owned(),
                 key: key.to_owned(),
@@ -456,9 +469,13 @@ fn omitted_when_empty(path: &str, key: &str) -> bool {
         {
             true
         }
-        "classes" | "start_bends" | "start_taped" | "start_leg_gaps" | "finish_circle_gaps" => {
-            element_of("courses")
-        }
+        "classes"
+        | "start_bends"
+        | "start_taped"
+        | "start_leg_gaps"
+        | "finish_circle_gaps"
+        | "hide_from_reports"
+        | "first_control_number" => element_of("courses"),
         "description" | "kind" => element_of("controls"),
         "courses" => element_of("specials"),
         "controls" | "legs" => element_of("accepted_findings"),
@@ -535,7 +552,7 @@ fn merge_table_like(old: &mut dyn TableLike, new: Vec<(String, Item)>, reordered
     // same as no key. Keeping it keeps the file as the user wrote it.
     let stale: Vec<String> = old
         .iter()
-        .filter(|(k, item)| !new.iter().any(|(n, _)| n == k) && !is_default(item))
+        .filter(|(k, item)| !new.iter().any(|(n, _)| n == k) && !is_default(k, item))
         .map(|(k, _)| k.to_owned())
         .collect();
     for key in stale {
@@ -562,10 +579,14 @@ fn is_empty(item: &Item) -> bool {
     }
 }
 
-/// An empty list or table, `false`, or `"control"` (the default `kind` of a control). The serialiser
-/// leaves such a value out, so a key that holds one in the file means the same as no key.
-fn is_default(item: &Item) -> bool {
-    is_empty(item) || item.as_bool() == Some(false) || item.as_str() == Some("control")
+/// An empty list or table, `false`, `"control"` (the default `kind` of a control) or the default
+/// `first_control_number` 1. The serialiser leaves such a value out, so a key that holds one in the
+/// file means the same as no key.
+fn is_default(key: &str, item: &Item) -> bool {
+    is_empty(item)
+        || item.as_bool() == Some(false)
+        || item.as_str() == Some("control")
+        || (key == "first_control_number" && item.as_integer() == Some(1))
 }
 
 /// A key the file leaves out keeps being left out while the event holds its default.
@@ -631,6 +652,10 @@ fn merge_item(old: &mut Item, new: Item, identity: Option<&str>, reordered: &mut
     };
     match (&mut *old, new) {
         (Item::Table(o), Item::Table(n)) => merge_tables(o, n, reordered),
+        // A flag part is written inline, but a `[section]` of the file stays a section.
+        (Item::Table(o), Item::Value(Value::InlineTable(n))) => {
+            merge_tables(o, n.into_table(), reordered);
+        }
         (Item::ArrayOfTables(o), Item::ArrayOfTables(n)) if identity.is_some() => {
             merge_by_identity(o, n, identity.unwrap_or_default(), reordered);
         }

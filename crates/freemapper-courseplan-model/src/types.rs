@@ -9,6 +9,9 @@ use std::path::PathBuf;
 
 use crate::{CircleGap, LegGap};
 use serde::de::{self, Visitor};
+use std::ops::RangeInclusive;
+use thiserror::Error;
+
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Version of the project file format written into `format`.
@@ -466,6 +469,9 @@ pub struct CourseControl {
     /// The leg leaving this control is a marked route.
     #[serde(default, skip_serializing_if = "is_false")]
     pub taped: bool,
+    /// The part of the leg leaving this control that is taped; not together with `taped`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flag_part: Option<FlagPart>,
     /// Parts of the circle of this visit that are not drawn.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub circle_gaps: Vec<CircleGap>,
@@ -482,10 +488,62 @@ impl CourseControl {
             number: None,
             bends: Vec::new(),
             taped: false,
+            flag_part: None,
             circle_gaps: Vec::new(),
             leg_gaps: Vec::new(),
         }
     }
+
+    /// What is taped of the leg leaving this control.
+    pub fn flagging(&self) -> Flagging {
+        flagging(self.taped, self.flag_part)
+    }
+}
+
+/// Which end of a leg, or its middle, a partial flagging covers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FlagKind {
+    /// From the start of the leg to the bend.
+    Beginning,
+    /// From the bend to the end of the leg.
+    End,
+    /// At the bend.
+    Middle,
+}
+
+/// A partial flagging of a leg.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FlagPart {
+    pub kind: FlagKind,
+    /// Index into the bends of the leg, from 0.
+    pub bend: u16,
+}
+
+/// What is taped of a leg.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flagging {
+    None,
+    All,
+    Part(FlagPart),
+}
+
+fn flagging(taped: bool, part: Option<FlagPart>) -> Flagging {
+    match part {
+        _ if taped => Flagging::All,
+        Some(part) => Flagging::Part(part),
+        None => Flagging::None,
+    }
+}
+
+/// Why a partial flagging is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum FlagPartError {
+    #[error("its bend is not a bend of the leg")]
+    NoSuchBend,
+    #[error("the leg is a marked route as a whole")]
+    WithTaped,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -551,6 +609,92 @@ pub struct PrintArea {
     pub max: MapPoint,
 }
 
+/// Longest secondary title of a course, in characters.
+pub const SECONDARY_TITLE_MAX_CHARS: usize = 200;
+/// The most lines, separated by `|`, a secondary title has.
+pub const SECONDARY_TITLE_MAX_LINES: usize = 4;
+/// The lengths in metres a length override takes.
+pub const LENGTH_OVERRIDE_M: RangeInclusive<f64> = 1.0..=200_000.0;
+/// The highest load of a course.
+pub const LOAD_MAX: u32 = 100_000;
+/// The numbers the first control of a course may get.
+pub const FIRST_CONTROL_NUMBER: RangeInclusive<u32> = 1..=9_999;
+
+fn default_first_control_number() -> u32 {
+    1
+}
+
+fn is_default_first_control_number(number: &u32) -> bool {
+    *number == default_first_control_number()
+}
+
+/// Why a value of the course data is refused.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum CourseDataError {
+    #[error("the secondary title is longer than {max} characters")]
+    TitleTooLong { max: usize },
+    #[error("the secondary title contains a control character")]
+    TitleControlCharacter,
+    #[error("the secondary title has more than {max} lines")]
+    TitleTooManyLines { max: usize },
+    #[error("the length override is not between 1 and 200000 m")]
+    LengthOutOfRange,
+    #[error("the load is more than {max}")]
+    LoadTooLarge { max: usize },
+    #[error("the first control number is not between 1 and 9999")]
+    FirstNumberOutOfRange,
+}
+
+/// The secondary title without the space around it; `None` for a blank one.
+pub fn normalise_secondary_title(text: &str) -> Result<Option<String>, CourseDataError> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    if text.chars().any(char::is_control) {
+        return Err(CourseDataError::TitleControlCharacter);
+    }
+    if text.chars().count() > SECONDARY_TITLE_MAX_CHARS {
+        return Err(CourseDataError::TitleTooLong {
+            max: SECONDARY_TITLE_MAX_CHARS,
+        });
+    }
+    if text.split('|').count() > SECONDARY_TITLE_MAX_LINES {
+        return Err(CourseDataError::TitleTooManyLines {
+            max: SECONDARY_TITLE_MAX_LINES,
+        });
+    }
+    Ok(Some(text.to_owned()))
+}
+
+/// A length override rounded to 0.1 m.
+pub fn check_length_override(m: f64) -> Result<f64, CourseDataError> {
+    let rounded = (m * 10.0).round() / 10.0;
+    if LENGTH_OVERRIDE_M.contains(&rounded) {
+        Ok(rounded)
+    } else {
+        Err(CourseDataError::LengthOutOfRange)
+    }
+}
+
+pub fn check_load(load: u32) -> Result<u32, CourseDataError> {
+    if load <= LOAD_MAX {
+        Ok(load)
+    } else {
+        Err(CourseDataError::LoadTooLarge {
+            max: LOAD_MAX as usize,
+        })
+    }
+}
+
+pub fn check_first_control_number(number: u32) -> Result<u32, CourseDataError> {
+    if FIRST_CONTROL_NUMBER.contains(&number) {
+        Ok(number)
+    } else {
+        Err(CourseDataError::FirstNumberOutOfRange)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Course {
     pub name: String,
@@ -566,6 +710,10 @@ pub struct Course {
     /// The leg from the start to the first control is a marked route.
     #[serde(default, skip_serializing_if = "is_false")]
     pub start_taped: bool,
+    /// The part of the leg from the start to the first control that is taped; not together with
+    /// `start_taped`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_flag_part: Option<FlagPart>,
     /// Parts of the leg from the start to the first control that are not drawn.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub start_leg_gaps: Vec<LegGap>,
@@ -578,12 +726,37 @@ pub struct Course {
     pub climb_m: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub planned_print_scale: Option<u32>,
+    /// The second line under the event title on the course's sheet; `|` separates lines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secondary_title: Option<String>,
+    /// The announced length in metres, which replaces the measured one where the course is reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length_override_m: Option<f64>,
+    /// How many competitors are expected on the course.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub load: Option<u32>,
+    /// Reports leave the course out.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub hide_from_reports: bool,
+    /// The number of the first control on the map.
+    #[serde(
+        default = "default_first_control_number",
+        skip_serializing_if = "is_default_first_control_number"
+    )]
+    pub first_control_number: u32,
     /// Purple Pen's id of the course (`course/@id`), kept by the `.ppen` import as a second key
     /// for the sync.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ppen_id: Option<u32>,
     #[serde(flatten)]
     pub kind: CourseKind,
+}
+
+impl Course {
+    /// What is taped of the leg from the start to the first control.
+    pub fn start_flagging(&self) -> Flagging {
+        flagging(self.start_taped, self.start_flag_part)
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -866,6 +1039,11 @@ pub struct Sources {
     pub map: PathBuf,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ppen: Option<PathBuf>,
+    /// The project holds the course data and flag parts of the linked `.ppen`, so a default here is the
+    /// user's removal. A project linked before it could hold them lacks the marker and takes the file's
+    /// values over at its next export or sync.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub ppen_course_data: bool,
 }
 
 /// A whole event as stored in the project file.
@@ -993,6 +1171,7 @@ mod tests {
             number: None,
             bends: vec![],
             taped: false,
+            flag_part: None,
         }
     }
 
@@ -1083,6 +1262,12 @@ mod tests {
             climb_m: Some(35),
             planned_print_scale: Some(4000),
             kind,
+            secondary_title: None,
+            length_override_m: None,
+            load: None,
+            hide_from_reports: false,
+            first_control_number: 1,
+            start_flag_part: None,
         };
         let event = Event {
             format: FORMAT_VERSION,
@@ -1096,6 +1281,7 @@ mod tests {
                 start_window_min: Some(90),
             },
             sources: Sources {
+                ppen_course_data: false,
                 map: "maps/a.omap".into(),
                 ppen: Some("a.ppen".into()),
             },
@@ -1457,6 +1643,7 @@ controls = [
                         }),
                         bends: vec![],
                         taped: false,
+                        flag_part: None,
                     },
                     CourseControl {
                         circle_gaps: Vec::new(),
@@ -1465,10 +1652,26 @@ controls = [
                         number: None,
                         bends: vec![MapPoint { x: 20.0, y: -30.0 }],
                         taped: false,
+                        flag_part: None,
                     },
                 ],
             },
+            secondary_title: None,
+            length_override_m: None,
+            load: None,
+            hide_from_reports: false,
+            first_control_number: 1,
+            start_flag_part: None,
         };
         assert_eq!(got, want);
+    }
+
+    #[test]
+    fn length_override_is_rounded_before_the_range_is_checked() {
+        assert_eq!(check_length_override(200_000.04), Ok(200_000.0));
+        assert_eq!(check_length_override(0.96), Ok(1.0));
+        assert!(check_length_override(200_000.06).is_err());
+        assert!(check_length_override(0.94).is_err());
+        assert!(check_length_override(f64::NAN).is_err());
     }
 }

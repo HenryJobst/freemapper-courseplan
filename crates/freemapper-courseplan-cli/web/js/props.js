@@ -9,7 +9,7 @@ import * as describe from "./describe.js";
 import * as score from "./score.js";
 import * as transform from "./transform.js";
 import {
-  MAX_NAME_CHARS, nameProblem, courseFields, stopList, courseRemoveButton, classPanel, eventPanel,
+  MAX_NAME_CHARS, nameProblem, courseFields, courseDataFields, stopList, courseRemoveButton, classPanel, eventPanel,
 } from "./course.js";
 
 export { nameProblem };
@@ -90,15 +90,21 @@ function courseRows(host, list, state, name, actions) {
   host.append(list, error);
   row(list, "editor-prop-kind", t("editor-kind-course"));
   row(list, "editor-prop-length", info?.length_m == null ? null : `${Math.round(info.length_m)} m`);
+  // With a length override the length above is the one announced.
+  if (info?.length_override_m != null && info.measured_length_m != null) {
+    row(list, "editor-prop-length-measured", `${Math.round(info.measured_length_m)} m`);
+  }
   row(list, "editor-prop-start", course.start);
   row(list, "editor-prop-finish", course.finish);
   if (course.kind === "score") {
     // A score course has no running order: the Score panel takes the place of the stop list and the numbers.
+    courseDataFields(host, course, actions);
     score.panel(host, state, course);
     courseRemoveButton(host, course, actions);
     return;
   }
   courseFields(list, state, course, actions);
+  courseDataFields(host, course, actions);
   stopList(host, course, actions);
   numbers.panel(host, actions);
   courseRemoveButton(host, course, actions);
@@ -285,7 +291,42 @@ export function showNear(host, answer) {
   }
 }
 
-// A selected leg or bend: the course and the leg, the number of bends and the taped box. The length is the
+const PARTS = ["beginning", "end", "middle"];
+
+// What is taped of the leg: nothing, all of it, or a part that starts, ends or sits at one of its bends. A part
+// needs a bend; the picker names it, counted from 1.
+function flaggingRows(list, selection, leg, actions) {
+  const select = (id, labelId) => {
+    const term = document.createElement("dt");
+    const label = document.createElement("label");
+    label.htmlFor = id;
+    label.textContent = t(labelId);
+    term.append(label);
+    const detail = document.createElement("dd");
+    const node = document.createElement("select");
+    node.id = id;
+    detail.append(node);
+    list.append(term, detail);
+    return node;
+  };
+  const kind = select("prop-flagging", "editor-prop-flagging");
+  for (const value of ["none", "all", ...PARTS]) {
+    const option = new Option(t(`editor-flag-${value}`), value);
+    option.disabled = PARTS.includes(value) && leg.bends.length === 0;
+    kind.append(option);
+  }
+  kind.value = leg.taped ? "all" : (leg.flag ?? "none");
+  const bend = select("prop-flag-bend", "editor-prop-flag-bend");
+  leg.bends.forEach((_, i) => bend.append(new Option(String(i + 1), String(i))));
+  bend.disabled = !leg.flag;
+  if (leg.flag) bend.value = String(leg.flag_bend);
+  // A part chosen anew goes to the selected bend, else to the first one.
+  const chosen = () => leg.flag_bend ?? (selection.kind === "bend" ? selection.index : 0);
+  kind.addEventListener("change", () => actions.setFlagging(leg.after, kind.value, chosen()));
+  bend.addEventListener("change", () => actions.setFlagging(leg.after, leg.flag, Number(bend.value)));
+}
+
+// A selected leg or bend: the course and the leg, the number of bends and what is taped of it. The length is the
 // leg's own (the overlay carries it), not the course's.
 function legRows(host, list, state, selection, overlay, actions) {
   const leg = overlay?.legs.find((l) => l.after === selection.after);
@@ -296,19 +337,7 @@ function legRows(host, list, state, selection, overlay, actions) {
   row(list, "editor-prop-bends", leg.bends.length);
   if (selection.kind === "bend") row(list, "editor-prop-bend", `${selection.index + 1} / ${leg.bends.length}`);
   row(list, "editor-prop-length", leg.length_m == null ? null : `${Math.round(leg.length_m)} m`);
-  const term = document.createElement("dt");
-  const label = document.createElement("label");
-  label.htmlFor = "prop-taped";
-  label.textContent = t("editor-prop-taped");
-  term.append(label);
-  const detail = document.createElement("dd");
-  const box = document.createElement("input");
-  box.type = "checkbox";
-  box.id = "prop-taped";
-  box.checked = leg.taped;
-  box.addEventListener("change", () => actions.setTaped(leg.after, box.checked));
-  detail.append(box);
-  list.append(term, detail);
+  flaggingRows(list, selection, leg, actions);
   // The list is in the page when the panel is built, so the gaps follow below it.
   host.append(list);
   gapPanel(host, leg, false, actions);

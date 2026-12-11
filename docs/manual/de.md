@@ -475,10 +475,13 @@ die Datei, wie sie war, und eine Meldung nennt den Grund.
 - **Posten der Bahn.** Die Eigenschaften einer Bahn listen ihre Posten. Mit „Nach oben“, „Nach unten“ und „Entfernen“
   änderst du die Reihenfolge. Liegt der Fokus auf einer Zeile, verschieben Alt+Pfeil hoch und Alt+Pfeil runter den
   Posten. Jede Änderung ist ein Schritt für Rückgängig und speichert die ganze Liste auf einmal. Läuft durch eine
-  Änderung eine Strecke zu einem anderen Posten, verliert sie ihre Knicke und ihr Absperrband. Die Statusleiste nennt
+  Änderung eine Strecke zu einem anderen Posten, verliert sie ihre Knicke und ihre Abflaggung. Die Statusleiste nennt
   diese Strecken.
 - **Bahndaten.** Steigung und geplanter Druckmaßstab sind Felder in den Eigenschaften; ein leeres Feld entfernt den
   Wert. Mit den Kontrollkästchen ordnest du die Bahn Kategorien zu.
+- **Zusatzangaben.** Der Abschnitt „Bahndaten“ in denselben Eigenschaften enthält Zweittitel, Längenangabe,
+  Teilnehmerzahl, „Auswertung ausblenden“ und erste Postennummer (siehe unten). Jede Änderung ist ein Schritt für
+  Rückgängig.
 - **Kategorien.** „Neue Kategorie...“ legt eine an. Ihre Eigenschaften enthalten die Regelkategorie und die
   erwarteten Starter; ein leeres Feld entfernt den Wert. „Kategorie löschen“ entfernt sie. Solange eine Bahn sie noch
   nutzt, lehnt der Editor das ab und sagt es über der Karte.
@@ -486,21 +489,72 @@ die Datei, wie sie war, und eine Meldung nennt den Grund.
   kannst, das Regelprofil mit seinen Overlays, beides als Liste der Profile, die das Programm kennt, das Datum (`JJJJ-MM-TT`),
   den Veranstalter und das Startfenster in Minuten. Ein leeres Feld entfernt den Wert.
 
+### Bahndaten
+
+Eine Bahn kann fünf Angaben tragen, die auch Purple Pen kennt:
+
+| Angabe | Bedeutung | Erlaubt | `course set` |
+|---|---|---|---|
+| Zweittitel | zweite Titelzeile der Postenbeschreibung; ein senkrechter Strich beginnt eine neue Zeile, höchstens vier | 1 bis 200 Zeichen | `--secondary-title`, `--no-secondary-title` |
+| Längenangabe | die Länge, die du statt der gemessenen ansagst | 1 bis 200000 m | `--length`, `--no-length` |
+| Teilnehmerzahl | erwartete Zahl der Läufer auf der Bahn | 0 bis 100000 | `--load`, `--no-load` |
+| Auswertung ausblenden | lässt die Bahn in Berichten weg | an oder aus | `--hide-from-reports`, `--show-in-reports` |
+| Erste Postennummer | Nummer, ab der die Posten gezählt werden | 1 bis 9999, Standard 1 | `--first-number` |
+
+```sh
+freemapper-courseplan course set halle.courseplan.toml Kurz --secondary-title "Damen|Lang" --length 4100 --first-number 5
+```
+
+Der Assistent nutzt `set_course_details`. Eine Score-Bahn nimmt Zweittitel, Teilnehmerzahl und „Auswertung
+ausblenden“; eine Längenangabe und eine erste Postennummer lehnt sie ab.
+
+- **Länge.** Mit einer Längenangabe zeigt `info` beide Werte, etwa `4,1 km (gemessen 3,8 km)`. Listen, Editor, IOF-XML
+  und die Postenbeschreibung im Druck nehmen die Längenangabe. `check` und `score` rechnen weiter mit der gemessenen
+  Länge, und die Streckenlängen im IOF-XML bleiben gemessen.
+- **Erste Postennummer.** Mit 5 heißen die Posten auf der Karte, im Editor und im IOF-XML 5, 6, 7. Eine
+  Querungsstelle hat keine Nummer und verbraucht keine. `--after` und `--control` auf der Kommandozeile zählen
+  weiter die Positionen ab 1.
+- **Auswertung ausblenden.** Die Bahn wird weiter geprüft, exportiert und gedruckt. Berichte hat das Programm noch
+  nicht; `info` und die Listen kennzeichnen eine solche Bahn.
+- **Teilnehmerzahl.** Eine Angabe für dich und für Purple Pen. Keine Prüfregel von `check` nutzt sie.
+
+Beim Drucken gibt es eine Einschränkung, siehe „Drucken mit freemapper-print“.
+
 ### Strecken und Knicke
 
 Eine Strecke ist die gerade Linie von Posten zu Posten, bis du sie knickst. Klicke sie mit dem Auswahlwerkzeug an, um sie zu wählen.
 
 ![Eine gewählte Strecke mit drei Knicken, in Blau mit weißen Punkten gezeichnet, daneben eine gestrichelte abgeflaggte Strecke, und die Eigenschaften der gewählten Strecke.](images/editor-legs-de.jpg)
 
-*Eine Strecke, mit dem Werkzeug „Auswählen“ gewählt. Die Strecke von Posten 32 zu Posten 33 hat drei Knicke (die weißen Punkte); die Eigenschaften zeigen ihre Zahl und das Kästchen „Abgeflaggt“. Die gestrichelte Strecke von Posten 34 ins Ziel ist abgeflaggt und hat einen Knick. Diese Knicke habe ich nur für das Bild gesetzt: Strecken sind standardmäßig gerade, und die Bahn des Beispiels hat keinen Knick. Karte: Remo Madella, MOO Challenge Berlin 2025, siehe examples/rummelsburger-bucht/ATTRIBUTION.txt.*
+*Eine Strecke, mit dem Werkzeug „Auswählen“ gewählt. Die Strecke von Posten 32 zu Posten 33 hat drei Knicke (die weißen Punkte); die Eigenschaften zeigen ihre Zahl. Das Bild zeigt noch das Kästchen „Abgeflaggt“, an dessen Stelle jetzt die Auswahl „Abflaggung“ steht. Die gestrichelte Strecke von Posten 34 ins Ziel ist abgeflaggt und hat einen Knick. Diese Knicke habe ich nur für das Bild gesetzt: Strecken sind standardmäßig gerade, und die Bahn des Beispiels hat keinen Knick. Karte: Remo Madella, MOO Challenge Berlin 2025, siehe examples/rummelsburger-bucht/ATTRIBUTION.txt.*
 
 - **Knick einfügen.** Ziehe an der Linie der gewählten Strecke. Dort, wo du loslässt, entsteht ein Knick.
 - **Knick verschieben oder löschen.** Ziehe einen Knick, um ihn zu verschieben. Ein Klick wählt ihn, Entf löscht ihn.
-- **Abgeflaggte Strecke.** Das Feld „Abgeflaggt“ in den Eigenschaften der Strecke markiert sie als abgeflaggte
-  Strecke.
+- **Strecke abflaggen.** „Abflaggung“ in den Eigenschaften der Strecke bietet „Keine“, „Ganze Strecke“, „Anfang (B)“,
+  „Ende (E)“ und „Mitte (M)“. „Ganze Strecke“ macht sie zur abgeflaggten Strecke. Die anderen drei flaggen einen Teil
+  ab und brauchen einen Knick, den du unter „Abflaggung am Knickpunkt“ wählst: Der Anfang reicht vom Beginn der Strecke
+  bis zu diesem Knick, das Ende vom Knick bis zum Ende der Strecke, die Mitte ist der Punkt am Knick. Die Karte zeigt
+  eine Teilabflaggung als breites, durchscheinendes, gestricheltes Band mit ihrem Buchstaben, die Mitte als Raute.
+  Fügst du einen Knick ein oder löschst einen anderen, bleibt die Abflaggung am selben Punkt; löschst du den
+  abgeflaggten Knick, verschwindet sie mit ihm, und die Statusleiste sagt das.
 
 Jede Geste ist ein Schritt für Rückgängig, und die Bahnlänge in den Eigenschaften ändert sich mit. Läuft eine Strecke
-nach einer Änderung der Posten zu einem anderen Posten, verliert sie ihre Knicke und ihr Absperrband.
+nach einer Änderung der Posten zu einem anderen Posten, verliert sie ihre Knicke und ihre Abflaggung.
+
+Auf der Kommandozeile heißt der Befehl dafür `course leg`. Jeder Aufruf nennt alle Knicke der Strecke, und Knicke
+zählen ab 1:
+
+```sh
+freemapper-courseplan course leg halle.courseplan.toml Kurz --after 1 --bend 60,50 --bend 70,55 --flag beginning --flag-bend 1
+freemapper-courseplan course leg halle.courseplan.toml Kurz --after 1 --bend 60,50 --bend 70,55 --no-flag
+```
+
+Ohne `--taped`, `--flag` und `--no-flag` wird die Abflaggung der ganzen Strecke aufgehoben. Eine Teilabflaggung
+bleibt, wenn ihr Knick noch unter den `--bend`-Punkten ist; sonst entfällt sie, und der Befehl sagt das. Der Assistent
+nutzt `set_leg` mit `flag` und `flag_bend`; dort entfernt `taped: false` auch eine Teilabflaggung.
+
+Eine Teilabflaggung bleibt in der `.ppen` und bei `sync` erhalten. `check` zählt sie nicht als Pflichtstrecke, der
+Druck und seine Vorschau zeichnen sie nicht, und das IOF-XML enthält sie nicht.
 
 ### Lücken in Kreisen und Strecken
 
@@ -1126,7 +1180,7 @@ Bahnen oder Sonderobjekte, bricht `import` ab. Mit `--replace` ersetzt es diese 
 Kategorien und akzeptierte Befunde bleiben. Der Pfad der `.ppen` steht danach relativ zur Projektdatei im Projekt.
 
 Was ankommt: Posten mit Code, Lage und Beschreibung (nach dem Standard 2024 umnummeriert, mit dem Text der Spalte F), die Beschreibungen von Start und Ziel, Einzelbahnen mit
-Knickpunkten und abgeflaggten Strecken, die Lage der Postennummern, Sperrgebiete, Gefahrenbereiche, verbotene
+Knickpunkten, abgeflaggten Strecken und Teilabflaggungen, die Bahndaten (Zweittitel, Längenangabe, Teilnehmerzahl, „Auswertung ausblenden“, erste Postennummer), die Lage der Postennummern, Sperrgebiete, Gefahrenbereiche, verbotene
 Routen, Erste-Hilfe- und Verpflegungsstellen, Begrenzungen, Linien, Weißflächen und Texte. Purple Pen zählt die y-Achse nach oben; der Import dreht sie um.
 Liegen die Posten dann nicht auf der Karte, bricht er ab. Ein Sonderobjekt mit einem Punkt außerhalb der Karte
 entfällt mit einem Hinweis.
@@ -1134,7 +1188,9 @@ entfällt mit einem Hinweis.
 Was nicht ankommt, steht nach dem Import als Hinweis auf dem Terminal: Varianten und alternative Posten,
 Score-Bahnen und die Lücken einer Strecke, die über einen Kartenwechsel läuft. Alle anderen Lücken in Kreisen und
 Strecken kommen an.
-Auch der Untertitel einer Bahn kommt nicht an, ebenso Registrierungsmarken, optionale Querungsstellen, vorläufige
+Bahndaten außerhalb der Grenzen aus der Tabelle unter „Bahndaten“ entfallen mit einem Hinweis, ebenso eine
+Teilabflaggung auf einer Strecke über einen Kartenwechsel oder an einem Punkt, der kein Knickpunkt ist. Auch
+Registrierungsmarken kommen nicht an, ebenso optionale Querungsstellen, vorläufige
 Konstruktionen, Bilder und das Beschreibungs-Sonderobjekt; sie stehen als Hinweis da und bleiben in der `.ppen`
 unberührt. Eine Weißfläche mit mehreren Ringen wird zu einem Objekt je Ring. Ein Text behält seine obere linke Ecke und
 die Schrifthöhe, Breite und Schriftart kennt das Projekt nicht. Ein Kartenwechsel wird zum Knickpunkt. Gleiche Bahnnamen bekommen eine Nummer. Der Abstand einer Nummer zum Kreis
@@ -1152,8 +1208,10 @@ freemapper-courseplan export projekt.courseplan.toml --ppen event.ppen --new
 ```
 
 Der Export schreibt die Einzelbahnen als Purple-Pen-Event. Gibt es die Datei schon, ändert er sie an Ort und
-Stelle: Was das Projekt nicht kennt, bleibt stehen, nämlich Kartenwechsel
-und die Länge einer geänderten Bahn. Kreis- und Streckenlücken schreibt der Export; eine Streckenlücke über einen
+Stelle: Was das Projekt nicht kennt, etwa ein Kartenwechsel, bleibt stehen.
+Bahndaten und Teilabflaggungen schreibt der Export. Eine Bahn, die neu in die Datei kommt, übernimmt die
+Teilabflaggung einer Strecke, die sie mit einer anderen Bahn teilt, weil Purple Pen nur eine Fassung einer Strecke
+hält. Kreis- und Streckenlücken schreibt der Export; eine Streckenlücke über einen
 Kartenwechsel bleibt, solange das Projekt diese Strecke nicht anfasst. Die Lücken, die Purple Pen selbst berechnet, wo
 eine Strecke eine andere kreuzt oder sich Kreise berühren, speichert das Programm nicht, und Purple Pen zeichnet sie
 neu. Nur Zeilen, die sich unterscheiden, werden neu
@@ -1165,6 +1223,40 @@ Purple Pen; eine eingelesene Linie behält Farbe, Stärke und Strichart, auch we
 core noch nicht schreiben: Bleibt er, wie der Import ihn gemacht hat, behält die Datei ihre Bytes. Ein neuer oder
 geänderter Text kommt nicht in die Datei; ein vorhandener bleibt, wie er dort steht, ein neuer entfällt, und ein Hinweis
 nennt das Objekt. Das Projekt behält den Text. Entfernst du einen Text im Projekt, verschwindet er aus der Datei.
+
+**Projekte, die eine ältere Version verknüpft hat.** Wurde ein Projekt mit seiner `.ppen` verknüpft, bevor die
+Projektdatei Bahndaten, Teilabflaggungen, Lücken, Texte der Spalte F oder Beschreibungen von Start und Ziel fassen
+konnte, stehen dort leere Werte, wo die Datei welche hat.
+Der erste `export` in die verknüpfte Datei und der erste `sync` übernehmen die Werte der Datei ins Projekt und nennen
+jeden in einem Hinweis. Der Schlüssel `sources.ppen_course_data` in der Projektdatei merkt sich das, auch für die
+Lücken und Beschreibungen; von da an heißt ein leerer Wert, dass du ihn gelöscht hast.
+
+Die Lücken sind älter als dieser Schlüssel. Ein Projekt ohne eine einzige Lücke übernimmt die der Datei. Hat es eine
+eigene Lücke, behält es nur seine, und Hinweise nennen die Lücken, die das Schreiben aus der Datei entfernt.
+
+Version 0.20.0 konnte hier Lücken löschen: Bei einem Projekt, das mit 0.19.0 oder älter verknüpft wurde, schrieben
+ihr `export` und `sync` die `.ppen` ohne sie. Ist das passiert, lege eine ältere Kopie der `.ppen` zurück und starte
+`export` oder `sync` erneut. Hast du in 0.20.0 alle Lücken eines Projekts entfernt und die Datei seitdem nicht
+geschrieben, kommen sie einmal mit Hinweis zurück; entferne sie dann noch einmal.
+
+Auch die Texte der Spalte F und die Beschreibungen von Start und Ziel sind älter als der Schlüssel (Version 0.19.0 hat
+sie eingeführt). Ein Projekt, das nichts davon enthält, übernimmt die der Datei. Enthält es eines davon, behält es nur
+seine eigenen, und Hinweise nennen, was das Schreiben aus der Datei entfernt.
+
+Die Versionen 0.19.0 und 0.20.0 konnten sie löschen: Bei einem Projekt, das mit 0.18.1 oder älter verknüpft wurde,
+schrieben ihr `export` und `sync` die `.ppen` ohne sie. Eine ältere Kopie der `.ppen` bringt sie zurück, wie bei den
+Lücken. Hast du in 0.19.0 oder 0.20.0 alle entfernt und die Datei seitdem nicht geschrieben, kommen sie einmal mit
+Hinweis zurück; entferne sie dann noch einmal.
+
+In drei Fällen musst du weiter aufpassen:
+
+- Ein Export in eine vorhandene `.ppen`, die nicht die verknüpfte ist, ersetzt ihre Bahndaten, Abflaggungen und Lücken
+  durch die des Projekts, auch durch leere. Für die Texte der Spalte F und die Beschreibungen von Start und Ziel gilt
+  dasselbe.
+- Änderst du `sources.ppen` von Hand, bleibt der Schlüssel, und leere Werte gelten für die neue Datei als gelöscht.
+  Verknüpfe eine Datei mit `import` oder `export`.
+- Eine Bahn, die der Import auslässt, zum Beispiel eine ohne Ziel, behält ihre Strecken in der Datei. Änderst du die
+  Knicke oder die Abflaggung einer Strecke, die sie teilt, bricht der Export ab.
 
 Der Export löscht nie. Steht ein Posten, eine Bahn oder ein Sonderobjekt in der Datei, aber nicht im Projekt, bleibt
 es dort, und das Programm meldet es als behalten. Das Projekt kann nicht wissen, ob es dort gelöscht oder in Purple
@@ -1181,7 +1273,7 @@ Das Programm nennt auf dem Terminal, was es nicht oder anders schreibt:
 
 - Mannschafts-, Staffel- und Score-Bahnen entfallen, jede mit ihrer Art.
 - Ein Symbol ohne Gegenstück in Purple Pen fehlt in der Beschreibung.
-- Ändern sich die Knickpunkte einer Strecke, verliert ihre teilweise abgeflaggte Strecke die Markierung.
+- Eine Teilabflaggung bleibt an ihrem Knick, wenn du Knicke verschiebst. Fehlt der abgeflaggte Knick, entfällt sie.
 - Geben Bahnen eines Maßstabs einem Posten verschiedene Kreislücken, oder geben Bahnen einer Strecke verschiedene
   Lücken, bricht der Export ab: Purple Pen zeichnet nur eine Fassung, deshalb nennt die Meldung den Posten oder die
   Strecke. Gib den Bahnen dieselben Lücken, zum Beispiel mit `course gap` (es teilt Kreislücken standardmäßig) und demselben Aufruf für die Strecke jeder Bahn.
@@ -1233,8 +1325,8 @@ Datei gehört oder nicht zu ihrem Hashwert passt; der Hinweis nennt den Grund.
 sind. Er schreibt nichts, auch keine Entscheidungen.
 
 **Was zusammengeführt wird.** Jedes Feld für sich: bei einem Posten Code, Art, Position, jede Spalte der
-Beschreibung und der Text der Spalte F; bei einer Bahn Name, Posten, Anstieg, Druckmaßstab und die Lage jeder Nummer, die Kreislücken jedes Postens; bei einer Strecke
-Knickpunkte, Abflaggung und Lücken; bei einem Sonderobjekt seine Form. Ein Feld, das nur eine Seite geändert hat, geht auf
+Beschreibung und der Text der Spalte F; bei einer Bahn Name, Posten, Anstieg, Druckmaßstab und die Lage jeder Nummer, die Kreislücken jedes Postens, Zweittitel, Längenangabe, Teilnehmerzahl,
+„Auswertung ausblenden“ und erste Postennummer; bei einer Strecke Knickpunkte, Abflaggung und Lücken; bei einem Sonderobjekt seine Form. Ein Feld, das nur eine Seite geändert hat, geht auf
 die andere. Haben beide Seiten dieselbe Änderung gemacht, zählt sie einmal. Hast du im Projekt Posten 34 verschoben
 und jemand in Purple Pen Posten 31, kommen beide Verschiebungen an. Auch ein Löschen ist eine Änderung: auf der einen
 Seite gelöscht und auf der anderen unberührt heißt auf beiden gelöscht. Fügen zwei Leute an verschiedenen Stellen
@@ -1324,7 +1416,9 @@ Was du wissen solltest:
 - Ist die Karte georeferenziert, tragen Start, Posten und Ziel Breite und Länge mit sechs Nachkommastellen. Fehlt die
   Georeferenzierung oder nutzt die Karte ein Koordinatensystem, das das Programm nicht kennt, enthält die Datei nur
   Kartenpositionen, und `export` sagt das. OE, OCAD und Condes sind mit diesen Positionen nicht getestet.
-- Abgeflaggte Strecken fehlen noch. Die Kartenausdehnung steht als 0/0 mm in der Datei.
+- Abgeflaggte Strecken und Teilabflaggungen fehlen noch. Die Kartenausdehnung steht als 0/0 mm in der Datei.
+- `Length` ist die Längenangabe, wenn die Bahn eine hat. Zweittitel, Teilnehmerzahl und „Auswertung ausblenden“ stehen
+  nicht in der Datei.
 - Die Uhrzeit `createTime` ist UTC und trägt das Zeichen `Z`. Für die Bahnen spielt sie keine Rolle.
 - Das Beispiel [`course-data.xml`](../../examples/rummelsburger-bucht/course-data.xml) ist gegen das IOF-Schema
   geprüft, und ein Test liest den Export mit dem IOF-Leser von freemapper-course (dem von freemapper-print) wieder
@@ -1360,6 +1454,10 @@ endet, auch wenn es Hinweise gab, sonst 1.
 - Score-, Team- und Staffelbahnen werden nicht gedruckt; die Ausgabe nennt sie. freemapper-print lässt Bahnen mit
   Gabelungen oder Schleifen aus, die courseplan nicht baut.
 - Drucke mit 100 Prozent und ohne „An Seite anpassen“, sonst stimmt der Maßstab nicht.
+- Eine erste Postennummer ungleich 1 braucht freemapper-print ab 0.19.0, damit die Posten auf der Karte richtig
+  nummeriert sind. Die Postenbeschreibung zählt in jeder bisherigen Version von freemapper-print ab 1, auch in 0.19.0,
+  Karte und Beschreibung weichen also voneinander ab. Prüfe das Blatt, bevor du die Auflage druckst.
+- freemapper-print zeichnet keine Teilabflaggung.
 
 courseplan sucht freemapper-print in dieser Reihenfolge: `--print-bin DATEI`, Umgebungsvariable `FREEMAPPER_PRINT`,
 `print_path` in der Tabelle `[print]` von `settings.toml` (Schlüssel `path`), Ordner des courseplan-Programms, `PATH`.

@@ -656,6 +656,7 @@ mod tests {
             number: None,
             bends: vec![],
             taped: false,
+            flag_part: None,
         }
     }
 
@@ -677,6 +678,7 @@ mod tests {
                 start_window_min: None,
             },
             sources: Sources {
+                ppen_course_data: false,
                 map: "a.omap".into(),
                 ppen: None,
             },
@@ -715,6 +717,12 @@ mod tests {
                 kind: CourseKind::Individual {
                     controls: stops.iter().map(|(c, ..)| cc(c)).collect(),
                 },
+                secondary_title: None,
+                length_override_m: None,
+                load: None,
+                hide_from_reports: false,
+                first_control_number: 1,
+                start_flag_part: None,
             }],
             accepted_findings: vec![],
             sync: None,

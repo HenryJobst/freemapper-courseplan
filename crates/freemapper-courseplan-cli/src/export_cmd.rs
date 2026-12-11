@@ -12,9 +12,11 @@ use freemapper_courseplan::map::map_kind_for_file;
 use freemapper_courseplan::omap::OmapError;
 use freemapper_courseplan::omap::model::MapDocument;
 use freemapper_courseplan::omap::read::read_map_file;
+use freemapper_courseplan::ppen_course_data::{adopt_course_data, holds_course_data};
 use freemapper_courseplan::ppen_export::{
     Deletions, ExportNote, PpenExportError, Target, export_ppen_as, store_ids,
 };
+use freemapper_courseplan::ppen_import::import_ppen_as;
 use freemapper_courseplan::score::{ScoreError, evaluation_sheet, score_csv};
 use freemapper_courseplan::text::{FluentValue, Lang, Localize, ppen_export_error, text};
 use freemapper_courseplan_model::{CourseKind, ProjectError, ProjectFile, write_atomic};
@@ -331,10 +333,30 @@ pub(crate) fn export_ppen_file(
         )
         .replace('\\', "/");
     let lang_code = lang.code();
-    let exported = export_ppen_as(
-        &file.event,
+    let kind = map_kind_for_file(&doc, &file.map_path());
+    let mut event = file.event.clone();
+    // A project linked before it could hold course data and flag parts takes them over from its
+    // linked file, so that writing it does not delete them. With `--new` the file is read for this
+    // alone, and one that cannot be read is simply replaced.
+    let adopted = match &base {
+        Some(bytes) if linked_file => {
+            adopt_course_data(&mut event, &doc, kind, bytes).map_err(|e| {
+                ExportError::Ppen(target.to_path_buf(), Box::new(PpenExportError::Base(e)))
+            })?
+        }
+        None if linked_file && target.exists() && !event.sources.ppen_course_data => {
+            read_course_file(target)
+                .ok()
+                .filter(|bytes| import_ppen_as(bytes, &doc, kind).is_ok())
+                .and_then(|bytes| adopt_course_data(&mut event, &doc, kind, &bytes).ok())
+                .unwrap_or_else(|| vec![ExportNote::LinkedFileNotRead])
+        }
+        _ => Vec::new(),
+    };
+    let mut exported = export_ppen_as(
+        &event,
         &doc,
-        map_kind_for_file(&doc, &file.map_path()),
+        kind,
         Target {
             base: base.as_deref(),
             linked,
@@ -348,7 +370,9 @@ pub(crate) fn export_ppen_file(
     let mut ids_stored = 0;
     let linked_now = linked && !linked_file;
     if linked {
-        let mut event = file.event.clone();
+        // The marker is set once the linked file has course data. A new link starts from this file.
+        let holds = holds_course_data(&event.controls, &event.specials, &event.courses);
+        event.sources.ppen_course_data = holds || (!linked_now && event.sources.ppen_course_data);
         ids_stored = store_ids(&mut event, &exported.ids);
         if linked_now {
             event.sources.ppen =
@@ -360,6 +384,7 @@ pub(crate) fn export_ppen_file(
                 .map_err(|e| ExportError::IdsNotStored(target.to_path_buf(), e))?;
         }
     }
+    exported.notes.extend(adopted);
     Ok(PpenReport {
         courses: exported.courses,
         notes: exported.notes,

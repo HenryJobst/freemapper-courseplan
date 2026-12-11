@@ -151,7 +151,7 @@ pub(crate) fn run_tool(
         Err(OpError::Refused(message)) | Err(OpError::BadArgs(message)) => {
             Err(Failure::Error(message))
         }
-        Err(OpError::Io) => Err(Failure::Error(text(lang, "cli-query-io-failed", &[]))),
+        Err(OpError::Io(message)) => Err(Failure::Error(message)),
         Err(OpError::UnknownTool) => Err(Failure::Error(tool.to_owned())),
     }
 }
@@ -239,11 +239,23 @@ fn courses_table(lang: &Lang, value: &Value) -> Table {
                 km,
                 s(&c["climb_m"]),
                 list_of(&c["classes"]),
+                match c["first_control_number"].as_u64() {
+                    Some(1) | None => String::new(),
+                    Some(first) => first.to_string(),
+                },
+                s(&c["secondary_title"]),
+                s(&c["load"]),
+                if c["hide_from_reports"] == true {
+                    word(lang, "word-yes")
+                } else {
+                    String::new()
+                },
             ]
         })
         .collect();
     let ids = [
-        "name", "kind", "start", "finish", "controls", "length", "climb", "classes",
+        "name", "kind", "start", "finish", "controls", "length", "climb", "classes", "first",
+        "title", "load", "hidden",
     ];
     (headers(lang, &ids), rows)
 }

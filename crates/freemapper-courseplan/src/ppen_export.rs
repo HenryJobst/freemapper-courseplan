@@ -13,7 +13,9 @@
 //!   in file order. That is expected and not noted *(controller's ruling)*; [`ExportNote::CodeNotStored`]
 //!   is left for a normal control whose code the reader would not give back.
 //! - Courses: individual courses become normal courses with one leg per pair of stops, its bends and
-//!   whether it is taped (a marked route). Team, relay and score courses are skipped and named, as the IOF
+//!   whether it is taped (a marked route), or else the part of it that is flagged, named by the point of
+//!   its bend. Secondary title, length override, load, hiding from reports and first control number are
+//!   written as the course holds them. Team, relay and score courses are skipped and named, as the IOF
 //!   XML export does *(Claude's call)*. The print scale is the planned one, else the map scale, which is
 //!   what the project prints at.
 //! - Numbers: a stop's placement is the course control's own, else the control's central one, else none
@@ -63,22 +65,23 @@ use freemapper_course::description_symbols::{
 use freemapper_course::{
     Control as PControl, ControlKind as PKind, Course as PCourse, CourseFilter,
     CourseKind as PCourseKind, CourseSource, Description, DescriptionStandard, ItemScaling,
-    KeptObject, Leg, LineEnding, MapStandard, PatchOptions, PpenMap, PpenWriteError, RawEvent,
-    RawPoint, ScratchOptions, SourceFormat, Special, Stop, WriteNote, course_obj_ratio,
-    offset_from_placement, write_ppen, write_ppen_patch,
+    KeptObject, Leg, LegFlagKind, LegFlagPart, LineEnding, MapStandard, PatchOptions, PpenMap,
+    PpenWriteError, RawEvent, RawPoint, ScratchOptions, SourceFormat, Special, Stop, WriteNote,
+    course_obj_ratio, offset_from_placement, write_ppen, write_ppen_patch,
 };
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course, CourseKind, Event,
-    LegGap, MapPoint, NumberPlacement, SpecialObject, clip_leg_gaps, normalise_circle_gaps,
-    normalise_leg_gaps,
+    FlagKind, FlagPart, LegGap, MapPoint, NumberPlacement, SpecialObject, clip_leg_gaps,
+    normalise_circle_gaps, normalise_leg_gaps,
 };
 
 pub use freemapper_course::Deletions;
 
-use crate::course::course_legs;
+use crate::course::{course_legs, number_controls};
 use crate::map::{MapKind, map_kind};
 use crate::numbers::{circle_outer_radius_mm, number_box_mm};
 use crate::omap::MapDocument;
+use crate::ppen_course_data::{inherit_flag_parts, set_flag_parts};
 use crate::ppen_import::{PpenImport, PpenImportError};
 
 /// The project mapped onto a Purple Pen event, with what the mapping left out or changed.
@@ -148,6 +151,37 @@ pub enum ExportNote {
         from: String,
         to: String,
     },
+    /// A project linked before it could hold the value took it over from the base file.
+    CourseDataAdopted { course: String, field: &'static str },
+    /// A project linked before it could hold the text of column F of a control, or the description of a
+    /// start or finish, took it over from the base file. `control` is the code or the id.
+    DescriptionAdopted {
+        control: String,
+        field: &'static str,
+    },
+    /// A project that holds such descriptions of its own lacks this one of the base file, so it is
+    /// removed.
+    DescriptionRemoved {
+        control: String,
+        field: &'static str,
+    },
+    /// The base file's gaps of a leg could not be taken over, because the project's bends differ.
+    LegGapsDropped {
+        course: String,
+        from: String,
+        to: String,
+    },
+    /// A project linked before gaps holds some of its own, so these of the base file are removed: those
+    /// of a circle (`control` is a control, or the finish).
+    CircleGapsRemoved { course: String, control: String },
+    /// As [`ExportNote::CircleGapsRemoved`], for the gaps of a leg.
+    LegGapsRemoved {
+        course: String,
+        from: String,
+        to: String,
+    },
+    /// The linked file a new file replaces could not be read, so nothing was taken over from it.
+    LinkedFileNotRead,
     /// An object of the base file the project does not mention, kept as it was. An export deletes
     /// nothing.
     Kept(KeptObject),
@@ -172,6 +206,9 @@ pub struct ExportIds {
     pub controls: Vec<(ControlCode, u32)>,
     pub courses: Vec<(String, u32)>,
     pub specials: Vec<(String, u32)>,
+    /// The flag parts courses took over from a leg they share (course, leg from 0 at the start, part);
+    /// the project keeps them with the ids.
+    pub flag_parts: Vec<(String, usize, FlagPart)>,
 }
 
 /// Why a project could not be exported to a `.ppen`.
@@ -243,8 +280,11 @@ pub fn export_ppen_as(
     let map_scale = map.georef.scale_denominator;
     // Project names of starts, finishes and crossing points paired by their order, by the base file's name.
     let mut back: HashMap<String, String> = HashMap::new();
-    let (overlaid, written, mut notes) = match target.base {
+    let (overlaid, written, mut notes, inherited) = match target.base {
         None => {
+            let mut event = event.clone();
+            let inherited = inherit_flag_parts(&mut event, None, target.linked);
+            let event = &event;
             let mapped = to_raw_in(
                 event,
                 kind,
@@ -276,7 +316,7 @@ pub fn export_ppen_as(
                 courses,
                 specials,
             };
-            (overlaid, written, mapped.notes)
+            (overlaid, written, mapped.notes, inherited)
         }
         Some(bytes) => {
             let base = crate::ppen_import::read(bytes)?;
@@ -294,6 +334,9 @@ pub fn export_ppen_as(
                 back = renames.into_iter().map(|(p, b)| (b, p)).collect();
                 &renamed
             };
+            let mut event = event.clone();
+            let inherited = inherit_flag_parts(&mut event, Some(&import), target.linked);
+            let event = &event;
             let standard = base_standard(&base, bytes);
             let scaling = base.source.item_scaling.unwrap_or_default();
             let mapped = to_raw_in(event, kind, map_scale, scaling, &standard, target.linked);
@@ -314,7 +357,7 @@ pub fn export_ppen_as(
                 ids_from_base: target.linked,
             };
             let written = write_ppen_patch(bytes, &overlaid.event, &options)?;
-            (overlaid, written, notes)
+            (overlaid, written, notes, inherited)
         }
     };
 
@@ -329,8 +372,23 @@ pub fn export_ppen_as(
         });
     }
     notes.extend(written.kept.iter().cloned().map(ExportNote::Kept));
+    // Only the linked file's project keeps the parts, so only there is something taken over into it.
+    let mut noted = HashSet::new();
+    notes.extend(
+        inherited
+            .iter()
+            .filter(|_| target.linked)
+            .filter(|(course, _, _)| noted.insert(course.clone()))
+            .map(|(course, _, _)| ExportNote::CourseDataAdopted {
+                course: course.clone(),
+                field: "partial flagging",
+            }),
+    );
 
-    let mut ids = ExportIds::default();
+    let mut ids = ExportIds {
+        flag_parts: inherited,
+        ..ExportIds::default()
+    };
     for (origin, id) in overlaid.controls.iter().zip(&written.ids.controls) {
         match origin {
             overlay::Origin::Control(code) => ids.controls.push((code.clone(), *id)),
@@ -367,7 +425,9 @@ pub fn export_ppen_as(
                 | ExportNote::ColumnTextDropped { control }
                 | ExportNote::SymbolVariantChosen { control, .. } => name(control),
                 ExportNote::FlaggingImplied { from, to, .. }
-                | ExportNote::PartialFlaggingDropped { from, to, .. } => {
+                | ExportNote::PartialFlaggingDropped { from, to, .. }
+                | ExportNote::LegGapsDropped { from, to, .. }
+                | ExportNote::LegGapsRemoved { from, to, .. } => {
                     name(from);
                     name(to);
                 }
@@ -383,8 +443,10 @@ pub fn export_ppen_as(
     })
 }
 
-/// Puts the Purple Pen ids the export assigned into `event`; returns how many objects had none before.
+/// Puts the Purple Pen ids the export assigned into `event`, and the flag parts its courses took over;
+/// returns how many objects had no id before.
 pub fn store_ids(event: &mut Event, ids: &ExportIds) -> usize {
+    set_flag_parts(event, &ids.flag_parts);
     let mut new = 0;
     let mut put = |slot: Option<u32>, id: u32| -> Option<u32> {
         new += usize::from(slot.is_none());
@@ -913,26 +975,32 @@ fn raw_course(
         bends: raw_points(&course.start_bends),
         gaps: leg_gaps(0, &course.start_leg_gaps),
         marked_route: course.start_taped,
-        flag_part: None,
+        flag_part: file_flag_part(
+            course.start_taped,
+            course.start_flag_part,
+            &course.start_bends,
+        ),
     }];
-    let mut number = 0;
-    for (k, cc) in ccs.iter().enumerate() {
-        let offset = match by_code.get(cc.code.0.as_str()) {
-            Some(c) if c.kind == ControlKind::Control => {
-                number += 1;
-                cc.number
-                    .as_ref()
-                    .or(c.number.as_ref())
-                    .map(|p| file_offset(p, kind, number, ratio))
-            }
-            _ => None,
-        };
+    // The number box is as wide as the number printed in it.
+    let numbers = number_controls(course.first_control_number, ccs, |code| {
+        !by_code
+            .get(code.0.as_str())
+            .is_some_and(|c| c.kind == ControlKind::Control)
+    });
+    for (k, (cc, number)) in ccs.iter().zip(numbers).enumerate() {
+        let offset = number.and_then(|number| {
+            let control = by_code.get(cc.code.0.as_str())?;
+            cc.number
+                .as_ref()
+                .or(control.number.as_ref())
+                .map(|p| file_offset(p, kind, number, ratio))
+        });
         stops.push(stop(&cc.code.0, offset, &cc.circle_gaps));
         legs.push(Leg {
             bends: raw_points(&cc.bends),
             gaps: leg_gaps(k + 1, &cc.leg_gaps),
             marked_route: cc.taped,
-            flag_part: None,
+            flag_part: file_flag_part(cc.taped, cc.flag_part, &cc.bends),
         });
     }
     stops.push(stop(&course.finish, None, &course.finish_circle_gaps));
@@ -944,14 +1012,34 @@ fn raw_course(
         legs,
         stops,
         climb_m: course.climb_m.map(f64::from),
-        length_m: None,
+        length_m: course.length_override_m,
         print_scale_hint: print.hint,
         course_obj_ratio: Some(ratio),
-        secondary_title: None,
-        load: None,
-        hide_from_reports: false,
-        first_control_number: 1,
+        secondary_title: course.secondary_title.clone(),
+        load: course.load,
+        hide_from_reports: course.hide_from_reports,
+        first_control_number: course.first_control_number,
     }
+}
+
+/// The partial flagging of a leg in Purple Pen's form, which names the bend by its point. A leg taped as
+/// a whole has none.
+fn file_flag_part(
+    taped: bool,
+    part: Option<FlagPart>,
+    bends: &[MapPoint],
+) -> Option<LegFlagPart<RawPoint>> {
+    let part = part.filter(|_| !taped)?;
+    let at = bends.get(usize::from(part.bend));
+    debug_assert!(at.is_some(), "a flag part without its bend is not valid");
+    Some(LegFlagPart {
+        kind: match part.kind {
+            FlagKind::Beginning => LegFlagKind::Beginning,
+            FlagKind::End => LegFlagKind::End,
+            FlagKind::Middle => LegFlagKind::IssuePointMiddle,
+        },
+        at: raw_point(at?),
+    })
 }
 
 /// The circle gaps of a stop in Purple Pen's form: degrees counter-clockwise from +x on paper, `(start, stop)`

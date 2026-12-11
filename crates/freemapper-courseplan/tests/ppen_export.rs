@@ -8,17 +8,20 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use common::{FIXTURES, bytes, frame_map, valid_event};
+use common::{FIXTURES, bytes, course_data_with_decimals, frame_map, valid_event};
 use freemapper_course::{KeptObject, RawEvent, read_ppen};
+use freemapper_courseplan::map::map_kind;
 use freemapper_courseplan::omap::MapDocument;
 use freemapper_courseplan::omap::read::read_map_file;
+use freemapper_courseplan::ppen_course_data::adopt_course_data;
 use freemapper_courseplan::ppen_export::{
-    Deletions, ExportNote, PpenExport, PpenExportError, Target, export_ppen,
+    Deletions, ExportNote, PpenExport, PpenExportError, Target, export_ppen, store_ids,
 };
 use freemapper_courseplan::ppen_import::import_ppen;
 use freemapper_courseplan_model::{
-    CircleGap, Control, ControlCode, ControlKind, Course, CourseControl, CourseKind, Event, LegGap,
-    MapPoint, NumberPlacement, ProjectFile, SpecialObject,
+    CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course, CourseControl,
+    CourseKind, Event, FlagKind, FlagPart, LegGap, MapPoint, NumberPlacement, ProjectFile,
+    SpecialObject,
 };
 
 fn target(base: Option<&[u8]>, linked: bool) -> Target<'_> {
@@ -163,8 +166,7 @@ fn changed_course_keeps_what_the_project_does_not_hold() {
 
 #[test]
 fn changed_course_keeps_load_hiding_and_first_number_of_the_base() {
-    // The project holds none of the three; a changed course takes them from the base file, else the
-    // writer would reset them.
+    // A changed course keeps the three values, which the import took over, as the base file has them.
     let text = String::from_utf8(bytes("lincoln-park.ppen"))
         .unwrap()
         .replace(
@@ -476,6 +478,7 @@ fn luebeck() -> (Event, MapDocument) {
             number: None,
             bends: vec![],
             taped: false,
+            flag_part: None,
         },
     );
     event.specials.extend([
@@ -1599,4 +1602,621 @@ fn moved_start_writes_the_new_control_position() {
         },
         "start",
     );
+}
+
+const COURSE_DATA: &str = "course-data.ppen";
+
+/// The course data fixture with one change to its course Long: the output and the base text.
+fn changed_long(change: impl FnOnce(&mut Course)) -> (String, String) {
+    let (file, map, mut event) = imported(COURSE_DATA);
+    change(course_mut(&mut event, "Long"));
+    let out = export(&event, &map, &file, true);
+    (out.text, String::from_utf8(file).unwrap())
+}
+
+#[test]
+fn course_data_fixture_exports_byte_for_byte() {
+    let (file, map, event) = imported(COURSE_DATA);
+    for linked in [true, false] {
+        let out = export(&event, &map, &file, linked);
+        assert_eq!(
+            out.text,
+            String::from_utf8(file.clone()).unwrap(),
+            "linked {linked}"
+        );
+    }
+}
+
+#[test]
+fn changed_first_number_changes_only_that_attribute() {
+    let (out, base) = changed_long(|c| c.first_control_number = 6);
+    assert_eq!(
+        changed_lines(&base, &out),
+        [r#"    <first course-control="1" control-number="6" />"#]
+    );
+}
+
+#[test]
+fn changed_flag_kind_changes_only_the_flagging_element() {
+    let (out, base) = changed_long(|c| {
+        ccs(c)[0].flag_part = Some(FlagPart {
+            kind: FlagKind::Beginning,
+            bend: 0,
+        });
+    });
+    assert_eq!(
+        changed_lines(&base, &out),
+        [r#"    <flagging kind="beginning-part" x="60" y="22" />"#]
+    );
+}
+
+#[test]
+fn moved_flag_bend_changes_only_the_flagging_point() {
+    let (out, base) = changed_long(|c| {
+        ccs(c)[0].flag_part = Some(FlagPart {
+            kind: FlagKind::End,
+            bend: 1,
+        });
+    });
+    assert_eq!(
+        changed_lines(&base, &out),
+        [r#"    <flagging kind="end-part" x="70" y="35" />"#]
+    );
+}
+
+#[test]
+fn removed_flag_part_removes_the_flagging_element() {
+    let (out, base) = changed_long(|c| ccs(c)[0].flag_part = None);
+    let line = "    <flagging kind=\"end-part\" x=\"60\" y=\"22\" />\n";
+    assert!(base.contains(line));
+    assert_eq!(out, base.replace(line, ""));
+}
+
+#[test]
+fn removed_length_override_removes_course_length_only() {
+    let (out, base) = changed_long(|c| c.length_override_m = None);
+    assert_eq!(out, base.replace(r#" course-length="3200""#, ""));
+}
+
+/// What the course data of a course is, for a comparison across a round trip.
+fn course_data(course: &Course) -> impl PartialEq + std::fmt::Debug + use<> {
+    let legs: Vec<_> = match &course.kind {
+        CourseKind::Individual { controls } => {
+            controls.iter().map(|c| (c.taped, c.flag_part)).collect()
+        }
+        other => panic!("{other:?}"),
+    };
+    (
+        course.secondary_title.clone(),
+        course.length_override_m,
+        course.load,
+        course.hide_from_reports,
+        course.first_control_number,
+        (course.start_taped, course.start_flag_part),
+        legs,
+    )
+}
+
+fn set_other_course_data(c: &mut Course) {
+    c.secondary_title = Some("Men".to_owned());
+    c.length_override_m = Some(4100.5);
+    c.load = Some(7);
+    c.hide_from_reports = false;
+    c.first_control_number = 9;
+    ccs(c)[0].flag_part = Some(FlagPart {
+        kind: FlagKind::Middle,
+        bend: 1,
+    });
+    ccs(c)[1].taped = false;
+}
+
+#[test]
+fn new_course_in_project_writes_its_course_data_without_a_base() {
+    let (_, map, mut event) = imported(COURSE_DATA);
+    set_other_course_data(course_mut(&mut event, "Long"));
+    let out = export_ppen(&event, &map, target(None, false)).unwrap();
+    let back = valid_event(&import_ppen(out.text.as_bytes(), &map).unwrap());
+    assert_eq!(
+        course_data(&back.courses[0]),
+        course_data(&event.courses[0])
+    );
+}
+
+#[test]
+fn export_then_import_gives_equal_course_data() {
+    let (file, map, mut event) = imported(COURSE_DATA);
+    set_other_course_data(course_mut(&mut event, "Long"));
+    let out = export(&event, &map, &file, true);
+    let back = valid_event(&import_ppen(out.text.as_bytes(), &map).unwrap());
+    assert_eq!(
+        course_data(&back.courses[0]),
+        course_data(&event.courses[0])
+    );
+}
+
+/// Exports the seven-decimal variant after `change` to its course Long, and returns the file and
+/// what it reads back as.
+fn changed_decimals(base: Vec<u8>, change: impl FnOnce(&mut Event)) -> (String, Course, Course) {
+    let map = frame_map(&base);
+    let mut event = valid_event(&import_ppen(&base, &map).unwrap());
+    change(&mut event);
+    let out = export(&event, &map, &base, true);
+    let mut back = valid_event(&import_ppen(out.text.as_bytes(), &map).unwrap());
+    let want = course_mut(&mut event, "Long").clone();
+    let got = course_mut(&mut back, "Long").clone();
+    (out.text, want, got)
+}
+
+fn flag(kind: FlagKind, bend: u16) -> Option<FlagPart> {
+    Some(FlagPart { kind, bend })
+}
+
+#[test]
+fn changed_flag_part_on_a_leg_with_fine_coordinates_is_written_not_dropped() {
+    let (out, want, got) = changed_decimals(course_data_with_decimals(), |e| {
+        // The start leg, which both courses run, and two legs between controls, all with
+        // unchanged bends.
+        course_mut(e, "Short").start_flag_part = flag(FlagKind::End, 0);
+        let long = course_mut(e, "Long");
+        long.start_flag_part = flag(FlagKind::End, 0);
+        ccs(long)[0].flag_part = flag(FlagKind::End, 1);
+        ccs(long)[2].flag_part = flag(FlagKind::Beginning, 0);
+    });
+    assert_eq!(course_data(&got), course_data(&want), "{out}");
+    // The bends stay as the file had them.
+    assert!(
+        out.contains(r#"<location x="70.2345671" y="35.6543217" />"#),
+        "{out}"
+    );
+}
+
+#[test]
+fn flag_part_gained_on_a_leg_with_fine_coordinates_is_written() {
+    let base = String::from_utf8(course_data_with_decimals()).unwrap();
+    let line = "    <flagging kind=\"end-part\" x=\"60.1234567\" y=\"22.7654321\" />\n";
+    assert!(base.contains(line));
+    let (out, want, got) = changed_decimals(base.replace(line, "").into_bytes(), |e| {
+        ccs(course_mut(e, "Long"))[0].flag_part = flag(FlagKind::Middle, 1);
+    });
+    assert_eq!(course_data(&got), course_data(&want), "{out}");
+}
+
+/// The project as a version before this slice left it: linked, without course data, flag parts or
+/// the marker.
+fn as_linked_before(event: &mut Event) {
+    event.sources.ppen_course_data = false;
+    for c in &mut event.courses {
+        c.secondary_title = None;
+        c.length_override_m = None;
+        c.load = None;
+        c.hide_from_reports = false;
+        c.first_control_number = 1;
+        c.start_flag_part = None;
+        ccs(c).iter_mut().for_each(|cc| cc.flag_part = None);
+    }
+}
+
+#[test]
+fn old_project_gains_the_course_data_of_the_file_and_a_later_removal_is_written() {
+    let (file, map, original) = imported(COURSE_DATA);
+    let mut event = original.clone();
+    as_linked_before(&mut event);
+    let notes = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    let taken = |field| ExportNote::CourseDataAdopted {
+        course: "Long".to_owned(),
+        field,
+    };
+    assert_eq!(
+        notes,
+        [
+            "secondary title",
+            "length",
+            "load",
+            "hide from reports",
+            "first control number",
+            "partial flagging",
+        ]
+        .map(taken)
+    );
+    assert!(event.sources.ppen_course_data);
+    assert_eq!(
+        course_data(&event.courses[0]),
+        course_data(&original.courses[0])
+    );
+    let out = export(&event, &map, &file, true);
+    assert_eq!(out.text.as_bytes(), file.as_slice());
+
+    // The project holds the values now, so a removal is the user's and goes to the file.
+    event.courses[0].load = None;
+    assert!(
+        adopt_course_data(&mut event, &map, map_kind(&map), &file)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(event.courses[0].load, None);
+    let out = export(&event, &map, &file, true);
+    assert_eq!(
+        out.text,
+        String::from_utf8(file)
+            .unwrap()
+            .replace(r#" load="120""#, "")
+    );
+}
+
+#[test]
+fn adoption_keeps_what_the_project_holds_itself() {
+    let (file, map, mut event) = imported(COURSE_DATA);
+    as_linked_before(&mut event);
+    event.courses[0].load = Some(40);
+    ccs(&mut event.courses[0])[0].taped = true;
+    adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    assert_eq!(event.courses[0].load, Some(40));
+    assert_eq!(ccs(&mut event.courses[0])[0].flag_part, None);
+    assert_eq!(
+        event.courses[0].secondary_title.as_deref(),
+        Some("Damen|Lang")
+    );
+}
+
+#[test]
+fn a_file_without_course_data_writes_no_marker() {
+    // The finish keeps its default symbol 14.3, which every file has: it is no course data.
+    let file = without_gap_elements(&String::from_utf8(bytes("lincoln-park.ppen")).unwrap());
+    assert!(file.contains(r#"<description box="all" iof-2004-ref="14.3" />"#));
+    let map = frame_map(file.as_bytes());
+    let mut event = valid_event(&import_ppen(file.as_bytes(), &map).unwrap());
+    let file = file.into_bytes();
+    let before = event.clone();
+    assert!(
+        adopt_course_data(&mut event, &map, map_kind(&map), &file)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(event, before);
+    assert!(!event.sources.ppen_course_data);
+}
+
+/// Lincoln Park with a placed number on control 31, as it is and with `control-number="10"`.
+fn placed_number_files() -> (Vec<u8>, Vec<u8>) {
+    let plain = String::from_utf8(bytes("lincoln-park.ppen")).unwrap();
+    let cc = r#"<course-control id="2" control="2">"#;
+    assert!(plain.contains(cc));
+    let plain = plain.replace(cc, &format!(r#"{cc}<number-location x="5" y="0" />"#));
+    let first = r#"<first course-control="1" />"#;
+    assert!(plain.contains(first));
+    let tenth = plain.replace(first, r#"<first course-control="1" control-number="10" />"#);
+    (plain.into_bytes(), tenth.into_bytes())
+}
+
+#[test]
+fn adopting_the_first_number_keeps_the_number_placements() {
+    let (plain, tenth) = placed_number_files();
+    let map = frame_map(&plain);
+    // The old import read the offset with the width of the sequence number, as that of a file
+    // without a first number does.
+    let mut event = valid_event(&import_ppen(&plain, &map).unwrap());
+    adopt_course_data(&mut event, &map, map_kind(&map), &tenth).unwrap();
+    assert_eq!(event.courses[0].first_control_number, 10);
+    let out = export(&event, &map, &tenth, true);
+    assert_eq!(out.text, String::from_utf8(tenth.clone()).unwrap());
+    let fresh = valid_event(&import_ppen(&tenth, &map).unwrap());
+    assert_eq!(event.controls, fresh.controls);
+    assert_eq!(event.courses, fresh.courses);
+}
+
+#[test]
+fn a_flag_part_that_cannot_be_adopted_is_noted() {
+    let (file, map, mut event) = imported(COURSE_DATA);
+    as_linked_before(&mut event);
+    // The leg 31 to 32 got other bends, so its flag part has no bend to go to.
+    ccs(&mut event.courses[0])[0].bends = vec![MapPoint { x: 55.0, y: -25.0 }];
+    let notes = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    assert!(
+        notes.contains(&ExportNote::PartialFlaggingDropped {
+            course: "Long".to_owned(),
+            from: "31".to_owned(),
+            to: "32".to_owned(),
+        }),
+        "{notes:?}"
+    );
+}
+
+/// The file without its circle and leg gaps.
+fn without_gap_elements(text: &str) -> String {
+    let mut out = String::new();
+    let mut inside = false;
+    for line in text.split_inclusive('\n') {
+        inside |= line.trim() == "<gaps>";
+        if !inside && !line.contains("<gaps ") && !line.contains("<circle-gaps ") {
+            out.push_str(line);
+        }
+        inside &= line.trim() != "</gaps>";
+    }
+    out
+}
+
+/// Course data with its course Long copied as a new course of the project, without flag parts.
+fn with_new_course_on_flagged_legs() -> (Vec<u8>, MapDocument, Event) {
+    let (file, map, mut event) = imported(COURSE_DATA);
+    let mut new = event.courses[0].clone();
+    new.name = "New".to_owned();
+    new.ppen_id = None;
+    new.start_flag_part = None;
+    ccs(&mut new).iter_mut().for_each(|cc| cc.flag_part = None);
+    event.courses.push(new);
+    (file, map, event)
+}
+
+fn flag_parts(course: &Course) -> Vec<Option<FlagPart>> {
+    let CourseKind::Individual { controls } = &course.kind else {
+        panic!("{course:?}");
+    };
+    std::iter::once(course.start_flag_part)
+        .chain(controls.iter().map(|c| c.flag_part))
+        .collect()
+}
+
+#[test]
+fn a_new_course_takes_over_the_flag_parts_of_the_legs_it_shares() {
+    let (file, map, mut event) = with_new_course_on_flagged_legs();
+    let out = export(&event, &map, &file, true);
+    store_ids(&mut event, &out.ids);
+    let long = flag_parts(&event.courses[0]);
+    let new = event.courses.iter().find(|c| c.name == "New").unwrap();
+    assert_eq!(flag_parts(new), long);
+    assert!(
+        out.notes.contains(&ExportNote::CourseDataAdopted {
+            course: "New".to_owned(),
+            field: "partial flagging",
+        }),
+        "{:?}",
+        out.notes
+    );
+    // The new course is in the file now, and the next export agrees with it.
+    let again = export(&event, &map, out.text.as_bytes(), true);
+    assert_eq!(again.text, out.text);
+}
+
+#[test]
+fn a_new_course_takes_over_the_flag_parts_in_a_file_from_scratch() {
+    let (_, map, mut event) = with_new_course_on_flagged_legs();
+    let out = export_ppen(&event, &map, target(None, true)).unwrap();
+    store_ids(&mut event, &out.ids);
+    assert_eq!(
+        flag_parts(event.courses.last().unwrap()),
+        flag_parts(&event.courses[0])
+    );
+}
+
+/// Lincoln Park as a version before gaps left it: imported, without circle and leg gaps and without
+/// the marker.
+fn without_gaps(event: &mut Event) {
+    event.sources.ppen_course_data = false;
+    for c in &mut event.courses {
+        c.start_leg_gaps.clear();
+        c.finish_circle_gaps.clear();
+        for cc in ccs(c) {
+            cc.circle_gaps.clear();
+            cc.leg_gaps.clear();
+        }
+    }
+}
+
+#[test]
+fn a_project_linked_before_gaps_gets_them_back_and_a_later_removal_is_written() {
+    let (file, map, original) = imported("lincoln-park.ppen");
+    let mut event = original.clone();
+    without_gaps(&mut event);
+    let notes = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    let out = export(&event, &map, &file, true);
+    assert_eq!(out.text, String::from_utf8(file.clone()).unwrap());
+    assert_eq!(event.courses, original.courses);
+    let taken = |field| ExportNote::CourseDataAdopted {
+        course: "Short".to_owned(),
+        field,
+    };
+    assert_eq!(notes, ["circle gaps", "leg gaps"].map(taken));
+    assert!(event.sources.ppen_course_data);
+
+    ccs(&mut event.courses[0])[0].circle_gaps.clear();
+    adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    let out = export(&event, &map, &file, true);
+    assert!(file_circle_gaps_at(&read(&out.text), "Short", 1).is_empty());
+}
+
+#[test]
+fn a_project_that_holds_gaps_keeps_its_own_removals() {
+    // As a project used with a version that had gaps: some are there, one was removed.
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    event.sources.ppen_course_data = false;
+    ccs(&mut event.courses[0])[0].circle_gaps.clear();
+    let notes = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    // Nothing is taken over; the one that goes is named.
+    assert_eq!(
+        notes,
+        [ExportNote::CircleGapsRemoved {
+            course: "Short".to_owned(),
+            control: "31".to_owned(),
+        }]
+    );
+    assert!(ccs(&mut event.courses[0])[0].circle_gaps.is_empty());
+    let out = export(&event, &map, &file, true);
+    assert!(file_circle_gaps_at(&read(&out.text), "Short", 1).is_empty());
+}
+
+#[test]
+fn gaps_of_a_leg_whose_bends_differ_are_noted() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    without_gaps(&mut event);
+    ccs(&mut event.courses[0])[1].bends = vec![MapPoint { x: 60.0, y: -60.0 }];
+    let notes = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    assert!(
+        notes.contains(&ExportNote::LegGapsDropped {
+            course: "Short".to_owned(),
+            from: "32".to_owned(),
+            to: "FIN1".to_owned(),
+        }),
+        "{notes:?}"
+    );
+}
+
+#[test]
+fn an_old_project_with_a_gap_of_its_own_names_the_file_gaps_it_removes() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    without_gaps(&mut event);
+    // As `course gap Short --control 1 --range 10,40` on an old project.
+    ccs(&mut event.courses[0])[0].circle_gaps = vec![cg(10.0, 40.0)];
+    let notes = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    let circle = |control: &str| ExportNote::CircleGapsRemoved {
+        course: "Short".to_owned(),
+        control: control.to_owned(),
+    };
+    assert_eq!(
+        notes,
+        [
+            circle("31"),
+            circle("32"),
+            circle("FIN1"),
+            ExportNote::LegGapsRemoved {
+                course: "Short".to_owned(),
+                from: "32".to_owned(),
+                to: "FIN1".to_owned(),
+            },
+        ]
+    );
+    // The marker is set, so the next write says nothing.
+    assert!(
+        adopt_course_data(&mut event, &map, map_kind(&map), &file)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_file_that_is_not_linked_claims_nothing_for_the_project() {
+    let (file, map, event) = with_new_course_on_flagged_legs();
+    for base in [None, Some(file.as_slice())] {
+        let out = export_ppen(&event, &map, target(base, false)).unwrap();
+        assert!(
+            !out.notes
+                .iter()
+                .any(|n| matches!(n, ExportNote::CourseDataAdopted { .. })),
+            "{:?}",
+            out.notes
+        );
+    }
+}
+
+/// Lincoln Park without gaps and without the description of its finish, with `edit` written into it.
+/// Returns the file, the map and what the file imports as.
+fn described_file(edit: impl FnOnce(&mut Event)) -> (Vec<u8>, MapDocument, Event) {
+    let plain = without_gap_elements(&String::from_utf8(bytes("lincoln-park.ppen")).unwrap())
+        .replace(
+            "    <description box=\"all\" iof-2004-ref=\"14.3\" />\n",
+            "",
+        );
+    let map = frame_map(plain.as_bytes());
+    let mut event = valid_event(&import_ppen(plain.as_bytes(), &map).unwrap());
+    edit(&mut event);
+    let out = export(&event, &map, plain.as_bytes(), true);
+    let event = valid_event(&import_ppen(out.text.as_bytes(), &map).unwrap());
+    (out.text.into_bytes(), map, event)
+}
+
+fn control_mut<'a>(event: &'a mut Event, code: &str) -> &'a mut Control {
+    event
+        .controls
+        .iter_mut()
+        .find(|c| c.code.0 == code)
+        .unwrap()
+}
+
+/// The description of the start (`"STA1"`) or finish (`"FIN1"`).
+fn special_description<'a>(event: &'a mut Event, id: &str) -> &'a mut ControlDescription {
+    let found = event.specials.iter_mut().find(|s| s.id() == id).unwrap();
+    found.description_mut().unwrap()
+}
+
+fn all_descriptions(event: &mut Event) {
+    control_mut(event, "31").description.f_text = Some("5x5|3".to_owned());
+    control_mut(event, "32").description.f_text = Some("2.0".to_owned());
+    special_description(event, "STA1").d = Some("1.10".to_owned());
+    special_description(event, "FIN1").c = Some("16.1".to_owned());
+}
+
+/// The project as 0.18 left it: no text of column F, no description of a start or finish.
+fn without_descriptions(event: &mut Event) {
+    event.sources.ppen_course_data = false;
+    event
+        .controls
+        .iter_mut()
+        .for_each(|c| c.description.f_text = None);
+    for s in &mut event.specials {
+        if let Some(d) = s.description_mut() {
+            *d = ControlDescription::default();
+        }
+    }
+}
+
+fn adopted(control: &str, field: &'static str) -> ExportNote {
+    ExportNote::DescriptionAdopted {
+        control: control.to_owned(),
+        field,
+    }
+}
+
+#[test]
+fn a_project_linked_before_descriptions_gets_them_back_and_a_later_removal_is_written() {
+    let (file, map, original) = described_file(all_descriptions);
+    let mut event = original.clone();
+    without_descriptions(&mut event);
+    let notes = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    assert_eq!(
+        notes,
+        [
+            adopted("31", "column text"),
+            adopted("32", "column text"),
+            adopted("STA1", "description"),
+            adopted("FIN1", "description"),
+        ]
+    );
+    assert_eq!(event.controls, original.controls);
+    assert_eq!(event.specials, original.specials);
+    // Descriptions alone set the marker.
+    assert!(event.sources.ppen_course_data);
+    let out = export(&event, &map, &file, true);
+    assert_eq!(out.text.as_bytes(), file.as_slice());
+
+    control_mut(&mut event, "31").description.f_text = None;
+    assert!(
+        adopt_course_data(&mut event, &map, map_kind(&map), &file)
+            .unwrap()
+            .is_empty()
+    );
+    let out = export(&event, &map, &file, true);
+    assert!(!out.text.contains("5x5|3"), "{}", out.text);
+    assert!(out.text.contains("2.0"), "{}", out.text);
+}
+
+#[test]
+fn a_project_that_holds_a_description_of_its_own_keeps_its_own_and_names_what_goes() {
+    let (file, map, mut event) = described_file(all_descriptions);
+    without_descriptions(&mut event);
+    // As `control describe 31 --f-text 1x1` on an old project.
+    control_mut(&mut event, "31").description.f_text = Some("1x1".to_owned());
+    let notes = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    let removed = |control: &str, field| ExportNote::DescriptionRemoved {
+        control: control.to_owned(),
+        field,
+    };
+    assert_eq!(
+        notes,
+        [
+            removed("32", "column text"),
+            removed("STA1", "description"),
+            removed("FIN1", "description"),
+        ]
+    );
+    assert_eq!(control_mut(&mut event, "32").description.f_text, None);
+    assert!(special_description(&mut event, "STA1").is_empty());
 }

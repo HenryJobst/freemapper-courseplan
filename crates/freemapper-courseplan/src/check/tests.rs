@@ -541,3 +541,30 @@ fn new_special_kinds_do_not_change_findings() {
     assert_eq!(format!("{:?}", a.findings), format!("{:?}", b.findings));
     assert_eq!(format!("{:?}", a.skipped), format!("{:?}", b.skipped));
 }
+
+#[test]
+fn check_findings_are_the_same_with_all_course_data_set() {
+    use crate::rules::load_rule_set;
+    use freemapper_courseplan_model::{FlagKind, FlagPart};
+    let mut plain = sample_event();
+    plain.courses[0].start_bends = vec![MapPoint { x: 5.0, y: 12.0 }];
+    let mut with = plain.clone();
+    for course in &mut with.courses {
+        course.secondary_title = Some("Final|Night".to_owned());
+        course.length_override_m = Some(4100.0);
+        course.load = Some(120);
+        course.hide_from_reports = true;
+        course.first_control_number = 5;
+    }
+    with.courses[0].start_flag_part = Some(FlagPart {
+        kind: FlagKind::Beginning,
+        bend: 0,
+    });
+    let map = map(4000, vec![]);
+    let rules = load_rule_set("wkb-2026", &[]).unwrap();
+    let a = check_event_as(&plain, &map, MapKind::Sprint, &rules);
+    let b = check_event_as(&with, &map, MapKind::Sprint, &rules);
+    assert!(!a.findings.is_empty());
+    assert_eq!(format!("{:?}", a.findings), format!("{:?}", b.findings));
+    assert_eq!(format!("{:?}", a.skipped), format!("{:?}", b.skipped));
+}

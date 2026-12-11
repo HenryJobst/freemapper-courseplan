@@ -7,7 +7,8 @@
 //! `docs/glossary.md`.
 
 use freemapper_courseplan_model::{
-    Control, ControlKind, Course, CourseControl, CourseKind, Event, MapPoint, SpecialObject,
+    Control, ControlCode, ControlKind, Course, CourseControl, CourseKind, Event, FlagPart,
+    MapPoint, SpecialObject,
 };
 
 /// Why a course cannot be measured.
@@ -35,6 +36,8 @@ pub struct LegGeometry {
     pub points: Vec<MapPoint>,
     /// The leg is a marked route.
     pub taped: bool,
+    /// The part of the leg that is taped, when not the whole leg.
+    pub flag_part: Option<FlagPart>,
     /// Length of the polyline in map mm.
     pub length_mm: f64,
 }
@@ -94,12 +97,14 @@ pub fn course_legs(event: &Event, course: &Course) -> Result<Vec<LegGeometry>, C
             .ok_or_else(|| unknown(id))
     };
 
-    // Stops in order: (label, position, bends of the leg leaving, taped).
-    let mut stops: Vec<(String, MapPoint, &[MapPoint], bool)> = vec![(
+    // Stops in order: (label, position, bends of the leg leaving, taped, taped part).
+    type StopLeg<'a> = (String, MapPoint, &'a [MapPoint], bool, Option<FlagPart>);
+    let mut stops: Vec<StopLeg<'_>> = vec![(
         course.start.clone(),
         special_pos(&course.start, true)?,
         &course.start_bends,
         course.start_taped,
+        course.start_flag_part,
     )];
     for cc in controls {
         let control: &Control = event
@@ -112,14 +117,15 @@ pub fn course_legs(event: &Event, course: &Course) -> Result<Vec<LegGeometry>, C
             control.map_mm.clone(),
             &cc.bends,
             cc.taped,
+            cc.flag_part,
         ));
     }
     let finish_pos = special_pos(&course.finish, false)?;
 
     let mut legs = Vec::with_capacity(stops.len());
-    for (i, (from, pos, bends, taped)) in stops.iter().enumerate() {
+    for (i, (from, pos, bends, taped, flag_part)) in stops.iter().enumerate() {
         let (to, to_pos) = match stops.get(i + 1) {
-            Some((label, p, _, _)) => (label.clone(), p.clone()),
+            Some((label, p, ..)) => (label.clone(), p.clone()),
             None => (course.finish.clone(), finish_pos.clone()),
         };
         let mut points = Vec::with_capacity(bends.len() + 2);
@@ -132,30 +138,43 @@ pub fn course_legs(event: &Event, course: &Course) -> Result<Vec<LegGeometry>, C
             length_mm: polyline_length(&points),
             points,
             taped: *taped,
+            flag_part: *flag_part,
         });
     }
     Ok(legs)
 }
 
 /// The number printed at each course control, one entry per control of the course. Crossing points
-/// get `None`; the others count up from 1 in running order, a control visited twice gets two
-/// numbers. Only individual courses are numbered: other kinds yield an empty list. A control the
-/// event does not define counts as a normal control.
+/// get `None`; the others count up from the course's first control number in running order, a
+/// control visited twice gets two numbers. Only individual courses are numbered: other kinds yield
+/// an empty list. A control the event does not define counts as a normal control.
 pub fn control_numbers(event: &Event, course: &Course) -> Vec<Option<u32>> {
     let Ok(controls) = individual_controls(course) else {
         return Vec::new();
     };
-    let mut next = 0;
+    number_controls(course.first_control_number, controls, |code| {
+        event
+            .controls
+            .iter()
+            .any(|c| &c.code == code && c.kind == ControlKind::CrossingPoint)
+    })
+}
+
+/// The counting of [`control_numbers`] for a caller that has no [`Event`] at hand: `unnumbered`
+/// says which controls get no number.
+pub(crate) fn number_controls(
+    first: u32,
+    controls: &[CourseControl],
+    unnumbered: impl Fn(&ControlCode) -> bool,
+) -> Vec<Option<u32>> {
+    let mut next = first;
     controls
         .iter()
         .map(|cc| {
-            let crossing = event
-                .controls
-                .iter()
-                .any(|c| c.code == cc.code && c.kind == ControlKind::CrossingPoint);
-            (!crossing).then(|| {
-                next += 1;
-                next
+            (!unnumbered(&cc.code)).then(|| {
+                let number = next;
+                next = next.saturating_add(1);
+                number
             })
         })
         .collect()
@@ -175,11 +194,27 @@ pub fn course_length_m(event: &Event, course: &Course, map_scale: u32) -> Result
     Ok(mm * f64::from(map_scale) / 1000.0)
 }
 
+/// The length of the course in metres as announced: the length override when set, else the
+/// measured length of [`course_length_m`].
+///
+/// # Errors
+/// As for [`course_length_m`] when there is no override.
+pub fn course_reported_length_m(
+    event: &Event,
+    course: &Course,
+    map_scale: u32,
+) -> Result<f64, CourseError> {
+    match course.length_override_m {
+        Some(metres) => Ok(metres),
+        None => course_length_m(event, course, map_scale),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use freemapper_courseplan_model::{
-        ControlCode, ControlDescription, EventMeta, FORMAT_VERSION, Sources,
+        ControlDescription, EventMeta, FORMAT_VERSION, FlagKind, Sources,
     };
 
     fn p(x: f64, y: f64) -> MapPoint {
@@ -205,6 +240,7 @@ mod tests {
             number: None,
             bends,
             taped: false,
+            flag_part: None,
         }
     }
 
@@ -223,6 +259,12 @@ mod tests {
             climb_m: None,
             planned_print_scale: None,
             kind,
+            secondary_title: None,
+            length_override_m: None,
+            load: None,
+            hide_from_reports: false,
+            first_control_number: 1,
+            start_flag_part: None,
         }
     }
 
@@ -239,6 +281,7 @@ mod tests {
                 start_window_min: None,
             },
             sources: Sources {
+                ppen_course_data: false,
                 map: "a.omap".into(),
                 ppen: None,
             },
@@ -385,5 +428,61 @@ mod tests {
             course_legs(&event(), &c),
             Err(CourseError::UnknownReference { .. })
         ));
+    }
+
+    #[test]
+    fn numbers_count_from_the_first_control_number() {
+        let mut c = individual(vec![cc("31", vec![]), cc("33", vec![]), cc("32", vec![])]);
+        c.first_control_number = 5;
+        assert_eq!(control_numbers(&event(), &c), [Some(5), None, Some(6)]);
+    }
+
+    #[test]
+    fn two_visits_of_one_control_get_two_numbers_from_the_first() {
+        let mut c = individual(vec![cc("31", vec![]), cc("32", vec![]), cc("31", vec![])]);
+        c.first_control_number = 5;
+        assert_eq!(control_numbers(&event(), &c), [Some(5), Some(6), Some(7)]);
+    }
+
+    #[test]
+    fn reported_length_is_the_override_when_set_else_measured() {
+        let mut c = individual(vec![cc("31", vec![]), cc("32", vec![])]);
+        assert_near(
+            course_reported_length_m(&event(), &c, 4000).unwrap(),
+            1200.0,
+        );
+        c.length_override_m = Some(4100.0);
+        assert_near(
+            course_reported_length_m(&event(), &c, 4000).unwrap(),
+            4100.0,
+        );
+    }
+
+    #[test]
+    fn measured_length_ignores_the_override() {
+        let mut c = individual(vec![cc("31", vec![]), cc("32", vec![])]);
+        c.length_override_m = Some(4100.0);
+        assert_near(course_length_m(&event(), &c, 4000).unwrap(), 1200.0);
+    }
+
+    #[test]
+    fn legs_carry_the_flag_part() {
+        let part = FlagPart {
+            kind: FlagKind::End,
+            bend: 0,
+        };
+        let mut c = individual(vec![cc("31", vec![p(150.0, 50.0)]), cc("32", vec![])]);
+        c.start_bends = vec![p(50.0, 5.0)];
+        c.start_flag_part = Some(part);
+        let CourseKind::Individual { controls } = &mut c.kind else {
+            unreachable!()
+        };
+        controls[0].flag_part = Some(part);
+        let legs = course_legs(&event(), &c).unwrap();
+        assert_eq!(
+            legs.iter().map(|l| l.flag_part).collect::<Vec<_>>(),
+            [Some(part), Some(part), None]
+        );
+        assert!(legs.iter().all(|l| !l.taped));
     }
 }

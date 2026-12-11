@@ -3,6 +3,7 @@
 // one operation the server checks. Values are put in with textContent or an input's value only.
 
 import { t } from "./texts.js";
+import { detailsBody, parseLength, parseWhole } from "./coursedata.js";
 
 export const MAX_NAME_CHARS = 200;
 
@@ -227,6 +228,83 @@ export function courseFields(list, state, course, actions) {
   });
   if (state.event.classes.length > 0) detail.append(group);
   list.append(term, detail);
+}
+
+// The course data: secondary title, length override, load, hide from reports and first control number. Each change
+// is one set_course_details, so one undo step; the server has the limits and answers with the text of a refusal.
+// A score course takes neither a length override nor a first control number.
+export function courseDataFields(host, course, actions) {
+  const heading = document.createElement("h3");
+  heading.textContent = t("editor-prop-course-data");
+  const list = document.createElement("dl");
+  list.className = "props";
+  const send = (field, value) => actions.setDetails(course.name, detailsBody(course.name, field, value));
+  // A text field that is sent on change. `parse` gives undefined for text it refuses at the field.
+  const field = ({ id, labelId, name, value, parse, errorId, numeric }) => {
+    const { input, error } = inputRow(list, { id, labelId, value: String(value ?? ""), numeric, errorId });
+    input.addEventListener("change", () => {
+      delete input.dataset.dirty;
+      const parsed = parse(input.value);
+      const bad = parsed === undefined;
+      input.setAttribute("aria-invalid", String(bad));
+      if (error) error.hidden = !bad;
+      if (!bad && parsed !== (value ?? null)) send(name, parsed);
+    });
+  };
+  // Empty means none; anything `read` does not understand is refused.
+  const optional = (read) => (text) => (text.trim() === "" ? null : (read(text) ?? undefined));
+  const individual = course.kind !== "score";
+  field({
+    id: "prop-secondary-title",
+    labelId: "editor-prop-secondary-title",
+    name: "secondary_title",
+    value: course.secondary_title,
+    parse: (text) => (text.trim() === "" ? null : text.trim()),
+  });
+  if (individual) {
+    field({
+      id: "prop-length-override",
+      labelId: "editor-prop-length-override",
+      name: "length_override_m",
+      value: course.length_override_m,
+      parse: optional(parseLength),
+      errorId: "editor-error-length",
+    });
+  }
+  field({
+    id: "prop-load",
+    labelId: "editor-prop-load",
+    name: "load",
+    value: course.load,
+    parse: optional(parseWhole),
+    errorId: "editor-error-count",
+    numeric: true,
+  });
+  if (individual) {
+    field({
+      id: "prop-first-number",
+      labelId: "editor-prop-first-number",
+      name: "first_control_number",
+      value: course.first_control_number ?? 1,
+      parse: (text) => parseWhole(text) ?? undefined,
+      errorId: "editor-error-count",
+      numeric: true,
+    });
+  }
+  const term = document.createElement("dt");
+  const label = document.createElement("label");
+  label.htmlFor = "prop-hide-from-reports";
+  label.textContent = t("editor-prop-hide-from-reports");
+  term.append(label);
+  const detail = document.createElement("dd");
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.id = "prop-hide-from-reports";
+  box.checked = course.hide_from_reports === true;
+  box.addEventListener("change", () => send("hide_from_reports", box.checked));
+  detail.append(box);
+  list.append(term, detail);
+  host.append(heading, list);
 }
 
 // The ordered stops of an individual course. Each row has buttons to move it and to remove it; with the focus

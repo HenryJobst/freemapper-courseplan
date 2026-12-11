@@ -3,9 +3,10 @@
 use std::path::{Path, PathBuf};
 
 use freemapper_courseplan_model::{
-    AcceptedFinding, CircleGap, ControlCode, ControlKind, CourseKind, Event, GapError, LegGap,
-    LegRef, MapPoint, ModelError, PrintArea, ProjectError, ProjectFile, ScoreControl,
-    ScoreSettings, Side, SpecialObject, SyncDecision, SyncState, default_penalty, score_penalty,
+    AcceptedFinding, CircleGap, ControlCode, ControlKind, CourseKind, Event, FlagKind, FlagPart,
+    GapError, LegGap, LegRef, MapPoint, ModelError, PrintArea, ProjectError, ProjectFile,
+    ScoreControl, ScoreSettings, Side, SpecialObject, SyncDecision, SyncState, default_penalty,
+    score_penalty,
 };
 
 fn fixture(name: &str) -> PathBuf {
@@ -1662,4 +1663,263 @@ fn unknown_key_next_to_text_is_still_refused() {
         "\n[[specials]]\nkind = \"text\"\nid = \"TEXT1\"\nmap_mm = [7.0, 8.0]\ntext = \"a\"\nsize_mm = 3.0\nfont = \"x\"\n",
     );
     assert_eq!(load_errors(&file), vec![unknown_key("specials[2]", "font")]);
+}
+
+#[test]
+fn course_data_round_trips_through_toml() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = write_event(dir.path(), &event_text("", "", ""));
+    let mut project = ProjectFile::load(&file).unwrap();
+    let course = &mut project.event.courses[0];
+    course.secondary_title = Some("Final | Elite".into());
+    course.length_override_m = Some(4100.5);
+    course.load = Some(80);
+    course.hide_from_reports = true;
+    course.first_control_number = 5;
+    project.save().unwrap();
+    let saved = std::fs::read_to_string(&file).unwrap();
+    for line in [
+        "secondary_title = \"Final | Elite\"",
+        "length_override_m = 4100.5",
+        "load = 80",
+        "hide_from_reports = true",
+        "first_control_number = 5",
+    ] {
+        assert!(saved.contains(line), "no {line} in {saved}");
+    }
+    let mut again = ProjectFile::load(&file).unwrap();
+    assert_eq!(again.event, project.event);
+    // Back to the defaults, the keys go.
+    let course = &mut again.event.courses[0];
+    course.secondary_title = None;
+    course.length_override_m = None;
+    course.load = None;
+    course.hide_from_reports = false;
+    course.first_control_number = 1;
+    again.save().unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        event_text("", "", "")
+    );
+}
+
+#[test]
+fn course_without_course_data_saves_without_the_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = write_event(dir.path(), &event_text("", "", ""));
+    let mut project = ProjectFile::load(&file).unwrap();
+    assert_eq!(project.event.courses[0].first_control_number, 1);
+    project.event.courses[0].climb_m = Some(10);
+    project.save().unwrap();
+    let saved = std::fs::read_to_string(&file).unwrap();
+    for key in [
+        "secondary_title",
+        "length_override_m",
+        "load",
+        "hide_from_reports",
+        "first_control_number",
+    ] {
+        assert!(!saved.contains(key), "{key} in {saved}");
+    }
+    // Written out, the defaults are known keys and stay.
+    let text = event_text(
+        "",
+        "",
+        "hide_from_reports = false\nfirst_control_number = 1\n",
+    );
+    let file = write_event(dir.path(), &text);
+    ProjectFile::load(&file).unwrap().save().unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+}
+
+#[test]
+fn unknown_course_key_is_still_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = event_text("", "", "load = 3\nlength_m = 4100.0\n");
+    let file = write_event(dir.path(), &text);
+    assert_eq!(
+        load_errors(&file),
+        vec![unknown_key("courses[0]", "length_m")]
+    );
+}
+
+#[test]
+fn first_control_number_zero_in_a_file_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = event_text("", "", "first_control_number = 0\n");
+    let file = write_event(dir.path(), &text);
+    assert!(matches!(
+        &load_errors(&file)[..],
+        [ModelError::BadCourseData { course, .. }] if course == "A"
+    ));
+}
+
+/// Course A with a bend on the leg from the start and one on the leg from control 31, then a
+/// second course B, so that a table written for A cannot slip to B unnoticed.
+fn bent_event() -> String {
+    let mut text = event_text("", "", "start_bends = [[5.0, 5.0]]\n").replace(
+        "{ code = 31 }",
+        "{ code = 31, bends = [[12.0, 14.0], [16.0, 20.0]] }",
+    );
+    text.push_str(
+        "\n[[courses]]\nname = \"B\"\nkind = \"individual\"\nstart = \"S1\"\nfinish = \"F1\"\ncontrols = [{ code = 32 }]\n",
+    );
+    text
+}
+
+#[test]
+fn flag_part_round_trips_through_toml() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = write_event(dir.path(), &bent_event());
+    let mut project = ProjectFile::load(&file).unwrap();
+    let course = &mut project.event.courses[0];
+    course.start_flag_part = Some(FlagPart {
+        kind: FlagKind::End,
+        bend: 0,
+    });
+    let CourseKind::Individual { controls } = &mut course.kind else {
+        panic!("not individual");
+    };
+    controls[0].flag_part = Some(FlagPart {
+        kind: FlagKind::Beginning,
+        bend: 1,
+    });
+    project.save().unwrap();
+    let saved = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        saved.contains("flag_part = { kind = \"beginning\", bend = 1 }"),
+        "{saved}"
+    );
+    assert!(
+        saved.contains("start_flag_part = { kind = \"end\", bend = 0 }"),
+        "{saved}"
+    );
+    let mut again = ProjectFile::load(&file).unwrap();
+    assert_eq!(again.event, project.event);
+    again.save().unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), saved);
+    // Without the flag parts the file is as before.
+    let course = &mut again.event.courses[0];
+    course.start_flag_part = None;
+    let CourseKind::Individual { controls } = &mut course.kind else {
+        panic!("not individual");
+    };
+    controls[0].flag_part = None;
+    again.save().unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), bent_event());
+}
+
+#[test]
+fn a_new_project_file_writes_flag_parts_inline() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = write_event(dir.path(), &bent_event());
+    let mut event = ProjectFile::load(&source).unwrap().event;
+    event.courses[0].start_flag_part = Some(FlagPart {
+        kind: FlagKind::Middle,
+        bend: 0,
+    });
+    let file = dir.path().join("new.toml");
+    ProjectFile::create(&file, event.clone()).unwrap();
+    let saved = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        saved.contains("start_flag_part = { kind = \"middle\", bend = 0 }"),
+        "{saved}"
+    );
+    assert_eq!(ProjectFile::load(&file).unwrap().event, event);
+}
+
+#[test]
+fn old_file_with_taped_only_is_unchanged_on_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = event_text("", "", "start_taped = true\n")
+        .replace("{ code = 31 }", "{ code = 31, taped = true }");
+    let file = write_event(dir.path(), &text);
+    let mut project = ProjectFile::load(&file).unwrap();
+    project.save().unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+    project.event.courses[0].climb_m = Some(10);
+    project.save().unwrap();
+    let saved = std::fs::read_to_string(&file).unwrap();
+    assert!(!saved.contains("flag_part"), "{saved}");
+}
+
+#[test]
+fn unknown_flag_kind_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let bent = "{ code = 31, bends = [[1.0, 1.0]], flag_part = { kind = \"start\", bend = 0 } }";
+    let text = event_text("", "", "").replace("{ code = 31 }", bent);
+    let file = write_event(dir.path(), &text);
+    let err = ProjectFile::load(&file).unwrap_err();
+    assert!(matches!(err, ProjectError::Parse { .. }), "{err:?}");
+    // So is a key a flag part does not have.
+    let text = text.replace(
+        "kind = \"start\", bend = 0",
+        "kind = \"end\", bend = 0, to = 1",
+    );
+    let file = write_event(dir.path(), &text);
+    let err = ProjectFile::load(&file).unwrap_err();
+    assert!(matches!(err, ProjectError::Parse { .. }), "{err:?}");
+}
+
+/// Course A written in sections, with a flag part section on the start leg and on the leg from
+/// control 31, both commented.
+fn flag_part_sections() -> String {
+    let (head, _) = event_text("", "", "")
+        .split_once("controls = [")
+        .map(|(a, b)| (a.to_owned(), b.to_owned()))
+        .unwrap();
+    head + r#"start_bends = [[5.0, 5.0]]
+
+# the start leg
+[courses.start_flag_part]
+kind = "end" # from the bend on
+bend = 0
+
+[[courses.controls]]
+code = 31
+bends = [[12.0, 14.0], [16.0, 20.0]]
+
+# the first leg
+[courses.controls.flag_part]
+kind = "beginning" # up to the bend
+bend = 0
+
+[[courses.controls]]
+code = 32
+"#
+}
+
+#[test]
+fn hand_written_flag_part_sections_stay_on_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = flag_part_sections();
+    let file = write_event(dir.path(), &text);
+    let mut project = ProjectFile::load(&file).unwrap();
+    project.save().unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+    project.event.courses[0].climb_m = Some(10);
+    project.save().unwrap();
+    let saved = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(saved.replace("climb_m = 10\n", ""), text, "{saved}");
+}
+
+#[test]
+fn a_changed_flag_part_section_keeps_its_comments() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = flag_part_sections();
+    let file = write_event(dir.path(), &text);
+    let mut project = ProjectFile::load(&file).unwrap();
+    let course = &mut project.event.courses[0];
+    course.start_flag_part.as_mut().unwrap().kind = FlagKind::Middle;
+    let CourseKind::Individual { controls } = &mut course.kind else {
+        panic!("not individual");
+    };
+    controls[0].flag_part.as_mut().unwrap().bend = 1;
+    project.save().unwrap();
+    let saved = std::fs::read_to_string(&file).unwrap();
+    let want = text
+        .replace("kind = \"end\" #", "kind = \"middle\" #")
+        .replace("# up to the bend\nbend = 0", "# up to the bend\nbend = 1");
+    assert_eq!(saved, want);
+    assert_eq!(ProjectFile::load(&file).unwrap().event, project.event);
 }

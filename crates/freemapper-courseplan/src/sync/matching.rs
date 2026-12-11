@@ -306,6 +306,7 @@ mod tests {
             base,
             ours,
             theirs,
+            theirs_notes: Vec::new(),
             ours_ids: Default::default(),
             ours_names: Default::default(),
             skipped: Vec::new(),

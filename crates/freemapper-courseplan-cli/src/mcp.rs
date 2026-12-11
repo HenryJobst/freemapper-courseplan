@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use freemapper_courseplan::check::{
     ArgValue, Args, CheckReport, Finding, Location, check_event_as, source_text,
 };
-use freemapper_courseplan::course::{control_numbers, course_length_m};
+use freemapper_courseplan::course::{control_numbers, course_length_m, course_reported_length_m};
 use freemapper_courseplan::edit::{self, Accepted, CircleSite, LegStart};
 use freemapper_courseplan::init::{InitError, init_project};
 use freemapper_courseplan::map::{FeatureGeometry, MapIndex, map_kind_for_file};
@@ -26,8 +26,8 @@ use freemapper_courseplan::rules::{
 use freemapper_courseplan::text::{FluentValue, Lang, Localize, text};
 use freemapper_courseplan_model::{
     AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
-    Course, CourseControl, CourseKind, Event, LegGap, LegRef, MapPoint, NumberPlacement,
-    ProjectError, ProjectFile, SpecialObject,
+    Course, CourseControl, CourseKind, Event, FlagKind, FlagPart, Flagging, LegGap, LegRef,
+    MapPoint, NumberPlacement, ProjectError, ProjectFile, SpecialObject,
 };
 use rmcp::handler::server::tool::ToolCallContext;
 use rmcp::handler::server::{router::tool::ToolRouter, wrapper::Parameters};
@@ -128,7 +128,7 @@ fn placement(number: &Option<NumberPlacement>) -> Value {
     }
 }
 
-/// The legs that lost bends and taped flag, as `[{course, after}]`; `after` counts from 1, and 0
+/// The legs that lost bends, flagging or gaps, as `[{course, after}]`; `after` counts from 1, and 0
 /// is the leg from the start.
 fn cleared_json(cleared: &[edit::ClearedLeg]) -> Value {
     Value::Array(
@@ -293,9 +293,33 @@ fn course_json(event: &Event, course: &Course, map_scale: u32, lang: &Lang) -> A
         "control_count": 0,
         "numbers_set": 0,
         "length_km": Value::Null,
+        "length_m": Value::Null,
+        "measured_length_m": Value::Null,
+        "legs": [],
     });
+    if let Value::Object(values) = course_data_json(course) {
+        for (key, value) in values {
+            out[key] = value;
+        }
+    }
     if let CourseKind::Individual { controls } = &course.kind {
-        let length = course_length_m(event, course, map_scale).map_err(|e| e.localize(lang))?;
+        let measured = course_length_m(event, course, map_scale).map_err(|e| e.localize(lang))?;
+        let length =
+            course_reported_length_m(event, course, map_scale).map_err(|e| e.localize(lang))?;
+        let length = round(length, 1);
+        out["measured_length_m"] = json!(round(measured, 1));
+        out["length_m"] = json!(length);
+        let legs = std::iter::once(course.start_flagging())
+            .chain(controls.iter().map(CourseControl::flagging));
+        out["legs"] = Value::Array(
+            legs.enumerate()
+                .map(|(after, flagging)| {
+                    let mut leg = flagging_json(flagging);
+                    leg["after"] = json!(after);
+                    leg
+                })
+                .collect(),
+        );
         out["controls"] = json!(controls.iter().map(|c| &c.code.0).collect::<Vec<_>>());
         out["control_count"] = json!(control_numbers(event, course).iter().flatten().count());
         out["numbers_set"] = json!(controls.iter().filter(|c| c.number.is_some()).count());
@@ -330,6 +354,32 @@ fn course_json(event: &Event, course: &Course, map_scale: u32, lang: &Lang) -> A
         });
     }
     Ok(out)
+}
+
+/// The course data every course shows, set or not.
+pub(crate) fn course_data_json(course: &Course) -> Value {
+    json!({
+        "secondary_title": course.secondary_title,
+        "length_override_m": course.length_override_m,
+        "load": course.load,
+        "hide_from_reports": course.hide_from_reports,
+        "first_control_number": course.first_control_number,
+    })
+}
+
+/// What is taped of a leg: `taped` for the whole leg, `flag` and `flag_bend` (counted from 1) for
+/// a part.
+fn flagging_json(flagging: Flagging) -> Value {
+    let (taped, part) = match flagging {
+        Flagging::None => (false, None),
+        Flagging::All => (true, None),
+        Flagging::Part(part) => (false, Some(part)),
+    };
+    json!({
+        "taped": taped,
+        "flag": part.map(|p| p.kind),
+        "flag_bend": part.map(|p| u32::from(p.bend) + 1),
+    })
 }
 
 /// A location as a tagged object: `{"kind": "event"}`, `{"kind": "course", "course"}`,
@@ -605,7 +655,7 @@ fn project_error(lang: &Lang, error: ProjectError) -> String {
         error,
         ProjectError::Read { .. } | ProjectError::Write { .. }
     ) {
-        IO_FAILED.with(|failed| failed.set(true));
+        IO_FAILED.with_borrow_mut(|failed| *failed = Some(error.localize(lang)));
     }
     let (path, message) = match error {
         ProjectError::Parse { path, message } => (path, message),
@@ -1127,7 +1177,7 @@ impl CoursePlanServer {
         reply(self.set_course_controls_op(req))
     }
 
-    #[tool(description = "Set the bends and the marked-route flag of one leg")]
+    #[tool(description = "Set the bends and the flagging of one leg")]
     async fn set_leg(
         &self,
         Parameters(req): Parameters<SetLeg>,
@@ -1151,7 +1201,7 @@ impl CoursePlanServer {
         reply(self.set_leg_gaps_op(req))
     }
 
-    #[tool(description = "Change classes, climb or print scale of a course")]
+    #[tool(description = "Change the course data of a course")]
     async fn set_course_details(
         &self,
         Parameters(req): Parameters<SetCourseDetails>,
@@ -1999,6 +2049,12 @@ impl CoursePlanServer {
                 climb_m: req.climb_m,
                 planned_print_scale: req.print_scale,
                 kind: CourseKind::Individual { controls },
+                secondary_title: None,
+                length_override_m: None,
+                load: None,
+                hide_from_reports: false,
+                first_control_number: 1,
+                start_flag_part: None,
             };
             edit::add_course(&mut file.event, course).map_err(|e| self.refused(e))?;
             Ok(json!({ "name": req.name.0 }))
@@ -2043,21 +2099,77 @@ impl CoursePlanServer {
                 _ => return Err(text(&self.lang, "mcp-error-leg-target", &[])),
             };
             let bends = map_points(req.bends.unwrap_or_default());
-            let taped = flag(req.taped);
             let count = bends.len();
+            let part = match (req.flag, req.flag_bend) {
+                (None, None) => None,
+                (Some(_), _) if flag(req.taped) => {
+                    return Err(text(&self.lang, "mcp-error-flag-and-taped", &[]));
+                }
+                (Some(kind), Some(bend)) => Some(self.flag_part(&req.name.0, kind, bend, count)?),
+                _ => return Err(text(&self.lang, "mcp-error-flag-pair", &[])),
+            };
             let extent = if bends.is_empty() {
                 None
             } else {
                 self.extent(file)?
             };
-            edit::set_leg(&mut file.event, extent, &req.name.0, leg, bends, taped).map_err(
-                |e| match e {
-                    edit::EditError::BadIndex { .. } => bad_index(req.after.unwrap_or(0)),
-                    other => self.refused(other),
-                },
-            )?;
-            Ok(json!({ "name": req.name.0, "bends": count, "taped": taped }))
+            let had_part = matches!(
+                edit::leg_flagging(&file.event, &req.name.0, leg),
+                Flagging::Part(_)
+            );
+            let name = &req.name.0;
+            let set = match (part, req.taped) {
+                (Some(part), _) => {
+                    let flagging = Flagging::Part(part);
+                    edit::set_leg(&mut file.event, extent, name, leg, bends, flagging)
+                }
+                (None, Some(taped)) => {
+                    let flagging = if taped { Flagging::All } else { Flagging::None };
+                    edit::set_leg(&mut file.event, extent, name, leg, bends, flagging)
+                }
+                (None, None) => edit::set_leg_bends(&mut file.event, extent, name, leg, bends),
+            };
+            set.map_err(|e| match e {
+                edit::EditError::BadIndex { .. } => bad_index(req.after.unwrap_or(0)),
+                other => self.refused(other),
+            })?;
+            let stored = edit::leg_flagging(&file.event, &req.name.0, leg);
+            let mut answer = flagging_json(stored);
+            answer["name"] = json!(req.name.0);
+            answer["bends"] = json!(count);
+            answer["flag_removed"] =
+                json!(had_part && !flag(req.taped) && !matches!(stored, Flagging::Part(_)));
+            Ok(answer)
         })
+    }
+
+    /// The partial flagging a call names; `bend` counts from 1 as on the map.
+    fn flag_part(
+        &self,
+        course: &str,
+        kind: FlagKindArg,
+        bend: u32,
+        bends: usize,
+    ) -> Result<FlagPart, String> {
+        let index = bend.checked_sub(1).and_then(|i| u16::try_from(i).ok());
+        let Some(index) = index else {
+            // No index can say this, so the sentence of the library is built here.
+            return Err(text(
+                &self.lang,
+                "error-flag-bend-out-of-range",
+                &[
+                    ("course", FluentValue::from(course.to_owned())),
+                    ("bend", FluentValue::from(bend)),
+                    ("bends", FluentValue::from(bends)),
+                ],
+            ));
+        };
+        let kind = match kind {
+            FlagKindArg::Beginning => FlagKind::Beginning,
+            FlagKindArg::End => FlagKind::End,
+            FlagKindArg::Middle => FlagKind::Middle,
+        };
+        Ok(FlagPart { kind, bend: index })
     }
 
     fn set_circle_gaps_op(&self, req: SetCircleGaps) -> Answer {
@@ -2169,14 +2281,69 @@ impl CoursePlanServer {
                 (None, true) => Some(None),
                 (None, false) => None,
             };
-            let classes = req.classes.map(name_list);
-            if classes.is_none() && climb.is_none() && scale.is_none() {
+            let title = self.value_or_clear(
+                req.secondary_title,
+                req.no_secondary_title,
+                ("secondary_title", "no_secondary_title"),
+            )?;
+            let length = self.value_or_clear(
+                req.length_override_m,
+                req.no_length_override,
+                ("length_override_m", "no_length_override"),
+            )?;
+            let load = self.value_or_clear(req.load, req.no_load, ("load", "no_load"))?;
+            // Below 0 or above u32 is as far out of range as 0, which the library refuses
+            // after the course checks.
+            let first = req
+                .first_control_number
+                .map(|n| u32::try_from(n).unwrap_or(0));
+            let change = edit::CourseDetails {
+                classes: req.classes.map(name_list),
+                climb_m: climb,
+                planned_print_scale: scale,
+                secondary_title: title,
+                length_override_m: length,
+                load,
+                hide_from_reports: req.hide_from_reports,
+                first_control_number: first,
+            };
+            if change == edit::CourseDetails::default() {
                 return Err(text(&self.lang, "mcp-error-no-change", &[]));
             }
-            edit::set_course_details(&mut file.event, &req.name.0, classes, climb, scale)
+            edit::set_course_details(&mut file.event, &req.name.0, change)
                 .map_err(|e| self.refused(e))?;
-            Ok(json!({ "name": req.name.0 }))
+            let course = file.event.courses.iter().find(|c| c.name == req.name.0);
+            let mut answer = course.map_or_else(|| json!({}), course_data_json);
+            if let Some(course) = course {
+                answer["classes"] = json!(course.classes);
+                answer["climb_m"] = json!(course.climb_m);
+                answer["print_scale"] = json!(course.planned_print_scale);
+            }
+            answer["name"] = json!(req.name.0);
+            Ok(answer)
         })
+    }
+
+    /// A value and the switch that takes it back: at most one of the two.
+    fn value_or_clear<T>(
+        &self,
+        value: Option<T>,
+        clear: Option<bool>,
+        (given, cleared): (&str, &str),
+    ) -> Result<Option<Option<T>>, String> {
+        match (value, flag(clear)) {
+            (Some(_), true) => Err(text(
+                &self.lang,
+                "mcp-error-value-and-clear",
+                &[
+                    ("value", FluentValue::from(given.to_owned())),
+                    ("clear", FluentValue::from(cleared.to_owned())),
+                ],
+            )),
+            (Some(value), false) => Ok(Some(Some(value))),
+            (None, true) => Ok(Some(None)),
+            (None, false) => Ok(None),
+        }
     }
 
     fn add_score_course_op(&self, req: AddScoreCourse) -> Answer {
@@ -2797,7 +2964,7 @@ pub(crate) const EDITOR_EXCLUDED: &[&str] = &[
 
 thread_local! {
     /// Set when a project file could not be read or written; `call_json` turns it into [`OpError::Io`].
-    static IO_FAILED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static IO_FAILED: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Why `call_json` did not run a tool.
@@ -2806,7 +2973,8 @@ pub(crate) enum OpError {
     UnknownTool,
     BadArgs(String),
     /// The project file could not be read or written: a problem of the machine, not of the request.
-    Io,
+    /// The text names the file and is for the person at the command line.
+    Io(String),
     /// The tool refused; the text is the redacted message the MCP tool returns.
     Refused(String),
 }
@@ -2836,13 +3004,10 @@ impl CoursePlanServer {
             ($ty:ty, $op:ident) => {{
                 let req: $ty = serde_json::from_value(Value::Object(map))
                     .map_err(|e| OpError::BadArgs(e.to_string()))?;
-                IO_FAILED.with(|failed| failed.set(false));
-                self.$op(req).map_err(|message| {
-                    if IO_FAILED.with(|failed| failed.replace(false)) {
-                        OpError::Io
-                    } else {
-                        OpError::Refused(message)
-                    }
+                IO_FAILED.take();
+                self.$op(req).map_err(|message| match IO_FAILED.take() {
+                    Some(failure) => OpError::Io(failure),
+                    None => OpError::Refused(message),
                 })
             }};
         }
@@ -3077,6 +3242,7 @@ mod tests {
                 start_window_min: None,
             },
             sources: Sources {
+                ppen_course_data: false,
                 map: "map.omap".into(),
                 ppen: None,
             },

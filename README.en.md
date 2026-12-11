@@ -6,9 +6,9 @@
 <!-- badges:start -->
 [![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-courseplan?label=version)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-courseplan/badges/downloads.en.json)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-courseplan?label=Commits)](https://github.com/HenryJobst/freemapper-courseplan/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-courseplan/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-courseplan/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-1762-blue)](docs/tests.json) [![Test budget](https://img.shields.io/badge/Test_budget-15_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-1921-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-90k%2B-blue)](crates) [![Test budget](https://img.shields.io/badge/Test_budget-15_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
-[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-110-blue)](docs/adr/README.md) [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
+[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-111-blue)](docs/adr/README.md) [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
 
 <!-- claude-cost:start -->
@@ -30,7 +30,7 @@ Code that several of these programs need lives in a shared library:
 [freemapper-core](https://github.com/HenryJobst/freemapper-core). It is a set of small Rust crates, for example
 `freemapper-text` for the program texts, `freemapper-omap` for reading the map, `freemapper-course` for reading
 Purple Pen files and `freemapper-web` for the editor's local server. The programs use them in a fixed version
-(courseplan: 0.24.0) instead of copying the code. The number placement and the description symbol tables come from
+(courseplan: 0.39.0) instead of copying the code. The number placement and the description symbol tables come from
 there, so courseplan and freemapper-print place numbers the same way.
 
 Planned for the first version:
@@ -146,7 +146,7 @@ latitude and longitude (ADR 0039). Taped legs are not written yet, and team and 
 [user manual](docs/manual/en.md#10-handing-on-iof-xml-for-oe) has the details.
 
 `freemapper-courseplan init <map> --ppen <file>` and `freemapper-courseplan import <project> --ppen <file>`
-take over controls, descriptions, courses, bends, marked routes, gaps in circles and legs, number positions and special objects from a Purple Pen event
+take over controls, descriptions, courses, bends, marked routes and partial flagging, course data such as secondary title, length override and first control number, gaps in circles and legs, number positions and special objects from a Purple Pen event
 drawn for the same map; the AI assistant has the tool `import_ppen`. What the model cannot hold, such as variations or
 score courses, the program names in a note. `import` replaces a project that already has content only with
 `--replace`; classes and accepted findings stay. Chapter 9 of the
@@ -170,7 +170,7 @@ menu). See chapter 9 of the [user manual](docs/manual/en.md#9-exchanging-with-pu
 
 Started without a command in a terminal, `freemapper-courseplan` opens a start page in the browser with the projects opened lately and a folder browser for maps and projects, as freemapper does for its area page (ADR 0106). `freemapper-courseplan edit <project>` starts the editor and shows the event in the browser: on the left the tree of
 courses, categories, controls and special objects, in the centre the selected course with circles, legs and numbers, on
-the right the properties. You place, move and delete controls, build courses and categories, bend and tape legs, drag
+the right the properties. You place, move and delete controls, build courses and categories, bend and flag legs wholly or in part, enter course data, drag
 or place control numbers, pick the description symbols of columns C to H and draw, move, rotate and stretch special objects with the mouse or the
 keyboard; Ctrl+Z and Ctrl+Shift+Z undo and redo steps. Every change is saved at once through the same operations as the
 command line and the AI assistant. You see outside changes in the browser after about two seconds; if the file changed

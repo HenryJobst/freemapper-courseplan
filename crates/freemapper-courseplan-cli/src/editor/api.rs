@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axum::http::StatusCode;
-use freemapper_courseplan::course::{control_numbers, course_length_m};
+use freemapper_courseplan::course::{control_numbers, course_length_m, course_reported_length_m};
 use freemapper_courseplan::map::map_kind_for_file;
 use freemapper_courseplan::sync::base::fnv1a64;
 use freemapper_courseplan::text::{FluentValue, Lang, Localize, text};
@@ -18,7 +18,7 @@ use super::EditorState;
 use super::history::HistoryError;
 use super::map_view::{FileStamp, MapEntry};
 use super::overlay::r3;
-use crate::mcp::{CoursePlanServer, EDITOR_ONLY, EDITOR_TOOLS, OpError};
+use crate::mcp::{CoursePlanServer, EDITOR_ONLY, EDITOR_TOOLS, OpError, course_data_json};
 
 /// The fingerprint of the project file (FNV-1a 64 over its bytes, 16 hex digits).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -194,11 +194,18 @@ pub(crate) fn state_json(
         .courses
         .iter()
         .map(|course| {
-            json!({
+            let mut answer = json!({
                 "name": course.name,
-                "length_m": course_length_m(event, course, scale).ok().map(r3),
+                "length_m": course_reported_length_m(event, course, scale).ok().map(r3),
+                "measured_length_m": course_length_m(event, course, scale).ok().map(r3),
                 "numbers": control_numbers(event, course),
-            })
+            });
+            if let (Value::Object(all), Value::Object(data)) =
+                (&mut answer, course_data_json(course))
+            {
+                all.extend(data);
+            }
+            answer
         })
         .collect();
     let extent = entry
@@ -479,7 +486,7 @@ pub(crate) fn run_op(
             StatusCode::BAD_REQUEST,
             json!({ "error": tidy(&without_project_field(&message), &[]) }),
         ),
-        Err(OpError::Io) => {
+        Err(OpError::Io(_)) => {
             reload(st);
             fail(StatusCode::INTERNAL_SERVER_ERROR, "editor-io-failed")
         }
@@ -602,7 +609,7 @@ pub(super) fn run_read(job: ReadJob) -> Result<Value, ReadEnd> {
             StatusCode::BAD_REQUEST,
             json!({ "error": tidy(&without_project_field(&message), &[]) }),
         ))),
-        Err(OpError::Io) => Err(fail(StatusCode::INTERNAL_SERVER_ERROR, "editor-io-failed")),
+        Err(OpError::Io(_)) => Err(fail(StatusCode::INTERNAL_SERVER_ERROR, "editor-io-failed")),
         Err(OpError::Refused(message)) => Err(ReadEnd::Reply((
             StatusCode::UNPROCESSABLE_ENTITY,
             json!({ "error": tidy(&message, &[&job.project]) }),

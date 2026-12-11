@@ -4,9 +4,24 @@
 // number of course controls before the leg's origin, 0 for the leg from the start. `set_leg` takes the same
 // number as `after` (counted from 1, crossing points included) and wants `from_start` for the leg from the start.
 
-export function legBody(course, after, bends, taped) {
+// A partial flagging (`flag` with `flagBend`, from 0) goes out counted from 1 and replaces `taped`: a call without
+// either would drop it.
+export function legBody(course, after, bends, taped, flag = null, flagBend = null) {
   const target = after === 0 ? { from_start: true } : { after };
+  if (flag) return { name: course, ...target, bends, flag, flag_bend: flagBend + 1 };
   return { name: course, ...target, bends, taped };
+}
+
+// A partial flagging stays with its bend. The removal of that bend ends it (`dropped`).
+export function flagAfterBendRemoved(flag, flagBend, removedIndex) {
+  if (!flag) return { flag: null, flagBend: null, dropped: false };
+  if (removedIndex === flagBend) return { flag: null, flagBend: null, dropped: true };
+  return { flag, flagBend: removedIndex < flagBend ? flagBend - 1 : flagBend, dropped: false };
+}
+
+export function flagAfterBendInserted(flag, flagBend, insertedIndex) {
+  if (!flag) return { flag: null, flagBend: null };
+  return { flag, flagBend: insertedIndex <= flagBend ? flagBend + 1 : flagBend };
 }
 
 export function distanceToSegment(p, a, b) {
