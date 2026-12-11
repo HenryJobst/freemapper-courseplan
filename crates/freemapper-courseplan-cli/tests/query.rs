@@ -491,3 +491,16 @@ fn reports_of_a_missing_project_are_errors() {
         assert!(err(&o).starts_with("error: "), "{}", err(&o));
     }
 }
+
+#[test]
+fn report_courses_writes_a_whole_kilometre_as_list_courses_does() {
+    let (_dir, project) = luebeck();
+    let p = project.to_str().unwrap();
+    let set = run("en", &["course", "set", p, "A", "--length", "2000"]);
+    assert_eq!(set.status.code(), Some(0), "{}", err(&set));
+    for args in [["list", "courses", p], ["report", "courses", p]] {
+        let o = run("en", &args);
+        let row = lines(&o)[1].clone();
+        assert!(row.split(' ').any(|w| w == "2.0"), "{args:?}: {row}");
+    }
+}

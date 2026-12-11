@@ -352,7 +352,7 @@ fn classes_table(lang: &Lang, value: &Value) -> Table {
 fn km(metres: &Value) -> String {
     metres
         .as_f64()
-        .map(|m| (m / 1000.0).to_string())
+        .map(|m| s(&json!(m / 1000.0)))
         .unwrap_or_default()
 }
 
