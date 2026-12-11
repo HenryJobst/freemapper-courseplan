@@ -54,7 +54,7 @@ SportSoftware (Auswertung), **ISSprOM**, **ISOM**, **IOF-XML 3.0**, **OOM** wie 
 | Querungsstelle | crossing point | Pflichtübergang, etwa über eine Straße oder durch einen Zaun. Ein Posten, den die Bahn in ihrer Folge führt, der aber keine Nummer bekommt. | `ControlKind::CrossingPoint` |
 | abgeflaggte Strecke | taped leg | Strecke, die als Pflichtstrecke abgeflaggt ist; am Bahnposten oder, ab dem Start, an der Bahn. | `taped`, `start_taped` |
 | Zweittitel | secondary title | Zeile unter dem Veranstaltungstitel auf dem Blatt einer Bahn; `|` trennt Zeilen. 1 bis 200 Zeichen, höchstens 4 Zeilen. | `secondary_title` |
-| Längenangabe (überschriebene Länge) | length override | Angegebene Länge einer Bahn in Metern, die in Listen, `info` und IOF-XML an die Stelle der gemessenen Bahnlänge tritt. `check` rechnet mit der gemessenen. | `length_override_m` |
+| Längenangabe (überschriebene Länge) | length override | Angegebene Länge einer Bahn in Metern, die in Listen, `info`, Editor, IOF-XML und auf dem Beschreibungsblatt an die Stelle der gemessenen Bahnlänge tritt. `check` und `score` rechnen mit der gemessenen. | `length_override_m` |
 | Teilnehmerzahl (Last) | load | Erwartete Zahl der Läufer auf einer Bahn, 0 bis 100000. | `load` |
 | Auswertung ausblenden | hide from reports | Kennzeichen einer Bahn, die Berichte auslassen. Prüfung, Export und Druck ändert es nicht. | `hide_from_reports` |
 | erste Postennummer | first control number | Postennummer, mit der eine Bahn zu zählen beginnt, 1 bis 9999 (Standard 1). | `first_control_number` |

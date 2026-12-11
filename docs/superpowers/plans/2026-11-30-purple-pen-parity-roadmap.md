@@ -74,8 +74,8 @@ Size: S (days), M, L, XL. "Core" means freemapper-core must change first (a core
 | A2 | Descriptions on start and finish | S. Done (ADR 0107) |
 | A3 | Circle gaps | M (core reads them). Done (ADR 0108) |
 | A4 | Leg gaps, manual and automatic | M (core reads them). Manual part done (ADR 0108); automatic gaps open, Purple Pen computes them |
-| A5 | Leg flagging begin/end/issue-point-middle, flagging to finish per course | S |
-| A6 | Course secondary title, length override, load, hide from reports, first control number | S |
+| A5 | Leg flagging begin/end/issue-point-middle, flagging to finish per course | S. Leg flagging done (ADR 0111); a per-course setting for the flagging to the finish is open |
+| A6 | Course secondary title, length override, load, hide from reports, first control number | S. Done (ADR 0111) |
 | A7 | Control orientation and stretch of crossing points | S, core |
 | A8 | Punch pattern per control, punch card | M, core |
 | A9 | Custom description text per language, key, description standard per event | M, core |

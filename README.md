@@ -30,7 +30,7 @@ Code, den mehrere dieser Programme brauchen, liegt in einer gemeinsamen Biblioth
 [freemapper-core](https://github.com/HenryJobst/freemapper-core). Das sind kleine Rust-Crates, zum Beispiel
 `freemapper-text` für die Programmtexte, `freemapper-omap` für das Lesen der Karte, `freemapper-course` für das
 Lesen von Purple-Pen-Dateien und `freemapper-web` für den lokalen Server des Editors. Die Programme binden sie in
-einer festen Version ein (courseplan: 0.24.0), statt den Code zu kopieren. Die Lage der Postennummern und die
+einer festen Version ein (courseplan: 0.39.0), statt den Code zu kopieren. Die Lage der Postennummern und die
 Tabellen der Beschreibungssymbole kommen von dort, daher platzieren courseplan und freemapper-print die Nummern
 gleich.
 
@@ -150,7 +150,7 @@ Staffelbahnen überspringt es. Eine Score-Bahn trägt Zeitlimit, Abzug und Verbi
 [Handbuchs](docs/manual/de.md#10-weitergeben-iof-xml-für-oe) nennt die Einzelheiten.
 
 `freemapper-courseplan init <Karte> --ppen <Datei>` und `freemapper-courseplan import <Projekt> --ppen <Datei>`
-übernehmen Posten, Beschreibungen, Bahnen, Knickpunkte, abgeflaggte Strecken, Lücken in Kreisen und Strecken, Nummernlagen und Sonderobjekte aus einem
+übernehmen Posten, Beschreibungen, Bahnen, Knickpunkte, abgeflaggte Strecken und Teilabflaggungen, Bahndaten wie Zweittitel, Längenangabe und erste Postennummer, Lücken in Kreisen und Strecken, Nummernlagen und Sonderobjekte aus einem
 Purple-Pen-Event, das für dieselbe Karte gezeichnet ist; der KI-Assistent hat dafür das Werkzeug `import_ppen`. Was
 das Modell nicht fassen kann, etwa Varianten oder Score-Bahnen, nennt das Programm als Hinweis. Ein Projekt
 mit Inhalt ersetzt `import` nur mit `--replace`; Kategorien und akzeptierte Befunde bleiben dabei. Kapitel 9 des [Handbuchs](docs/manual/de.md#9-mit-purple-pen-abgleichen) erklärt es.
@@ -176,7 +176,7 @@ KI-Assistent hat die Werkzeuge `sync_ppen` und `resolve_sync_conflict`. Der Edit
 Ohne Befehl in einem Terminal gestartet, öffnet `freemapper-courseplan` im Browser eine Startseite mit den zuletzt geöffneten Projekten und einem Ordner-Browser für Karten und Projekte, wie freemapper es für seine Gebietsseite tut (ADR 0106). `freemapper-courseplan edit <Projekt>` startet den Editor und zeigt die Veranstaltung im Browser: links den Baum aus
 Bahnen, Kategorien, Posten und Sonderobjekten, in der Mitte die gewählte Bahn mit Kreisen, Strecken und Nummern, rechts
 die Eigenschaften. Mit Maus oder Tastatur setzt, verschiebst und löschst du Posten, legst Bahnen und Kategorien an,
-knickst und flaggst Strecken ab, ziehst oder setzt Postennummern, wählst die Beschreibungssymbole der Spalten C bis H
+knickst und flaggst Strecken ganz oder teilweise ab, trägst Bahndaten ein, ziehst oder setzt Postennummern, wählst die Beschreibungssymbole der Spalten C bis H
 und zeichnest, verschiebst, drehst und streckst Sonderobjekte; Strg+Z und Strg+Umschalt+Z machen Schritte rückgängig und wiederholen sie. Jede Änderung
 wird sofort gespeichert und läuft über dieselben Operationen wie Kommandozeile und KI-Assistent. Änderungen von außen
 siehst du nach etwa zwei Sekunden im Browser; hat sich die Datei unter dem Editor geändert, lehnt er die Änderung ab

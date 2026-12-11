@@ -312,7 +312,7 @@ freemapper-courseplan score length hall.courseplan.toml Score45
 ## 4. The editor
 
 The editor shows the event in the browser. You can place, move and delete controls, build courses and categories,
-bend and tape legs, place control numbers, draw special objects, choose control description symbols and take each step back.
+bend and flag legs, place control numbers, draw special objects, choose control description symbols and take each step back.
 The map under the courses is the real one. The editor runs the check as you work and shows its findings. Export,
 import and sync with Purple Pen are in the Event menu.
 
@@ -455,10 +455,12 @@ why.
   Esc drops the chosen leg; a second Esc leaves course mode. Course mode has no key.
 - **Stops.** The properties of a course list its stops. The buttons "Move up", "Move down" and "Remove" change the
   order. With the focus on a row, Alt+Up and Alt+Down move the stop. Each change is one step for undo and saves the
-  whole list at once. If a change sends a leg to another stop, that leg loses its bends and tape. The status bar names
+  whole list at once. If a change sends a leg to another stop, that leg loses its bends and flagging. The status bar names
   those legs.
 - **Course details.** Climb and planned print scale are fields in the properties; an empty field removes the value.
   The check boxes assign the course to categories.
+- **Course data.** The section "Course data" in the same properties holds the secondary title, the length override,
+  the load, "Hide from reports" and the first control number (see below). Each change is one step for undo.
 - **Categories.** "New category..." adds one. Its properties hold the rule category and the expected starters; an
   empty field removes the value. "Delete category" removes it. The editor refuses this while a course still uses
   it, and says so above the map.
@@ -466,20 +468,70 @@ why.
   its overlays, both as lists of the profiles the program knows, the date (`YYYY-MM-DD`), the organizer and the start
   window in minutes. An empty field removes the value.
 
+### Course data
+
+A course can carry five values that Purple Pen knows too:
+
+| Value | Meaning | Allowed | `course set` |
+|---|---|---|---|
+| Secondary title | a second title line of the control description; a vertical bar starts a new line, at most four | 1 to 200 characters | `--secondary-title`, `--no-secondary-title` |
+| Length override | the length you announce in place of the measured one | 1 to 200000 m | `--length`, `--no-length` |
+| Load | the number of runners expected on the course | 0 to 100000 | `--load`, `--no-load` |
+| Hide from reports | leaves the course out of reports | on or off | `--hide-from-reports`, `--show-in-reports` |
+| First control number | the number the controls count up from | 1 to 9999, default 1 | `--first-number` |
+
+```sh
+freemapper-courseplan course set hall.courseplan.toml Short --secondary-title "Women|Long" --length 4100 --first-number 5
+```
+
+The assistant uses `set_course_details`. A score course takes the title, the load and "Hide from reports"; it refuses
+a length override and a first control number.
+
+- **Length.** With an override, `info` shows both, such as `4.1 km (measured 3.8 km)`. Lists, the editor, the IOF XML
+  and the control description of the print use the override. `check` and `score` keep using the measured length, and
+  the leg lengths in the IOF XML stay measured.
+- **First control number.** With 5, the controls are numbered 5, 6, 7 on the map, in the editor and in the IOF XML.
+  A crossing point has no number and uses none. `--after` and `--control` on the command line still count positions
+  from 1.
+- **Hide from reports.** The course is still checked, exported and printed. The program has no reports yet; `info` and
+  the lists mark such a course.
+- **Load.** A number for you and for Purple Pen. No rule of `check` uses it.
+
+Print has one limit, see "Printing with freemapper-print".
+
 ### Legs and bends
 
 A leg is the straight line from control to control until you bend it. Click it with the "Select" tool to choose it.
 
 ![A selected leg with three bends, drawn in blue with white dots, next to a dashed taped leg, and the properties of the selected leg.](images/editor-legs-en.jpg)
 
-*A leg chosen with the "Select" tool. The leg from control 32 to control 33 has three bends (the white dots); the properties show their number and the box "Taped". The dashed leg from control 34 to the finish is taped and has one bend. I set these bends only for the picture: legs are straight by default, and the course of the example has no bend. Map: Remo Madella, MOO Challenge Berlin 2025, see examples/rummelsburger-bucht/ATTRIBUTION.txt.*
+*A leg chosen with the "Select" tool. The leg from control 32 to control 33 has three bends (the white dots); the properties show their number. The picture still has the box "Taped", which the select "Flagging" has replaced. The dashed leg from control 34 to the finish is taped and has one bend. I set these bends only for the picture: legs are straight by default, and the course of the example has no bend. Map: Remo Madella, MOO Challenge Berlin 2025, see examples/rummelsburger-bucht/ATTRIBUTION.txt.*
 
 - **Add a bend.** Drag the line of the chosen leg. A bend appears where you let go.
 - **Move or delete a bend.** Drag a bend to move it. A click on a bend chooses it, and Delete removes it.
-- **Tape a leg.** The "Taped" check box in the properties of the leg marks it as a taped leg.
+- **Flag a leg.** "Flagging" in the properties of the leg offers "None", "Whole leg", "Beginning (B)", "End (E)" and
+  "Middle (M)". "Whole leg" makes it a taped leg. The other three flag a part and need a bend, which you pick under
+  "Flagging at bend": the beginning runs from the start of the leg to that bend, the end from the bend to the end of
+  the leg, and the middle is the point at the bend. The map shows a part as a wide, translucent dashed band with its
+  letter, the middle as a diamond. A new or removed bend keeps the flagging at the same point; if you remove the
+  flagged bend, the flagging goes with it, and the status bar says so.
 
 Each gesture is one step for undo, and the course length in the properties changes with it. A leg that a change to
-the stops sends to another stop loses its bends and tape.
+the stops sends to another stop loses its bends and flagging.
+
+On the command line the same is `course leg`. Every call gives all bends of the leg, and bends count from 1:
+
+```sh
+freemapper-courseplan course leg hall.courseplan.toml Short --after 1 --bend 60,50 --bend 70,55 --flag beginning --flag-bend 1
+freemapper-courseplan course leg hall.courseplan.toml Short --after 1 --bend 60,50 --bend 70,55 --no-flag
+```
+
+Without `--taped`, `--flag` and `--no-flag`, a whole-leg mark is cleared. A partial flagging stays if its bend is
+still among the `--bend` points; otherwise it goes, and the command says so. The assistant uses `set_leg` with `flag`
+and `flag_bend`, where `taped: false` removes a partial flagging too.
+
+A partial flagging is kept in the `.ppen` and by `sync`. `check` does not count it as a marked route, the print and
+its preview do not draw it, and the IOF XML does not carry it.
 
 ### Gaps in circles and legs
 
@@ -1072,13 +1124,14 @@ event; classes and accepted findings stay. The project then stores the path of t
 file.
 
 What arrives: controls with code, position and description (renumbered to the 2024 standard, with the text of column F), the descriptions of start and finish, individual courses
-with bends and marked routes, the number positions, out-of-bounds areas, dangerous areas, forbidden routes, first
+with bends, marked routes and partial flagging, the course data (secondary title, length, load, "hide from reports", first control number), the number positions, out-of-bounds areas, dangerous areas, forbidden routes, first
 aid and water points, boundaries, lines, white-outs and texts. Purple Pen counts the y axis upward; the import flips it. If the controls then do not lie on
 the map, the import stops. A special object with a point outside the map is left out and noted.
 
 What does not arrive is listed as notes on the terminal after the import: variations and alternative controls,
 score courses, and the gaps of a leg that runs across a map exchange. All other gaps in circles and legs arrive.
-The secondary title of a course does not arrive either, nor do registration marks, optional crossing points, temporary
+Course data outside the limits of the table under "Course data" is left out and noted, and so is a partial flagging
+on a leg that runs across a map exchange or whose point is no bend. Registration marks do not arrive either, nor do optional crossing points, temporary
 constructions, images and the descriptions special; they are listed as notes and stay untouched in the `.ppen`. A
 white-out with several rings becomes one object per ring. A text keeps its top-left corner and font height; the
 project knows neither width nor typeface. A map exchange becomes a bend. Courses with equal names get a number. The distance of a number from its circle is
@@ -1096,8 +1149,9 @@ freemapper-courseplan export project.courseplan.toml --ppen event.ppen --new
 ```
 
 The export writes the individual courses as a Purple Pen event. If the file exists, the export changes it in place.
-What the project does not know stays: map exchange and the
-length of a changed course. Circle gaps and leg gaps are written; a leg gap across a map exchange stays as long as the
+What the project does not know, such as a map exchange, stays.
+Course data and partial flagging are written. A course that is new to the file takes the partial flagging of a leg it
+shares with another course, because Purple Pen keeps one version of a leg. Circle gaps and leg gaps are written; a leg gap across a map exchange stays as long as the
 project leaves that leg alone. The gaps that Purple Pen computes itself, where one leg crosses another or circles
 touch, are not stored, and Purple Pen draws them again. Only lines that differ are rewritten. With `--new` the file is written from scratch and
 the old one is lost. If there is no file, the export creates it, with descriptions in the 2018 standard. An existing
@@ -1108,6 +1162,28 @@ keeps its colour, width and dash style even if you change its points. Core canno
 import made it, the file keeps its bytes. A text that is new or changed is not written; an existing one stays as the
 file has it, a new one is left out, and a note names the object. The project keeps the text. If you remove a text in
 the project, it disappears from the file.
+
+**Projects linked by an older version.** A project that was linked to its `.ppen` before the project file could hold
+course data, partial flagging or gaps has empty values where the file has some. The first `export` onto the linked file
+and the first `sync` take the file's values into the project and name each in a note. The project key
+`sources.ppen_course_data` records this, for gaps as well; from then on an empty value means you removed it.
+
+Gaps are older than that key. A project without a single gap takes the file's. A project that has a gap of its own
+keeps only its own, and notes name the gaps of the file that the write removes.
+
+Release 0.20.0 could delete gaps here: for a project linked by 0.19.0 or earlier, its `export` and `sync` wrote the
+`.ppen` without them. If that happened, put an earlier copy of the `.ppen` back and run `export` or `sync` again. If
+you removed every gap of a project in 0.20.0 and have not written the file since, the gaps come back once with a note;
+remove them again.
+
+Three cases still need care:
+
+- An export onto an existing `.ppen` that is not the linked one replaces its course data, flagging and gaps with the
+  project's, empty ones included.
+- If you change `sources.ppen` by hand, the key stays, and empty values count as removed for the new file. Use
+  `import` or `export` to link a file.
+- A course that the import skips, for example one without a finish, keeps its legs in the file. If you change the
+  bends or flagging of a leg it shares, the export refuses.
 
 The export never deletes. If a control, course or special object is in the file but not in the project, it stays
 there and the program reports it as kept. The project cannot tell whether it was deleted here or added in Purple
@@ -1123,7 +1199,7 @@ The program names on the terminal what it writes differently or not at all:
 
 - Team, relay and score courses are left out, each with its kind.
 - A symbol with no counterpart in Purple Pen is missing from the description.
-- If the bends of a leg change, its partial flagging loses the marking.
+- A partial flagging stays with its bend when you move bends. If the flagged bend is gone, the flagging goes with it.
 - Courses at one scale that give a control different circle gaps, or courses that give one leg different gaps, stop
   the export: Purple Pen draws one version, so the message names the control or the leg. Give the courses the same
   gaps, for example with `course gap` (it shares circle gaps by default) and the same call for each course's leg.
@@ -1173,7 +1249,7 @@ not match its hash; the note names the reason.
 nothing, not even decisions.
 
 **What gets merged.** Each field on its own: a control's code, kind, position, each description column and the text of column F; a course's
-name, controls, climb, print scale and the position of each number; the bends and marking of a leg; the circle gaps of each stop and the gaps of each leg; the shape of a
+name, controls, climb, print scale and the position of each number; the secondary title, length override, load, "hide from reports" and first control number; the bends and flagging of a leg; the circle gaps of each stop and the gaps of each leg; the shape of a
 special object. A field changed on one side goes to the other. If both sides made the same change, it counts once.
 If you moved control 34 in the project and someone moved 31 in Purple Pen, both moves land. A deletion is a change
 too: deleted on one side and untouched on the other is deleted on both. If two people insert different controls into a
@@ -1258,7 +1334,9 @@ Things to know:
 - If the map is georeferenced, start, controls and finish carry latitude and longitude with six decimals. Without
   georeferencing, or with a coordinate system the program does not support, the file has map positions only, and
   `export` says so. OE, OCAD and Condes have not been tested with these positions.
-- Taped legs are missing for now. The map extent is written as 0/0 mm.
+- Taped legs and partial flagging are missing for now. The map extent is written as 0/0 mm.
+- `Length` is the length override if the course has one. The secondary title, the load and "hide from reports" are not
+  part of the file.
 - The time `createTime` is UTC and carries the marker `Z`. It does not affect the courses.
 - The example [`course-data.xml`](../../examples/rummelsburger-bucht/course-data.xml) validates against the IOF schema,
   and a test reads the export back through the IOF reader of freemapper-course (freemapper-print's). An import into
@@ -1294,6 +1372,10 @@ it left notes, and 1 otherwise.
 - Score, team and relay courses are not printed; the output names them. freemapper-print skips courses with forks or
   loops, which courseplan does not build.
 - Print at 100 percent with "fit to page" off, or the scale is wrong.
+- A first control number other than 1 needs freemapper-print 0.19.0 or newer to number the controls on the map. Up to
+  that version the control description box still counts from 1, so map and box differ. Check the sheet before you
+  print the run.
+- freemapper-print does not draw a partial flagging.
 
 courseplan looks for freemapper-print in this order: `--print-bin FILE`, the environment variable `FREEMAPPER_PRINT`,
 `print_path` in the table `[print]` of `settings.toml` (key `path`), the folder of the courseplan program, the `PATH`.
