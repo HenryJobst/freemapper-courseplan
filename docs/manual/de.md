@@ -514,8 +514,8 @@ ausblenden“; eine Längenangabe und eine erste Postennummer lehnt sie ab.
 - **Erste Postennummer.** Mit 5 heißen die Posten auf der Karte, im Editor und im IOF-XML 5, 6, 7. Eine
   Querungsstelle hat keine Nummer und verbraucht keine. `--after` und `--control` auf der Kommandozeile zählen
   weiter die Positionen ab 1.
-- **Auswertung ausblenden.** Die Bahn wird weiter geprüft, exportiert und gedruckt. Berichte hat das Programm noch
-  nicht; `info` und die Listen kennzeichnen eine solche Bahn.
+- **Auswertung ausblenden.** Die Bahn wird weiter geprüft, exportiert und gedruckt. Die Berichte lassen sie aus (siehe
+  „Berichte über die Bahnen“); `info` und die Listen kennzeichnen eine solche Bahn.
 - **Teilnehmerzahl.** Eine Angabe für dich und für Purple Pen. Keine Prüfregel von `check` nutzt sie.
 
 Beim Drucken gibt es eine Einschränkung, siehe „Drucken mit freemapper-print“.
@@ -1194,7 +1194,7 @@ freemapper-courseplan report leg-lengths hall.courseplan.toml
 freemapper-courseplan report load hall.courseplan.toml
 ```
 
-- `courses` ist die Bahnübersicht mit einer Zeile je Bahn: Art, Zahl der Postenbesuche, Länge, Steigung,
+- `courses` ist die Bahnübersicht mit einer Zeile je Bahn: Art, Zahl der Postenbesuche (Querungsstellen zählen nicht), Länge, Steigung,
   Teilnehmerzahl und Kategorien. Die Länge ist die angegebene (die Längenangabe, wenn eine gesetzt ist). Eine
   Score-Bahn hat keine.
 - `cross-reference` ist die Posten-Kreuzliste mit einer Zeile je Posten und einer Spalte je Bahn. In einer Zelle stehen
@@ -1214,6 +1214,11 @@ Score-Bahn ist eine Obergrenze, weil niemand jeden Posten anlaufen muss. Bahnen 
 Die Textausgabe nennt Längen in Kilometern. Mit `--json` gibt jeder Bericht die Antwort des gleichnamigen
 MCP-Werkzeugs aus (`report_courses`, `report_cross_reference`, `report_leg_lengths`, `report_load`), mit Längen in
 ganzen Metern. In der Posten-Kreuzliste dieser Antwort steht `[0]` für das, was die Tabelle als `x` zeigt.
+
+Im Editor öffnet die Schaltfläche „Berichte“ in der Werkzeugleiste ein Fenster mit den Reitern „Bahnübersicht“,
+„Posten-Kreuzliste“, „Streckenlängen“ und „Belastung“, jeder mit einer Tabelle. Ein Reiter lädt seinen Bericht, wenn
+du ihn öffnest, und zeigt deshalb das gespeicherte Projekt. Längen stehen dort in Metern. „Schließen“ oder Esc
+schließt das Fenster.
 
 ## 9. Mit Purple Pen abgleichen
 

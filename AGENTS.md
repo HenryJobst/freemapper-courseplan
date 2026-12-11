@@ -93,7 +93,7 @@ Tell the person these limits before you start:
   replaced by unpacking a newer archive once.
 - The editor draws score courses with their mandatory links and has a Score panel for suggest, draft and length;
   candidates and drafts stay in the page until accepted or applied. The editor draws the real map, but a map
-  larger than one A3 sheet at map scale is clipped to its middle part; courses outside it stay on the overlay.
+  larger than one A3 sheet at map scale is clipped to its middle part; courses outside it stay on the overlay. Its "Reports" button shows the four reports of `report` as tables.
 - The program does not draw the print sheets; the installed freemapper-print (0.15.0 and later, optional) does.
   `print PROJECT` (tool `print_courses`, the editor's "Print" button) writes `<name>.print/event.ppen`, lets freemapper-print
   make `freemapper-print.toml` once and then write one PDF per course into `<name>.print/out/` (ADR 0104). The layout in
@@ -319,7 +319,7 @@ whole number.
 | `list_courses` | none | Courses with start, finish, controls, classes, climb, print scale, length in km. |
 | `list_specials` | none | Special objects with geometry and courses. |
 | `list_classes` | none | Classes with rule category and expected starters. |
-| `report_courses` | none | One row per individual and score course: `name`, `score`, `controls` (visits, crossing points not counted), `length_m` (null for a score course), `climb_m`, `load`, `classes`. All four report tools leave out courses hidden from reports. |
+| `report_courses` | none | One row per individual and score course: `name`, `score`, `controls` (visits, crossing points not counted), `length_m` (the length override when one is set; null for a score course), `climb_m`, `load`, `classes`. All four report tools leave out courses hidden from reports. |
 | `report_cross_reference` | none | `courses` and one row per control with `code` and `visits`, one list per course: the control numbers, empty when the course does not visit it. `[0]` means that a score course lists the control (it has no order); never show it as a number. |
 | `report_leg_lengths` | none | Per individual course the legs (`from`, `to`, `length_m`) with `min_m`, `max_m`, `mean_m`. A crossing point does not end a leg. |
 | `report_load` | none | Per control and per directed leg: `courses`, `load` (sum of their loads) and `courses_without_load`. A score course counts at each of its controls, so that load is an upper bound. |

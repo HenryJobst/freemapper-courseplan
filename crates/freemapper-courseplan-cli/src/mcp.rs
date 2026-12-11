@@ -2998,8 +2998,17 @@ pub(crate) const EDITOR_TOOLS: &[&str] = &[
 /// Operations only the editor runs: they are no MCP tools and no CLI commands (ADR 0069).
 pub(crate) const EDITOR_ONLY: &[&str] = &["score_apply_draft"];
 
+/// The report tools by the name the editor's dialog asks for (`GET api/report/{kind}`).
+pub(crate) const EDITOR_REPORTS: [(&str, &str); 4] = [
+    ("courses", "report_courses"),
+    ("cross-reference", "report_cross_reference"),
+    ("leg-lengths", "report_leg_lengths"),
+    ("load", "report_load"),
+];
+
 /// Tools the editor does not run as operations: they take file paths, or they are reads served
-/// by dedicated routes. A new MCP tool must join one of the two lists (a test enforces it).
+/// by dedicated routes. A new MCP tool must join one of the two lists, or [`EDITOR_REPORTS`] (a test
+/// enforces it).
 #[cfg(test)]
 pub(crate) const EDITOR_EXCLUDED: &[&str] = &[
     "check_update",
@@ -3017,10 +3026,6 @@ pub(crate) const EDITOR_EXCLUDED: &[&str] = &[
     "list_courses",
     "list_specials",
     "list_classes",
-    "report_courses",
-    "report_cross_reference",
-    "report_leg_lengths",
-    "report_load",
     "map_features_near",
     "map_extent",
     "score_suggest",
@@ -3360,7 +3365,9 @@ mod tests {
         let mut listed: Vec<String> = EDITOR_TOOLS
             .iter()
             .chain(EDITOR_EXCLUDED)
-            .map(|s| (*s).to_owned())
+            .copied()
+            .chain(EDITOR_REPORTS.iter().map(|(_, tool)| *tool))
+            .map(str::to_owned)
             .collect();
         listed.sort();
         let before = listed.len();

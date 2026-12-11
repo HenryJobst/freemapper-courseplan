@@ -493,8 +493,8 @@ a length override and a first control number.
 - **First control number.** With 5, the controls are numbered 5, 6, 7 on the map, in the editor and in the IOF XML.
   A crossing point has no number and uses none. `--after` and `--control` on the command line still count positions
   from 1.
-- **Hide from reports.** The course is still checked, exported and printed. The program has no reports yet; `info` and
-  the lists mark such a course.
+- **Hide from reports.** The course is still checked, exported and printed. The reports leave it out (see "Reports on the
+  courses"); `info` and the lists mark such a course.
 - **Load.** A number for you and for Purple Pen. No rule of `check` uses it.
 
 Print has one limit, see "Printing with freemapper-print".
@@ -1138,7 +1138,7 @@ freemapper-courseplan report leg-lengths hall.courseplan.toml
 freemapper-courseplan report load hall.courseplan.toml
 ```
 
-- `courses` is the course summary with one line per course: kind, number of control visits, length, climb, load and
+- `courses` is the course summary with one line per course: kind, number of control visits (crossing points not counted), length, climb, load and
   classes. The length is the announced one (the length override when set). A score course has none.
 - `cross-reference` has one line per control and one column per course. A cell holds the control numbers at which the
   course visits the control, for example `1, 3`. In the column of a score course, `x` means that the course lists the
@@ -1156,6 +1156,10 @@ all four, and so are team and relay courses.
 Text output gives lengths in kilometres. With `--json` each report prints the answer of the MCP tool of the same
 name (`report_courses`, `report_cross_reference`, `report_leg_lengths`, `report_load`) with lengths in whole metres.
 In the cross-reference of that answer, `[0]` is what the table prints as `x`.
+
+In the editor, the "Reports" button in the toolbar opens a window with the tabs "Courses", "Cross-reference", "Leg
+lengths" and "Load", one table each. A tab loads its report when you open it, so it shows the saved project. Lengths
+are in metres there. "Close" or Esc closes the window.
 
 ## 9. Exchanging with Purple Pen
 

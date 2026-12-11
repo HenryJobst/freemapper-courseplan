@@ -6,7 +6,7 @@
 <!-- badges:start -->
 [![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-courseplan?label=Version)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-courseplan/badges/downloads.json)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-courseplan?label=Commits)](https://github.com/HenryJobst/freemapper-courseplan/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-courseplan/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-courseplan/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-1947-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-90k%2B-blue)](crates) [![Testbudget](https://img.shields.io/badge/Testbudget-15_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-1950-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-90k%2B-blue)](crates) [![Testbudget](https://img.shields.io/badge/Testbudget-15_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
 [![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-112-blue)](docs/adr/README.md) [![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
@@ -181,7 +181,7 @@ und zeichnest, verschiebst, drehst und streckst Sonderobjekte; Strg+Z und Strg+U
 wird sofort gespeichert und läuft über dieselben Operationen wie Kommandozeile und KI-Assistent. Änderungen von außen
 siehst du nach etwa zwei Sekunden im Browser; hat sich die Datei unter dem Editor geändert, lehnt er die Änderung ab
 und lädt den neuen Stand. Die Befunde der Prüfung erscheinen im Feld rechts, in der Karte und in der Statusleiste, und du kannst einen Befund
-mit einer Begründung akzeptieren. Das Menü „Veranstaltung“ exportiert IOF-XML und Purple-Pen-Dateien, importiert eine
+mit einer Begründung akzeptieren. Die Schaltfläche „Berichte“ zeigt die vier Berichte über die Bahnen als Tabellen. Das Menü „Veranstaltung“ exportiert IOF-XML und Purple-Pen-Dateien, importiert eine
 Purple-Pen-Datei und gleicht mit der verknüpften ab; schließe die Veranstaltung vorher in Purple Pen. Die Karte ist
 die echte, als SVG gezeichnet vom Kartenzeichner, den auch freemapper-print benutzt (freemapper-render). Eine Karte, die
 im Kartenmaßstab größer ist als ein A3-Blatt, wird auf ihren mittleren Teil beschnitten, und die Statusleiste sagt das.

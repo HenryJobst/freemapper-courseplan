@@ -18,6 +18,7 @@ import * as findings from "./findings.js";
 import * as exchange from "./exchange.js";
 import * as sync from "./sync.js";
 import * as printing from "./printing.js";
+import * as reports from "./reports.js";
 import * as score from "./score.js";
 
 const POLL_MS = 2000;
@@ -876,6 +877,9 @@ exchange.bind({
 printing.bind({
   course: () => (state.course && !isScore() ? state.course : null),
 });
+
+// The reports read the saved project, so they need no revision and stay usable in the print preview.
+reports.bind();
 
 // Sync with Purple Pen (ADR 0054). It uses the same hooks: a real sync and a conflict choice run one at a time.
 sync.bind({
@@ -1758,7 +1762,7 @@ function bindMapInput() {
       view.panBy(dx * (v.x1 - v.x0) * PAN_STEP, dy * (v.y1 - v.y0) * PAN_STEP);
     },
     help: () => helpDialog.showModal(),
-    dialogOpen: () => confirmDialog.open || helpDialog.open || nameDialog.open || findings.dialogOpen() || exchange.dialogOpen() || sync.dialogOpen() || printing.dialogOpen(),
+    dialogOpen: () => confirmDialog.open || helpDialog.open || nameDialog.open || findings.dialogOpen() || exchange.dialogOpen() || sync.dialogOpen() || printing.dialogOpen() || reports.dialogOpen(),
   });
 }
 
