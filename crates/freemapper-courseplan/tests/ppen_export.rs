@@ -8,7 +8,7 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use common::{FIXTURES, bytes, frame_map, valid_event};
+use common::{FIXTURES, bytes, course_data_with_decimals, frame_map, valid_event};
 use freemapper_course::{KeptObject, RawEvent, read_ppen};
 use freemapper_courseplan::omap::MapDocument;
 use freemapper_courseplan::omap::read::read_map_file;
@@ -1729,4 +1729,51 @@ fn export_then_import_gives_equal_course_data() {
         course_data(&back.courses[0]),
         course_data(&event.courses[0])
     );
+}
+
+/// Exports the seven-decimal variant after `change` to its course Long, and returns the file and
+/// what it reads back as.
+fn changed_decimals(base: Vec<u8>, change: impl FnOnce(&mut Event)) -> (String, Course, Course) {
+    let map = frame_map(&base);
+    let mut event = valid_event(&import_ppen(&base, &map).unwrap());
+    change(&mut event);
+    let out = export(&event, &map, &base, true);
+    let mut back = valid_event(&import_ppen(out.text.as_bytes(), &map).unwrap());
+    let want = course_mut(&mut event, "Long").clone();
+    let got = course_mut(&mut back, "Long").clone();
+    (out.text, want, got)
+}
+
+fn flag(kind: FlagKind, bend: u16) -> Option<FlagPart> {
+    Some(FlagPart { kind, bend })
+}
+
+#[test]
+fn changed_flag_part_on_a_leg_with_fine_coordinates_is_written_not_dropped() {
+    let (out, want, got) = changed_decimals(course_data_with_decimals(), |e| {
+        // The start leg, which both courses run, and two legs between controls, all with
+        // unchanged bends.
+        course_mut(e, "Short").start_flag_part = flag(FlagKind::End, 0);
+        let long = course_mut(e, "Long");
+        long.start_flag_part = flag(FlagKind::End, 0);
+        ccs(long)[0].flag_part = flag(FlagKind::End, 1);
+        ccs(long)[2].flag_part = flag(FlagKind::Beginning, 0);
+    });
+    assert_eq!(course_data(&got), course_data(&want), "{out}");
+    // The bends stay as the file had them.
+    assert!(
+        out.contains(r#"<location x="70.2345671" y="35.6543217" />"#),
+        "{out}"
+    );
+}
+
+#[test]
+fn flag_part_gained_on_a_leg_with_fine_coordinates_is_written() {
+    let base = String::from_utf8(course_data_with_decimals()).unwrap();
+    let line = "    <flagging kind=\"end-part\" x=\"60.1234567\" y=\"22.7654321\" />\n";
+    assert!(base.contains(line));
+    let (out, want, got) = changed_decimals(base.replace(line, "").into_bytes(), |e| {
+        ccs(course_mut(e, "Long"))[0].flag_part = flag(FlagKind::Middle, 1);
+    });
+    assert_eq!(course_data(&got), course_data(&want), "{out}");
 }

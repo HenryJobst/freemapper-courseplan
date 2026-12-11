@@ -109,3 +109,25 @@ pub fn valid_event(import: &PpenImport) -> Event {
 }
 
 pub mod purple_pen;
+
+/// `course-data.ppen` with the bend and flag points at seven decimals, as Purple Pen writes
+/// coordinates; the project rounds them to the map's µm. Its course Short gets a finish, so that the
+/// project holds both courses that run the first leg.
+pub fn course_data_with_decimals() -> Vec<u8> {
+    let mut text = String::from_utf8(bytes("course-data.ppen")).unwrap();
+    for (from, to) in [
+        (
+            r#"<course-control id="12" control="2" />"#,
+            r#"<course-control id="12" control="2"><next course-control="13" /></course-control>
+  <course-control id="13" control="6" />"#,
+        ),
+        (r#"x="25" y="12""#, r#"x="25.1234567" y="12.7654321""#),
+        (r#"x="60" y="22""#, r#"x="60.1234567" y="22.7654321""#),
+        (r#"x="70" y="35""#, r#"x="70.2345671" y="35.6543217""#),
+        (r#"x="135" y="35""#, r#"x="135.3456712" y="35.4567123""#),
+    ] {
+        assert!(text.contains(from), "{from}");
+        text = text.replace(from, to);
+    }
+    text.into_bytes()
+}

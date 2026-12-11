@@ -2258,3 +2258,66 @@ fn sync_keeps_the_flag_part_of_an_unchanged_leg_when_purple_pen_changes_the_stop
         part(FlagKind::End, 0)
     );
 }
+
+/// The course data fixture with fine coordinates, imported as the project, and linked to it.
+fn fine_setup() -> Setup {
+    let base = common::course_data_with_decimals();
+    let map = common::frame_map(&base);
+    let kind = freemapper_courseplan::map::map_kind(&map);
+    let import = freemapper_courseplan::ppen_import::import_ppen_as(&base, &map, kind).unwrap();
+    let project = common::valid_event(&import);
+    Setup {
+        map,
+        kind,
+        project,
+        base: String::from_utf8(base).unwrap(),
+    }
+}
+
+fn course_named<'a>(e: &'a mut Event, name: &str) -> &'a mut Course {
+    e.courses.iter_mut().find(|c| c.name == name).unwrap()
+}
+
+#[test]
+fn sync_keeps_a_flag_part_changed_here_on_a_leg_with_fine_coordinates() {
+    let s = fine_setup();
+    let mut ours = s.project.clone();
+    course_named(&mut ours, "Short").start_flag_part = part(FlagKind::End, 0);
+    let long = course_named(&mut ours, "Long");
+    long.start_flag_part = part(FlagKind::End, 0);
+    controls_of(&mut ours, "Long")[0].flag_part = part(FlagKind::Beginning, 1);
+    let (mut project, ppen, _, _) = ready(s.run(&ours, &s.base, &[]));
+    assert_eq!(
+        course_named(&mut project, "Long").start_flag_part,
+        part(FlagKind::End, 0)
+    );
+    assert_eq!(
+        controls_of(&mut project, "Long")[0].flag_part,
+        part(FlagKind::Beginning, 1)
+    );
+    let ppen = ppen.expect("the change goes to the file");
+    // The file itself holds the new flagging.
+    let written =
+        freemapper_courseplan::ppen_import::import_ppen_as(ppen.as_bytes(), &s.map, s.kind)
+            .unwrap();
+    let mut written = common::valid_event(&written);
+    assert_eq!(
+        course_named(&mut written, "Long").start_flag_part,
+        part(FlagKind::End, 0)
+    );
+    assert_eq!(
+        controls_of(&mut written, "Long")[0].flag_part,
+        part(FlagKind::Beginning, 1)
+    );
+    // A second sync of the result finds nothing.
+    let again = Setup {
+        base: ppen.clone(),
+        ..s
+    };
+    let (mut second, none, _, report) = ready(again.run(&project, &ppen, &[]));
+    assert!(none.is_none(), "{:?}", report.changes);
+    assert_eq!(
+        controls_of(&mut second, "Long")[0].flag_part,
+        part(FlagKind::Beginning, 1)
+    );
+}

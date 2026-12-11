@@ -39,8 +39,8 @@
 use std::collections::{HashMap, HashSet};
 
 use freemapper_course::{
-    Control as PControl, ControlKind as PKind, Course as PCourse, ItemScaling, Leg, RawEvent,
-    RawPoint, Special, Stop,
+    Control as PControl, ControlKind as PKind, Course as PCourse, ItemScaling, Leg, LegFlagPart,
+    RawEvent, RawPoint, Special, Stop,
 };
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlCode, ControlKind, Course, CourseControl, CourseKind, Event,
@@ -688,6 +688,32 @@ pub(super) fn overlay(
     })
 }
 
+/// The base leg of `seg` under the same bends, with the project's tape, flag part and gaps where they
+/// differ from the import's. The flag point is the base leg's own bend: the project's is rounded to the
+/// map's µm, and the writer drops a point that is no bend of the leg.
+fn changed_leg(
+    seg: &Segment<'_>,
+    mapped: &Leg<RawPoint>,
+    flag_part: Option<FlagPart>,
+    gaps: &[LegGap],
+) -> Leg<RawPoint> {
+    let mut leg = seg.legs[0].clone();
+    leg.marked_route = mapped.marked_route;
+    if seg.flag_part != flag_part {
+        leg.flag_part = mapped.flag_part.zip(flag_part).and_then(|(part, project)| {
+            let at = *leg.bends.get(usize::from(project.bend))?;
+            Some(LegFlagPart {
+                kind: part.kind,
+                at,
+            })
+        });
+    }
+    if !same_leg_gaps(seg.gaps, gaps) {
+        leg.gaps = mapped.gaps.clone();
+    }
+    leg
+}
+
 /// A course with no counterpart in the base file draws the legs that another course already draws between the
 /// same controls exactly as the base file has them: Purple Pen keeps one leg per pair of controls, and the
 /// writer refuses two courses that differ in it, also by the rounding of a number.
@@ -707,11 +733,14 @@ fn share_legs(
         );
         if let Some(seg) = direct.get(&key)
             && seg.bends == bends
-            && seg.taped == taped
-            && seg.flag_part == flag_part
-            && same_leg_gaps(seg.gaps, gaps)
         {
-            out.legs[k] = seg.legs[0].clone();
+            let same =
+                seg.taped == taped && seg.flag_part == flag_part && same_leg_gaps(seg.gaps, gaps);
+            out.legs[k] = if same {
+                seg.legs[0].clone()
+            } else {
+                changed_leg(seg, &out.legs[k], flag_part, gaps)
+            };
         }
     }
 }
@@ -907,17 +936,7 @@ impl Changed<'_, '_> {
                         }
                     }
                 }
-                (None, Some(seg)) => {
-                    let mut leg = seg.legs[0].clone();
-                    leg.marked_route = mapped_leg.marked_route;
-                    if seg.flag_part != flag_part {
-                        leg.flag_part = mapped_leg.flag_part;
-                    }
-                    if !same_leg_gaps(seg.gaps, gaps) {
-                        leg.gaps = mapped_leg.gaps.clone();
-                    }
-                    legs.push(leg);
-                }
+                (None, Some(seg)) => legs.push(changed_leg(seg, mapped_leg, flag_part, gaps)),
                 (None, None) => legs.push(mapped_leg.clone()),
             }
             out_stops.push(stop);
