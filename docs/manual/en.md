@@ -1037,7 +1037,8 @@ scale, and their ids start with `wkb2026.audit.`:
   so it comes from a project file changed by hand.
 - `reversed_leg` (hint): one individual course runs from control a to control b, and another one from b to a. Legs from
   the start and to the finish do not count. Two legs of one course that run against each other are the business of
-  `wkb2026.leg.opposing`.
+  `wkb2026.leg.opposing`. For this rule and `repeated_control` a leg runs from control to control, so a crossing point
+  between two controls changes nothing.
 - `unused_control` (hint): a control or crossing point is on no course. Courses of every kind count.
 - `empty_box` (hint): a control on a course has nothing in column D, or nothing in column E although column F says
   crossing (10.1) or junction (10.2) or column G says between (12.14). Crossing points are left out.
@@ -1158,7 +1159,7 @@ name (`report_courses`, `report_cross_reference`, `report_leg_lengths`, `report_
 In the cross-reference of that answer, `[0]` is what the table prints as `x`.
 
 In the editor, the "Reports" button in the toolbar opens a window with the tabs "Courses", "Cross-reference", "Leg
-lengths" and "Load", one table each. A tab loads its report when you open it, so it shows the saved project. Lengths
+lengths" and "Load", one table each (the load has one for the controls and one for the legs). A tab loads its report when you open it, so it shows the saved project. Lengths
 are in metres there. "Close" or Esc closes the window.
 
 ## 9. Exchanging with Purple Pen

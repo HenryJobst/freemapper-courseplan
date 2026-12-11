@@ -21,6 +21,20 @@ export function setReadOnly(value) {
 }
 const REFUSED = { ok: false, status: 423, data: "read-only" };
 
+// The writes to the project file that are still on their way. Printing and the score calls that only read are left
+// out: they take long and change nothing.
+let pending = Promise.resolve();
+function tracked(path, body, request) {
+  const reads = path.startsWith("api/print") || (path.startsWith("api/score/") && !body.apply);
+  if (!reads) pending = Promise.allSettled([pending, request]);
+  return request;
+}
+
+// Resolves when every write sent so far has been answered.
+export function written() {
+  return pending;
+}
+
 export async function get(path) {
   return answer(await fetch(path, { cache: "no-store" }));
 }
@@ -29,7 +43,7 @@ export async function post(path, body = {}, revision = null) {
   if (readOnly) return REFUSED;
   const headers = { "Content-Type": "application/json" };
   if (revision) headers["X-Courseplan-Revision"] = revision;
-  return answer(await fetch(path, { method: "POST", headers, body: JSON.stringify(body) }));
+  return tracked(path, body, fetch(path, { method: "POST", headers, body: JSON.stringify(body) }).then(answer));
 }
 
 // A body that is not JSON: the answer is parsed like the others. `type` is the content type of the body; the server
@@ -38,7 +52,7 @@ export async function postBytes(path, bytes, revision = null) {
   if (readOnly) return REFUSED;
   const headers = { "Content-Type": "application/octet-stream" };
   if (revision) headers["X-Courseplan-Revision"] = revision;
-  return answer(await fetch(path, { method: "POST", headers, body: bytes }));
+  return tracked(path, {}, fetch(path, { method: "POST", headers, body: bytes }).then(answer));
 }
 
 // A file to hand to the person: { ok, status, blob, headers } on success, or the parsed error answer.

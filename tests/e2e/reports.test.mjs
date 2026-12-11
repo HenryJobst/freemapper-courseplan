@@ -49,14 +49,14 @@ test("the reports dialog shows the course summary of the saved project", { skip,
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   const api = async (what) => (await context.request.get(new URL(what, url).href)).json();
-  const cells = (row) => page.locator("#reports-table tbody tr").nth(row).locator("td").allTextContents();
+  const cells = (row) => page.locator("#reports-tables tbody tr").nth(row).locator("td").allTextContents();
 
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await page.locator("#pane-tree").filter({ hasText: /\S/ }).waitFor({ timeout: 60000 });
   const first = (await api("api/report/courses")).courses[0];
 
   await page.click("#reports-btn");
-  await page.locator("#reports-table tbody tr").first().waitFor({ timeout: 30000 });
+  await page.locator("#reports-tables tbody tr").first().waitFor({ timeout: 30000 });
   assert.deepEqual(await cells(0), [
     first.name,
     "Individual",
@@ -69,17 +69,33 @@ test("the reports dialog shows the course summary of the saved project", { skip,
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "reports-courses.png") });
 
   await page.click("#reports-tab-leg-lengths");
-  await page.locator("#reports-table .reports-summary").first().waitFor({ timeout: 30000 });
+  await page.locator("#reports-tables .reports-summary").first().waitFor({ timeout: 30000 });
   assert.equal(await page.getAttribute("#reports-tab-leg-lengths", "aria-selected"), "true");
   await page.keyboard.press("ArrowRight");
-  await page.locator("#reports-table th[colspan='5']").first().waitFor({ timeout: 30000 });
+  // Controls and legs have a table each, with the headers that fit them.
+  await page.locator("#reports-tables table").nth(1).waitFor({ timeout: 30000 });
+  const headers = (n) => page.locator("#reports-tables table").nth(n).locator("thead th").allTextContents();
+  assert.deepEqual(await headers(0), ["Code", "Courses", "Load", "Without load"]);
+  assert.deepEqual(await headers(1), ["From", "To", "Courses", "Load", "Without load"]);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "reports-load.png") });
 
   await page.click("#reports-close");
   assert.equal(await page.locator("#reports-dialog").evaluate((d) => d.open), false);
   await page.click("#reports-btn");
-  await page.locator("#reports-table tbody tr").first().waitFor({ timeout: 30000 });
+  await page.locator("#reports-tables tbody tr").first().waitFor({ timeout: 30000 });
   await page.keyboard.press("Escape");
   assert.equal(await page.locator("#reports-dialog").evaluate((d) => d.open), false);
+
+  // A report opened straight from a field that was just edited shows the new value: the click ends the field's
+  // edit, and the report waits for that write. The write is held back so that it cannot win by luck.
+  await page.route("**/api/op/**", async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  await page.click("[data-key='course:A']");
+  await page.fill("#prop-load", "40");
+  await page.click("#reports-btn");
+  await page.locator("#reports-tables tbody tr").first().waitFor({ timeout: 30000 });
+  assert.equal((await cells(0))[5], "40");
   assert.deepEqual(errors, []);
 });

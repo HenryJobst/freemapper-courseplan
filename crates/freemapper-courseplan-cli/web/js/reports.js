@@ -1,13 +1,13 @@
-// The reports on the courses: four tabs, one table each. A tab loads its report when it is opened, so it shows the
+// The reports on the courses: four tabs, one table each (two on the load tab). A tab loads its report when it is opened, so it shows the
 // saved state. The numbers are the ones the MCP report tools give; every cell is set with textContent.
 
-import { get } from "./api.js";
+import { get, written } from "./api.js";
 import { t } from "./texts.js";
 
 const dialog = document.getElementById("reports-dialog");
 const tabs = [...dialog.querySelectorAll("[role=tab]")];
 const panel = document.getElementById("reports-panel");
-const table = document.getElementById("reports-table");
+const tables = document.getElementById("reports-tables");
 const errorLine = document.getElementById("reports-error");
 // Counts the loads, so that a late answer for an earlier tab is dropped.
 let latest = 0;
@@ -28,20 +28,14 @@ function row(cells, tag = "td") {
   return tr;
 }
 
-// A row that heads a group of rows, across the whole table.
-function heading(title, width) {
-  const tr = row([title], "th");
-  tr.firstChild.colSpan = width;
-  tr.firstChild.scope = "colgroup";
-  return tr;
-}
-
-function head(titles) {
-  const thead = document.createElement("thead");
-  const tr = row(titles, "th");
-  for (const cell of tr.children) cell.scope = "col";
-  thead.append(tr);
-  return thead;
+function table(titles, bodies, caption) {
+  const node = document.createElement("table");
+  if (caption) node.createCaption().textContent = caption;
+  const thead = node.createTHead();
+  thead.append(row(titles, "th"));
+  for (const cell of thead.rows[0].cells) cell.scope = "col";
+  node.append(...bodies);
+  return node;
 }
 
 function body(rows) {
@@ -61,7 +55,7 @@ function courses(data) {
     c.load,
     list(c.classes),
   ]));
-  return [head(titles), body(rows)];
+  return [table(titles, [body(rows)])];
 }
 
 // [0] means that a score course lists the control: it has no order, so there is no number.
@@ -69,7 +63,7 @@ const visits = (numbers) => (numbers.length === 1 && numbers[0] === 0 ? "x" : li
 
 function crossReference(data) {
   const rows = data.rows.map((r) => row([r.code, ...r.visits.map(visits)]));
-  return [head([column("code"), ...data.courses]), body(rows)];
+  return [table([column("code"), ...data.courses], [body(rows)])];
 }
 
 function legLengths(data) {
@@ -85,17 +79,19 @@ function legLengths(data) {
     }
     return body(rows);
   });
-  return [head(titles), ...groups];
+  return [table(titles, groups)];
 }
 
+// Controls and legs are named differently, so each has a table of its own.
 function load(data) {
-  const titles = ["from", "to", "courses", "load", "without-load"].map(column);
-  const entry = (from, to, e) => row([from, to, list(e.courses), e.load, e.courses_without_load]);
-  const group = (id, rows) => (rows.length > 0 ? [body([heading(t(id), titles.length), ...rows])] : []);
+  const part = (caption, ids, entries, names) => table(
+    [...ids, "courses", "load", "without-load"].map(column),
+    [body(entries.map((e) => row([...names(e), list(e.courses), e.load, e.courses_without_load])))],
+    t(caption),
+  );
   return [
-    head(titles),
-    ...group("editor-reports-controls", data.controls.map((e) => entry(e.code, "", e))),
-    ...group("editor-reports-legs", data.legs.map((e) => entry(e.from, e.to, e))),
+    part("editor-reports-controls", ["code"], data.controls, (e) => [e.code]),
+    part("editor-reports-legs", ["from", "to"], data.legs, (e) => [e.from, e.to]),
   ];
 }
 
@@ -109,10 +105,12 @@ async function show(tab) {
   }
   panel.setAttribute("aria-labelledby", tab.id);
   panel.setAttribute("aria-busy", "true");
-  table.replaceChildren();
+  tables.replaceChildren();
   errorLine.hidden = true;
   let answer;
   try {
+    // A field that was edited just before has sent its change; the report is read after it is saved.
+    await written();
     answer = await get(`api/report/${tab.dataset.report}`);
   } catch {
     answer = { ok: false, data: t("editor-status-lost") };
@@ -124,7 +122,7 @@ async function show(tab) {
     errorLine.hidden = false;
     return;
   }
-  table.replaceChildren(...RENDER[tab.dataset.report](answer.data));
+  tables.replaceChildren(...RENDER[tab.dataset.report](answer.data));
 }
 
 export function bind() {

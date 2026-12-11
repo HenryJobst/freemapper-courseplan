@@ -1090,7 +1090,9 @@ Disziplin, Kartenart und jeden Druckmaßstab, und ihre Kennungen beginnen mit `w
 - `score_repeated_control` (Warnung): Eine Score-Bahn führt einen Code mehrfach auf. Die Befehle des Programms lehnen
   das ab, es entsteht also durch eine von Hand geänderte Projektdatei.
 - `reversed_leg` (Hinweis): Eine Einzelbahn läuft von Posten a zu Posten b, eine andere von b nach a. Strecken vom
-  Start und zum Ziel zählen nicht. Um zwei gegenläufige Strecken derselben Bahn kümmert sich `wkb2026.leg.opposing`.
+  Start und zum Ziel zählen nicht. Um zwei gegenläufige Strecken derselben Bahn kümmert sich `wkb2026.leg.opposing`. Für
+  diese Prüfregel und `repeated_control` führt eine Strecke von Posten zu Posten; eine Querungsstelle dazwischen ändert
+  nichts.
 - `unused_control` (Hinweis): Ein Posten oder eine Querungsstelle liegt auf keiner Bahn. Bahnen jeder Art zählen.
 - `empty_box` (Hinweis): Bei einem Posten auf einer Bahn ist Spalte D leer, oder Spalte E ist leer, obwohl Spalte F
   eine Kreuzung (10.1) oder Gabelung (10.2) oder Spalte G „zwischen“ (12.14) nennt. Querungsstellen bleiben außen vor.
@@ -1216,7 +1218,8 @@ MCP-Werkzeugs aus (`report_courses`, `report_cross_reference`, `report_leg_lengt
 ganzen Metern. In der Posten-Kreuzliste dieser Antwort steht `[0]` für das, was die Tabelle als `x` zeigt.
 
 Im Editor öffnet die Schaltfläche „Berichte“ in der Werkzeugleiste ein Fenster mit den Reitern „Bahnübersicht“,
-„Posten-Kreuzliste“, „Streckenlängen“ und „Belastung“, jeder mit einer Tabelle. Ein Reiter lädt seinen Bericht, wenn
+„Posten-Kreuzliste“, „Streckenlängen“ und „Belastung“, jeder mit einer Tabelle (die Belastung hat je eine für Posten und
+Strecken). Ein Reiter lädt seinen Bericht, wenn
 du ihn öffnest, und zeigt deshalb das gespeicherte Projekt. Längen stehen dort in Metern. „Schließen“ oder Esc
 schließt das Fenster.
 
