@@ -100,6 +100,13 @@ the findings that were accepted for it are reported again.
 | `score_mix` | Share of hard score controls |
 | `score_min_gap` | Two controls of a score course closer than `min_gap_m` of the score settings |
 | `score_high_gap` | Two high-valued controls of a score course closer than `high_value_gap_m` |
+| `repeated_control` | An individual course visits a control twice in a row |
+| `score_repeated_control` | A score course lists a code more than once |
+| `reversed_leg` | Two individual courses run a leg between controls in opposite directions |
+| `unused_control` | A control or crossing point is on no course |
+| `empty_description` | A control on a course has column D empty, or column E empty although column F or G needs a second feature |
+| `missing_climb` | An individual course has no climb |
+| `audit_closeness` | Two controls with the same column D symbol at most `metres` apart |
 
 The thresholds of the score rules (ring, order, mix) are proposals of this program, not values from a source.
 
@@ -154,7 +161,7 @@ source prints it, in `printed`, so you can compare the row with the PDF.
 Every rule cites a document: `source = { doc, section }`. `doc` is a key of the file's own
 `[sources]` table; the tests refuse a rule whose document is not listed there. Use the document
 keys of `docs/research/2026-11-08-bahnlegung-kriterien.md` (WKB26, IOF-R, IOF-SG, BOF, SOA, BL02,
-BL12, TD11, SOFT, BB-Lkm21, BB-Kombi14) and give the section, and the PDF page for tables.
+BL12, TD11, SOFT, BB-Lkm21, BB-Kombi14), or `PPA` for the Event Audit of Purple Pen, and give the section, and the PDF page for tables.
 
 Some values have no number in any source. They cite `doc = "claude"` with the plan as section,
 and their `note` says what the sources say and that the number is a proposal. The loader refuses such a rule without a `note`. `check` names such a

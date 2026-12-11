@@ -1,8 +1,22 @@
 $ freemapper-courseplan check rummelsburg-sprint.courseplan.toml
-0 Fehler, 0 Warnungen, 0 Hinweise; 0 akzeptiert, 6 übersprungen
+Veranstaltung:
+  Hinweis Posten 31: Spalte D der Beschreibung von Posten 31 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 32: Spalte D der Beschreibung von Posten 32 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 33: Spalte D der Beschreibung von Posten 33 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 34: Spalte D der Beschreibung von Posten 34 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+Bahn A:
+  Hinweis Bahn A: Bei Bahn A fehlt die Angabe zur Steigung (wkb2026.audit.missing_climb, PPA Event Audit)
+0 Fehler, 0 Warnungen, 5 Hinweise; 0 akzeptiert, 6 übersprungen
 check --all zeigt auch die akzeptierten Befunde, die nicht zugeordneten Ausnahmen und die übersprungenen Prüfregeln
 
 $ freemapper-courseplan check rummelsburg-sprint.courseplan.toml --all
+Veranstaltung:
+  Hinweis Posten 31: Spalte D der Beschreibung von Posten 31 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 32: Spalte D der Beschreibung von Posten 32 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 33: Spalte D der Beschreibung von Posten 33 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 34: Spalte D der Beschreibung von Posten 34 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+Bahn A:
+  Hinweis Bahn A: Bei Bahn A fehlt die Angabe zur Steigung (wkb2026.audit.missing_climb, PPA Event Audit)
 übersprungen:
   wkb2026.leg.through_forbidden_sprint, Veranstaltung: Die Regel betrifft die Laufroute, und die Routenanalyse fehlt; die gerade Linie zwischen Posten wird nicht geprüft
   wkb2026.start.capacity, Veranstaltung: Die Veranstaltung hat kein Startfenster; event start-window setzt es
@@ -10,4 +24,4 @@ $ freemapper-courseplan check rummelsburg-sprint.courseplan.toml --all
   wkb2026.length.middle, Veranstaltung: Beim Training wird die Prüfregel nicht angewendet
   wkb2026.length.ultralong, Veranstaltung: Beim Training wird die Prüfregel nicht angewendet
   wkb2026.difficulty.mix, Veranstaltung: Beim Training wird die Prüfregel nicht angewendet
-0 Fehler, 0 Warnungen, 0 Hinweise; 0 akzeptiert, 6 übersprungen
+0 Fehler, 0 Warnungen, 5 Hinweise; 0 akzeptiert, 6 übersprungen

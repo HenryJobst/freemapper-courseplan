@@ -59,14 +59,15 @@ points (ADR 0083): near the target, no miss. `score draft` and `score length` sa
 (`gleisdreieck_score_example_reaches_its_targets_and_check_is_quiet`) keeps it that way. I measured the run times on a
 machine that other processes loaded heavily (load average between 25 and 80); an idle one is likely faster.
 
-`check` reports no error and four warnings, all accepted in the project file. Three are code pairs that look alike when
-turned upside down: 63 and 93, 61 and 91, 62 and 92. With 26 controls many free codes are in use, so such pairs occur.
-The note of each says how far apart the two controls stand (about 760, 390 and 300 m; the test recomputes the
-distances). The fourth is the mix of hard and easy controls: 5 of 26 controls are hard, 19 percent, where the setting
-asks for 40 percent. The draft puts the length bands before the mix (ADR 0065), and once dead ends and the map edge are
-excluded the map offers few sites. No control stands deeper than 60 m in a dead end, and none closer than 50 m to the
-edge of the mapped area, so `check` has nothing to say about those rules. The limit of 32 minutes lies in the usual
-range of 30 to 90 minutes, so there is no limit warning.
+`check` reports no error, four warnings that are all accepted in the project file, and 26 hints of the event audit:
+the example has no control descriptions, so column D of every control is empty. Of the warnings, three are code pairs
+that look alike when turned upside down: 63 and 93, 61 and 91, 62 and 92. With 26 controls many free codes are in use,
+so such pairs occur. The note of each says how far apart the two controls stand (about 760, 390 and 300 m; the test
+recomputes the distances). The fourth is the mix of hard and easy controls: 5 of 26 controls are hard, 19 percent,
+where the setting asks for 40 percent. The draft puts the length bands before the mix (ADR 0065), and once dead ends
+and the map edge are excluded the map offers few sites. No control stands deeper than 60 m in a dead end, and none
+closer than 50 m to the edge of the mapped area, so `check` has nothing to say about those rules. The limit of 32
+minutes lies in the usual range of 30 to 90 minutes, so there is no limit warning.
 
 ## Why 32 and not 45 minutes
 

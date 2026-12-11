@@ -967,6 +967,17 @@ fn checked_workspace(session: &mut Session) -> (tempfile::TempDir, PathBuf) {
         "add_course",
         json!({ "project": project, "name": "A", "start": "S1", "finish": "F1", "controls": [31, 32] }),
     );
+    // The event audit (ADR 0112) asks for column D and a climb.
+    for (code, d) in [(31, "5.1"), (32, "5.2")] {
+        session.ok(
+            "describe_control",
+            json!({ "project": project, "code": code, "d": d }),
+        );
+    }
+    session.ok(
+        "set_course_details",
+        json!({ "project": project, "name": "A", "climb_m": 0 }),
+    );
     (dir, project)
 }
 

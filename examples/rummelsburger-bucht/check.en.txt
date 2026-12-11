@@ -1,8 +1,22 @@
 $ freemapper-courseplan check rummelsburg-sprint.courseplan.toml
-0 errors, 0 warnings, 0 hints; 0 accepted, 6 skipped
+event:
+  hint control 31: column D of the description of control 31 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 32: column D of the description of control 32 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 33: column D of the description of control 33 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 34: column D of the description of control 34 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+course A:
+  hint course A: course A has no climb (wkb2026.audit.missing_climb, PPA Event Audit)
+0 errors, 0 warnings, 5 hints; 0 accepted, 6 skipped
 check --all also lists the accepted findings, the acceptances that match no finding and the skipped rules
 
 $ freemapper-courseplan check rummelsburg-sprint.courseplan.toml --all
+event:
+  hint control 31: column D of the description of control 31 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 32: column D of the description of control 32 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 33: column D of the description of control 33 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+  hint control 34: column D of the description of control 34 is empty (wkb2026.audit.empty_box, PPA Event Audit)
+course A:
+  hint course A: course A has no climb (wkb2026.audit.missing_climb, PPA Event Audit)
 skipped:
   wkb2026.leg.through_forbidden_sprint, event: the rule is about the running route, and the route analysis is missing; a straight line between controls is not checked
   wkb2026.start.capacity, event: the event has no start window; event start-window sets it
@@ -10,4 +24,4 @@ skipped:
   wkb2026.length.middle, event: not checked at a training
   wkb2026.length.ultralong, event: not checked at a training
   wkb2026.difficulty.mix, event: not checked at a training
-0 errors, 0 warnings, 0 hints; 0 accepted, 6 skipped
+0 errors, 0 warnings, 5 hints; 0 accepted, 6 skipped

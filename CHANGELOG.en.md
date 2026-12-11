@@ -6,6 +6,10 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+### Added
+
+- `check` runs the checks of Purple Pen's Event Audit (ADR 0112). It warns when a course visits a control twice in a row and when a score course lists a code twice. It gives a hint for a leg that two courses run in opposite directions, a control on no course, an empty column D or E of a control description, a course without climb, and two controls with the same column D symbol at most 100.5 m apart. Existing events will show new hints; `finding accept` records the ones you want to keep.
+
 ## [0.21.0] - 2026-12-11
 
 ### Added

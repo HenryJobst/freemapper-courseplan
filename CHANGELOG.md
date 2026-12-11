@@ -6,6 +6,10 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- `check` führt die Prüfungen aus, die Purple Pen unter „Event Audit“ zusammenfasst (ADR 0112). Es warnt, wenn eine Bahn einen Posten zweimal hintereinander anläuft oder eine Score-Bahn einen Code doppelt aufführt. Einen Hinweis gibt es für eine Strecke, die zwei Bahnen in entgegengesetzter Richtung laufen, für einen Posten auf keiner Bahn, für eine leere Spalte D oder E der Postenbeschreibung, für eine Bahn ohne Steigung und für zwei Posten mit demselben Symbol in Spalte D, die höchstens 100,5 m auseinander stehen. Bestehende Veranstaltungen bekommen dadurch neue Hinweise; die gewollten hält `finding accept` fest.
+
 ## [0.21.0] - 2026-12-11
 
 ### Hinzugefügt

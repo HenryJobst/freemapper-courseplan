@@ -63,6 +63,10 @@ url = "https://www.orientering.se/media/urfbqdk0/t%C3%A4vlingsregler-och-anvisni
 title = "IRF Rules of Rogaining"
 url = "https://rogaining.com/rules"
 
+[sources.PPA]
+title = "Purple Pen, Event Audit"
+url = "https://purple-pen.org"
+
 [sources.user]
 title = "Decisions of the project owner: for score courses (docs/superpowers/specs/2026-11-11-score-courses-design.md, section 3) and for the practical sprint (ADR 0085 to 0087)"
 
@@ -651,3 +655,50 @@ key = "score_high_gap"
 severity = "warning"
 source = { doc = "user", section = "design 2026-11-11 section 4.2, ADR 0072" }
 note = { de = "Zwei hochwertige Posten einer Score-Bahn sollen mindestens high_value_gap_m auseinander stehen (Score-Einstellungen).", en = "Two high-valued controls of a score course should stand at least high_value_gap_m apart (score settings)." }
+
+# ---------------------------------------------------------------------------------------------
+# The event audit of Purple Pen (ADR 0112). No filter: the checks hold for every discipline, map
+# kind and print scale.
+
+[[rules]]
+id = "wkb2026.audit.repeated_control"
+key = "repeated_control"
+severity = "warning"
+source = { doc = "PPA", section = "Event Audit" }
+
+[[rules]]
+id = "wkb2026.audit.score_repeated_control"
+key = "score_repeated_control"
+severity = "warning"
+source = { doc = "PPA", section = "Event Audit" }
+
+[[rules]]
+id = "wkb2026.audit.reversed_leg"
+key = "reversed_leg"
+severity = "hint"
+source = { doc = "PPA", section = "Event Audit" }
+
+[[rules]]
+id = "wkb2026.audit.unused_control"
+key = "unused_control"
+severity = "hint"
+source = { doc = "PPA", section = "Event Audit" }
+
+[[rules]]
+id = "wkb2026.audit.empty_box"
+key = "empty_description"
+severity = "hint"
+source = { doc = "PPA", section = "Event Audit" }
+
+[[rules]]
+id = "wkb2026.audit.missing_climb"
+key = "missing_climb"
+severity = "hint"
+source = { doc = "PPA", section = "Event Audit" }
+
+[[rules]]
+id = "wkb2026.audit.closeness"
+key = "audit_closeness"
+severity = "hint"
+values = { metres = 100.5 }
+source = { doc = "PPA", section = "Event Audit" }

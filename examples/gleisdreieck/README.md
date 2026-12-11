@@ -61,15 +61,16 @@ Der sehr gute Läufer liegt im Band, der gute 2,2 Punkte darüber, also innerhal
 Rechner gemessen, den andere Prozesse stark auslasteten (Last zwischen 25 und 80); auf einem ruhigen sind sie eher
 kürzer.
 
-`check` meldet keinen Fehler und vier Warnungen, alle in der Projektdatei akzeptiert. Drei sind Codepaare, die auf dem
-Kopf gleich aussehen: 63 und 93, 61 und 91, 62 und 92. Mit 26 Posten sind viele freie Codes vergeben, deshalb kommen
-solche Paare vor. Der Hinweis jedes Paares nennt, wie weit die beiden Posten auseinander stehen (rund 760, 390 und 300
-m; der Test rechnet die Abstände nach). Die vierte ist die Mischung aus schweren und leichten Posten: 5 von 26 Posten
-sind schwer, 19 Prozent, die Einstellung verlangt 40 Prozent. Der Entwurf stellt die Längenbänder vor die Mischung (ADR
-0065), und wenn Sackgassen und Kartenrand ausgeschlossen sind, bietet die Karte wenige Stellen. Kein Posten liegt
-tiefer als 60 m in einer Sackgasse und keiner näher als 50 m am Rand der kartierten Fläche, zu diesen Regeln sagt
-`check` also nichts. Das Limit von 32 Minuten liegt im üblichen Bereich von 30 bis 90 Minuten, eine Limit-Warnung gibt
-es nicht.
+`check` meldet keinen Fehler, vier Warnungen, die alle in der Projektdatei akzeptiert sind, und 26 Hinweise aus der
+Prüfung der Veranstaltung: Das Beispiel hat keine Postenbeschreibungen, also ist Spalte D bei jedem Posten leer. Von
+den Warnungen sind drei Codepaare, die auf dem Kopf gleich aussehen: 63 und 93, 61 und 91, 62 und 92. Mit 26 Posten
+sind viele freie Codes vergeben, deshalb kommen solche Paare vor. Der Hinweis jedes Paares nennt, wie weit die beiden
+Posten auseinander stehen (rund 760, 390 und 300 m; der Test rechnet die Abstände nach). Die vierte ist die Mischung
+aus schweren und leichten Posten: 5 von 26 Posten sind schwer, 19 Prozent, die Einstellung verlangt 40 Prozent. Der
+Entwurf stellt die Längenbänder vor die Mischung (ADR 0065), und wenn Sackgassen und Kartenrand ausgeschlossen sind,
+bietet die Karte wenige Stellen. Kein Posten liegt tiefer als 60 m in einer Sackgasse und keiner näher als 50 m am
+Rand der kartierten Fläche, zu diesen Regeln sagt `check` also nichts. Das Limit von 32 Minuten liegt im üblichen
+Bereich von 30 bis 90 Minuten, eine Limit-Warnung gibt es nicht.
 
 ## Warum 32 und nicht 45 Minuten
 

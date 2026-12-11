@@ -73,9 +73,35 @@ Veranstaltung:
   Warnung Posten 63, 93: Die Codes 63 und 93 der Score-Bahn Score 32 sehen auf dem Kopf gleich aus oder unterscheiden sich nur durch 6 und 9 (wkb2026.score.code_ambiguity, Vorschlag von freemapper-courseplan)
   Warnung Posten 61, 91: Die Codes 61 und 91 der Score-Bahn Score 32 sehen auf dem Kopf gleich aus oder unterscheiden sich nur durch 6 und 9 (wkb2026.score.code_ambiguity, Vorschlag von freemapper-courseplan)
   Warnung Posten 62, 92: Die Codes 62 und 92 der Score-Bahn Score 32 sehen auf dem Kopf gleich aus oder unterscheiden sich nur durch 6 und 9 (wkb2026.score.code_ambiguity, Vorschlag von freemapper-courseplan)
+  Hinweis Posten 44: Spalte D der Beschreibung von Posten 44 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 35: Spalte D der Beschreibung von Posten 35 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 72: Spalte D der Beschreibung von Posten 72 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 64: Spalte D der Beschreibung von Posten 64 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 73: Spalte D der Beschreibung von Posten 73 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 32: Spalte D der Beschreibung von Posten 32 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 63: Spalte D der Beschreibung von Posten 63 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 53: Spalte D der Beschreibung von Posten 53 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 93: Spalte D der Beschreibung von Posten 93 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 91: Spalte D der Beschreibung von Posten 91 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 83: Spalte D der Beschreibung von Posten 83 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 81: Spalte D der Beschreibung von Posten 81 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 52: Spalte D der Beschreibung von Posten 52 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 82: Spalte D der Beschreibung von Posten 82 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 43: Spalte D der Beschreibung von Posten 43 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 51: Spalte D der Beschreibung von Posten 51 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 34: Spalte D der Beschreibung von Posten 34 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 61: Spalte D der Beschreibung von Posten 61 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 71: Spalte D der Beschreibung von Posten 71 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 42: Spalte D der Beschreibung von Posten 42 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 31: Spalte D der Beschreibung von Posten 31 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 62: Spalte D der Beschreibung von Posten 62 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 92: Spalte D der Beschreibung von Posten 92 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 41: Spalte D der Beschreibung von Posten 41 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 33: Spalte D der Beschreibung von Posten 33 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 54: Spalte D der Beschreibung von Posten 54 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
 Bahn Score 32:
   Warnung Bahn Score 32: In der Score-Bahn Score 32 sind 5 von 26 Posten schwer, also 19,2 Prozent. Die Einstellung verlangt 40 Prozent bei 15 Punkten Toleranz (wkb2026.score.mix, Entscheidung des Projektinhabers)
-0 Fehler, 4 Warnungen, 0 Hinweise; 0 akzeptiert, 5 übersprungen
+0 Fehler, 4 Warnungen, 26 Hinweise; 0 akzeptiert, 5 übersprungen
 check --all zeigt auch die akzeptierten Befunde, die nicht zugeordneten Ausnahmen und die übersprungenen Prüfregeln
 
 $ freemapper-courseplan finding accept gleisdreieck-score.courseplan.toml wkb2026.score.code_ambiguity --controls 63,93 --note "Training: Die Posten 63 und 93 stehen rund 760 m auseinander, eine Verwechslung ist kaum möglich."
@@ -91,10 +117,64 @@ $ freemapper-courseplan finding accept gleisdreieck-score.courseplan.toml wkb202
 Befund wkb2026.score.mix bei Bahn Score 32 akzeptiert
 
 $ freemapper-courseplan check gleisdreieck-score.courseplan.toml
-0 Fehler, 0 Warnungen, 0 Hinweise; 4 akzeptiert, 5 übersprungen
+Veranstaltung:
+  Hinweis Posten 44: Spalte D der Beschreibung von Posten 44 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 35: Spalte D der Beschreibung von Posten 35 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 72: Spalte D der Beschreibung von Posten 72 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 64: Spalte D der Beschreibung von Posten 64 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 73: Spalte D der Beschreibung von Posten 73 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 32: Spalte D der Beschreibung von Posten 32 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 63: Spalte D der Beschreibung von Posten 63 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 53: Spalte D der Beschreibung von Posten 53 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 93: Spalte D der Beschreibung von Posten 93 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 91: Spalte D der Beschreibung von Posten 91 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 83: Spalte D der Beschreibung von Posten 83 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 81: Spalte D der Beschreibung von Posten 81 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 52: Spalte D der Beschreibung von Posten 52 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 82: Spalte D der Beschreibung von Posten 82 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 43: Spalte D der Beschreibung von Posten 43 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 51: Spalte D der Beschreibung von Posten 51 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 34: Spalte D der Beschreibung von Posten 34 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 61: Spalte D der Beschreibung von Posten 61 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 71: Spalte D der Beschreibung von Posten 71 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 42: Spalte D der Beschreibung von Posten 42 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 31: Spalte D der Beschreibung von Posten 31 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 62: Spalte D der Beschreibung von Posten 62 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 92: Spalte D der Beschreibung von Posten 92 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 41: Spalte D der Beschreibung von Posten 41 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 33: Spalte D der Beschreibung von Posten 33 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 54: Spalte D der Beschreibung von Posten 54 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+0 Fehler, 0 Warnungen, 26 Hinweise; 4 akzeptiert, 5 übersprungen
 check --all zeigt auch die akzeptierten Befunde, die nicht zugeordneten Ausnahmen und die übersprungenen Prüfregeln
 
 $ freemapper-courseplan check gleisdreieck-score.courseplan.toml --all
+Veranstaltung:
+  Hinweis Posten 44: Spalte D der Beschreibung von Posten 44 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 35: Spalte D der Beschreibung von Posten 35 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 72: Spalte D der Beschreibung von Posten 72 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 64: Spalte D der Beschreibung von Posten 64 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 73: Spalte D der Beschreibung von Posten 73 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 32: Spalte D der Beschreibung von Posten 32 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 63: Spalte D der Beschreibung von Posten 63 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 53: Spalte D der Beschreibung von Posten 53 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 93: Spalte D der Beschreibung von Posten 93 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 91: Spalte D der Beschreibung von Posten 91 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 83: Spalte D der Beschreibung von Posten 83 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 81: Spalte D der Beschreibung von Posten 81 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 52: Spalte D der Beschreibung von Posten 52 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 82: Spalte D der Beschreibung von Posten 82 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 43: Spalte D der Beschreibung von Posten 43 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 51: Spalte D der Beschreibung von Posten 51 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 34: Spalte D der Beschreibung von Posten 34 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 61: Spalte D der Beschreibung von Posten 61 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 71: Spalte D der Beschreibung von Posten 71 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 42: Spalte D der Beschreibung von Posten 42 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 31: Spalte D der Beschreibung von Posten 31 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 62: Spalte D der Beschreibung von Posten 62 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 92: Spalte D der Beschreibung von Posten 92 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 41: Spalte D der Beschreibung von Posten 41 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 33: Spalte D der Beschreibung von Posten 33 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
+  Hinweis Posten 54: Spalte D der Beschreibung von Posten 54 ist leer (wkb2026.audit.empty_box, PPA Event Audit)
 akzeptiert:
   Warnung Posten 63, 93: Die Codes 63 und 93 der Score-Bahn Score 32 sehen auf dem Kopf gleich aus oder unterscheiden sich nur durch 6 und 9 (wkb2026.score.code_ambiguity, Vorschlag von freemapper-courseplan)
     Begründung: Training: Die Posten 63 und 93 stehen rund 760 m auseinander, eine Verwechslung ist kaum möglich.
@@ -114,7 +194,7 @@ akzeptiert:
   wkb2026.length.middle, Veranstaltung: Beim Training wird die Prüfregel nicht angewendet
   wkb2026.length.ultralong, Veranstaltung: Beim Training wird die Prüfregel nicht angewendet
   wkb2026.difficulty.mix, Veranstaltung: Beim Training wird die Prüfregel nicht angewendet
-0 Fehler, 0 Warnungen, 0 Hinweise; 4 akzeptiert, 5 übersprungen
+0 Fehler, 0 Warnungen, 26 Hinweise; 4 akzeptiert, 5 übersprungen
 
 $ freemapper-courseplan export gleisdreieck-score.courseplan.toml --iof-xml course-data.xml
 1 Bahn nach course-data.xml geschrieben

@@ -312,6 +312,17 @@ check-score-link-no-choice = Die Verbindung { $first }–{ $second } in der Scor
 check-score-mix = In der Score-Bahn { $course } sind { $hard } von { $count } Posten schwer, also { $actual } Prozent. Die Einstellung verlangt { $wanted } Prozent bei { $tolerance } Punkten Toleranz
 check-score-min-gap = Die Posten { $first } und { $second } der Score-Bahn { $course } stehen { $distance } m auseinander; die Score-Einstellungen verlangen mindestens { $gap } m
 check-score-high-gap = Die hochwertigen Posten { $first } und { $second } der Score-Bahn { $course } stehen { $distance } m auseinander; die Score-Einstellungen verlangen mindestens { $gap } m
+check-audit-repeated-control = Bahn { $course } läuft Posten { $code } zweimal hintereinander an
+check-audit-score-repeated-control = Score-Bahn { $course } führt diese Codes mehrfach auf: { $codes }
+check-audit-reversed-leg = Bahn { $there } läuft von Posten { $first } zu Posten { $second }, Bahn { $back } läuft die Strecke andersherum
+check-audit-unused-control = { $kind ->
+    [crossing] Querungsstelle
+   *[control] Posten
+} { $code } liegt auf keiner Bahn
+check-audit-empty-column-d = Spalte D der Beschreibung von Posten { $code } ist leer
+check-audit-empty-column-e = Spalte E der Beschreibung von Posten { $code } ist leer, obwohl Spalte F oder G ein zweites Objekt verlangt
+check-audit-missing-climb = Bei Bahn { $course } fehlt die Angabe zur Steigung
+check-audit-closeness = Die Posten { $first } und { $second } haben dasselbe Objekt in Spalte D ({ $symbol }) und stehen { $metres } m auseinander, also höchstens { $limit } m
 check-source-claude = Vorschlag von freemapper-courseplan
 check-source-user = Entscheidung des Projektinhabers
 

@@ -312,6 +312,17 @@ check-score-link-no-choice = the link { $first }–{ $second } in score course {
 check-score-mix = in score course { $course } { $hard } of { $count } controls are hard, { $actual } percent. The setting asks for { $wanted } percent, with a tolerance of { $tolerance } points
 check-score-min-gap = controls { $first } and { $second } of score course { $course } stand { $distance } m apart; the score settings ask for at least { $gap } m
 check-score-high-gap = the high-valued controls { $first } and { $second } of score course { $course } stand { $distance } m apart; the score settings ask for at least { $gap } m
+check-audit-repeated-control = course { $course } visits control { $code } twice in a row
+check-audit-score-repeated-control = score course { $course } lists these codes more than once: { $codes }
+check-audit-reversed-leg = course { $there } runs from control { $first } to control { $second }, and course { $back } runs the other way
+check-audit-unused-control = { $kind ->
+    [crossing] crossing point
+   *[control] control
+} { $code } is on no course
+check-audit-empty-column-d = column D of the description of control { $code } is empty
+check-audit-empty-column-e = column E of the description of control { $code } is empty, but column F or G needs a second feature
+check-audit-missing-climb = course { $course } has no climb
+check-audit-closeness = controls { $first } and { $second } have the same feature in column D ({ $symbol }) and are { $metres } m apart, within { $limit } m
 check-source-claude = proposal of freemapper-courseplan
 check-source-user = decision of the project owner
 

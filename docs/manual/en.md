@@ -1026,6 +1026,25 @@ Several of these limits are proposals of freemapper-courseplan, not values from 
 says which. A finding at a pair of controls is accepted with `--controls`, one about the whole course with
 `--course`, as in the examples `examples/gleisdreieck/check.en.txt` and `examples/rummelsburger-bucht/check.en.txt`. Team and relay courses stay unchecked.
 
+### Event audit
+
+`check` also runs the checks of Purple Pen's Event Audit (ADR 0112). They apply to every discipline, map kind and print
+scale, and their ids start with `wkb2026.audit.`:
+
+- `repeated_control` (warning): an individual course visits a control twice in a row. A butterfly course comes back to
+  its central control after other controls and gets no finding.
+- `score_repeated_control` (warning): a score course lists a code more than once. The program's own edits refuse that,
+  so it comes from a project file changed by hand.
+- `reversed_leg` (hint): one individual course runs from control a to control b, and another one from b to a. Legs from
+  the start and to the finish do not count. Two legs of one course that run against each other are the business of
+  `wkb2026.leg.opposing`.
+- `unused_control` (hint): a control or crossing point is on no course. Courses of every kind count.
+- `empty_box` (hint): a control on a course has nothing in column D, or nothing in column E although column F says
+  crossing (10.1) or junction (10.2) or column G says between (12.14). Crossing points are left out.
+- `missing_climb` (hint): an individual course has no climb. `course set --climb` enters it.
+- `closeness` (hint): two controls with the same symbol in column D are 100.5 m apart or less on the ground. Crossing
+  points are left out. The distance rules of the WKB (`wkb2026.distance.*`) apply besides it.
+
 ### Giving a reason for an exception
 
 Some findings are intended. You accept them with the id of the rule, the place and a note:

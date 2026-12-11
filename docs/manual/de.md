@@ -1080,6 +1080,24 @@ Zeile sagt, welche. Einen Befund an einem Postenpaar akzeptierst du mit `--contr
 `--course`, wie in den Beispielen `examples/gleisdreieck/check.de.txt` und `examples/rummelsburger-bucht/check.de.txt`. Mannschafts- und Staffelbahnen bleiben
 ungeprüft.
 
+### Prüfung der Veranstaltung
+
+`check` führt auch die Prüfungen aus, die Purple Pen unter „Event Audit“ zusammenfasst (ADR 0112). Sie gelten für jede
+Disziplin, Kartenart und jeden Druckmaßstab, und ihre Kennungen beginnen mit `wkb2026.audit.`:
+
+- `repeated_control` (Warnung): Eine Einzelbahn läuft einen Posten zweimal hintereinander an. Eine Schmetterlingsbahn
+  kommt erst nach anderen Posten zum mittleren Posten zurück und bekommt keinen Befund.
+- `score_repeated_control` (Warnung): Eine Score-Bahn führt einen Code mehrfach auf. Die Befehle des Programms lehnen
+  das ab, es entsteht also durch eine von Hand geänderte Projektdatei.
+- `reversed_leg` (Hinweis): Eine Einzelbahn läuft von Posten a zu Posten b, eine andere von b nach a. Strecken vom
+  Start und zum Ziel zählen nicht. Um zwei gegenläufige Strecken derselben Bahn kümmert sich `wkb2026.leg.opposing`.
+- `unused_control` (Hinweis): Ein Posten oder eine Querungsstelle liegt auf keiner Bahn. Bahnen jeder Art zählen.
+- `empty_box` (Hinweis): Bei einem Posten auf einer Bahn ist Spalte D leer, oder Spalte E ist leer, obwohl Spalte F
+  eine Kreuzung (10.1) oder Gabelung (10.2) oder Spalte G „zwischen“ (12.14) nennt. Querungsstellen bleiben außen vor.
+- `missing_climb` (Hinweis): Einer Einzelbahn fehlt die Angabe zur Steigung. `course set --climb` trägt sie ein.
+- `closeness` (Hinweis): Zwei Posten mit demselben Symbol in Spalte D stehen am Boden höchstens 100,5 m auseinander.
+  Querungsstellen bleiben außen vor. Die Abstandsregeln der WKB (`wkb2026.distance.*`) gelten daneben.
+
 ### Eine Ausnahme begründen
 
 Manche Befunde sind gewollt. Du akzeptierst sie mit der Kennung der Prüfregel, dem Ort und einer Begründung:

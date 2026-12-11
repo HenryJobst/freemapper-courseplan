@@ -155,3 +155,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0109](0109-more-special-objects-and-moving-them.md) | More special objects, and moving, rotating and stretching them | Accepted | 2026-12-01 |
 | [0110](0110-security-fixes-exempt-from-the-age-rule.md) | Security fixes are exempt from the two-week rule | Accepted | 2026-12-07 |
 | [0111](0111-course-data-and-partial-flagging.md) | Course data and partial flagging of legs | Accepted | 2026-12-11 |
+| [0112](0112-event-audit-checks.md) | Event audit checks | Accepted | 2026-12-11 |

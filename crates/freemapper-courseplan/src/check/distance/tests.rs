@@ -690,7 +690,12 @@ fn the_forest_rule_is_not_checked_either() {
         "{:?}",
         r.skipped
     );
-    assert!(r.findings.is_empty(), "{:?}", r.findings);
+    // The event audit (ADR 0112) reports its own hints; no distance or leg rule fires.
+    assert!(
+        r.findings.iter().all(|f| f.rule.contains(".audit.")),
+        "{:?}",
+        r.findings
+    );
 }
 
 #[test]

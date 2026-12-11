@@ -12,6 +12,7 @@
 //! Findings and skip reasons are plain data with a Fluent message id and arguments; the CLI and
 //! the MCP server localize them. Terms follow `docs/glossary.md`.
 
+mod audit;
 pub(crate) mod codes;
 mod context;
 mod distance;
@@ -794,6 +795,25 @@ pub const CHECKS: &[Check] = &[
     Check::at("score_mix", score::mix, &[Place::Course]),
     Check::at("score_min_gap", score::min_gap, &[Place::Controls]),
     Check::at("score_high_gap", score::high_gap, &[Place::Controls]),
+    Check::at("repeated_control", audit::repeated_control, &[Place::Leg]),
+    Check::at(
+        "score_repeated_control",
+        audit::score_repeated_control,
+        &[Place::Course],
+    ),
+    Check::at("reversed_leg", audit::reversed_leg, &[Place::Controls]),
+    Check::at("unused_control", audit::unused_control, &[Place::Control]),
+    Check::at(
+        "empty_description",
+        audit::empty_description,
+        &[Place::Control],
+    ),
+    Check::at("missing_climb", audit::missing_climb, &[Place::Course]),
+    Check::at(
+        "audit_closeness",
+        audit::audit_closeness,
+        &[Place::Controls],
+    ),
 ];
 
 /// The check of a rule key.

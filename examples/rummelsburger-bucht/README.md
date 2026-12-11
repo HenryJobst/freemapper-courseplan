@@ -17,7 +17,7 @@ Das Bild ist eine Aufnahme des Editors; ein gedrucktes PDF von freemapper-print 
 - `rummelsburg.omap`: die Karte, dazu `ATTRIBUTION.txt` mit Urheber und Erlaubnis
 - `rummelsburg-sprint.courseplan.toml`: die Projektdatei
 - `transcript.de.txt`, `transcript.en.txt`: die Befehle und ihre Ausgaben
-- `check.de.txt`, `check.en.txt`: die Prüfung der Bahn, ohne Befunde
+- `check.de.txt`, `check.en.txt`: die Prüfung der Bahn, mit fünf Hinweisen
 - `course-data.xml`: die Bahn als IOF-XML 3.0, erzeugt mit `export`
 - `rummelsburg-sprint.ppen`: die Bahn als Purple-Pen-Event, erzeugt mit `export --ppen`
 
@@ -73,7 +73,9 @@ kleinen Skript gesucht, das auf den Umrissen der Karte rechnet, und sie nicht je
 
 ## Prüfen
 
-`check` findet bei dieser Bahn nichts: `0 Fehler, 0 Warnungen, 0 Hinweise; 0 akzeptiert, 6 übersprungen`. Alle
+`check` findet bei dieser Bahn keinen Fehler und keine Warnung: `0 Fehler, 0 Warnungen, 5 Hinweise; 0 akzeptiert,
+6 übersprungen`. Die Hinweise kommen aus der Prüfung der Veranstaltung: Die vier Posten haben keine Beschreibung, und
+der Bahn fehlt die Steigung. Alle
 Winkel an den Posten liegen zwischen 102° und 161°. Von den sechs übersprungenen Prüfregeln sind vier Längen- und
 Schwierigkeitsregeln des Wettkampfs, die beim Training nicht gelten. Die fünfte ist die Startkapazität, weil die
 Veranstaltung kein Startfenster hat, die sechste die Regel, dass die beste Laufroute nicht durch ein Sperrgebiet führen

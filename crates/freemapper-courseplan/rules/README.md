@@ -105,6 +105,13 @@ Schlüssel:
 | `score_mix` | Anteil schwerer Score-Posten |
 | `score_min_gap` | Zwei Posten einer Score-Bahn näher als `min_gap_m` der Score-Einstellungen |
 | `score_high_gap` | Zwei hochwertige Posten einer Score-Bahn näher als `high_value_gap_m` |
+| `repeated_control` | Eine Einzelbahn läuft einen Posten zweimal hintereinander an |
+| `score_repeated_control` | Eine Score-Bahn führt einen Code mehrfach auf |
+| `reversed_leg` | Zwei Einzelbahnen laufen eine Strecke zwischen Posten in entgegengesetzter Richtung |
+| `unused_control` | Ein Posten oder eine Querungsstelle liegt auf keiner Bahn |
+| `empty_description` | Bei einem Posten auf einer Bahn ist Spalte D leer, oder Spalte E ist leer, obwohl Spalte F oder G ein zweites Objekt verlangt |
+| `missing_climb` | Einer Einzelbahn fehlt die Steigung |
+| `audit_closeness` | Zwei Posten mit demselben Symbol in Spalte D höchstens `metres` auseinander |
 
 Die Schwellen der Score-Regeln (Ring, Reihenfolge, Mischung) sind Vorschläge dieses Programms, keine Werte einer Quelle.
 
@@ -161,7 +168,7 @@ sich jede Zeile mit dem PDF vergleichen.
 Jede Prüfregel nennt ein Dokument: `source = { doc, section }`. `doc` ist ein Schlüssel aus der
 eigenen `[sources]`-Tabelle der Datei; die Tests lehnen eine Regel ab, deren Dokument dort fehlt.
 Als Schlüssel dienen die Kürzel aus `docs/research/2026-11-08-bahnlegung-kriterien.md` (WKB26,
-IOF-R, IOF-SG, BOF, SOA, BL02, BL12, TD11, SOFT, BB-Lkm21, BB-Kombi14). Dazu kommt der Abschnitt,
+IOF-R, IOF-SG, BOF, SOA, BL02, BL12, TD11, SOFT, BB-Lkm21, BB-Kombi14), für das Event Audit von Purple Pen `PPA`. Dazu kommt der Abschnitt,
 bei Tabellen auch die PDF-Seite.
 
 Für manche Werte nennt keine Quelle eine Zahl. Sie verweisen auf `doc = "claude"` mit dem Plan als
