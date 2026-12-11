@@ -3,12 +3,13 @@
 //! Tests of the event audit checks. Maps are 1:4000 sprint maps, so one map mm is 4 m.
 
 use freemapper_courseplan_model::{
-    AcceptedFinding, Course, CourseKind, Event, RelayPart, ScoreControl,
+    AcceptedFinding, ControlKind, Course, CourseKind, Event, LegRef, RelayPart, ScoreControl,
 };
 
 use super::super::testing::*;
 use super::super::*;
 use crate::rules::load_rule_set;
+use crate::text::Lang;
 
 fn audit(event: &Event, key: &'static str) -> Vec<Finding> {
     let mut r = rule("t.audit", key, Severity::Hint);
@@ -272,4 +273,78 @@ fn accepted_audit_finding_stays_accepted() {
             .any(|f| f.rule == "wkb2026.audit.reversed_leg")
     );
     assert!(r.unmatched.is_empty());
+}
+
+/// [`THREE`] with the crossing point "X" between them.
+fn with_crossing(courses: Vec<Course>) -> Event {
+    let mut e = event(
+        &[("31", 10.0, 10.0), ("32", 50.0, 10.0), ("X", 30.0, 30.0)],
+        courses,
+    );
+    e.controls[2].kind = ControlKind::CrossingPoint;
+    e
+}
+
+#[test]
+fn a_crossing_point_does_not_hide_a_reversed_leg() {
+    let e = with_crossing(vec![
+        course("A", &["31", "X", "32"]),
+        course("B", &["32", "31"]),
+    ]);
+    let findings = audit(&e, "reversed_leg");
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(controls_of(&findings[0].location), ["31", "32"]);
+
+    // Two courses through one crossing point run no leg back and forth because of it.
+    let e = with_crossing(vec![
+        course("A", &["31", "X", "32"]),
+        course("B", &["32", "X", "31"]),
+    ]);
+    let findings = audit(&e, "reversed_leg");
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(controls_of(&findings[0].location), ["31", "32"]);
+}
+
+#[test]
+fn a_control_repeated_through_a_crossing_point_is_reported_and_can_be_accepted() {
+    let courses = vec![course("A", &["31", "X", "31"])];
+    let e = with_crossing(courses);
+    let findings = audit(&e, "repeated_control");
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(findings[0].location, leg("A", 1));
+    assert_eq!(
+        en(&findings[0]),
+        "course A visits control 31 twice in a row"
+    );
+    assert_eq!(
+        findings[0].location.text(&Lang::english()),
+        "course A, leg 31–31"
+    );
+
+    // Either half of the leg names it, and the acceptance can be removed the same way.
+    let rules = load_rule_set("wkb-2026", &[]).unwrap();
+    for after in [1, 2] {
+        let mut e = e.clone();
+        let accepted = AcceptedFinding {
+            rule: "wkb2026.audit.repeated_control".to_owned(),
+            controls: vec![],
+            course: None,
+            legs: vec![LegRef::at("A".to_owned(), after)],
+            note: "on purpose".to_owned(),
+        };
+        crate::edit::accept_finding(&mut e, &rules, accepted.clone()).unwrap();
+        let report = report(
+            &e,
+            &map(4000, vec![]),
+            vec![rule(
+                "wkb2026.audit.repeated_control",
+                "repeated_control",
+                Severity::Warning,
+            )],
+        );
+        assert_eq!(report.findings, [], "{after}");
+        assert_eq!(report.accepted.len(), 1, "{after}");
+        crate::edit::remove_accepted_finding(&mut e, &accepted.key()).unwrap();
+        assert_eq!(e.accepted_findings, [], "{after}");
+    }
 }

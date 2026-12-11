@@ -15,8 +15,8 @@ Status: Accepted
   audit findings are hints. None is an error, so `check` keeps its exit code.
 - `closeness` compares only controls with the same symbol in column D, at 100.5 m or less on the ground. The column D
   restriction is our own: every pair within 100 m would flood a sprint. The distance rules of the WKB stay.
-- `reversed_leg` looks at legs between controls of individual courses, once per pair of controls. Two legs of one
-  course that run against each other stay with `opposing_legs`. `unused_control` counts courses of every kind.
+- `reversed_leg` takes legs between controls of individual courses, once per pair (in one course: `opposing_legs`).
+  Here and in `repeated_control` a leg skips crossing points. `unused_control` counts all courses.
 - `empty_box` reports a control on a course whose column D is empty, or whose column E is empty while column F holds
   10.1 (crossing) or 10.2 (junction) or column G holds 12.14 (between), the IOF 2024 numbers that the project file
   stores. It names one column per control.

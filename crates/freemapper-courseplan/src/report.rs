@@ -11,6 +11,7 @@ use freemapper_courseplan_model::{ControlCode, ControlKind, Course, CourseKind, 
 
 use crate::course::{
     LegGeometry, control_numbers, course_legs, course_length_m, course_reported_length_m,
+    merge_at_crossing_points,
 };
 use crate::score::sheet::by_code;
 
@@ -140,26 +141,15 @@ fn numbered_codes(event: &Event) -> Vec<&ControlCode> {
 }
 
 /// The legs of the course; `None` for a score course and for a course that cannot be built. Unlike
-/// [`course_legs`], a crossing point does not end a leg: it is a compulsory passage inside the leg
-/// from the start or a control to the next control or the finish.
+/// [`course_legs`], a crossing point does not end a leg ([`merge_at_crossing_points`]).
 fn legs_of(event: &Event, course: &Course) -> Option<Vec<LegGeometry>> {
-    let crossing = crossing_points(event);
-    let mut legs: Vec<LegGeometry> = Vec::new();
-    // Whether the last leg so far stops at a crossing point and so goes on.
-    let mut open = false;
-    for leg in course_legs(event, course).ok()? {
-        let ends_at_crossing = crossing.iter().any(|code| code.0 == leg.to);
-        match legs.last_mut() {
-            Some(last) if open => {
-                last.to = leg.to;
-                last.length_mm += leg.length_mm;
-                last.points.extend(leg.points.into_iter().skip(1));
-            }
-            _ => legs.push(leg),
-        }
-        open = ends_at_crossing;
-    }
-    Some(legs)
+    let legs = course_legs(event, course).ok()?;
+    Some(
+        merge_at_crossing_points(event, legs)
+            .into_iter()
+            .map(|(_, leg)| leg)
+            .collect(),
+    )
 }
 
 /// One row per listed course, in the order of the event.

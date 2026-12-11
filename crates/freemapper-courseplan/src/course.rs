@@ -42,6 +42,35 @@ pub struct LegGeometry {
     pub length_mm: f64,
 }
 
+/// Joins the legs of [`course_legs`] at crossing points: a compulsory passage lies inside the leg
+/// from the start or a control to the next control or the finish. Each leg comes with the position
+/// in the stop list that it leaves (0 is the start, crossing points count).
+#[must_use]
+pub fn merge_at_crossing_points(
+    event: &Event,
+    legs: impl IntoIterator<Item = LegGeometry>,
+) -> Vec<(usize, LegGeometry)> {
+    let mut merged: Vec<(usize, LegGeometry)> = Vec::new();
+    // Whether the last leg so far stops at a crossing point and so goes on.
+    let mut open = false;
+    for (position, leg) in legs.into_iter().enumerate() {
+        let ends_at_crossing = event
+            .controls
+            .iter()
+            .any(|c| c.kind == ControlKind::CrossingPoint && c.code.0 == leg.to);
+        match merged.last_mut() {
+            Some((_, last)) if open => {
+                last.to = leg.to;
+                last.length_mm += leg.length_mm;
+                last.points.extend(leg.points.into_iter().skip(1));
+            }
+            _ => merged.push((position, leg)),
+        }
+        open = ends_at_crossing;
+    }
+    merged
+}
+
 fn kind_name(kind: &CourseKind) -> &'static str {
     match kind {
         CourseKind::Individual { .. } => "individual",

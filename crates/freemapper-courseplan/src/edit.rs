@@ -1666,8 +1666,15 @@ pub fn set_class(
     })
 }
 
-/// Sets `from` and `to` of each leg to the ends the leg has in its course now (ruling R24).
-fn fill_leg_ends(event: &Event, legs: &mut [LegRef]) -> Result<(), EditError> {
+/// Whether the findings of this check name legs from control to control.
+fn merges_legs(check: &str) -> bool {
+    check == "repeated_control"
+}
+
+/// Sets `from` and `to` of each leg to the ends the leg has in its course now (ruling R24). With
+/// `merged`, for a rule that sees legs from control to control, a crossing point does not end a
+/// leg: either part names the whole leg, and its position is the one the leg leaves (ADR 0112).
+fn fill_leg_ends(event: &Event, legs: &mut [LegRef], merged: bool) -> Result<(), EditError> {
     for leg in legs {
         let course = event
             .courses
@@ -1679,19 +1686,40 @@ fn fill_leg_ends(event: &Event, legs: &mut [LegRef]) -> Result<(), EditError> {
                 course: course.name.clone(),
             });
         };
-        let after = leg.after as usize;
+        let mut after = leg.after as usize;
         if after > controls.len() {
             return Err(EditError::BadIndex {
                 course: leg.course.clone(),
                 index: after,
             });
         }
+        // Whether the stop at this position (from 1) is a crossing point inside a merged leg.
+        let passes = |position: usize| {
+            merged
+                && position
+                    .checked_sub(1)
+                    .and_then(|i| controls.get(i))
+                    .is_some_and(|stop| {
+                        event
+                            .controls
+                            .iter()
+                            .any(|c| c.kind == ControlKind::CrossingPoint && c.code == stop.code)
+                    })
+        };
+        while passes(after) {
+            after -= 1;
+        }
+        let mut next = after + 1;
+        while passes(next) {
+            next += 1;
+        }
+        leg.after = after as u32;
         leg.from = match after {
             0 => course.start.clone(),
             n => controls[n - 1].code.0.clone(),
         };
         leg.to = controls
-            .get(after)
+            .get(next - 1)
             .map_or_else(|| course.finish.clone(), |c| c.code.0.clone());
     }
     Ok(())
@@ -1742,7 +1770,7 @@ pub fn accept_finding(
     if places > 1 || mixed_courses {
         return Err(one_place());
     }
-    fill_leg_ends(event, &mut finding.legs)?;
+    fill_leg_ends(event, &mut finding.legs, merges_legs(&set_rule.rule.key))?;
     let key = finding.key();
     if let Some(check) = check_of(&set_rule.rule.key) {
         let place = Place::of_key(&key);
@@ -1802,18 +1830,25 @@ pub fn remove_accepted_finding(
     event: &mut Event,
     key: &FindingKey,
 ) -> Result<Vec<AcceptedFinding>, EditError> {
-    let mut legs = key.legs.clone();
-    let exact = fill_leg_ends(event, &mut legs).ok().map(|()| {
-        AcceptedFinding {
+    // The rule's key is not known without the rule set, so both readings of the position are
+    // tried: the leg between two stops, then the leg from control to control.
+    let exact = [false, true].into_iter().find_map(|merged| {
+        let mut legs = key.legs.clone();
+        fill_leg_ends(event, &mut legs, merged).ok()?;
+        let filled = AcceptedFinding {
             rule: key.rule.clone(),
             controls: key.controls.clone(),
             course: key.course.clone(),
             legs,
             note: String::new(),
         }
-        .key()
+        .key();
+        event
+            .accepted_findings
+            .iter()
+            .any(|a| a.key() == filled)
+            .then_some(filled)
     });
-    let exact = exact.filter(|k| event.accepted_findings.iter().any(|a| &a.key() == k));
     let wanted = key.by_position();
     apply(event, |e| {
         let (removed, kept): (Vec<AcceptedFinding>, Vec<AcceptedFinding>) =

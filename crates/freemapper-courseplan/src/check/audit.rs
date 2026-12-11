@@ -10,7 +10,11 @@ use freemapper_courseplan_model::{
 };
 
 use super::geometry::distance;
-use super::{ArgValue, Args, CheckContext, Finding, Location, RuleRun, Skipped, above, number};
+use super::{
+    ArgValue, Args, CheckContext, CourseContext, Finding, LegEnd, LegSpan, Location, RuleRun,
+    Skipped, above, number,
+};
+use crate::course::merge_at_crossing_points;
 
 /// The IOF 2024 symbols of column F (crossing, junction) that join the features of columns D and E.
 const COMBINATIONS_F: [&str; 2] = ["10.1", "10.2"];
@@ -94,25 +98,55 @@ fn used_codes(event: &Event) -> HashSet<&ControlCode> {
     used
 }
 
+/// The legs of the course from control to control, a crossing point inside a leg, each with the
+/// location span: the first stop position of the leg and the stops at its ends.
+fn control_legs(event: &Event, course: &CourseContext<'_>) -> Vec<LegSpan> {
+    let legs = merge_at_crossing_points(event, course.legs.iter().cloned());
+    let last = legs.len().saturating_sub(1);
+    legs.into_iter()
+        .enumerate()
+        .map(|(i, (position, leg))| LegSpan {
+            after: position as u32,
+            from: if i == 0 {
+                LegEnd::Start(leg.from)
+            } else {
+                LegEnd::Control(leg.from)
+            },
+            to: if i == last {
+                LegEnd::Finish(leg.to)
+            } else {
+                LegEnd::Control(leg.to)
+            },
+        })
+        .collect()
+}
+
+/// The legs between two controls: neither the one from the start nor the one to the finish.
+fn between_controls(legs: &[LegSpan]) -> impl Iterator<Item = (&LegSpan, &str, &str)> {
+    legs.iter().filter_map(|leg| match (&leg.from, &leg.to) {
+        (LegEnd::Control(from), LegEnd::Control(to)) => Some((leg, from.as_str(), to.as_str())),
+        _ => None,
+    })
+}
+
 /// `repeated_control`: an individual course visits one code twice in a row.
 pub(super) fn repeated_control(
-    _ctx: &CheckContext<'_>,
+    ctx: &CheckContext<'_>,
     run: &RuleRun<'_>,
     findings: &mut Vec<Finding>,
     _skipped: &mut Vec<Skipped>,
 ) {
     for course in &run.courses {
-        // The first leg leaves the start and the last one reaches the finish.
-        for i in 1..course.legs.len().saturating_sub(1) {
-            let leg = &course.legs[i];
-            if leg.from == leg.to {
+        let legs = control_legs(ctx.event, course);
+        for (leg, from, to) in between_controls(&legs) {
+            if from == to {
                 findings.push(run.finding(
-                    course.leg_location(i),
+                    Location::Leg {
+                        course: course.course.name.clone(),
+                        leg: leg.clone(),
+                    },
                     "check-audit-repeated-control",
-                    vec![
-                        ("course", text(&course.course.name)),
-                        ("code", text(&leg.from)),
-                    ],
+                    vec![("course", text(&course.course.name)), ("code", text(from))],
                 ));
             }
         }
@@ -151,23 +185,21 @@ pub(super) fn score_repeated_control(
 /// `reversed_leg`: one course runs from a control to another and a second course runs back. Both
 /// directions within one course are for `opposing_legs`.
 pub(super) fn reversed_leg(
-    _ctx: &CheckContext<'_>,
+    ctx: &CheckContext<'_>,
     run: &RuleRun<'_>,
     findings: &mut Vec<Finding>,
     _skipped: &mut Vec<Skipped>,
 ) {
     // The legs between controls with the courses that run them, in file order.
+    let courses: Vec<(&str, Vec<LegSpan>)> = run
+        .courses
+        .iter()
+        .map(|c| (c.course.name.as_str(), control_legs(ctx.event, c)))
+        .collect();
     let mut legs: Vec<(&str, &str, &str)> = Vec::new();
     let mut runners: BTreeMap<(&str, &str), Vec<&str>> = BTreeMap::new();
-    for course in &run.courses {
-        let name = course.course.name.as_str();
-        for leg in course
-            .legs
-            .iter()
-            .take(course.legs.len().saturating_sub(1))
-            .skip(1)
-        {
-            let (from, to) = (leg.from.as_str(), leg.to.as_str());
+    for (name, spans) in &courses {
+        for (_, from, to) in between_controls(spans) {
             if from != to {
                 legs.push((from, to, name));
                 runners.entry((from, to)).or_default().push(name);
