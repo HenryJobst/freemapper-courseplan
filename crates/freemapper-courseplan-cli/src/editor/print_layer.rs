@@ -8,7 +8,8 @@
 
 use freemapper_course::{
     Control, ControlKind as FitKind, Course as FitCourse, CourseFilter,
-    CourseKind as FitCourseKind, CourseSource, FittedEvent, Leg, SourceFormat, Special, Stop,
+    CourseKind as FitCourseKind, CourseSource, FittedEvent, Leg, LegFlagKind, LegFlagPart,
+    SourceFormat, Special, Stop,
 };
 use freemapper_courseplan::course::{CourseError, course_legs};
 use freemapper_courseplan::map::{MapIndex, MapKind};
@@ -16,7 +17,7 @@ use freemapper_courseplan::numbers::GapRange;
 pub(super) use freemapper_courseplan::numbers::course_factor;
 use freemapper_courseplan::omap::MapCoord;
 use freemapper_courseplan_model::{
-    CircleGap, ControlKind, Course, CourseKind, Event, MapPoint, SpecialObject,
+    CircleGap, ControlKind, Course, CourseKind, Event, FlagKind, MapPoint, SpecialObject,
 };
 use freemapper_printrules::scale::course_symbols;
 use freemapper_render::overprint::{CourseSymbolSizes, overprint};
@@ -217,11 +218,25 @@ fn fitted(
     let fit_legs = legs
         .iter()
         .enumerate()
-        .map(|(after, leg)| Leg {
-            bends: coords(&leg.points[1..leg.points.len().saturating_sub(1).max(1)]),
-            gaps: leg_gaps(after),
-            marked_route: leg.taped,
-            flag_part: None,
+        .map(|(after, leg)| {
+            let bends = coords(&leg.points[1..leg.points.len().saturating_sub(1).max(1)]);
+            // The renderer draws no partial flagging; it is handed over with the course it belongs to.
+            let flag_part = leg.flag_part.and_then(|part| {
+                Some(LegFlagPart {
+                    kind: match part.kind {
+                        FlagKind::Beginning => LegFlagKind::Beginning,
+                        FlagKind::End => LegFlagKind::End,
+                        FlagKind::Middle => LegFlagKind::IssuePointMiddle,
+                    },
+                    at: *bends.get(usize::from(part.bend))?,
+                })
+            });
+            Leg {
+                bends,
+                gaps: leg_gaps(after),
+                marked_route: leg.taped,
+                flag_part,
+            }
         })
         .collect();
     let fit_course = FitCourse {
@@ -238,7 +253,7 @@ fn fitted(
         secondary_title: None,
         load: None,
         hide_from_reports: false,
-        first_control_number: 1,
+        first_control_number: course.first_control_number,
     };
     FittedEvent {
         controls,
@@ -927,6 +942,33 @@ mod tests {
             let out = all_mismatches(rich, kind, scale);
             assert!(out.is_empty(), "{kind:?} 1:{scale}\n{}", out.join("\n"));
         }
+    }
+
+    /// The renderer counts the numbers itself from the first control number, so it has to be told. A partial
+    /// flagging is handed over too; the renderer draws nothing for it.
+    #[test]
+    fn print_layer_numbers_match_the_renderer_overprint_with_a_first_number_of_5() {
+        let change = |event: &mut Event| {
+            rich(event);
+            event.courses[0].first_control_number = 5;
+            event.courses[0].start_flag_part = Some(freemapper_courseplan_model::FlagPart {
+                kind: freemapper_courseplan_model::FlagKind::End,
+                bend: 0,
+            });
+        };
+        for (kind, scale) in CASES {
+            let out = all_mismatches(change, kind, scale);
+            assert!(out.is_empty(), "{kind:?} 1:{scale}\n{}", out.join("\n"));
+        }
+        let s = setup(change);
+        let course = &s.event.courses[0];
+        let fit = fitted(&s.event, course, &course_legs(&s.event, course).unwrap());
+        assert_eq!(fit.courses[0].first_control_number, 5);
+        let part = fit.courses[0].legs[0]
+            .flag_part
+            .expect("the part is handed on");
+        assert_eq!(part.kind, freemapper_course::LegFlagKind::End);
+        assert_eq!(part.at, fit.courses[0].legs[0].bends[0]);
     }
 
     /// The test would pass trivially if the rich event lost its marked leg or its crossing point.

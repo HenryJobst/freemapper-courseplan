@@ -356,7 +356,7 @@ fn course_json(event: &Event, course: &Course, map_scale: u32, lang: &Lang) -> A
 }
 
 /// The course data every course shows, set or not.
-fn course_data_json(course: &Course) -> Value {
+pub(crate) fn course_data_json(course: &Course) -> Value {
     json!({
         "secondary_title": course.secondary_title,
         "length_override_m": course.length_override_m,

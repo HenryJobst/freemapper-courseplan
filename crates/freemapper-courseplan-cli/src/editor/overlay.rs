@@ -11,7 +11,7 @@ use freemapper_courseplan::gaps::{cut_polyline, kept_arcs};
 use freemapper_courseplan::map::{MapIndex, MapKind};
 use freemapper_courseplan::numbers::{GapRange, auto_place, number_box_mm, number_centre};
 use freemapper_courseplan_model::{
-    CircleGap, ControlKind, Course, CourseKind, Event, LegGap, MapPoint, NumberPlacement,
+    CircleGap, ControlKind, Course, CourseKind, Event, FlagKind, LegGap, MapPoint, NumberPlacement,
     ScoreControl, ScoreLink, SpecialObject,
 };
 use serde::Serialize;
@@ -104,6 +104,10 @@ pub(crate) struct OverlayLeg {
     /// The leg's bends in running order, as `{x, y}` like the `bends` argument of `set_leg`.
     pub bends: Vec<OverlayBend>,
     pub taped: bool,
+    /// The partial flagging of the leg, or none; `taped` stands for the whole leg.
+    pub flag: Option<FlagKind>,
+    /// The bend of the partial flagging, an index into `bends` from 0.
+    pub flag_bend: Option<u16>,
     /// Length of this leg alone on the ground, in metres (the course length is the sum over its legs).
     pub length_m: f64,
     /// The gaps of the leg, `[from, to]` map mm along it from the centre of its first control; left out when none.
@@ -357,6 +361,8 @@ pub(crate) fn overlay(
                 })
                 .collect(),
             taped: leg.taped,
+            flag: leg.flag_part.map(|p| p.kind),
+            flag_bend: leg.flag_part.map(|p| p.bend),
             length_m: r3(leg.length_mm * f64::from(map_scale) / 1000.0),
         })
         .collect();

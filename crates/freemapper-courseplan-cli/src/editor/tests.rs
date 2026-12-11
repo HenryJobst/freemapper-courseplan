@@ -1047,6 +1047,35 @@ mod overlay {
     }
 
     #[test]
+    fn overlay_leg_carries_the_flag_part() {
+        use freemapper_courseplan_model::{FlagKind, FlagPart};
+        let mut e = event();
+        e.courses[0].start_bends = vec![MapPoint { x: 10.0, y: -20.0 }];
+        e.courses[0].start_flag_part = Some(FlagPart {
+            kind: FlagKind::End,
+            bend: 0,
+        });
+        let o = serde_json::to_value(run(&e, Some("A"), 4000)).unwrap();
+        assert_eq!(o["legs"][0]["flag"], "end");
+        assert_eq!(o["legs"][0]["flag_bend"], 0);
+        assert_eq!(o["legs"][0]["taped"], false);
+        assert!(o["legs"][1]["flag"].is_null() && o["legs"][1]["flag_bend"].is_null());
+    }
+
+    #[test]
+    fn overlay_numbers_count_from_the_first_control_number() {
+        let mut e = event();
+        e.courses[0].first_control_number = 5;
+        let texts: Vec<String> = run(&e, Some("A"), 4000)
+            .numbers
+            .into_iter()
+            .map(|n| n.text)
+            .collect();
+        assert_eq!(texts.first().map(String::as_str), Some("5"), "{texts:?}");
+        assert_eq!(texts.get(1).map(String::as_str), Some("6"), "{texts:?}");
+    }
+
+    #[test]
     fn the_json_has_the_keys_and_point_arrays_the_page_reads() {
         let o = serde_json::to_value(run(&event(), Some("A"), 4000)).unwrap();
         let mut keys: Vec<&str> = o.as_object().unwrap().keys().map(String::as_str).collect();
@@ -2006,6 +2035,104 @@ mod ops {
         assert_eq!(std::fs::read(&path).unwrap(), before);
         let overlay = get(&app, "/tok/api/overlay?course=A").await.1;
         assert!(overlay["controls"][0].get("gaps").is_none());
+    }
+
+    #[tokio::test]
+    async fn api_course_reports_override_and_measured_length() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = numbered_project(dir.path());
+        let app = router_for(&path);
+        let first = state(&app).await;
+        let measured = first["courses"][0]["length_m"].as_f64().unwrap();
+        assert_eq!(first["courses"][0]["measured_length_m"], json!(measured));
+        assert!(first["courses"][0]["length_override_m"].is_null());
+        assert_eq!(first["courses"][0]["first_control_number"], 1);
+        assert_eq!(first["courses"][0]["hide_from_reports"], false);
+        let (status, done) = op(
+            &app,
+            "set_course_details",
+            first["revision"].as_str().unwrap(),
+            json!({"name": "A", "length_override_m": 4100.0, "load": 40, "secondary_title": "Long"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{done}");
+        let course = state(&app).await["courses"][0].clone();
+        assert_eq!(course["length_m"], json!(4100.0));
+        assert_eq!(course["measured_length_m"], json!(measured));
+        assert_eq!(course["length_override_m"], json!(4100.0));
+        assert_eq!(course["load"], 40);
+        assert_eq!(course["secondary_title"], "Long");
+    }
+
+    #[tokio::test]
+    async fn set_course_details_through_the_op_endpoint_is_one_undo_step() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = numbered_project(dir.path());
+        let app = router_for(&path);
+        let first = state(&app).await;
+        let before = std::fs::read(&path).unwrap();
+        let (status, done) = op(
+            &app,
+            "set_course_details",
+            first["revision"].as_str().unwrap(),
+            json!({"name": "A", "first_control_number": 5, "hide_from_reports": true}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{done}");
+        let overlay = get(&app, "/tok/api/overlay?course=A").await.1;
+        assert_eq!(overlay["numbers"][0]["text"], "5");
+        let (status, undone) = history(&app, "undo", done["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK, "{undone}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    #[tokio::test]
+    async fn set_leg_part_through_the_op_endpoint_is_one_undo_step() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = numbered_project(dir.path());
+        let app = router_for(&path);
+        let first = state(&app).await;
+        let before = std::fs::read(&path).unwrap();
+        let (status, done) = op(
+            &app,
+            "set_leg",
+            first["revision"].as_str().unwrap(),
+            json!({"name": "A", "after": 1, "bends": [{"x": 90.0, "y": 60.0}],
+                   "flag": "beginning", "flag_bend": 1}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{done}");
+        let overlay = get(&app, "/tok/api/overlay?course=A").await.1;
+        assert_eq!(overlay["legs"][1]["flag"], "beginning");
+        assert_eq!(overlay["legs"][1]["flag_bend"], 0);
+        let (status, undone) = history(&app, "undo", done["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK, "{undone}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    /// A refused edit answers 422 like every refused edit (400 is a malformed body), with the sentence the
+    /// library gives, and the file stays as it was.
+    #[tokio::test]
+    async fn refused_first_number_answers_422_with_localised_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = numbered_project(dir.path());
+        let app = router_for(&path);
+        let first = state(&app).await;
+        let bytes = std::fs::read(&path).unwrap();
+        let (status, body) = op(
+            &app,
+            "set_course_details",
+            first["revision"].as_str().unwrap(),
+            json!({"name": "A", "first_control_number": 0}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        let error = body["error"].as_str().unwrap();
+        assert!(
+            error.contains("first control number") && error.contains('A'),
+            "{error}"
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
     }
 
     #[tokio::test]
