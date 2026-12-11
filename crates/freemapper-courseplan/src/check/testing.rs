@@ -183,6 +183,11 @@ pub(crate) fn course(name: &str, codes: &[&str]) -> Course {
         kind: CourseKind::Individual {
             controls: codes.iter().map(|c| course_control(c)).collect(),
         },
+        secondary_title: None,
+        length_override_m: None,
+        load: None,
+        hide_from_reports: false,
+        first_control_number: 1,
     }
 }
 

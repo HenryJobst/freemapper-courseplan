@@ -618,6 +618,11 @@ impl Builder {
             planned_print_scale: pc.print_scale_hint,
             ppen_id: pc.id,
             kind: CourseKind::Individual { controls: ccs },
+            secondary_title: None,
+            length_override_m: None,
+            load: None,
+            hide_from_reports: false,
+            first_control_number: 1,
         });
         Some(name)
     }

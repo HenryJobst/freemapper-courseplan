@@ -266,6 +266,11 @@ fn team_course_is_reported_not_written() {
             mandatory: vec![cc("31"), cc("32")],
             free: vec![ControlCode("33".to_owned())],
         },
+        secondary_title: None,
+        length_override_m: None,
+        load: None,
+        hide_from_reports: false,
+        first_control_number: 1,
     });
     let (project, ppen, _, report) = ready(s.run(&ours, &s.base, &[]));
     assert!(report.notes.iter().any(|n| matches!(

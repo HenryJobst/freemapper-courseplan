@@ -3,7 +3,10 @@
 //! Consistency checks on names, ids and geometry (final review of M2a, items 2, 3 and 13).
 
 use freemapper_courseplan_model::{
-    ControlCode, Event, MAX_CODE_CHARS, MAX_NAME_CHARS, ModelError, ScoreSettings, validate,
+    ControlCode, Course, CourseDataError, Event, LOAD_MAX, MAX_CODE_CHARS, MAX_NAME_CHARS,
+    ModelError, SECONDARY_TITLE_MAX_CHARS, SECONDARY_TITLE_MAX_LINES, ScoreSettings,
+    check_first_control_number, check_length_override, check_load, normalise_secondary_title,
+    validate,
 };
 
 /// A consistent event with start S1, finish F1, controls 31 and 32, course A and class H21, plus
@@ -685,4 +688,137 @@ fn a_line_with_too_many_points_is_refused() {
             limit: freemapper_courseplan_model::MAX_SPECIAL_POINTS
         }]
     );
+}
+
+/// The base event after `change` made course A hold some course data, as its errors.
+fn course_data_errors(change: impl FnOnce(&mut Course)) -> Vec<ModelError> {
+    let mut e = event("");
+    change(&mut e.courses[0]);
+    validate(&e)
+}
+
+fn bad_data(reason: CourseDataError) -> Vec<ModelError> {
+    vec![ModelError::BadCourseData {
+        course: "A".into(),
+        reason: reason.to_string(),
+    }]
+}
+
+#[test]
+fn first_number_zero_is_refused() {
+    assert_eq!(
+        check_first_control_number(0),
+        Err(CourseDataError::FirstNumberOutOfRange)
+    );
+    assert_eq!(
+        course_data_errors(|c| c.first_control_number = 0),
+        bad_data(CourseDataError::FirstNumberOutOfRange)
+    );
+}
+
+#[test]
+fn first_number_9999_is_valid_and_10000_is_refused() {
+    assert_eq!(check_first_control_number(9999), Ok(9999));
+    assert_eq!(course_data_errors(|c| c.first_control_number = 9999), []);
+    assert_eq!(
+        course_data_errors(|c| c.first_control_number = 10_000),
+        bad_data(CourseDataError::FirstNumberOutOfRange)
+    );
+}
+
+#[test]
+fn load_zero_is_valid_and_over_limit_is_refused() {
+    assert_eq!(check_load(0), Ok(0));
+    assert_eq!(check_load(LOAD_MAX), Ok(LOAD_MAX));
+    assert_eq!(course_data_errors(|c| c.load = Some(0)), []);
+    assert_eq!(
+        course_data_errors(|c| c.load = Some(LOAD_MAX + 1)),
+        bad_data(CourseDataError::LoadTooLarge { max: 100_000 })
+    );
+}
+
+#[test]
+fn length_override_zero_nan_infinite_and_over_limit_are_refused() {
+    for m in [0.0, 0.99, f64::NAN, f64::INFINITY, -5.0, 200_000.5] {
+        assert_eq!(
+            check_length_override(m),
+            Err(CourseDataError::LengthOutOfRange),
+            "{m}"
+        );
+        assert_eq!(
+            course_data_errors(|c| c.length_override_m = Some(m)),
+            bad_data(CourseDataError::LengthOutOfRange),
+            "{m}"
+        );
+    }
+    for m in [1.0, 200_000.0] {
+        assert_eq!(course_data_errors(|c| c.length_override_m = Some(m)), []);
+    }
+}
+
+#[test]
+fn length_override_rounds_to_a_tenth() {
+    assert_eq!(check_length_override(4100.04), Ok(4100.0));
+    assert_eq!(check_length_override(4100.06), Ok(4100.1));
+}
+
+#[test]
+fn secondary_title_trims_and_blank_is_none() {
+    assert_eq!(
+        normalise_secondary_title("  Elite | Final "),
+        Ok(Some("Elite | Final".to_owned()))
+    );
+    assert_eq!(normalise_secondary_title(""), Ok(None));
+    assert_eq!(normalise_secondary_title("   "), Ok(None));
+}
+
+#[test]
+fn secondary_title_over_200_characters_is_refused() {
+    let fits = "ä".repeat(SECONDARY_TITLE_MAX_CHARS);
+    assert_eq!(normalise_secondary_title(&fits), Ok(Some(fits.clone())));
+    let long = "a".repeat(SECONDARY_TITLE_MAX_CHARS + 1);
+    let error = CourseDataError::TitleTooLong { max: 200 };
+    assert_eq!(normalise_secondary_title(&long), Err(error.clone()));
+    assert_eq!(
+        course_data_errors(|c| c.secondary_title = Some(long)),
+        bad_data(error)
+    );
+}
+
+#[test]
+fn secondary_title_with_tab_is_refused() {
+    for text in ["a\tb", "a\nb"] {
+        assert_eq!(
+            normalise_secondary_title(text),
+            Err(CourseDataError::TitleControlCharacter)
+        );
+    }
+    assert_eq!(
+        course_data_errors(|c| c.secondary_title = Some("a\tb".into())),
+        bad_data(CourseDataError::TitleControlCharacter)
+    );
+}
+
+#[test]
+fn secondary_title_with_five_lines_is_refused() {
+    assert_eq!(SECONDARY_TITLE_MAX_LINES, 4);
+    assert!(normalise_secondary_title("a|b|c|d").is_ok());
+    let error = CourseDataError::TitleTooManyLines { max: 4 };
+    assert_eq!(normalise_secondary_title("a|b|c|d|e"), Err(error.clone()));
+    assert_eq!(
+        course_data_errors(|c| c.secondary_title = Some("a|b|c|d|e".into())),
+        bad_data(error)
+    );
+}
+
+#[test]
+fn refused_course_data_names_the_course() {
+    let errors = course_data_errors(|c| {
+        c.load = Some(LOAD_MAX + 1);
+        c.first_control_number = 0;
+    });
+    assert_eq!(errors.len(), 2, "{errors:?}");
+    for error in errors {
+        assert!(error.to_string().starts_with("course A "), "{error}");
+    }
 }

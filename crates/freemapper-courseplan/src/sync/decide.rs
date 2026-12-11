@@ -547,6 +547,11 @@ mod tests {
             planned_print_scale: None,
             ppen_id: None,
             kind: CourseKind::Individual { controls: vec![] },
+            secondary_title: None,
+            length_override_m: None,
+            load: None,
+            hide_from_reports: false,
+            first_control_number: 1,
         };
         let import = PpenImport {
             controls: vec![],

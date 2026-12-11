@@ -175,6 +175,11 @@ pub fn add_score_course(
                 controls: vec![],
                 links: vec![],
             },
+            secondary_title: None,
+            length_override_m: None,
+            load: None,
+            hide_from_reports: false,
+            first_control_number: 1,
         });
         let course = e.courses.last().expect("just added");
         Ok(limits_of(&course.kind, &e.score_settings()).expect("a score course"))

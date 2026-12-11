@@ -7,8 +7,9 @@ use std::collections::{HashMap, HashSet};
 
 use crate::{
     ControlCode, Course, CourseKind, Event, FORMAT_VERSION, GapError, ModelError, RelayPart,
-    ScoreControl, ScoreLink, ScoreSettings, SpecialObject, check_special_text,
-    normalise_circle_gaps, normalise_leg_gaps,
+    ScoreControl, ScoreLink, ScoreSettings, SpecialObject, check_first_control_number,
+    check_length_override, check_load, check_special_text, normalise_circle_gaps,
+    normalise_leg_gaps, normalise_secondary_title,
 };
 
 /// Longest control code or special object id, in characters (the limit of freemapper-course).
@@ -177,6 +178,7 @@ pub fn validate(event: &Event) -> Vec<ModelError> {
         }
 
         check_course_gaps(&mut errors, course);
+        check_course_data(&mut errors, course);
 
         let mut used: Vec<&ControlCode> = Vec::new();
         match &course.kind {
@@ -262,6 +264,25 @@ fn check_course_gaps(errors: &mut Vec<ModelError>, course: &Course) {
                 bad(&control.code.0, reason);
             }
         }
+    }
+}
+
+/// The course data has to be within its limits; a title does not have to be trimmed.
+fn check_course_data(errors: &mut Vec<ModelError>, course: &Course) {
+    let title = course
+        .secondary_title
+        .as_deref()
+        .and_then(|t| normalise_secondary_title(t).err());
+    let length = course
+        .length_override_m
+        .and_then(|m| check_length_override(m).err());
+    let load = course.load.and_then(|n| check_load(n).err());
+    let first = check_first_control_number(course.first_control_number).err();
+    for reason in [title, length, load, first].into_iter().flatten() {
+        errors.push(ModelError::BadCourseData {
+            course: course.name.clone(),
+            reason: reason.to_string(),
+        });
     }
 }
 

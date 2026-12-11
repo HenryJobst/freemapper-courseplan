@@ -1663,3 +1663,92 @@ fn unknown_key_next_to_text_is_still_refused() {
     );
     assert_eq!(load_errors(&file), vec![unknown_key("specials[2]", "font")]);
 }
+
+#[test]
+fn course_data_round_trips_through_toml() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = write_event(dir.path(), &event_text("", "", ""));
+    let mut project = ProjectFile::load(&file).unwrap();
+    let course = &mut project.event.courses[0];
+    course.secondary_title = Some("Final | Elite".into());
+    course.length_override_m = Some(4100.5);
+    course.load = Some(80);
+    course.hide_from_reports = true;
+    course.first_control_number = 5;
+    project.save().unwrap();
+    let saved = std::fs::read_to_string(&file).unwrap();
+    for line in [
+        "secondary_title = \"Final | Elite\"",
+        "length_override_m = 4100.5",
+        "load = 80",
+        "hide_from_reports = true",
+        "first_control_number = 5",
+    ] {
+        assert!(saved.contains(line), "no {line} in {saved}");
+    }
+    let mut again = ProjectFile::load(&file).unwrap();
+    assert_eq!(again.event, project.event);
+    // Back to the defaults, the keys go.
+    let course = &mut again.event.courses[0];
+    course.secondary_title = None;
+    course.length_override_m = None;
+    course.load = None;
+    course.hide_from_reports = false;
+    course.first_control_number = 1;
+    again.save().unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        event_text("", "", "")
+    );
+}
+
+#[test]
+fn course_without_course_data_saves_without_the_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = write_event(dir.path(), &event_text("", "", ""));
+    let mut project = ProjectFile::load(&file).unwrap();
+    assert_eq!(project.event.courses[0].first_control_number, 1);
+    project.event.courses[0].climb_m = Some(10);
+    project.save().unwrap();
+    let saved = std::fs::read_to_string(&file).unwrap();
+    for key in [
+        "secondary_title",
+        "length_override_m",
+        "load",
+        "hide_from_reports",
+        "first_control_number",
+    ] {
+        assert!(!saved.contains(key), "{key} in {saved}");
+    }
+    // Written out, the defaults are known keys and stay.
+    let text = event_text(
+        "",
+        "",
+        "hide_from_reports = false\nfirst_control_number = 1\n",
+    );
+    let file = write_event(dir.path(), &text);
+    ProjectFile::load(&file).unwrap().save().unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+}
+
+#[test]
+fn unknown_course_key_is_still_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = event_text("", "", "load = 3\nlength_m = 4100.0\n");
+    let file = write_event(dir.path(), &text);
+    assert_eq!(
+        load_errors(&file),
+        vec![unknown_key("courses[0]", "length_m")]
+    );
+}
+
+#[test]
+fn first_control_number_zero_in_a_file_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = event_text("", "", "first_control_number = 0\n");
+    let file = write_event(dir.path(), &text);
+    assert!(matches!(
+        &load_errors(&file)[..],
+        [ModelError::BadCourseData { course, .. }] if course == "A"
+    ));
+}

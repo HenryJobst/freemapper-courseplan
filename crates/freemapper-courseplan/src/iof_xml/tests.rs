@@ -51,6 +51,11 @@ fn course(name: &str, kind: CourseKind) -> Course {
         climb_m: None,
         planned_print_scale: None,
         kind,
+        secondary_title: None,
+        length_override_m: None,
+        load: None,
+        hide_from_reports: false,
+        first_control_number: 1,
     }
 }
 

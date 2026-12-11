@@ -1999,6 +1999,11 @@ impl CoursePlanServer {
                 climb_m: req.climb_m,
                 planned_print_scale: req.print_scale,
                 kind: CourseKind::Individual { controls },
+                secondary_title: None,
+                length_override_m: None,
+                load: None,
+                hide_from_reports: false,
+                first_control_number: 1,
             };
             edit::add_course(&mut file.event, course).map_err(|e| self.refused(e))?;
             Ok(json!({ "name": req.name.0 }))

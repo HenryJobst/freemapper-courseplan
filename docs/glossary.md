@@ -53,6 +53,13 @@ SportSoftware (Auswertung), **ISSprOM**, **ISOM**, **IOF-XML 3.0**, **OOM** wie 
 | Sonderobjekt | special object | Bahnobjekt außer Posten: Start, Ziel, Pflichtstrecke, Sperrgebiet, verbotene Route, Gefahrenbereich, Erste-Hilfe-Stelle, Verpflegungsstelle, Grenzlinie, Linie, Weißfläche, Text. | `SpecialObject` |
 | Querungsstelle | crossing point | Pflichtübergang, etwa über eine Straße oder durch einen Zaun. Ein Posten, den die Bahn in ihrer Folge führt, der aber keine Nummer bekommt. | `ControlKind::CrossingPoint` |
 | abgeflaggte Strecke | taped leg | Strecke, die als Pflichtstrecke abgeflaggt ist; am Bahnposten oder, ab dem Start, an der Bahn. | `taped`, `start_taped` |
+| Zweittitel | secondary title | Zeile unter dem Veranstaltungstitel auf dem Blatt einer Bahn; `|` trennt Zeilen. 1 bis 200 Zeichen, höchstens 4 Zeilen. | `secondary_title` |
+| Längenangabe (überschriebene Länge) | length override | Angegebene Länge einer Bahn in Metern, die in Listen, `info` und IOF-XML an die Stelle der gemessenen Bahnlänge tritt. `check` rechnet mit der gemessenen. | `length_override_m` |
+| Teilnehmerzahl (Last) | load | Erwartete Zahl der Läufer auf einer Bahn, 0 bis 100000. | `load` |
+| Auswertung ausblenden | hide from reports | Kennzeichen einer Bahn, die Berichte auslassen. Prüfung, Export und Druck ändert es nicht. | `hide_from_reports` |
+| erste Postennummer | first control number | Postennummer, mit der eine Bahn zu zählen beginnt, 1 bis 9999 (Standard 1). | `first_control_number` |
+| Abflaggung | flagging | Welcher Teil einer Strecke abgeflaggt ist: keiner, die ganze Strecke oder ein Teil. | `Flagging` |
+| Teilabflaggung | partial flagging | Abflaggung eines Teils einer Strecke bis oder ab einem Knickpunkt: am Anfang (begin), am Ende (end) oder in der Mitte (middle). Schließt die abgeflaggte Strecke (`taped`) aus. | `FlagPart`, `FlagKind` |
 | Streckengeometrie | leg geometry | Linienzug einer Strecke vom einen Bahnpunkt zum nächsten (Start, Posten, Querungsstelle, Ziel) über die Knickpunkte, mit Länge in Kartenmillimetern und Kennzeichen abgeflaggte Strecke. | `LegGeometry` |
 | Kreislücke | circle gap | Winkelbereich einer Postenkreislinie, der nicht gezeichnet wird, in Grad auf der Karte (y nach unten, von Osten über Süden, im Uhrzeigersinn auf dem Papier), je Bahnposten oder Ziel. Normalform: Anfang in 0 bis 360, Ende bis Anfang + 360, ganzer Kreis als 0 bis 360. Purple Pen teilt sie je Posten und Maßstab (ADR 0108). | `CircleGap`, `circle_gaps` |
 | Streckenlücke | leg gap | Bereich einer Strecke, der nicht gezeichnet wird, als Abstand von bis in Kartenmillimetern entlang der Strecke durch die Knickpunkte, gemessen vom Mittelpunkt des ersten Postens. Gehört zum geordneten Postenpaar (ADR 0108). | `LegGap`, `leg_gaps` |

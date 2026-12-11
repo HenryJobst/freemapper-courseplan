@@ -552,6 +552,11 @@ mod overlay {
                 kind: CourseKind::Individual {
                     controls: vec![stop("31", None), stop("32", None)],
                 },
+                secondary_title: None,
+                length_override_m: None,
+                load: None,
+                hide_from_reports: false,
+                first_control_number: 1,
             }],
             accepted_findings: vec![],
             sync: None,
@@ -1292,6 +1297,11 @@ mod state {
                         taped: false,
                     }],
                 },
+                secondary_title: None,
+                length_override_m: None,
+                load: None,
+                hide_from_reports: false,
+                first_control_number: 1,
             }];
         })
     }
@@ -1567,6 +1577,11 @@ mod state {
                     mandatory: vec![],
                     free: vec![],
                 },
+                secondary_title: None,
+                length_override_m: None,
+                load: None,
+                hide_from_reports: false,
+                first_control_number: 1,
             }];
         });
         let (status, _, body) = raw(

@@ -120,6 +120,59 @@ fn gap_reason(lang: &Lang, reason: &GapError) -> String {
     }
 }
 
+/// The reason a value of the course data is refused. The model hands over the English sentence of
+/// `CourseDataError`; a sentence that is none of the six stays as it is.
+fn course_data_reason(lang: &Lang, reason: &str) -> String {
+    use freemapper_courseplan_model::{
+        CourseDataError, LOAD_MAX, SECONDARY_TITLE_MAX_CHARS, SECONDARY_TITLE_MAX_LINES,
+    };
+    let known = [
+        (
+            CourseDataError::TitleTooLong {
+                max: SECONDARY_TITLE_MAX_CHARS,
+            },
+            "error-course-data-title-too-long",
+            SECONDARY_TITLE_MAX_CHARS,
+        ),
+        (
+            CourseDataError::TitleControlCharacter,
+            "error-course-data-title-control-character",
+            0,
+        ),
+        (
+            CourseDataError::TitleTooManyLines {
+                max: SECONDARY_TITLE_MAX_LINES,
+            },
+            "error-course-data-title-too-many-lines",
+            SECONDARY_TITLE_MAX_LINES,
+        ),
+        (
+            CourseDataError::LengthOutOfRange,
+            "error-course-data-length-out-of-range",
+            0,
+        ),
+        (
+            CourseDataError::LoadTooLarge {
+                max: LOAD_MAX as usize,
+            },
+            "error-course-data-load-too-large",
+            LOAD_MAX as usize,
+        ),
+        (
+            CourseDataError::FirstNumberOutOfRange,
+            "error-course-data-first-number-out-of-range",
+            0,
+        ),
+    ];
+    known
+        .into_iter()
+        .find(|(e, _, _)| e.to_string() == reason)
+        .map_or_else(
+            || reason.to_owned(),
+            |(_, id, max)| text(lang, id, &[("max", v(max))]),
+        )
+}
+
 /// The reason a text special object is refused, as the catalog words it. The model hands over the English
 /// sentence of `SpecialTextError`; a sentence that is none of the four stays as it is.
 fn special_text_reason(lang: &Lang, reason: &str) -> String {
@@ -324,6 +377,14 @@ impl Localize for ModelError {
                     ("course", v(course)),
                     ("site", v(site)),
                     ("reason", v(gap_reason(lang, reason))),
+                ],
+            ),
+            ModelError::BadCourseData { course, reason } => text(
+                lang,
+                "error-model-bad-course-data",
+                &[
+                    ("course", v(course)),
+                    ("reason", v(course_data_reason(lang, reason))),
                 ],
             ),
             ModelError::UnsupportedFormat(format) => text(

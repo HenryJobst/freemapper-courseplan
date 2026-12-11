@@ -1372,6 +1372,11 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
                 climb_m,
                 planned_print_scale,
                 kind: CourseKind::Individual { controls },
+                secondary_title: None,
+                length_override_m: None,
+                load: None,
+                hide_from_reports: false,
+                first_control_number: 1,
             };
             edit::add_course(&mut file.event, course).map_err(|e| refused(lang, e))?;
             save(lang, &mut file)?;
