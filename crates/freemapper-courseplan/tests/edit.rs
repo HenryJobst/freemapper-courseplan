@@ -7,8 +7,9 @@ use freemapper_courseplan::edit::*;
 use freemapper_courseplan::transform::TransformError;
 use freemapper_courseplan_model::{
     AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
-    Course, CourseControl, CourseKind, Event, EventMeta, FORMAT_VERSION, GapError, LegGap, LegRef,
-    MapPoint, ModelError, NumberPlacement, ScoreControl, Sources, SpecialObject,
+    Course, CourseControl, CourseDataError, CourseKind, Event, EventMeta, FORMAT_VERSION, FlagKind,
+    FlagPart, Flagging, GapError, LegGap, LegRef, MapPoint, ModelError, NumberPlacement,
+    ScoreControl, Sources, SpecialObject,
 };
 
 fn code(s: &str) -> ControlCode {
@@ -471,7 +472,7 @@ fn set_leg_and_course_number() {
         "A",
         LegStart::Start,
         vec![pt(3.0, 3.0)],
-        true,
+        Flagging::All,
     )
     .unwrap();
     assert_eq!(e.courses[0].start_bends, vec![pt(3.0, 3.0)]);
@@ -483,7 +484,7 @@ fn set_leg_and_course_number() {
         "A",
         LegStart::After(1),
         vec![pt(4.0, 4.0)],
-        false,
+        Flagging::None,
     )
     .unwrap();
     let CourseKind::Individual { controls } = &e.courses[0].kind else {
@@ -515,7 +516,7 @@ fn failed_operation_leaves_event_unchanged() {
         "A",
         LegStart::After(5),
         vec![pt(1.0, 1.0)],
-        true,
+        Flagging::All,
     )
     .unwrap_err();
     assert_eq!(
@@ -531,10 +532,28 @@ fn failed_operation_leaves_event_unchanged() {
 #[test]
 fn set_course_details_changes_only_given_values() {
     let mut e = event();
-    set_course_details(&mut e, "A", None, Some(Some(40)), Some(Some(4000))).unwrap();
+    set_course_details(
+        &mut e,
+        "A",
+        CourseDetails {
+            climb_m: Some(Some(40)),
+            planned_print_scale: Some(Some(4000)),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(e.courses[0].climb_m, Some(40));
     assert_eq!(e.courses[0].classes, ["H21"]);
-    set_course_details(&mut e, "A", Some(vec![]), Some(None), None).unwrap();
+    set_course_details(
+        &mut e,
+        "A",
+        CourseDetails {
+            classes: Some(vec![]),
+            climb_m: Some(None),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(e.courses[0].climb_m, None);
     assert_eq!(e.courses[0].planned_print_scale, Some(4000));
     assert!(e.courses[0].classes.is_empty());
@@ -582,7 +601,14 @@ fn team_course_edit_is_not_supported() {
         Err(not_supported.clone())
     );
     assert_eq!(
-        set_leg(&mut e, extent(), "T", LegStart::Start, vec![], false),
+        set_leg(
+            &mut e,
+            extent(),
+            "T",
+            LegStart::Start,
+            vec![],
+            Flagging::None
+        ),
         Err(not_supported.clone())
     );
     assert_eq!(
@@ -590,7 +616,7 @@ fn team_course_edit_is_not_supported() {
         Err(not_supported.clone())
     );
     assert_eq!(
-        set_course_details(&mut e, "T", None, None, None),
+        set_course_details(&mut e, "T", CourseDetails::default()),
         Err(not_supported)
     );
     assert!(matches!(
@@ -831,8 +857,24 @@ fn removal_clears_the_previous_leg_and_the_length_is_the_straight_sum() {
     let mut e = bent_course();
     let removed = remove_control(&mut e, &code("31")).unwrap();
     assert_eq!(removed.cleared, [leg("A", 0)]);
-    set_leg(&mut e, extent(), "A", LegStart::After(0), vec![], false).unwrap();
-    set_leg(&mut e, extent(), "A", LegStart::After(1), vec![], false).unwrap();
+    set_leg(
+        &mut e,
+        extent(),
+        "A",
+        LegStart::After(0),
+        vec![],
+        Flagging::None,
+    )
+    .unwrap();
+    set_leg(
+        &mut e,
+        extent(),
+        "A",
+        LegStart::After(1),
+        vec![],
+        Flagging::None,
+    )
+    .unwrap();
     let metres = freemapper_courseplan::course::course_length_m(&e, &e.courses[0], 1000).unwrap();
     assert!((metres - 40.0).abs() < 1e-9, "{metres}");
 }
@@ -1513,12 +1555,20 @@ fn set_leg_checks_the_extent_and_caps_the_bends() {
         "A",
         LegStart::Start,
         vec![pt(1e9, 0.0)],
-        false,
+        Flagging::None,
     )
     .unwrap_err();
     assert!(matches!(err, EditError::OutsideMap { .. }));
     let many = vec![pt(1.0, 1.0); MAX_BENDS + 1];
-    let err = set_leg(&mut e, extent(), "A", LegStart::After(0), many, false).unwrap_err();
+    let err = set_leg(
+        &mut e,
+        extent(),
+        "A",
+        LegStart::After(0),
+        many,
+        Flagging::None,
+    )
+    .unwrap_err();
     assert!(matches!(
         err,
         EditError::TooManyBends {
@@ -1528,7 +1578,15 @@ fn set_leg_checks_the_extent_and_caps_the_bends() {
     ));
     assert_eq!(e, before);
     let fine = vec![pt(1.0, 1.0); MAX_BENDS];
-    set_leg(&mut e, extent(), "A", LegStart::After(0), fine, false).unwrap();
+    set_leg(
+        &mut e,
+        extent(),
+        "A",
+        LegStart::After(0),
+        fine,
+        Flagging::None,
+    )
+    .unwrap();
     // Without a known extent, the count and the coordinate limit are checked.
     set_leg(
         &mut e,
@@ -1536,7 +1594,7 @@ fn set_leg_checks_the_extent_and_caps_the_bends() {
         "A",
         LegStart::Start,
         vec![pt(1e4, 0.0)],
-        false,
+        Flagging::None,
     )
     .unwrap();
     assert!(matches!(
@@ -1546,7 +1604,7 @@ fn set_leg_checks_the_extent_and_caps_the_bends() {
             "A",
             LegStart::Start,
             vec![pt(1e9, 0.0)],
-            false
+            Flagging::None
         ),
         Err(EditError::BadTransform(TransformError::OutOfRange))
     ));
@@ -1931,11 +1989,25 @@ fn individual_ops_still_refuse_team_and_relay() {
             Err(refused.clone())
         );
         assert_eq!(
-            set_course_details(&mut e, name, Some(vec![]), None, None),
+            set_course_details(
+                &mut e,
+                name,
+                CourseDetails {
+                    classes: Some(vec![]),
+                    ..Default::default()
+                }
+            ),
             Err(refused.clone())
         );
         assert_eq!(
-            set_leg(&mut e, extent(), name, LegStart::Start, vec![], false),
+            set_leg(
+                &mut e,
+                extent(),
+                name,
+                LegStart::Start,
+                vec![],
+                Flagging::None
+            ),
             Err(refused)
         );
         // The score operations do not take them either.
@@ -1959,15 +2031,24 @@ fn individual_ops_still_refuse_team_and_relay() {
         Err(refused.clone())
     );
     assert_eq!(
-        set_leg(&mut e, extent(), "Sc", LegStart::Start, vec![], false),
+        set_leg(
+            &mut e,
+            extent(),
+            "Sc",
+            LegStart::Start,
+            vec![],
+            Flagging::None
+        ),
         Err(refused)
     );
     set_course_details(
         &mut e,
         "Sc",
-        Some(vec!["H21".to_owned()]),
-        None,
-        Some(Some(4000)),
+        CourseDetails {
+            classes: Some(vec!["H21".to_owned()]),
+            planned_print_scale: Some(Some(4000)),
+            ..Default::default()
+        },
     )
     .unwrap();
     let sc = e.courses.iter().find(|c| c.name == "Sc").unwrap();
@@ -2564,7 +2645,7 @@ fn leg_gaps_survive_set_leg() {
         "A",
         LegStart::After(0),
         vec![pt(30.0, 12.0)],
-        false,
+        Flagging::None,
     )
     .unwrap();
     assert_eq!(controls_of(&e, "A")[0].leg_gaps, [lgap(2.0, 5.0)]);
@@ -3280,4 +3361,380 @@ fn special_positions_beyond_the_coordinate_limit_are_refused_without_a_map_exten
         Err(EditError::BadTransform(TransformError::OutOfRange))
     ));
     assert_eq!(e, before);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Course data and partial flagging
+
+fn data(e: &Event, name: &str) -> Course {
+    e.courses.iter().find(|c| c.name == name).unwrap().clone()
+}
+
+fn all_details() -> CourseDetails {
+    CourseDetails {
+        secondary_title: Some(Some("  Sprint | Final  ".to_owned())),
+        length_override_m: Some(Some(4100.04)),
+        load: Some(Some(0)),
+        hide_from_reports: Some(true),
+        first_control_number: Some(5),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn set_course_details_sets_each_new_value_and_leaves_others() {
+    let mut e = event();
+    set_course_details(&mut e, "A", all_details()).unwrap();
+    let a = data(&e, "A");
+    assert_eq!(a.secondary_title.as_deref(), Some("Sprint | Final"));
+    assert_eq!(a.length_override_m, Some(4100.0));
+    assert_eq!(a.load, Some(0));
+    assert!(a.hide_from_reports);
+    assert_eq!(a.first_control_number, 5);
+    assert_eq!(a.classes, ["H21"]);
+    assert_eq!(a.climb_m, None);
+    set_course_details(
+        &mut e,
+        "A",
+        CourseDetails {
+            load: Some(Some(120)),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        data(&e, "A"),
+        Course {
+            load: Some(120),
+            ..a
+        }
+    );
+    assert_eq!(
+        set_course_details(&mut e, "A", CourseDetails::default()),
+        Err(EditError::NothingToChange)
+    );
+}
+
+#[test]
+fn set_course_details_clears_title_length_and_load_with_some_none() {
+    let mut e = event();
+    set_course_details(&mut e, "A", all_details()).unwrap();
+    set_course_details(
+        &mut e,
+        "A",
+        CourseDetails {
+            secondary_title: Some(None),
+            length_override_m: Some(None),
+            load: Some(None),
+            hide_from_reports: Some(false),
+            first_control_number: Some(1),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(e, event());
+    // A blank title is none.
+    set_course_details(&mut e, "A", all_details()).unwrap();
+    set_course_details(
+        &mut e,
+        "A",
+        CourseDetails {
+            secondary_title: Some(Some("   ".to_owned())),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(data(&e, "A").secondary_title, None);
+}
+
+#[test]
+fn set_course_details_refuses_bad_values_and_leaves_the_event_unchanged() {
+    let title = |t: String| CourseDetails {
+        secondary_title: Some(Some(t)),
+        ..Default::default()
+    };
+    let first = |n| CourseDetails {
+        first_control_number: Some(n),
+        ..Default::default()
+    };
+    let length = |m| CourseDetails {
+        length_override_m: Some(Some(m)),
+        ..Default::default()
+    };
+    let load = CourseDetails {
+        load: Some(Some(100_001)),
+        ..Default::default()
+    };
+    let mut e = event();
+    let before = e.clone();
+    for (change, want) in [
+        (first(0), CourseDataError::FirstNumberOutOfRange),
+        (first(10_000), CourseDataError::FirstNumberOutOfRange),
+        (first(u32::MAX), CourseDataError::FirstNumberOutOfRange),
+        (load, CourseDataError::LoadTooLarge { max: 100_000 }),
+        (length(0.0), CourseDataError::LengthOutOfRange),
+        (length(f64::NAN), CourseDataError::LengthOutOfRange),
+        (length(1e12), CourseDataError::LengthOutOfRange),
+        (
+            title("x".repeat(201)),
+            CourseDataError::TitleTooLong { max: 200 },
+        ),
+        (
+            title("a\tb".to_owned()),
+            CourseDataError::TitleControlCharacter,
+        ),
+    ] {
+        assert_eq!(
+            set_course_details(&mut e, "A", change),
+            Err(EditError::BadCourseData(want))
+        );
+        assert_eq!(e, before);
+    }
+}
+
+#[test]
+fn length_override_and_first_number_are_refused_on_a_score_course() {
+    let mut e = score_event();
+    let before = e.clone();
+    for (change, what) in [
+        (
+            CourseDetails {
+                length_override_m: Some(Some(4000.0)),
+                ..Default::default()
+            },
+            "length override",
+        ),
+        (
+            CourseDetails {
+                first_control_number: Some(5),
+                ..Default::default()
+            },
+            "first control number",
+        ),
+    ] {
+        assert_eq!(
+            set_course_details(&mut e, "Sc", change),
+            Err(EditError::NotForScoreCourse {
+                course: "Sc".to_owned(),
+                what
+            })
+        );
+        assert_eq!(e, before);
+    }
+}
+
+#[test]
+fn title_load_and_hide_work_on_a_score_course() {
+    let mut e = score_event();
+    set_course_details(
+        &mut e,
+        "Sc",
+        CourseDetails {
+            secondary_title: Some(Some("Night".to_owned())),
+            load: Some(Some(30)),
+            hide_from_reports: Some(true),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let sc = data(&e, "Sc");
+    assert_eq!(sc.secondary_title.as_deref(), Some("Night"));
+    assert_eq!((sc.load, sc.hide_from_reports), (Some(30), true));
+}
+
+const BEGINNING: FlagPart = FlagPart {
+    kind: FlagKind::Beginning,
+    bend: 0,
+};
+const END: FlagPart = FlagPart {
+    kind: FlagKind::End,
+    bend: 0,
+};
+
+/// [`bent_course`] with a part on the start leg and on the leg after 31.
+fn flagged_course() -> Event {
+    let mut e = bent_course();
+    for (leg, part) in [(LegStart::Start, BEGINNING), (LegStart::After(0), END)] {
+        let bends = match leg {
+            LegStart::Start => vec![pt(5.0, 5.0)],
+            LegStart::After(_) => vec![pt(15.0, 5.0)],
+        };
+        set_leg(&mut e, extent(), "A", leg, bends, Flagging::Part(part)).unwrap();
+    }
+    e
+}
+
+fn parts_of(e: &Event) -> Vec<Option<FlagPart>> {
+    let CourseKind::Individual { controls } = &e.courses[0].kind else {
+        unreachable!()
+    };
+    std::iter::once(e.courses[0].start_flag_part)
+        .chain(controls.iter().map(|c| c.flag_part))
+        .collect()
+}
+
+#[test]
+fn set_leg_with_a_part_stores_kind_and_bend_and_clears_taped() {
+    let mut e = bent_course();
+    // The leg after 32 is taped as a whole.
+    let bends = vec![pt(25.0, 5.0), pt(27.0, 5.0)];
+    let part = FlagPart {
+        kind: FlagKind::Middle,
+        bend: 1,
+    };
+    set_leg(
+        &mut e,
+        extent(),
+        "A",
+        LegStart::After(1),
+        bends.clone(),
+        Flagging::Part(part),
+    )
+    .unwrap();
+    let CourseKind::Individual { controls } = &e.courses[0].kind else {
+        unreachable!()
+    };
+    assert_eq!(controls[1].bends, bends);
+    assert_eq!(controls[1].flag_part, Some(part));
+    assert!(!controls[1].taped);
+    e.courses[0].start_taped = true;
+    set_leg(
+        &mut e,
+        extent(),
+        "A",
+        LegStart::Start,
+        vec![pt(5.0, 5.0)],
+        Flagging::Part(BEGINNING),
+    )
+    .unwrap();
+    assert_eq!(e.courses[0].start_flag_part, Some(BEGINNING));
+    assert!(!e.courses[0].start_taped);
+}
+
+#[test]
+fn set_leg_all_clears_the_part() {
+    for (flagging, taped) in [(Flagging::All, true), (Flagging::None, false)] {
+        let mut e = flagged_course();
+        set_leg(
+            &mut e,
+            extent(),
+            "A",
+            LegStart::Start,
+            vec![pt(5.0, 5.0)],
+            flagging,
+        )
+        .unwrap();
+        set_leg(
+            &mut e,
+            extent(),
+            "A",
+            LegStart::After(0),
+            vec![pt(15.0, 5.0)],
+            flagging,
+        )
+        .unwrap();
+        assert_eq!(parts_of(&e), [None; 4]);
+        assert_eq!(e.courses[0].start_taped, taped);
+        assert_eq!(legs_of(&e)[0].2, taped);
+    }
+}
+
+#[test]
+fn set_leg_without_bends_clears_the_part() {
+    let mut e = flagged_course();
+    for leg in [LegStart::Start, LegStart::After(0)] {
+        set_leg(&mut e, extent(), "A", leg, vec![], Flagging::None).unwrap();
+    }
+    assert_eq!(parts_of(&e), [None; 4]);
+}
+
+#[test]
+fn set_leg_part_on_a_leg_without_bends_is_refused() {
+    let mut e = bent_course();
+    let before = e.clone();
+    for leg in [LegStart::Start, LegStart::After(0)] {
+        assert_eq!(
+            set_leg(
+                &mut e,
+                extent(),
+                "A",
+                leg,
+                vec![],
+                Flagging::Part(BEGINNING)
+            ),
+            Err(EditError::FlagBendOutOfRange {
+                course: "A".to_owned(),
+                bend: 0,
+                bends: 0
+            })
+        );
+    }
+    assert_eq!(e, before);
+}
+
+#[test]
+fn set_leg_part_bend_out_of_range_is_refused() {
+    let mut e = bent_course();
+    let before = e.clone();
+    let err = set_leg(
+        &mut e,
+        extent(),
+        "A",
+        LegStart::After(0),
+        vec![pt(15.0, 5.0)],
+        Flagging::Part(FlagPart {
+            kind: FlagKind::End,
+            bend: 1,
+        }),
+    )
+    .unwrap_err();
+    assert_eq!(
+        err,
+        EditError::FlagBendOutOfRange {
+            course: "A".to_owned(),
+            bend: 1,
+            bends: 1
+        }
+    );
+    // The sentence counts the bend from 1.
+    assert!(err.to_string().contains("bend 2"), "{err}");
+    assert_eq!(e, before);
+}
+
+#[test]
+fn changing_the_controls_clears_a_flag_part_with_the_bends() {
+    let mut e = flagged_course();
+    // Start -> 31 becomes start -> 32; 31 -> 32 becomes 31 -> 33.
+    let edit = set_course_controls(&mut e, "A", &[code("32"), code("31"), code("33")]).unwrap();
+    assert_eq!(edit.cleared, [leg("A", 0), leg("A", 1), leg("A", 2)]);
+    assert_eq!(parts_of(&e), [None; 4]);
+}
+
+#[test]
+fn removing_the_next_control_clears_the_flag_part() {
+    let mut e = flagged_course();
+    let removed = remove_control(&mut e, &code("32")).unwrap();
+    assert_eq!(removed.cleared, [leg("A", 1)]);
+    assert_eq!(parts_of(&e), [Some(BEGINNING), None, None]);
+}
+
+#[test]
+fn removing_the_first_control_clears_the_start_flag_part() {
+    let mut e = flagged_course();
+    let removed = remove_control(&mut e, &code("31")).unwrap();
+    assert_eq!(removed.cleared, [leg("A", 0)]);
+    assert_eq!(parts_of(&e), [None; 3]);
+}
+
+#[test]
+fn reordering_keeps_the_flag_part_of_an_unchanged_leg() {
+    let mut e = flagged_course();
+    // 31 -> 32 stays.
+    set_course_controls(
+        &mut e,
+        "A",
+        &[code("31"), code("32"), code("34"), code("33")],
+    )
+    .unwrap();
+    assert_eq!(parts_of(&e), [Some(BEGINNING), Some(END), None, None, None]);
 }

@@ -51,6 +51,7 @@ use freemapper_courseplan_model::{
 use freemapper_course::model::MAX_TOTAL_POINTS;
 
 use super::{PpenExportError, PrintScale, ToRaw, file_circle_gaps, leg_lengths, raw_course};
+use crate::course::number_controls;
 use crate::map::MapKind;
 use crate::numbers::number_box_mm;
 use crate::ppen_import::PpenImport;
@@ -354,18 +355,23 @@ fn shown_numbers(
     let CourseKind::Individual { controls: ccs } = &course.kind else {
         return Vec::new();
     };
-    let mut n = 0;
+    let numbers = number_controls(course.first_control_number, ccs, |code| {
+        !controls
+            .get(code.0.as_str())
+            .is_some_and(|c| c.kind == ControlKind::Control)
+    });
+    let mut sequence = 0;
     ccs.iter()
-        .map(|cc| match controls.get(cc.code.0.as_str()) {
-            Some(c) if c.kind == ControlKind::Control => {
-                n += 1;
-                Some((
-                    cc.number.clone().or(c.number.clone()),
-                    n,
-                    number_box_mm(kind, course.first_control_number + n - 1),
-                ))
-            }
-            _ => None,
+        .zip(numbers)
+        .map(|(cc, number)| {
+            let number = number?;
+            let control = controls.get(cc.code.0.as_str())?;
+            sequence += 1;
+            Some((
+                cc.number.clone().or(control.number.clone()),
+                sequence,
+                number_box_mm(kind, number),
+            ))
         })
         .collect()
 }

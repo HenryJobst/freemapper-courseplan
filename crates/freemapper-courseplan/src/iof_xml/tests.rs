@@ -673,7 +673,7 @@ fn assert_reads_back(e: &Event, map_scale: u32, map_kind: MapKind) {
             "{}: leg count",
             course.name
         );
-        let want_len = course_length_m(e, course, map_scale).unwrap();
+        let want_len = course_reported_length_m(e, course, map_scale).unwrap();
         let got_len = back.length_m.expect("length");
         assert!(
             (got_len - want_len).abs() <= 0.01,
@@ -940,4 +940,15 @@ fn a_link_to_a_control_outside_the_course_is_written_as_it_stands() {
     let xml = export(&e);
     assert!(xml.contains("<fcp:Link a=\"99\" b=\"31\"/>"), "{xml}");
     assert_valid(&xml);
+}
+
+#[test]
+fn length_is_the_override_when_set() {
+    let mut e = event();
+    e.courses = vec![individual("A", &["31", "32"])];
+    let measured = export(&e);
+    e.courses[0].length_override_m = Some(4100.0);
+    let xml = export(&e);
+    assert_eq!(first_text(&xml, "Length"), "4100");
+    assert_eq!(count(&xml, "<LegLength>"), count(&measured, "<LegLength>"));
 }

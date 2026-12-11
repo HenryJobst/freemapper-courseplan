@@ -77,7 +77,7 @@ use freemapper_courseplan_model::{
 
 pub use freemapper_course::Deletions;
 
-use crate::course::course_legs;
+use crate::course::{course_legs, number_controls};
 use crate::map::{MapKind, map_kind};
 use crate::numbers::{circle_outer_radius_mm, number_box_mm};
 use crate::omap::MapDocument;
@@ -970,18 +970,19 @@ fn raw_course(
         ),
     }];
     // The number box is as wide as the number printed in it.
-    let mut number = course.first_control_number.saturating_sub(1);
-    for (k, cc) in ccs.iter().enumerate() {
-        let offset = match by_code.get(cc.code.0.as_str()) {
-            Some(c) if c.kind == ControlKind::Control => {
-                number += 1;
-                cc.number
-                    .as_ref()
-                    .or(c.number.as_ref())
-                    .map(|p| file_offset(p, kind, number, ratio))
-            }
-            _ => None,
-        };
+    let numbers = number_controls(course.first_control_number, ccs, |code| {
+        !by_code
+            .get(code.0.as_str())
+            .is_some_and(|c| c.kind == ControlKind::Control)
+    });
+    for (k, (cc, number)) in ccs.iter().zip(numbers).enumerate() {
+        let offset = number.and_then(|number| {
+            let control = by_code.get(cc.code.0.as_str())?;
+            cc.number
+                .as_ref()
+                .or(control.number.as_ref())
+                .map(|p| file_offset(p, kind, number, ratio))
+        });
         stops.push(stop(&cc.code.0, offset, &cc.circle_gaps));
         legs.push(Leg {
             bends: raw_points(&cc.bends),

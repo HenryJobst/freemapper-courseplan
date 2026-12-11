@@ -26,7 +26,7 @@ use freemapper_courseplan::rules::{
 use freemapper_courseplan::text::{FluentValue, Lang, Localize, text};
 use freemapper_courseplan_model::{
     AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
-    Course, CourseControl, CourseKind, Event, LegGap, LegRef, MapPoint, NumberPlacement,
+    Course, CourseControl, CourseKind, Event, Flagging, LegGap, LegRef, MapPoint, NumberPlacement,
     ProjectError, ProjectFile, SpecialObject,
 };
 use rmcp::handler::server::tool::ToolCallContext;
@@ -2056,7 +2056,8 @@ impl CoursePlanServer {
             } else {
                 self.extent(file)?
             };
-            edit::set_leg(&mut file.event, extent, &req.name.0, leg, bends, taped).map_err(
+            let flagging = if taped { Flagging::All } else { Flagging::None };
+            edit::set_leg(&mut file.event, extent, &req.name.0, leg, bends, flagging).map_err(
                 |e| match e {
                     edit::EditError::BadIndex { .. } => bad_index(req.after.unwrap_or(0)),
                     other => self.refused(other),
@@ -2179,7 +2180,13 @@ impl CoursePlanServer {
             if classes.is_none() && climb.is_none() && scale.is_none() {
                 return Err(text(&self.lang, "mcp-error-no-change", &[]));
             }
-            edit::set_course_details(&mut file.event, &req.name.0, classes, climb, scale)
+            let change = edit::CourseDetails {
+                classes,
+                climb_m: climb,
+                planned_print_scale: scale,
+                ..Default::default()
+            };
+            edit::set_course_details(&mut file.event, &req.name.0, change)
                 .map_err(|e| self.refused(e))?;
             Ok(json!({ "name": req.name.0 }))
         })

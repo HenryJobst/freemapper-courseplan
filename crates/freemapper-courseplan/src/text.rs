@@ -1182,6 +1182,32 @@ impl Localize for EditError {
                 },
                 &[],
             ),
+            EditError::BadCourseData(reason) => text(
+                lang,
+                "error-course-data",
+                &[("reason", v(course_data_reason(lang, &reason.to_string())))],
+            ),
+            EditError::FlagBendOutOfRange {
+                course,
+                bend,
+                bends,
+            } => text(
+                lang,
+                "error-flag-bend-out-of-range",
+                &[
+                    ("course", v(course)),
+                    ("bend", v(bend + 1)),
+                    ("bends", v(bends)),
+                ],
+            ),
+            EditError::NotForScoreCourse { course, what } => text(
+                lang,
+                "error-not-for-score-course",
+                &[
+                    ("course", v(course)),
+                    ("what", v(word(lang, "word-what", what))),
+                ],
+            ),
             EditError::Rules(e) => e.localize(lang),
             EditError::ScoreCourse { course } => {
                 text(lang, "error-edit-score-course", &[("course", v(course))])
@@ -1494,6 +1520,7 @@ mod tests {
             "gap",
             "codes",
             "bends",
+            "bend",
             "taped",
             "km",
             "controls",
@@ -2253,6 +2280,20 @@ mod tests {
             EditError::BadTransform(TransformError::AngleOutOfRange),
             EditError::BadTransform(TransformError::TextSizeOutOfRange),
             EditError::NothingToChange,
+            EditError::BadCourseData(CourseDataError::LengthOutOfRange),
+            EditError::FlagBendOutOfRange {
+                course: s("A"),
+                bend: 1,
+                bends: 1,
+            },
+            EditError::NotForScoreCourse {
+                course: s("Sc"),
+                what: "length override",
+            },
+            EditError::NotForScoreCourse {
+                course: s("Sc"),
+                what: "first control number",
+            },
             EditError::Rules(RulesError::NotABase(s("nor-bb-2021"))),
         ];
         let p = |x, y| MapPoint { x, y };

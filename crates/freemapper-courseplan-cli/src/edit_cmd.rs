@@ -17,7 +17,7 @@ use freemapper_courseplan::rules::print_scale_of;
 use freemapper_courseplan::text::{FluentValue, Lang, Localize, text};
 use freemapper_courseplan_model::{
     Class, ControlCode, ControlDescription, ControlKind, Course, CourseControl, CourseKind,
-    MapPoint, NumberPlacement, ProjectFile, SpecialObject,
+    Flagging, MapPoint, NumberPlacement, ProjectFile, SpecialObject,
 };
 
 /// Why a command failed: a wrong call (exit code 2), a refused operation (exit code 1), or a
@@ -1460,7 +1460,8 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
             } else {
                 map_extent(lang, &file)?
             };
-            edit::set_leg(&mut file.event, extent, &name, leg, bends, taped).map_err(
+            let flagging = if taped { Flagging::All } else { Flagging::None };
+            edit::set_leg(&mut file.event, extent, &name, leg, bends, flagging).map_err(
                 |e| match e {
                     edit::EditError::BadIndex { .. } => bad_index(shown.unwrap_or(0)),
                     other => refused(lang, other),
@@ -1650,7 +1651,13 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
             };
             let classes = classes.map(codes);
             let mut file = load(lang, &project)?;
-            edit::set_course_details(&mut file.event, &name, classes, climb, scale)
+            let change = edit::CourseDetails {
+                classes,
+                climb_m: climb,
+                planned_print_scale: scale,
+                ..Default::default()
+            };
+            edit::set_course_details(&mut file.event, &name, change)
                 .map_err(|e| refused(lang, e))?;
             save(lang, &mut file)?;
             say(lang, "cli-edit-course-set", &[("name", v(name))]);
