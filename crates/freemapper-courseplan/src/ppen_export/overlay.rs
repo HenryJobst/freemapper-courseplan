@@ -15,7 +15,8 @@
 //!
 //! - Controls: the position if it did not move, the description if it did not change.
 //! - Starts and finishes: the position if it did not move, the description if it did not change.
-//! - Courses: secondary title, course length and family; the print scale and `CourseObjRatio`, and with
+//! - Courses: secondary title, course length and family, load, hiding from reports and the first control
+//!   number; the print scale and `CourseObjRatio`, and with
 //!   them each number offset whose placement and sequence number did not change, when the planned print
 //!   scale is the imported one; the climb if it is the imported one; per stop its map exchange and map
 //!   flip. A leg whose bends and tape did not change is the base file's, with its gaps (and partial

@@ -1569,6 +1569,11 @@ fn p(x: f64, y: f64) -> MapPoint {
 /// The Lübeck project with a boundary, a line and a white-out, and a text that only the file holds (the
 /// writer cannot write a text), all linked.
 fn specials_setup() -> Setup {
+    specials_setup_ordered(false)
+}
+
+/// [`specials_setup`], with the boundary in front of the start when `boundary_first`.
+fn specials_setup_ordered(boundary_first: bool) -> Setup {
     let mut s = setup();
     s.project.specials.extend([
         SpecialObject::Boundary {
@@ -1590,6 +1595,16 @@ fn specials_setup() -> Setup {
             courses: vec![],
         },
     ]);
+    if boundary_first {
+        let at = s
+            .project
+            .specials
+            .iter()
+            .position(|x| x.id() == "BOUNDARY1")
+            .unwrap();
+        let boundary = s.project.specials.remove(at);
+        s.project.specials.insert(0, boundary);
+    }
     let exported = export_ppen_as(
         &s.project,
         &s.map,
@@ -1736,6 +1751,63 @@ fn sync_adds_a_white_out_drawn_in_purple_pen() {
             .iter()
             .any(|w| w.points().len() == 3 && w.points()[0].x == -80.0)
     );
+}
+
+#[test]
+fn a_white_out_drawn_in_purple_pen_for_one_course_keeps_that_course() {
+    // A white-out bound to a course whose name the merge cannot find is dropped, so the course must be found.
+    let s = specials_setup();
+    let last = s.project.courses.last().unwrap().name.clone();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            e.specials.push(SpecialObject::WhiteOut {
+                id: "NEW".to_owned(),
+                ppen_id: None,
+                polygon: vec![p(-80.0, 40.0), p(-70.0, 40.0), p(-70.0, 50.0)],
+                courses: vec![last.clone()],
+            });
+        },
+        false,
+    );
+    let (project, _, _, _) = ready(s.run(&s.project, &theirs, &[]));
+    let new = project
+        .specials
+        .iter()
+        .find(|w| matches!(w, SpecialObject::WhiteOut { .. }) && w.points()[0].x == -80.0)
+        .expect("the new white-out");
+    assert_eq!(new.courses(), [last]);
+}
+
+#[test]
+fn a_white_out_drawn_in_purple_pen_for_one_course_leaves_the_other_lists_alone() {
+    // With a special object in front of the start, a lookup that misses the new white-out would give its
+    // course list to that object; the list must reach the white-out only.
+    let s = specials_setup_ordered(true);
+    let course = s.project.courses[0].name.clone();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            e.specials.push(SpecialObject::WhiteOut {
+                id: "NEW".to_owned(),
+                ppen_id: None,
+                polygon: vec![p(-80.0, 40.0), p(-70.0, 40.0), p(-70.0, 50.0)],
+                courses: vec![course.clone()],
+            });
+        },
+        false,
+    );
+    let (project, _, _, _) = ready(s.run(&s.project, &theirs, &[]));
+    let new = project
+        .specials
+        .iter()
+        .find(|w| matches!(w, SpecialObject::WhiteOut { .. }) && w.points()[0].x == -80.0)
+        .expect("the new white-out");
+    assert_eq!(new.courses(), [course]);
+    for old in &s.project.specials {
+        let now = special_ref(&project, old.id()).expect("kept");
+        assert_eq!(now.courses(), old.courses(), "{}", old.id());
+    }
 }
 
 #[test]

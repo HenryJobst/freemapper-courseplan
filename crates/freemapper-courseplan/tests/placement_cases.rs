@@ -150,6 +150,7 @@ fn map_document(scale: u32, points: &[Pt], lines: &[Vec<Pt>]) -> MapDocument {
     }
     MapDocument {
         notes: String::new(),
+        import_notes: Vec::new(),
         georef: MapGeoref {
             scale_denominator: scale,
             declination_deg: 0.0,

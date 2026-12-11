@@ -6,6 +6,8 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-07
+
 ### Added
 
 - Four more kinds of special objects: boundary, line, white-out and text. The Purple Pen import takes them over (a white-out with several rings becomes one object per ring), the export writes boundaries, lines and white-outs, and `sync` merges their shape and, for a text, its content and size (`special/<id>/text`). You add them with `special add --kind boundary|line|white-out|text` (`--point X,Y` per point; a text takes `--at`, `--text` and `--size-mm`), change a text with `special text` and the MCP tool `set_special_text`, and draw them in the editor (signs B, L, WO, T; the text comes from fields in the panel). `check` is unchanged. The import note "special object skipped" is gone (ADR 0109).
@@ -14,7 +16,12 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ### Changed
 
-- freemapper-core moves to v0.34.0. Nothing in the program had to change for it.
+- freemapper-core moves to v0.39.0. When the export changes a course of an existing `.ppen`, the course keeps the expected number of starters, the "hide from reports" setting and the number of its first control from the file (ADR 0110).
+
+### Security
+
+- `serde_json` 1.0.157 fixes RUSTSEC-2026-0649. The program does not use the affected `RawValue`. The version is younger than two weeks; security fixes are exempt from that rule (ADR 0110).
+- `pin-project-lite` moves from 0.2.17 to 0.2.19, because every version from 0.2.14 to 0.2.18 is yanked and `cargo deny` refuses yanked versions (ADR 0110).
 
 ### Limits
 
