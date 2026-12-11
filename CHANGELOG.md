@@ -20,10 +20,11 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 ### Behoben
 
 - Seit 0.20.0 konnten Export und `sync` bei einem Projekt, das mit 0.19.0 oder älter mit einer `.ppen` verknüpft wurde, die Kreis- und Streckenlücken aus der Datei löschen. Ein Projekt ohne eine einzige Lücke übernimmt jetzt beim ersten Export oder `sync` die Lücken der Datei und nennt sie in einem Hinweis; dasselbe gilt für Bahndaten und Teilabflaggungen. Der neue Schlüssel `sources.ppen_course_data` in der Projektdatei merkt sich, dass das geschehen ist, auch für die Lücken, und danach zählt eine fehlende Angabe als gelöscht. Hast du in 0.20.0 alle Lücken eines Projekts entfernt und die `.ppen` noch nicht geschrieben, kommen sie einmal mit Hinweis zurück; entferne sie dann noch einmal. Ein Projekt, das noch eine eigene Lücke hat, behält nur seine, und ein Hinweis nennt die Lücken, die das Schreiben aus der Datei entfernt. Hat 0.20.0 die Datei schon ohne Lücken geschrieben, hilft nur eine ältere Kopie der `.ppen`: lege sie zurück und starte `export` oder `sync` (ADR 0111).
+- Seit 0.19.0 konnten Export und `sync` bei einem Projekt, das mit 0.18.1 oder älter mit einer `.ppen` verknüpft wurde, die Texte der Spalte F und die Beschreibungen von Start und Ziel aus der Datei löschen. Der Export meldete das nicht. Ein Projekt, das nichts davon enthält, übernimmt sie jetzt beim ersten Export oder `sync` aus der Datei und nennt jeden in einem Hinweis. Hast du in 0.19.0 oder 0.20.0 alle entfernt und die `.ppen` seitdem nicht geschrieben, kommen sie einmal mit Hinweis zurück; entferne sie dann noch einmal. Ein Projekt mit irgendeinem Text in Spalte F oder irgendeiner Beschreibung von Start oder Ziel behält nur seine eigenen, und Hinweise nennen, was das Schreiben aus der Datei entfernt. Hat 0.19.0 oder 0.20.0 die Datei schon ohne sie geschrieben, hilft nur eine ältere Kopie der `.ppen` (ADR 0111).
 
 ### Grenzen
 
-- Eine erste Postennummer ungleich 1 erscheint auf der Karte erst mit freemapper-print ab 0.19.0, und bis zu dieser Version zählt die Postenbeschreibung weiter ab 1. Eine Teilabflaggung zeichnet freemapper-print nicht.
+- Eine erste Postennummer ungleich 1 erscheint auf der Karte erst mit freemapper-print ab 0.19.0. Die Postenbeschreibung zählt in jeder bisherigen Version von freemapper-print ab 1, auch in 0.19.0. Eine Teilabflaggung zeichnet freemapper-print nicht.
 
 ## [0.20.0] - 2026-12-07
 

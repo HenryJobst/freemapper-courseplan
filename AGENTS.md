@@ -77,11 +77,14 @@ Tell the person these limits before you start:
   courses take no length override and no first control number. `check` and `score` use the measured length; `info`,
   lists, the editor and the IOF XML `Length` show the override. The IOF XML carries nothing else of this. Print does
   not draw a partial flagging. A first control number other than 1 needs freemapper-print 0.19.0 or newer to number
-  the map, and up to that version the control description box still counts from 1: tell the person before they print.
-- A project linked to a `.ppen` by an older release takes over the file's course data, flag parts and gaps at its
-  first `export` onto that file or `sync`, with notes; relay them. Release 0.20.0 deleted the gaps of projects linked by
-  0.19.0 or earlier when it wrote the file; an earlier copy of the `.ppen` is the way back. Export onto an existing
-  `.ppen` that is not the linked one still replaces its values with the project's, empty ones included.
+  the map, and the control description box counts from 1 in every freemapper-print version so far, 0.19.0 included:
+  tell the person before they print.
+- A project linked to a `.ppen` by an older release takes over the file's course data, flag parts, gaps, column F
+  texts and start and finish descriptions at its first `export` onto that file or `sync`, with notes; relay them.
+  When it wrote the file, release 0.20.0 deleted the gaps of projects linked by 0.19.0 or earlier, and releases 0.19.0
+  and 0.20.0 deleted the column F texts and start and finish descriptions of projects linked by 0.18.1 or earlier; an
+  earlier copy of the `.ppen` is the way back. Export onto an existing `.ppen` that is not the linked one still
+  replaces its values with the project's, empty ones included.
 - The IOF XML export has not been tried in OE, because nobody on the project has OE. The Purple Pen export opens in
   Purple Pen 4.0 (checked once by the author).
 - Purple Pen must be closed for the event before a `sync`, and opened again afterwards. Otherwise Purple Pen may

@@ -1164,9 +1164,11 @@ file has it, a new one is left out, and a note names the object. The project kee
 the project, it disappears from the file.
 
 **Projects linked by an older version.** A project that was linked to its `.ppen` before the project file could hold
-course data, partial flagging or gaps has empty values where the file has some. The first `export` onto the linked file
+course data, partial flagging, gaps, column F texts or descriptions of start and finish has empty values where the
+file has some. The first `export` onto the linked file
 and the first `sync` take the file's values into the project and name each in a note. The project key
-`sources.ppen_course_data` records this, for gaps as well; from then on an empty value means you removed it.
+`sources.ppen_course_data` records this, for gaps and descriptions as well; from then on an empty value means you
+removed it.
 
 Gaps are older than that key. A project without a single gap takes the file's. A project that has a gap of its own
 keeps only its own, and notes name the gaps of the file that the write removes.
@@ -1176,10 +1178,18 @@ Release 0.20.0 could delete gaps here: for a project linked by 0.19.0 or earlier
 you removed every gap of a project in 0.20.0 and have not written the file since, the gaps come back once with a note;
 remove them again.
 
+Column F texts and the descriptions of start and finish are older than the key too (release 0.19.0 added them). A
+project that holds none of them takes the file's. A project that holds one keeps only its own, and notes name what the
+write removes from the file.
+
+Releases 0.19.0 and 0.20.0 could delete them: for a project linked by 0.18.1 or earlier, their `export` and `sync`
+wrote the `.ppen` without them. An earlier copy of the `.ppen` brings them back, as for gaps. If you removed all of
+them in 0.19.0 or 0.20.0 and have not written the file since, they come back once with a note; remove them again.
+
 Three cases still need care:
 
 - An export onto an existing `.ppen` that is not the linked one replaces its course data, flagging and gaps with the
-  project's, empty ones included.
+  project's, empty ones included. The same holds for column F texts and the descriptions of start and finish.
 - If you change `sources.ppen` by hand, the key stays, and empty values count as removed for the new file. Use
   `import` or `export` to link a file.
 - A course that the import skips, for example one without a finish, keeps its legs in the file. If you change the
@@ -1372,9 +1382,9 @@ it left notes, and 1 otherwise.
 - Score, team and relay courses are not printed; the output names them. freemapper-print skips courses with forks or
   loops, which courseplan does not build.
 - Print at 100 percent with "fit to page" off, or the scale is wrong.
-- A first control number other than 1 needs freemapper-print 0.19.0 or newer to number the controls on the map. Up to
-  that version the control description box still counts from 1, so map and box differ. Check the sheet before you
-  print the run.
+- A first control number other than 1 needs freemapper-print 0.19.0 or newer to number the controls on the map.
+  The control description box counts from 1 in every freemapper-print version so far, 0.19.0 included, so map and
+  box differ. Check the sheet before you print the run.
 - freemapper-print does not draw a partial flagging.
 
 courseplan looks for freemapper-print in this order: `--print-bin FILE`, the environment variable `FREEMAPPER_PRINT`,

@@ -20,10 +20,11 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 ### Fixed
 
 - Since 0.20.0, the export and `sync` could delete the circle gaps and leg gaps of a `.ppen` for a project that had been linked to it by 0.19.0 or earlier. A project without a single gap now takes over the file's gaps at its first export or `sync` and names them in a note; the same holds for course data and partial flagging. The new project key `sources.ppen_course_data` records that this happened, for the gaps too, and from then on a missing value counts as removed. If you removed every gap of a project in 0.20.0 and have not written the `.ppen` since, they come back once with a note; remove them again. A project that still has a gap of its own keeps only its own, and a note names the gaps that writing removes from the file. If 0.20.0 has already written the file without the gaps, only an earlier copy of the `.ppen` helps: put it back and run `export` or `sync` (ADR 0111).
+- Since 0.19.0, the export and `sync` could delete the column F texts and the descriptions of start and finish from a `.ppen` for a project that had been linked to it by 0.18.1 or earlier. The export gave no note. A project that holds none of these now takes them over from the file at its first export or `sync` and names each in a note. If you removed all of them in 0.19.0 or 0.20.0 and have not written the `.ppen` since, they come back once with a note; remove them again. A project that holds any column F text or any start or finish description keeps only its own, and notes name what writing removes from the file. If 0.19.0 or 0.20.0 has already written the file without them, only an earlier copy of the `.ppen` helps (ADR 0111).
 
 ### Limits
 
-- A first control number other than 1 shows on the map only with freemapper-print 0.19.0 or newer, and up to that version the control description box still counts from 1. freemapper-print does not draw a partial flagging.
+- A first control number other than 1 shows on the map only with freemapper-print 0.19.0 or newer. The control description box counts from 1 in every freemapper-print version so far, 0.19.0 included. freemapper-print does not draw a partial flagging.
 
 ## [0.20.0] - 2026-12-07
 

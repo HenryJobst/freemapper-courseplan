@@ -1225,10 +1225,11 @@ geänderter Text kommt nicht in die Datei; ein vorhandener bleibt, wie er dort s
 nennt das Objekt. Das Projekt behält den Text. Entfernst du einen Text im Projekt, verschwindet er aus der Datei.
 
 **Projekte, die eine ältere Version verknüpft hat.** Wurde ein Projekt mit seiner `.ppen` verknüpft, bevor die
-Projektdatei Bahndaten, Teilabflaggungen oder Lücken fassen konnte, stehen dort leere Werte, wo die Datei welche hat.
+Projektdatei Bahndaten, Teilabflaggungen, Lücken, Texte der Spalte F oder Beschreibungen von Start und Ziel fassen
+konnte, stehen dort leere Werte, wo die Datei welche hat.
 Der erste `export` in die verknüpfte Datei und der erste `sync` übernehmen die Werte der Datei ins Projekt und nennen
 jeden in einem Hinweis. Der Schlüssel `sources.ppen_course_data` in der Projektdatei merkt sich das, auch für die
-Lücken; von da an heißt ein leerer Wert, dass du ihn gelöscht hast.
+Lücken und Beschreibungen; von da an heißt ein leerer Wert, dass du ihn gelöscht hast.
 
 Die Lücken sind älter als dieser Schlüssel. Ein Projekt ohne eine einzige Lücke übernimmt die der Datei. Hat es eine
 eigene Lücke, behält es nur seine, und Hinweise nennen die Lücken, die das Schreiben aus der Datei entfernt.
@@ -1238,10 +1239,20 @@ ihr `export` und `sync` die `.ppen` ohne sie. Ist das passiert, lege eine älter
 `export` oder `sync` erneut. Hast du in 0.20.0 alle Lücken eines Projekts entfernt und die Datei seitdem nicht
 geschrieben, kommen sie einmal mit Hinweis zurück; entferne sie dann noch einmal.
 
+Auch die Texte der Spalte F und die Beschreibungen von Start und Ziel sind älter als der Schlüssel (Version 0.19.0 hat
+sie eingeführt). Ein Projekt, das nichts davon enthält, übernimmt die der Datei. Enthält es eines davon, behält es nur
+seine eigenen, und Hinweise nennen, was das Schreiben aus der Datei entfernt.
+
+Die Versionen 0.19.0 und 0.20.0 konnten sie löschen: Bei einem Projekt, das mit 0.18.1 oder älter verknüpft wurde,
+schrieben ihr `export` und `sync` die `.ppen` ohne sie. Eine ältere Kopie der `.ppen` bringt sie zurück, wie bei den
+Lücken. Hast du in 0.19.0 oder 0.20.0 alle entfernt und die Datei seitdem nicht geschrieben, kommen sie einmal mit
+Hinweis zurück; entferne sie dann noch einmal.
+
 In drei Fällen musst du weiter aufpassen:
 
 - Ein Export in eine vorhandene `.ppen`, die nicht die verknüpfte ist, ersetzt ihre Bahndaten, Abflaggungen und Lücken
-  durch die des Projekts, auch durch leere.
+  durch die des Projekts, auch durch leere. Für die Texte der Spalte F und die Beschreibungen von Start und Ziel gilt
+  dasselbe.
 - Änderst du `sources.ppen` von Hand, bleibt der Schlüssel, und leere Werte gelten für die neue Datei als gelöscht.
   Verknüpfe eine Datei mit `import` oder `export`.
 - Eine Bahn, die der Import auslässt, zum Beispiel eine ohne Ziel, behält ihre Strecken in der Datei. Änderst du die
@@ -1444,8 +1455,8 @@ endet, auch wenn es Hinweise gab, sonst 1.
   Gabelungen oder Schleifen aus, die courseplan nicht baut.
 - Drucke mit 100 Prozent und ohne „An Seite anpassen“, sonst stimmt der Maßstab nicht.
 - Eine erste Postennummer ungleich 1 braucht freemapper-print ab 0.19.0, damit die Posten auf der Karte richtig
-  nummeriert sind. Bis zu dieser Version zählt die Postenbeschreibung weiter ab 1, Karte und Beschreibung weichen also
-  voneinander ab. Prüfe das Blatt, bevor du die Auflage druckst.
+  nummeriert sind. Die Postenbeschreibung zählt in jeder bisherigen Version von freemapper-print ab 1, auch in 0.19.0,
+  Karte und Beschreibung weichen also voneinander ab. Prüfe das Blatt, bevor du die Auflage druckst.
 - freemapper-print zeichnet keine Teilabflaggung.
 
 courseplan sucht freemapper-print in dieser Reihenfolge: `--print-bin DATEI`, Umgebungsvariable `FREEMAPPER_PRINT`,

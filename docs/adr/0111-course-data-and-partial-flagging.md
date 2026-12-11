@@ -95,7 +95,14 @@ and 0.20.0 writes that into the file.
   in any individual course takes the file's gaps. A project that holds one keeps its own, and notes name the gaps
   of the file that the write removes. A sync without a base copy reports no such note, because the difference is a
   conflict there.
-- The key is not renamed although it covers gaps too.
+- The text of column F and the descriptions of start and finish are older than the key too. The project has held
+  them since 0.19.0, so releases 0.19.0 and 0.20.0 delete them from the file of a project linked by 0.18.1 or
+  earlier. The same rule applies as for gaps, judged apart from the gaps: a project with no column F text and no
+  start or finish description takes the file's; one that has any keeps its own, and notes name what the write
+  removes. These values count for the key, so that a user can remove an F text afterwards.
+  A finish with only the symbol 14.3 does not count: the writer gives every finish without a description that
+  symbol, so each file has it and no project can lose it.
+- The key is not renamed although it covers gaps and descriptions too.
 
 Alternative rejected: taking the file's values every time a project value is empty. Nobody could then remove a
 value.
@@ -113,10 +120,14 @@ value.
   bends or flagging of a leg it shares makes the export refuse.
 - A new course on a control or leg whose gaps were just taken over is refused until it gets the same gaps, as in
   any project with gaps.
-- Whether the text of column F and the descriptions of start and finish, new in 0.19.0, are lost in the same way
-  for projects linked by 0.18.x has not been checked.
+- A project whose column F texts and start and finish descriptions were all removed in 0.19.0 or 0.20.0 without
+  writing the file gets them back once, with a note. One that already wrote the file without them needs an earlier
+  copy of the `.ppen`.
+- A project linked by 0.18.1 or earlier to which one text or description was added in 0.19.0 or 0.20.0, without
+  writing the file, still loses the file's others at the next write, now with a note.
 - Print: freemapper-print 0.19.0 or newer numbers the controls on the map from the first control number. Its
-  control description box counts from 1 up to that version, so map and box differ for a first number other than 1.
+  control description box counts from 1 in every version so far, 0.19.0 included, so map and box differ for a first
+  number other than 1.
   No version draws a partial flagging. Both need changes outside courseplan.
 - The IOF XML carries none of the values except the reported length.
 - The fixture `tests/fixtures/ppen/course-data.ppen` is hand-built by freemapper-core from Purple Pen's source. No
