@@ -185,8 +185,11 @@ pub enum EditError {
     #[error("{code} is a crossing point and has no circle gaps")]
     NoCircleGaps { code: String },
     /// A value of the course data is out of its limits.
-    #[error("invalid course data: {0}")]
-    BadCourseData(CourseDataError),
+    #[error("course {course}: invalid course data: {reason}")]
+    BadCourseData {
+        course: String,
+        reason: CourseDataError,
+    },
     /// The partial flagging names a bend that the leg does not have. `bend` is the index into the
     /// bends, from 0, as in [`FlagPart`]; the message counts from 1.
     #[error(
@@ -1193,6 +1196,76 @@ pub fn set_leg(
     })
 }
 
+/// How close a new bend must be to the flagged one to count as the same point: half of the
+/// 0.001 mm step in which coordinates are shown, rounded up.
+const SAME_BEND_MM: f64 = 0.001;
+
+/// What is taped of one leg of an individual course; [`Flagging::None`] for a leg that does not
+/// exist.
+pub fn leg_flagging(event: &Event, name: &str, leg: LegStart) -> Flagging {
+    let Some(course) = event.courses.iter().find(|c| c.name == name) else {
+        return Flagging::None;
+    };
+    match (leg, &course.kind) {
+        (LegStart::Start, CourseKind::Individual { .. }) => course.start_flagging(),
+        (LegStart::After(i), CourseKind::Individual { controls }) => controls
+            .get(i)
+            .map_or(Flagging::None, CourseControl::flagging),
+        _ => Flagging::None,
+    }
+}
+
+/// Sets the bends of one leg without naming a flagging, as [`set_leg`] does with
+/// [`Flagging::None`], except that a partial flagging stays when its bend point is still one of
+/// the bends. Its index follows the point.
+///
+/// # Errors
+/// As for [`set_leg`].
+pub fn set_leg_bends(
+    event: &mut Event,
+    extent: Option<(MapPoint, MapPoint)>,
+    name: &str,
+    leg: LegStart,
+    bends: Vec<MapPoint>,
+) -> Result<(), EditError> {
+    let flagging = match leg_flagging(event, name, leg) {
+        Flagging::Part(part) => kept_part(event, name, leg, part, &bends),
+        Flagging::All | Flagging::None => None,
+    }
+    .map_or(Flagging::None, Flagging::Part);
+    set_leg(event, extent, name, leg, bends, flagging)
+}
+
+/// `part` with the index its bend point has among `bends`, or `None` when the point is gone. Of
+/// two bends at the point, the one closer to the old index wins.
+fn kept_part(
+    event: &Event,
+    name: &str,
+    leg: LegStart,
+    part: FlagPart,
+    bends: &[MapPoint],
+) -> Option<FlagPart> {
+    let course = event.courses.iter().find(|c| c.name == name)?;
+    let old = match (leg, &course.kind) {
+        (LegStart::Start, _) => &course.start_bends,
+        (LegStart::After(i), CourseKind::Individual { controls }) => &controls.get(i)?.bends,
+        _ => return None,
+    };
+    let old_index = usize::from(part.bend);
+    let point = old.get(old_index)?;
+    let (index, _) = bends
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| {
+            (b.x - point.x).abs() <= SAME_BEND_MM && (b.y - point.y).abs() <= SAME_BEND_MM
+        })
+        .min_by_key(|(i, _)| i.abs_diff(old_index))?;
+    Some(FlagPart {
+        bend: u16::try_from(index).ok()?,
+        ..part
+    })
+}
+
 /// Where circle gaps sit: at a control visit of an individual course (0-based index into its controls), or
 /// at its finish.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1452,7 +1525,10 @@ pub fn set_course_details(
                 return Err(refused("first control number"));
             }
         }
-        let bad = EditError::BadCourseData;
+        let bad = |reason| EditError::BadCourseData {
+            course: name.to_owned(),
+            reason,
+        };
         if let Some(title) = change.secondary_title {
             course.secondary_title = match title {
                 Some(title) => normalise_secondary_title(&title).map_err(bad)?,

@@ -497,3 +497,372 @@ fn possible_values_are_shown_and_listed_in_german() {
         stderr(&out)
     );
 }
+
+/// A temp dir with the Luebeck example project (individual course "A") and its map.
+fn luebeck_event() -> (tempfile::TempDir, PathBuf) {
+    let (dir, _map) = with_map("luebeck.omap");
+    let text = std::fs::read_to_string(
+        repo_root().join("tests/fixtures/luebeck-sprint/luebeck-sprint.courseplan.toml"),
+    )
+    .unwrap()
+    .replace("../maps/luebeck.omap", "luebeck.omap");
+    let project = dir.path().join("event.courseplan.toml");
+    std::fs::write(&project, text).unwrap();
+    (dir, project)
+}
+
+/// `course <verb> <project> <name> <args…>` on the example.
+fn course_cmd(project: &Path, verb: &str, name: &str, args: &[&str]) -> Output {
+    let mut all = vec!["course", verb, project.to_str().unwrap(), name];
+    all.extend_from_slice(args);
+    run(project.parent().unwrap(), &all)
+}
+
+/// Course `name` as `list courses --json` shows it.
+fn listed(project: &Path, name: &str) -> serde_json::Value {
+    let out = run(
+        project.parent().unwrap(),
+        &["list", "courses", project.to_str().unwrap(), "--json"],
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    let value: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+    value["courses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == name)
+        .unwrap()
+        .clone()
+}
+
+fn info(project: &Path) -> String {
+    let out = run(
+        project.parent().unwrap(),
+        &["info", project.to_str().unwrap()],
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    stdout(&out)
+}
+
+#[track_caller]
+fn assert_ok(out: &Output) {
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(out));
+}
+
+/// Exit code 1, one `error:` line, and the project file as it was.
+#[track_caller]
+fn refused_course(project: &Path, verb: &str, name: &str, args: &[&str]) -> String {
+    let before = std::fs::read_to_string(project).unwrap();
+    let out = course_cmd(project, verb, name, args);
+    let err = stderr(&out);
+    assert_eq!(out.status.code(), Some(1), "{err}");
+    assert_eq!(err.lines().count(), 1, "{err}");
+    assert!(err.starts_with("error: "), "{err}");
+    assert_eq!(std::fs::read_to_string(project).unwrap(), before);
+    err
+}
+
+#[test]
+fn cli_course_set_secondary_title_and_length() {
+    let (_dir, project) = luebeck_event();
+    assert_ok(&course_cmd(
+        &project,
+        "set",
+        "A",
+        &["--secondary-title", " Night|Sprint ", "--length", "4100"],
+    ));
+    let a = listed(&project, "A");
+    assert_eq!(a["secondary_title"], "Night|Sprint");
+    assert_eq!(a["length_override_m"], 4100.0);
+    assert_eq!(a["length_m"], 4100.0);
+    assert_eq!(a["length_km"], 4.1);
+    assert!(a["measured_length_m"].as_f64().unwrap() < 4000.0, "{a}");
+    assert_ok(&course_cmd(&project, "set", "A", &["--no-secondary-title"]));
+    assert_eq!(
+        listed(&project, "A")["secondary_title"],
+        serde_json::Value::Null
+    );
+    for bad in ["0", "-1", "NaN", "inf", "1e12"] {
+        let err = refused_course(&project, "set", "A", &["--length", bad]);
+        assert!(
+            err.contains("course A") && err.contains("200000"),
+            "{bad}: {err}"
+        );
+    }
+    let out = course_cmd(&project, "set", "A", &["--length", "far"]);
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+}
+
+#[test]
+fn cli_course_set_first_number_zero_is_one_error_line() {
+    let (_dir, project) = luebeck_event();
+    for bad in ["0", "10000", "4294967295"] {
+        let err = refused_course(&project, "set", "A", &["--first-number", bad]);
+        assert!(err.contains("course A") && err.contains("9999"), "{err}");
+    }
+    assert_ok(&course_cmd(&project, "set", "A", &["--first-number", "5"]));
+    assert_eq!(listed(&project, "A")["first_control_number"], 5);
+}
+
+#[test]
+fn cli_course_set_first_number_negative_is_one_error_line() {
+    let (_dir, project) = luebeck_event();
+    for bad in ["-1", "4294967296"] {
+        let err = refused_course(&project, "set", "A", &["--first-number", bad]);
+        assert!(err.contains("course A") && err.contains("9999"), "{err}");
+    }
+}
+
+#[test]
+fn cli_course_set_load_float_is_a_usage_error() {
+    let (_dir, project) = luebeck_event();
+    for bad in ["1.5", "-1"] {
+        let out = course_cmd(&project, "set", "A", &["--load", bad]);
+        assert_eq!(out.status.code(), Some(2), "{bad}: {}", stderr(&out));
+    }
+    let err = refused_course(&project, "set", "A", &["--load", "100001"]);
+    assert!(err.contains("course A"), "{err}");
+    assert_ok(&course_cmd(&project, "set", "A", &["--load", "0"]));
+    assert_eq!(listed(&project, "A")["load"], 0);
+    assert_ok(&course_cmd(&project, "set", "A", &["--no-load"]));
+    assert_eq!(listed(&project, "A")["load"], serde_json::Value::Null);
+}
+
+#[test]
+fn cli_course_set_no_length_clears() {
+    let (_dir, project) = luebeck_event();
+    assert_ok(&course_cmd(&project, "set", "A", &["--length", "4100"]));
+    assert_ok(&course_cmd(&project, "set", "A", &["--no-length"]));
+    let a = listed(&project, "A");
+    assert_eq!(a["length_override_m"], serde_json::Value::Null);
+    assert_eq!(a["length_m"], a["measured_length_m"]);
+    let text = std::fs::read_to_string(&project).unwrap();
+    assert!(!text.contains("length_override_m"), "{text}");
+    let out = course_cmd(&project, "set", "A", &["--length", "4100", "--no-length"]);
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+}
+
+#[test]
+fn cli_course_set_hide_and_show() {
+    let (_dir, project) = luebeck_event();
+    assert_ok(&course_cmd(&project, "set", "A", &["--hide-from-reports"]));
+    assert_eq!(listed(&project, "A")["hide_from_reports"], true);
+    assert_ok(&course_cmd(&project, "set", "A", &["--show-in-reports"]));
+    assert_eq!(listed(&project, "A")["hide_from_reports"], false);
+    let text = std::fs::read_to_string(&project).unwrap();
+    assert!(!text.contains("hide_from_reports"), "{text}");
+    let out = course_cmd(
+        &project,
+        "set",
+        "A",
+        &["--hide-from-reports", "--show-in-reports"],
+    );
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+}
+
+#[test]
+fn cli_course_set_on_a_score_course_refuses_length() {
+    let (_dir, project) = luebeck_event();
+    assert_ok(&course_cmd(
+        &project,
+        "add",
+        "Sc",
+        &[
+            "--kind",
+            "score",
+            "--start",
+            "S1",
+            "--finish",
+            "F1",
+            "--time-limit",
+            "30",
+        ],
+    ));
+    for args in [["--length", "4000"], ["--first-number", "5"]] {
+        let err = refused_course(&project, "set", "Sc", &args);
+        assert!(err.contains("course Sc is a score course"), "{err}");
+    }
+    assert_ok(&course_cmd(
+        &project,
+        "set",
+        "Sc",
+        &["--load", "12", "--hide-from-reports"],
+    ));
+    let sc = listed(&project, "Sc");
+    assert_eq!(sc["load"], 12);
+    assert_eq!(sc["first_control_number"], 1);
+    assert_eq!(sc["length_m"], serde_json::Value::Null);
+    assert!(info(&project).contains("  load: 12\n  hidden from reports\n"));
+}
+
+#[test]
+fn cli_course_leg_flag_beginning_needs_a_bend() {
+    let (_dir, project) = luebeck_event();
+    let err = refused_course(
+        &project,
+        "leg",
+        "A",
+        &["--after", "1", "--flag", "beginning", "--flag-bend", "1"],
+    );
+    assert!(err.contains("course A") && err.contains("bend 1"), "{err}");
+    for bend in ["0", "2"] {
+        let err = refused_course(
+            &project,
+            "leg",
+            "A",
+            &[
+                "--after",
+                "1",
+                "--bend",
+                "-49,-30",
+                "--flag",
+                "end",
+                "--flag-bend",
+                bend,
+            ],
+        );
+        assert!(err.contains(&format!("bend {bend}")), "{err}");
+    }
+    // The two switches only go together.
+    for args in [
+        ["--after", "1", "--flag", "end"],
+        ["--after", "1", "--flag-bend", "1"],
+    ] {
+        let out = course_cmd(&project, "leg", "A", &args);
+        assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+    }
+}
+
+#[test]
+fn cli_course_leg_flag_and_taped_together_is_a_usage_error() {
+    let (_dir, project) = luebeck_event();
+    let out = course_cmd(
+        &project,
+        "leg",
+        "A",
+        &[
+            "--after",
+            "1",
+            "--bend",
+            "-49,-30",
+            "--taped",
+            "--flag",
+            "end",
+            "--flag-bend",
+            "1",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+}
+
+#[test]
+fn cli_course_leg_keeps_the_partial_flag_while_its_bend_stays() {
+    let (_dir, project) = luebeck_event();
+    let leg = |args: &[&str]| {
+        let mut all = vec!["--after", "1"];
+        all.extend_from_slice(args);
+        let out = course_cmd(&project, "leg", "A", &all);
+        assert_ok(&out);
+        stdout(&out)
+    };
+    let said = leg(&["--bend", "-49,-30", "--flag", "end", "--flag-bend", "1"]);
+    assert!(said.contains("from bend 1 to the end"), "{said}");
+    // A new bend in front: the flag follows its point.
+    let said = leg(&["--bend", "-48,-20", "--bend", "-49,-30"]);
+    assert!(said.contains("from bend 2 to the end"), "{said}");
+    let a = listed(&project, "A");
+    assert_eq!(a["legs"][1]["flag"], "end");
+    assert_eq!(a["legs"][1]["flag_bend"], 2);
+    // The flagged bend is gone: the flag goes and the answer says so.
+    let said = leg(&["--bend", "-48,-20"]);
+    assert!(said.contains("not taped"), "{said}");
+    assert!(said.contains("removed the partial flagging"), "{said}");
+    assert_eq!(
+        listed(&project, "A")["legs"][1]["flag"],
+        serde_json::Value::Null
+    );
+    // --taped marks the whole leg and replaces a partial flag without a word.
+    leg(&["--bend", "-49,-30", "--flag", "middle", "--flag-bend", "1"]);
+    let said = leg(&["--bend", "-49,-30", "--taped"]);
+    assert!(!said.contains("removed"), "{said}");
+    assert_eq!(listed(&project, "A")["legs"][1]["taped"], true);
+    // Without --taped the whole-leg marking goes, as before.
+    let said = leg(&["--bend", "-49,-30"]);
+    assert!(
+        said.contains("not taped") && !said.contains("removed"),
+        "{said}"
+    );
+}
+
+#[test]
+fn cli_info_shows_override_and_measured_length() {
+    let (_dir, project) = luebeck_event();
+    let measured = listed(&project, "A")["measured_length_m"].as_f64().unwrap();
+    assert_ok(&course_cmd(
+        &project,
+        "set",
+        "A",
+        &[
+            "--length",
+            "4100",
+            "--secondary-title",
+            "Night",
+            "--load",
+            "30",
+        ],
+    ));
+    let text = info(&project);
+    let want = format!("4.1 km (measured {:.1} km)", measured / 1000.0);
+    assert!(text.contains(&want), "{text}");
+    assert!(
+        text.contains("  secondary title: Night\n  load: 30\n"),
+        "{text}"
+    );
+}
+
+#[test]
+fn cli_info_marks_a_hidden_course() {
+    let (_dir, project) = luebeck_event();
+    assert!(!info(&project).contains("hidden"));
+    assert_ok(&course_cmd(&project, "set", "A", &["--hide-from-reports"]));
+    assert!(info(&project).contains("  hidden from reports\n"));
+}
+
+#[test]
+fn cli_list_courses_json_shows_every_new_value() {
+    let (_dir, project) = luebeck_event();
+    let a = listed(&project, "A");
+    for key in ["secondary_title", "length_override_m", "load"] {
+        assert_eq!(a.get(key), Some(&serde_json::Value::Null), "{key}");
+    }
+    assert_eq!(a["hide_from_reports"], false);
+    assert_eq!(a["first_control_number"], 1);
+    assert_eq!(a["length_m"], a["measured_length_m"]);
+    assert_eq!(
+        a["legs"][0],
+        serde_json::json!({ "after": 0, "taped": false, "flag": null, "flag_bend": null })
+    );
+    assert_eq!(
+        a["legs"].as_array().unwrap().len(),
+        a["control_count"].as_u64().unwrap() as usize + 1
+    );
+    assert_ok(&course_cmd(
+        &project,
+        "set",
+        "A",
+        &[
+            "--secondary-title",
+            "Night",
+            "--load",
+            "30",
+            "--hide-from-reports",
+        ],
+    ));
+    let table = stdout(&run(
+        project.parent().unwrap(),
+        &["list", "courses", project.to_str().unwrap()],
+    ));
+    for word in ["secondary title", "load", "hidden", "Night", "30", "yes"] {
+        assert!(table.contains(word), "{word}: {table}");
+    }
+}

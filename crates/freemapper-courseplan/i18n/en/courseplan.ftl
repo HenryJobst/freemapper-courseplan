@@ -142,7 +142,7 @@ error-edit-no-description = { $id } is not a start or finish, so it has no descr
 error-edit-bad-column-text = the text of column F of { $code } must be at most 200 characters, without line breaks or tabs; a crossing point and a finish take no text
 error-edit-not-a-text = special object { $id } is not a text
 error-edit-nothing-to-change = nothing to change; give at least one value
-error-course-data = invalid course data: { $reason }
+error-course-data = course { $course }: invalid course data: { $reason }
 error-flag-bend-out-of-range = course { $course }: the flagging names bend { $bend }, but the number of bends on the leg is { $bends }
 error-not-for-score-course = course { $course } is a score course; it takes no { $what }
 error-edit-no-extent = special object { $id } has no extent; give a pivot to rotate or stretch it
@@ -475,6 +475,13 @@ cli-info-course = course { $name }: { $controls ->
     [one] 1 control
    *[other] { $controls } controls
 }, { $km } km, climb { $climb } m
+cli-info-course-override = course { $name }: { $controls ->
+    [one] 1 control
+   *[other] { $controls } controls
+}, { $km } km (measured { $measured } km), climb { $climb } m
+cli-info-course-title = secondary title: { $title }
+cli-info-course-load = load: { $load }
+cli-info-course-hidden = hidden from reports
 cli-info-course-score = score course { $name }: { $controls ->
     [one] 1 control
    *[other] { $controls } controls
@@ -483,6 +490,7 @@ cli-info-course-unmeasured = course { $name }: { $kind }, length not supported y
 word-decimal-point = .
 word-taped = taped
 word-not-taped = not taped
+word-yes = yes
 word-place-event = the event as a whole
 word-place-course = a course
 word-place-control = one control
@@ -504,19 +512,25 @@ cli-edit-course-numbers = { $count ->
 cli-edit-course-numbers-none = placed no control numbers on course { $name }, because every control has its number already; --overwrite places the course numbers again
 cli-edit-course-leg-start = set the leg from the start of course { $name }: bends { $bends }, { $taped }
 cli-edit-course-leg-after = set the leg after position { $index } of course { $name }: bends { $bends }, { $taped }
+cli-edit-leg-flagged = { $kind ->
+    [beginning] flagged from the start of the leg to bend { $bend }
+    [end] flagged from bend { $bend } to the end of the leg
+   *[middle] flagged in the middle, at bend { $bend }
+}
+cli-edit-leg-flag-removed = course { $name }: removed the partial flagging, because its bend is not among the new bends
 cli-edit-course-number-set = course { $name }, position { $index }: number at direction { $direction } degrees, gap { $gap } mm
 cli-edit-course-number-cleared = course { $name }, position { $index }: number placement cleared
-cli-edit-leg-cleared = course { $name }: cleared the bends and taped flag of the leg after position { $index }, which now runs to another stop
+cli-edit-leg-cleared = course { $name }: cleared the bends, flagging and gaps of the leg after position { $index }, which now runs to another stop
 cli-edit-acceptance-dropped = course { $name }: dropped the accepted finding on the leg { $from } to { $to }, which no longer exists
-cli-edit-start-leg-cleared = course { $name }: cleared the bends and taped flag of the leg from the start, which now runs to another stop
+cli-edit-start-leg-cleared = course { $name }: cleared the bends, flagging and gaps of the leg from the start, which now runs to another stop
 
 cli-help-course = Add, change, number and remove individual and score courses
 cli-help-course-add = Add an individual or a score course
 cli-help-course-controls = Replace the controls of a course
 cli-help-course-remove = Remove a course and its name from the special objects
 cli-help-course-rename = Rename a course
-cli-help-course-leg = Set the bends and the marked-route flag of one leg
-cli-help-course-set = Change classes, climb or planned print scale of a course
+cli-help-course-leg = Set the bends and the flagging of one leg
+cli-help-course-set = Change classes, climb, print scale and course data of a course
 cli-help-course-number = Set or clear the number placement of one control in a course; it wins over the central and the automatic placement
 cli-help-course-numbers = Place the control numbers of a course behind the circle as seen from the incoming leg, clear of legs, circles and point and line symbols of the map. Runs only when called, so call it again after changing legs; central and course numbers stay. The number moves outward up to the maximum gap of the rule profile before it turns away from the preferred direction
 
@@ -527,16 +541,28 @@ cli-arg-course-add-controls = Codes of the controls in running order, separated 
 cli-arg-course-add-classes = Classes that run the course, separated by commas
 cli-arg-course-add-climb = Climb in metres
 cli-arg-course-add-print-scale = Planned print scale, for example 3000 for 1:3000
-cli-arg-course-controls-codes = Codes in running order, separated by commas. The n-th visit of a code keeps the number placement of the n-th visit before; its leg keeps bends and taped flag only if it still runs to the same next stop
+cli-arg-course-controls-codes = Codes in running order, separated by commas. The n-th visit of a code keeps the number placement of the n-th visit before; its leg keeps bends, flagging and gaps only if it still runs to the same next stop
 cli-arg-course-leg-from-start = Edit the leg from the start to the first control
 cli-arg-course-leg-after = Edit the leg after this position, counted from 1 as on the map; crossing points count as positions
 cli-arg-course-leg-bend = A bend of the leg: X,Y in map millimetres; repeat the option for each bend, in order. Without any --bend the leg loses its bends
-cli-arg-course-leg-taped = Mark the leg as a marked route. Without --taped the flag is cleared
+cli-arg-course-leg-taped = Mark the whole leg as a marked route. Without --taped a whole-leg mark is cleared; a partial flagging stays while its bend is still given
+cli-arg-course-leg-flag = Flag only part of the leg: beginning (from its start to the bend), end (from the bend to its end) or middle (at the bend). Needs --flag-bend
+cli-arg-course-leg-flag-bend = The bend that --flag refers to, counted from 1 among the --bend options
 cli-arg-course-set-classes = Classes that run the course, separated by commas
 cli-arg-course-set-climb = Climb in metres
 cli-arg-course-set-no-climb = Remove the climb
 cli-arg-course-set-print-scale = Planned print scale, for example 3000 for 1:3000
 cli-arg-course-set-no-print-scale = Remove the planned print scale
+cli-arg-course-set-secondary-title = Second title line of the control description, at most 200 characters; | starts a new line (at most 4 lines)
+cli-arg-course-set-no-secondary-title = Remove the secondary title
+cli-arg-course-set-length = Length to announce in metres, 1 to 200000, instead of the measured one; check keeps using the measured length. Not for score courses
+cli-arg-course-set-no-length = Remove the length override, so the measured length is announced again
+cli-arg-course-set-load = Number of runners expected on the course, 0 to 100000
+cli-arg-course-set-no-load = Remove the load
+cli-arg-course-set-hide-from-reports = Leave the course out of reports; it is still checked, exported and printed
+cli-arg-course-set-show-in-reports = Show the course in reports again
+cli-arg-course-set-first-number = Number of the first control, 1 to 9999; the others count up from it. Not for score courses
+cli-arg-course-set-json = Print the answer as JSON, the same as the MCP tool gives
 cli-arg-course-number-after = Position of the control in the course, counted from 1 as on the map; crossing points count as positions
 cli-arg-course-number-direction = Degrees, 0 = east, counter-clockwise; any value is brought into 0 to 360
 cli-arg-course-number-gap = Gap between circle line and number in print millimetres, more than 0 and at most 10
@@ -882,7 +908,10 @@ mcp-error-text-needs-text = a { $kind } needs its text; give text
 mcp-error-text-only-for-text = text and size_mm belong to the kind text only, not to a { $kind }
 mcp-error-no-courses-for-kind = a { $kind } applies to every course; leave out courses
 mcp-error-leg-target = give either from_start or after, not both and not neither
-mcp-error-no-change = nothing to change; give at least one of classes, climb_m, no_climb, print_scale and no_print_scale
+mcp-error-no-change = nothing to change; give at least one of classes, climb_m, no_climb, print_scale, no_print_scale, secondary_title, no_secondary_title, length_override_m, no_length_override, load, no_load, hide_from_reports and first_control_number
+mcp-error-value-and-clear = give either { $value } or { $clear }, not both
+mcp-error-flag-and-taped = give either taped or flag, not both
+mcp-error-flag-pair = flag and flag_bend belong together; give both or neither
 mcp-error-start-window-choice = give either minutes or no_start_window: minutes sets the start window, no_start_window removes it
 mcp-error-event-details-choice = give at least one of date, no_date, organizer and no_organizer, and never both date and no_date or both organizer and no_organizer
 mcp-error-no-class-change = nothing to change; give at least one of rule_category, no_rule_category, expected_starters and no_expected_starters
@@ -898,7 +927,7 @@ mcp-tool-list-classes = List the classes with rule category and expected starter
 mcp-tool-add-control = Add a control at a position in map mm. Without code the lowest free code from 31 up is used. The position must lie on the map. Returns the code.
 mcp-tool-move-control = Move a control to a new position in map mm. The position must lie on the map.
 mcp-tool-set-control-code = Change the code of a control. The courses, the accepted findings and every other place that names the control follow. In a score course the control takes the value its new code carries; a code that carries none keeps the old value. The new code must be free, not empty and at most 64 characters long.
-mcp-tool-remove-control = Remove a control and its visits in individual courses. The result lists the courses it left, and in cleared_legs the legs that lost their bends and marked-route flag because they now run to another stop.
+mcp-tool-remove-control = Remove a control and its visits in individual courses. The result lists the courses it left, and in cleared_legs the legs that lost their bends, flagging and gaps because they now run to another stop.
 mcp-tool-describe-control = Set the description symbols of a control, column C to H, as IOF symbol ids. Columns you leave out keep their symbol. f_text sets the free text of column F (at most 200 characters, no line breaks; an empty string clears it); it is separate from the symbol of column F. clear empties all columns and the text first.
 mcp-tool-set-control-number = Set where the number of a control is drawn, as direction in degrees (0 = east, counter-clockwise) and gap between circle line and number in print mm. clear goes back to the default placement.
 mcp-tool-add-special = Add a special object. A start, finish, first aid post, water point or text is a single point (at). A marked route, forbidden route, out-of-bounds area, dangerous area, boundary, line or white-out is drawn through points (a boundary and a line need 2, a white-out 3). A text also needs text and takes size_mm. Its id must be new.
@@ -911,9 +940,9 @@ mcp-tool-set-class = Change the rule category or the expected number of starters
 mcp-tool-add-course = Add an individual course from a start, a finish and the control codes in running order. The start and finish are ids of special objects.
 mcp-tool-remove-course = Remove a course and its name from the special objects.
 mcp-tool-rename-course = Rename a course. The course lists of special objects and the accepted findings follow. The new name must be free, not empty, without white space at its ends and at most 200 characters long.
-mcp-tool-set-course-controls = Replace the controls of a course. The n-th visit of a code keeps the number placement of the n-th visit before. A leg keeps its bends and marked-route flag only while it runs to the same next stop; the result lists the cleared legs in cleared_legs as course and after (0 is the leg from the start).
-mcp-tool-set-leg = Set the bends and the marked-route flag of one leg of an individual course: the leg from the start (from_start) or the leg after a position (after, counted from 1 as on the map, crossing points included). Without bends the leg loses its bends.
-mcp-tool-set-course-details = Change the classes, the climb or the planned print scale of a course. Parameters you leave out stay as they are.
+mcp-tool-set-course-controls = Replace the controls of a course. The n-th visit of a code keeps the number placement of the n-th visit before. A leg keeps its bends, flagging and gaps only while it runs to the same next stop; the result lists the cleared legs in cleared_legs as course and after (0 is the leg from the start).
+mcp-tool-set-leg = Set the bends and the flagging of one leg of an individual course: the leg from the start (from_start) or the leg after a position (after, counted from 1 as on the map, crossing points included). Without bends the leg loses its bends. taped flags the whole leg; flag with flag_bend flags a part of it. With neither, a whole-leg mark is cleared, and a partial flagging stays if its bend point is among the new bends; otherwise it is removed and flag_removed is true.
+mcp-tool-set-course-details = Change the course data of an individual or score course: classes, climb, planned print scale, secondary title, length override, load, hide from reports and first control number. Score courses take no length override and no first control number. Parameters you leave out stay as they are. The answer gives the stored values.
 mcp-tool-place-numbers = Place the control numbers of a course behind the circle as seen from the incoming leg, clear of legs, circles, other numbers and point and line symbols of the map. Returns how many numbers it placed. It runs only when called, so call it again after changing legs. A control with a central number (set_control_number) keeps it, and course numbers (set_course_number) stay unless overwrite is true. The number moves outward up to the maximum gap of the rule profile before it turns away from the preferred direction.
 mcp-tool-set-course-number = Set or clear the number placement of one control in an individual course, at a position counted from 1 as on the map (crossing points included). It wins over the central placement of set_control_number and over place_numbers. Direction in degrees (0 = east, counter-clockwise), gap between circle line and number in print mm, more than 0 and at most 10. clear removes it, so the central or automatic placement applies again.
 mcp-tool-map-features-near = Map objects within radius_mm of a position, nearest first: symbol code, geometry kind (point, line, area), distance in mm and the part of the map.
@@ -994,7 +1023,17 @@ mcp-param-codes = Codes in running order, strings or whole numbers; an empty lis
 mcp-param-from-start = Edit the leg from the start to the first control [default: false]
 mcp-param-after = Edit the leg after this position, counted from 1 as on the map; crossing points count as positions
 mcp-param-bends = The bends of the leg in order, each an object with x and y in map millimetres [default: none, the leg loses its bends]
-mcp-param-taped = Mark the leg as a marked route [default: false, the flag is cleared]
+mcp-param-taped = Mark the whole leg as a marked route [default: a whole-leg mark is cleared, a partial flagging stays while its bend point is among the new bends]
+mcp-param-flag = Flag only part of the leg: beginning (from its start to the bend), end (from the bend to its end) or middle (at the bend). Needs flag_bend; not together with taped
+mcp-param-flag-bend = The bend that flag refers to, counted from 1 in bends
+mcp-param-secondary-title = Second title line of the control description, at most 200 characters; | starts a new line (at most 4 lines). A blank text removes it
+mcp-param-no-secondary-title = Remove the secondary title [default: false]
+mcp-param-length-override-m = Length to announce in metres, 1 to 200000, instead of the measured one; check keeps using the measured length. Not for score courses
+mcp-param-no-length-override = Remove the length override [default: false]
+mcp-param-load = Number of runners expected on the course, 0 to 100000
+mcp-param-no-load = Remove the load [default: false]
+mcp-param-hide-from-reports = true leaves the course out of reports, false shows it again; it is checked, exported and printed either way
+mcp-param-first-control-number = Number of the first control, 1 to 9999; the others count up from it. Not for score courses
 mcp-param-no-climb = Remove the climb [default: false]
 mcp-param-no-print-scale = Remove the planned print scale [default: false]
 mcp-param-no-start-window = Remove the start window [default: false]
@@ -1482,6 +1521,9 @@ cli-col-distance = mm
 cli-col-symbol = symbol
 cli-col-geometry = geometry
 cli-col-part = part
+cli-col-title = secondary title
+cli-col-load = load
+cli-col-hidden = hidden
 cli-list-empty = nothing to list
 cli-list-points = { $count } points
 cli-map-kind-point = point

@@ -3486,7 +3486,10 @@ fn set_course_details_refuses_bad_values_and_leaves_the_event_unchanged() {
     ] {
         assert_eq!(
             set_course_details(&mut e, "A", change),
-            Err(EditError::BadCourseData(want))
+            Err(EditError::BadCourseData {
+                course: "A".to_owned(),
+                reason: want
+            })
         );
         assert_eq!(e, before);
     }
@@ -3737,4 +3740,103 @@ fn reordering_keeps_the_flag_part_of_an_unchanged_leg() {
     )
     .unwrap();
     assert_eq!(parts_of(&e), [Some(BEGINNING), Some(END), None, None, None]);
+}
+
+#[test]
+fn bad_course_data_names_the_course() {
+    let mut e = event();
+    let error = set_course_details(
+        &mut e,
+        "A",
+        CourseDetails {
+            first_control_number: Some(0),
+            ..Default::default()
+        },
+    )
+    .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "course A: invalid course data: the first control number is not between 1 and 9999"
+    );
+}
+
+#[test]
+fn set_leg_bends_keeps_the_part_and_follows_its_bend_point() {
+    // The start leg and the leg after 31 each carry a part at their only bend.
+    for (leg, part, bend) in [
+        (LegStart::Start, BEGINNING, pt(5.0, 5.0)),
+        (LegStart::After(0), END, pt(15.0, 5.0)),
+    ] {
+        let mut e = flagged_course();
+        let at = pt(bend.x - 2.0, bend.y);
+        set_leg_bends(&mut e, extent(), "A", leg, vec![at.clone(), bend.clone()]).unwrap();
+        let followed = FlagPart { bend: 1, ..part };
+        assert_eq!(leg_flagging(&e, "A", leg), Flagging::Part(followed));
+        // A coordinate read back rounded to 0.001 mm is still the same bend.
+        let rounded = pt(bend.x + 0.0004, bend.y);
+        set_leg_bends(&mut e, extent(), "A", leg, vec![rounded]).unwrap();
+        assert_eq!(leg_flagging(&e, "A", leg), Flagging::Part(part));
+        // The flagged bend is gone, so the part is too.
+        set_leg_bends(&mut e, extent(), "A", leg, vec![at]).unwrap();
+        assert_eq!(leg_flagging(&e, "A", leg), Flagging::None);
+    }
+}
+
+#[test]
+fn set_leg_bends_clears_a_whole_leg_marking_and_refuses_like_set_leg() {
+    let mut e = bent_course();
+    assert_eq!(leg_flagging(&e, "A", LegStart::After(1)), Flagging::All);
+    set_leg_bends(
+        &mut e,
+        extent(),
+        "A",
+        LegStart::After(1),
+        vec![pt(25.0, 5.0)],
+    )
+    .unwrap();
+    assert_eq!(leg_flagging(&e, "A", LegStart::After(1)), Flagging::None);
+    assert_eq!(
+        set_leg_bends(&mut e, extent(), "A", LegStart::After(9), vec![]),
+        Err(EditError::BadIndex {
+            course: "A".to_owned(),
+            index: 9
+        })
+    );
+}
+
+#[test]
+fn a_part_on_the_second_visit_stays_with_that_visit_when_reordered() {
+    let mut e = bent_course();
+    set_course_controls(
+        &mut e,
+        "A",
+        &[code("31"), code("32"), code("31"), code("33")],
+    )
+    .unwrap();
+    // The leg after the second visit of 31 runs to 33.
+    set_leg(
+        &mut e,
+        extent(),
+        "A",
+        LegStart::After(2),
+        vec![pt(18.0, 5.0)],
+        Flagging::Part(END),
+    )
+    .unwrap();
+    assert_eq!(leg_flagging(&e, "A", LegStart::After(0)), Flagging::None);
+    // Another stop in front: both visits of 31 keep their next stop, and the part moves along.
+    let codes = ["32", "31", "32", "31", "33"].map(code);
+    let edit = set_course_controls(&mut e, "A", &codes).unwrap();
+    assert!(!edit.cleared.contains(&leg("A", 4)), "{:?}", edit.cleared);
+    let parts = parts_of(&e);
+    assert_eq!(parts.iter().flatten().count(), 1, "{parts:?}");
+    assert_eq!(
+        leg_flagging(&e, "A", LegStart::After(3)),
+        Flagging::Part(END)
+    );
+    // The second visit now runs somewhere else: its part is cleared and listed.
+    let codes = ["32", "31", "32", "31", "32"].map(code);
+    let edit = set_course_controls(&mut e, "A", &codes).unwrap();
+    assert!(edit.cleared.contains(&leg("A", 4)), "{:?}", edit.cleared);
+    assert_eq!(parts_of(&e).iter().flatten().count(), 0);
 }

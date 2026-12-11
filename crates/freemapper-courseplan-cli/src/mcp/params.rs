@@ -454,6 +454,17 @@ pub(super) struct SetLeg {
     pub(super) after: Option<u32>,
     pub(super) bends: Option<Vec<Point>>,
     pub(super) taped: Option<bool>,
+    pub(super) flag: Option<FlagKindArg>,
+    pub(super) flag_bend: Option<u32>,
+}
+
+/// Which part of a leg a partial flagging covers.
+#[derive(Deserialize, JsonSchema, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum FlagKindArg {
+    Beginning,
+    End,
+    Middle,
 }
 
 /// An angle range of a control circle, in degrees.
@@ -503,6 +514,15 @@ pub(super) struct SetCourseDetails {
     pub(super) no_climb: Option<bool>,
     pub(super) print_scale: Option<u32>,
     pub(super) no_print_scale: Option<bool>,
+    pub(super) secondary_title: Option<String>,
+    pub(super) no_secondary_title: Option<bool>,
+    pub(super) length_override_m: Option<f64>,
+    pub(super) no_length_override: Option<bool>,
+    pub(super) load: Option<u32>,
+    pub(super) no_load: Option<bool>,
+    pub(super) hide_from_reports: Option<bool>,
+    /// Signed and wide, so that a number out of range gets the sentence naming the course.
+    pub(super) first_control_number: Option<i64>,
 }
 
 #[derive(Deserialize, JsonSchema)]

@@ -1020,8 +1020,8 @@ fn changed_legs_lose_their_bends_and_say_so() {
     assert_eq!(
         ok(d, &["course", "controls", p, "A", "31,33,32"]),
         "course A now visits 31, 33, 32\n\
-         course A: cleared the bends and taped flag of the leg after position 1, which now runs to another stop\n\
-         course A: cleared the bends and taped flag of the leg after position 3, which now runs to another stop"
+         course A: cleared the bends, flagging and gaps of the leg after position 1, which now runs to another stop\n\
+         course A: cleared the bends, flagging and gaps of the leg after position 3, which now runs to another stop"
     );
     ok(
         d,
@@ -1030,7 +1030,7 @@ fn changed_legs_lose_their_bends_and_say_so() {
     assert_eq!(
         ok(d, &["control", "remove", p, "33"]),
         "removed control 33 and its visits in A\n\
-         course A: cleared the bends and taped flag of the leg after position 1, which now runs to another stop"
+         course A: cleared the bends, flagging and gaps of the leg after position 1, which now runs to another stop"
     );
     ok(
         d,
@@ -1040,7 +1040,7 @@ fn changed_legs_lose_their_bends_and_say_so() {
     assert_eq!(
         stdout(&out).trim_end(),
         "Bahn A führt jetzt über 32, 31\n\
-         Bahn A: Knickpunkte und Abflaggung der Strecke vom Start entfernt, weil sie jetzt zu einem anderen Bahnpunkt führt",
+         Bahn A: Knickpunkte, Abflaggung und Lücken der Strecke vom Start entfernt, weil sie jetzt zu einem anderen Bahnpunkt führt",
         "{}",
         stderr(&out)
     );

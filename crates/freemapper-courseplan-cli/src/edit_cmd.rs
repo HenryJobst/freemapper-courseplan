@@ -16,8 +16,9 @@ use freemapper_courseplan::omap::read::read_map_file;
 use freemapper_courseplan::rules::print_scale_of;
 use freemapper_courseplan::text::{FluentValue, Lang, Localize, text};
 use freemapper_courseplan_model::{
-    Class, ControlCode, ControlDescription, ControlKind, Course, CourseControl, CourseKind,
-    Flagging, MapPoint, NumberPlacement, ProjectFile, SpecialObject,
+    Class, ControlCode, ControlDescription, ControlKind, Course, CourseControl, CourseDataError,
+    CourseKind, FlagKind, FlagPart, Flagging, MapPoint, NumberPlacement, ProjectFile,
+    SpecialObject,
 };
 
 /// Why a command failed: a wrong call (exit code 2), a refused operation (exit code 1), or a
@@ -269,6 +270,24 @@ pub enum ClassCmd {
     },
 }
 
+/// The part of a leg that `course leg --flag` marks.
+#[derive(Clone, Copy, ValueEnum)]
+pub enum FlagArg {
+    Beginning,
+    End,
+    Middle,
+}
+
+impl From<FlagArg> for FlagKind {
+    fn from(arg: FlagArg) -> Self {
+        match arg {
+            FlagArg::Beginning => FlagKind::Beginning,
+            FlagArg::End => FlagKind::End,
+            FlagArg::Middle => FlagKind::Middle,
+        }
+    }
+}
+
 #[derive(Subcommand)]
 pub enum CourseCmd {
     /// Add an individual or a score course
@@ -311,7 +330,7 @@ pub enum CourseCmd {
     },
     /// Remove a course
     Remove { project: PathBuf, name: String },
-    /// Set the bends and the marked-route flag of one leg
+    /// Set the bends and the flagging of one leg
     #[command(group(
         ArgGroup::new("leg").required(true).args(["from_start", "after"])
     ))]
@@ -330,8 +349,12 @@ pub enum CourseCmd {
             allow_hyphen_values = true,
         )]
         bend: Vec<String>,
-        #[arg(long)]
+        #[arg(long, conflicts_with = "flag")]
         taped: bool,
+        #[arg(long, value_enum, requires = "flag_bend")]
+        flag: Option<FlagArg>,
+        #[arg(long, value_name = "N", requires = "flag", allow_hyphen_values = true)]
+        flag_bend: Option<String>,
     },
     /// Set the circle gaps or the leg gaps of a course
     #[command(group(
@@ -369,7 +392,11 @@ pub enum CourseCmd {
         ArgGroup::new("change")
             .required(true)
             .multiple(true)
-            .args(["classes", "climb", "no_climb", "print_scale", "no_print_scale"])
+            .args([
+                "classes", "climb", "no_climb", "print_scale", "no_print_scale",
+                "secondary_title", "no_secondary_title", "length", "no_length", "load",
+                "no_load", "hide_from_reports", "show_in_reports", "first_number",
+            ])
     ))]
     Set {
         project: PathBuf,
@@ -384,6 +411,41 @@ pub enum CourseCmd {
         print_scale: Option<String>,
         #[arg(long)]
         no_print_scale: bool,
+        #[arg(
+            long,
+            value_name = "TEXT",
+            conflicts_with = "no_secondary_title",
+            allow_hyphen_values = true
+        )]
+        secondary_title: Option<String>,
+        #[arg(long)]
+        no_secondary_title: bool,
+        #[arg(
+            long,
+            value_name = "M",
+            conflicts_with = "no_length",
+            allow_hyphen_values = true
+        )]
+        length: Option<String>,
+        #[arg(long)]
+        no_length: bool,
+        #[arg(
+            long,
+            value_name = "N",
+            conflicts_with = "no_load",
+            allow_hyphen_values = true
+        )]
+        load: Option<String>,
+        #[arg(long)]
+        no_load: bool,
+        #[arg(long, conflicts_with = "show_in_reports")]
+        hide_from_reports: bool,
+        #[arg(long)]
+        show_in_reports: bool,
+        #[arg(long, value_name = "N", allow_hyphen_values = true)]
+        first_number: Option<String>,
+        #[arg(long)]
+        json: bool,
     },
     /// Set or clear the number placement of one control of a course
     #[command(group(
@@ -1432,6 +1494,8 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
             after,
             bend,
             taped,
+            flag,
+            flag_bend,
         } => {
             // The command line counts from 1 as on the map; the library counts from 0.
             let shown = after.as_deref().map(|a| parse_count(lang, a)).transpose()?;
@@ -1460,27 +1524,73 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
             } else {
                 map_extent(lang, &file)?
             };
-            let flagging = if taped { Flagging::All } else { Flagging::None };
-            edit::set_leg(&mut file.event, extent, &name, leg, bends, flagging).map_err(
-                |e| match e {
-                    edit::EditError::BadIndex { .. } => bad_index(shown.unwrap_or(0)),
-                    other => refused(lang, other),
-                },
-            )?;
-            save(lang, &mut file)?;
-            let taped = text(
-                lang,
-                if taped {
-                    "word-taped"
-                } else {
-                    "word-not-taped"
-                },
-                &[],
+            let part = match flag.zip(flag_bend) {
+                Some((kind, bend)) => {
+                    let bend = parse_count(lang, &bend)?;
+                    let index = bend.checked_sub(1).and_then(|i| u16::try_from(i).ok());
+                    let Some(index) = index else {
+                        // No index can say this, so the sentence of the library is built here.
+                        return Err(Failure::Error(text(
+                            lang,
+                            "error-flag-bend-out-of-range",
+                            &[
+                                ("course", v(name.clone())),
+                                ("bend", v(bend.to_string())),
+                                ("bends", v(count.to_string())),
+                            ],
+                        )));
+                    };
+                    Some(FlagPart {
+                        kind: kind.into(),
+                        bend: index,
+                    })
+                }
+                None => None,
+            };
+            let had_part = matches!(
+                edit::leg_flagging(&file.event, &name, leg),
+                Flagging::Part(_)
             );
+            let set = match part {
+                Some(part) => {
+                    let flagging = Flagging::Part(part);
+                    edit::set_leg(&mut file.event, extent, &name, leg, bends, flagging)
+                }
+                None if taped => {
+                    edit::set_leg(&mut file.event, extent, &name, leg, bends, Flagging::All)
+                }
+                None => edit::set_leg_bends(&mut file.event, extent, &name, leg, bends),
+            };
+            set.map_err(|e| match e {
+                edit::EditError::BadIndex { .. } => bad_index(shown.unwrap_or(0)),
+                other => refused(lang, other),
+            })?;
+            let stored = edit::leg_flagging(&file.event, &name, leg);
+            save(lang, &mut file)?;
+            let flagged = match stored {
+                Flagging::None => text(lang, "word-not-taped", &[]),
+                Flagging::All => text(lang, "word-taped", &[]),
+                Flagging::Part(part) => {
+                    let kind = match part.kind {
+                        FlagKind::Beginning => "beginning",
+                        FlagKind::End => "end",
+                        FlagKind::Middle => "middle",
+                    };
+                    text(
+                        lang,
+                        "cli-edit-leg-flagged",
+                        &[
+                            ("kind", v(kind)),
+                            ("bend", v((u32::from(part.bend) + 1).to_string())),
+                        ],
+                    )
+                }
+            };
+            let removed = had_part && !taped && !matches!(stored, Flagging::Part(_));
             let mut args = vec![
-                ("name", v(name)),
+                ("name", v(name.clone())),
                 ("bends", v(count.to_string())),
-                ("taped", v(taped)),
+                ("taped", v(flagged)),
             ];
             match shown {
                 Some(index) if !from_start => {
@@ -1488,6 +1598,9 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
                     say(lang, "cli-edit-course-leg-after", &args);
                 }
                 _ => say(lang, "cli-edit-course-leg-start", &args),
+            }
+            if removed {
+                say(lang, "cli-edit-leg-flag-removed", &[("name", v(name))]);
             }
         }
         CourseCmd::Gap {
@@ -1638,28 +1751,88 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
             no_climb,
             print_scale,
             no_print_scale,
+            secondary_title,
+            no_secondary_title,
+            length,
+            no_length,
+            load,
+            no_load,
+            hide_from_reports,
+            show_in_reports,
+            first_number,
+            json,
         } => {
-            let climb = match (climb, no_climb) {
-                (Some(c), _) => Some(Some(parse_count(lang, &c)?)),
-                (None, true) => Some(None),
-                (None, false) => None,
+            // The arguments of the MCP tool `set_course_details`, which does the change.
+            let mut args = serde_json::Map::new();
+            let mut set = |key: &str, value: serde_json::Value| {
+                args.insert(key.to_owned(), value);
             };
-            let scale = match (print_scale, no_print_scale) {
-                (Some(c), _) => Some(Some(parse_count(lang, &c)?)),
-                (None, true) => Some(None),
-                (None, false) => None,
-            };
-            let classes = classes.map(codes);
-            let mut file = load(lang, &project)?;
-            let change = edit::CourseDetails {
-                classes,
-                climb_m: climb,
-                planned_print_scale: scale,
-                ..Default::default()
-            };
-            edit::set_course_details(&mut file.event, &name, change)
-                .map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
+            set("name", name.clone().into());
+            if let Some(classes) = classes {
+                set("classes", codes(classes).into());
+            }
+            if let Some(climb) = climb {
+                set("climb_m", parse_count(lang, &climb)?.into());
+            }
+            if let Some(scale) = print_scale {
+                set("print_scale", parse_count(lang, &scale)?.into());
+            }
+            if let Some(title) = secondary_title {
+                set("secondary_title", title.into());
+            }
+            if let Some(length) = length {
+                let metres: f64 = length.parse().map_err(|_| {
+                    Failure::Usage(text(
+                        lang,
+                        "cli-edit-bad-number",
+                        &[("value", v(length.clone()))],
+                    ))
+                })?;
+                // JSON has no NaN or infinity, so the library's refusal is given here.
+                if !metres.is_finite() {
+                    return Err(refused(
+                        lang,
+                        edit::EditError::BadCourseData {
+                            course: name,
+                            reason: CourseDataError::LengthOutOfRange,
+                        },
+                    ));
+                }
+                set("length_override_m", metres.into());
+            }
+            if let Some(load) = load {
+                set("load", parse_count(lang, &load)?.into());
+            }
+            if let Some(first) = first_number {
+                // Negative and huge numbers go on, so that they get the library's sentence.
+                let first: i64 = first.parse().map_err(|_| {
+                    Failure::Usage(text(
+                        lang,
+                        "cli-edit-bad-count",
+                        &[("value", v(first.clone()))],
+                    ))
+                })?;
+                set("first_control_number", first.into());
+            }
+            for (key, on) in [
+                ("no_climb", no_climb),
+                ("no_print_scale", no_print_scale),
+                ("no_secondary_title", no_secondary_title),
+                ("no_length_override", no_length),
+                ("no_load", no_load),
+            ] {
+                if on {
+                    set(key, true.into());
+                }
+            }
+            if hide_from_reports || show_in_reports {
+                set("hide_from_reports", hide_from_reports.into());
+            }
+            let value =
+                crate::query_cmd::run_tool(lang, &project, "set_course_details", args.into())?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
             say(lang, "cli-edit-course-set", &[("name", v(name))]);
         }
         CourseCmd::Number {
@@ -1787,7 +1960,7 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
     Ok(())
 }
 
-/// One line per leg that lost its bends and taped flag (ruling R12).
+/// One line per leg that lost its bends, flagging or gaps (ruling R12).
 fn say_cleared(lang: &Lang, cleared: &[edit::ClearedLeg]) {
     for leg in cleared {
         let name = ("name", v(leg.course.clone()));

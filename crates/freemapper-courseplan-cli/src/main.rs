@@ -26,14 +26,14 @@ use check_cmd::{EventCmd, FindingCmd};
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Arg, ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand};
 use edit_cmd::{ClassCmd, ControlCmd, CourseCmd, Failure, SpecialCmd};
-use freemapper_courseplan::course::{control_numbers, course_length_m};
+use freemapper_courseplan::course::{control_numbers, course_length_m, course_reported_length_m};
 use freemapper_courseplan::init::init_project;
 use freemapper_courseplan::map::{MapKind, map_kind_for_file};
 use freemapper_courseplan::omap::read::read_map_file;
 use freemapper_courseplan::text::{
     FluentValue, Lang, Localize, available, detect_lang, parse_lang_arg, text,
 };
-use freemapper_courseplan_model::{ControlKind, CourseKind, ProjectFile};
+use freemapper_courseplan_model::{ControlKind, Course, CourseKind, ProjectFile};
 use query_cmd::{ListCmd, MapCmd};
 use score_cmd::ScoreCmd;
 
@@ -866,6 +866,7 @@ fn info(lang: &Lang, path: &Path) -> Result<(), String> {
                     ("limit", FluentValue::from(*time_limit_min)),
                 ],
             );
+            info_course_data(&line, course);
             continue;
         }
         if !matches!(course.kind, CourseKind::Individual { .. }) {
@@ -882,28 +883,57 @@ fn info(lang: &Lang, path: &Path) -> Result<(), String> {
                     ("kind", FluentValue::from(text(lang, kind, &[]))),
                 ],
             );
+            info_course_data(&line, course);
             continue;
         }
         let metres = course_length_m(event, course, scale).map_err(|e| e.localize(lang))?;
         // Fluent's NUMBER() does not localize separators in fluent-bundle 0.16. So the program
         // formats with one decimal and swaps the separator from the catalog; input keeps the dot.
-        let km =
-            format!("{:.1}", metres / 1000.0).replace('.', &text(lang, "word-decimal-point", &[]));
+        let reported =
+            course_reported_length_m(event, course, scale).map_err(|e| e.localize(lang))?;
+        let kilometres = |metres: f64| {
+            format!("{:.1}", metres / 1000.0).replace('.', &text(lang, "word-decimal-point", &[]))
+        };
         let controls = control_numbers(event, course).iter().flatten().count();
         let climb = course
             .climb_m
             .map_or_else(|| "\u{2013}".to_owned(), |m| m.to_string());
-        line(
-            "cli-info-course",
-            &[
-                ("name", name()),
-                ("controls", n(controls)),
-                ("km", FluentValue::from(km)),
-                ("climb", FluentValue::from(climb)),
-            ],
-        );
+        let mut args = vec![
+            ("name", name()),
+            ("controls", n(controls)),
+            ("km", FluentValue::from(kilometres(reported))),
+            ("climb", FluentValue::from(climb)),
+        ];
+        if course.length_override_m.is_some() {
+            args.push(("measured", FluentValue::from(kilometres(metres))));
+            line("cli-info-course-override", &args);
+        } else {
+            line("cli-info-course", &args);
+        }
+        info_course_data(&line, course);
     }
     Ok(())
+}
+
+/// The lines of `info` below a course for the course data it carries.
+fn info_course_data(line: &impl Fn(&str, &[(&str, FluentValue)]), course: &Course) {
+    // Fluent drops leading spaces, so the indent is put in front here.
+    let indented = |id: &str, args: &[(&str, FluentValue)]| {
+        print!("  ");
+        line(id, args);
+    };
+    if let Some(title) = &course.secondary_title {
+        indented(
+            "cli-info-course-title",
+            &[("title", FluentValue::from(title.clone()))],
+        );
+    }
+    if let Some(load) = course.load {
+        indented("cli-info-course-load", &[("load", FluentValue::from(load))]);
+    }
+    if course.hide_from_reports {
+        indented("cli-info-course-hidden", &[]);
+    }
 }
 
 #[cfg(test)]

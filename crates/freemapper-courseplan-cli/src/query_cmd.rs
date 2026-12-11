@@ -239,11 +239,19 @@ fn courses_table(lang: &Lang, value: &Value) -> Table {
                 km,
                 s(&c["climb_m"]),
                 list_of(&c["classes"]),
+                s(&c["secondary_title"]),
+                s(&c["load"]),
+                if c["hide_from_reports"] == true {
+                    word(lang, "word-yes")
+                } else {
+                    String::new()
+                },
             ]
         })
         .collect();
     let ids = [
-        "name", "kind", "start", "finish", "controls", "length", "climb", "classes",
+        "name", "kind", "start", "finish", "controls", "length", "climb", "classes", "title",
+        "load", "hidden",
     ];
     (headers(lang, &ids), rows)
 }

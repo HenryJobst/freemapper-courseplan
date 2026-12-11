@@ -1129,3 +1129,208 @@ fn mcp_transform_errors_are_localised() {
     );
     assert!(text.contains("Drehpunkt"), "{text}");
 }
+
+/// Course A as `list_courses` shows it.
+fn listed_a(session: &mut Session, project: &Path) -> Value {
+    session.ok("list_courses", json!({ "project": project }))["courses"][0].clone()
+}
+
+#[test]
+fn mcp_set_course_details_new_values() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    course_a(&mut session, &project, &extent);
+    let set = session.ok(
+        "set_course_details",
+        json!({
+            "project": project, "name": "A", "secondary_title": " Night ", "length_override_m": 4100.04,
+            "load": 30, "hide_from_reports": true, "first_control_number": 5
+        }),
+    );
+    let a = listed_a(&mut session, &project);
+    for (key, want) in [
+        ("secondary_title", json!("Night")),
+        ("length_override_m", json!(4100.0)),
+        ("load", json!(30)),
+        ("hide_from_reports", json!(true)),
+        ("first_control_number", json!(5)),
+    ] {
+        assert_eq!(a[key], want, "{key}");
+        assert_eq!(set[key], want, "{key}");
+    }
+    assert_eq!(a["length_m"], json!(4100.0));
+    session.ok(
+        "set_course_details",
+        json!({
+            "project": project, "name": "A", "no_secondary_title": true, "no_length_override": true,
+            "no_load": true, "hide_from_reports": false, "first_control_number": 1
+        }),
+    );
+    let a = listed_a(&mut session, &project);
+    for key in ["secondary_title", "length_override_m", "load"] {
+        assert_eq!(a[key], Value::Null, "{key}");
+    }
+    assert_eq!(a["hide_from_reports"], json!(false));
+    // Every refused value names the course, a negative number too.
+    for (key, value) in [
+        ("first_control_number", json!(0)),
+        ("first_control_number", json!(-1)),
+        ("first_control_number", json!(10_000)),
+        ("first_control_number", json!(4_294_967_296_u64)),
+        ("length_override_m", json!(0)),
+        ("load", json!(100_001)),
+        ("secondary_title", json!("a\tb")),
+    ] {
+        let mut args = json!({ "project": project, "name": "A" });
+        args[key] = value.clone();
+        let text = session.refused("set_course_details", args);
+        assert!(text.contains("course A"), "{key} {value}: {text}");
+    }
+}
+
+#[test]
+fn mcp_set_course_details_title_and_no_title_together_is_an_error_sentence() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    course_a(&mut session, &project, &extent);
+    for (value, given, clear) in [
+        (json!("Night"), "secondary_title", "no_secondary_title"),
+        (json!(4000), "length_override_m", "no_length_override"),
+        (json!(3), "load", "no_load"),
+    ] {
+        let mut args = json!({ "project": project, "name": "A" });
+        args[given] = value;
+        args[clear] = json!(true);
+        let text = session.refused("set_course_details", args);
+        assert!(
+            text.contains(given) && text.contains(clear) && text.contains("not both"),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn mcp_set_leg_flag_and_taped_together_is_refused() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    course_a(&mut session, &project, &extent);
+    let text = session.refused(
+        "set_leg",
+        json!({
+            "project": project, "name": "A", "after": 1, "bends": [point(&extent, 0.45, 0.45)],
+            "taped": true, "flag": "end", "flag_bend": 1
+        }),
+    );
+    assert!(
+        text.contains("taped") && text.contains("not both"),
+        "{text}"
+    );
+}
+
+#[test]
+fn mcp_set_leg_flag_bend_from_one() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    course_a(&mut session, &project, &extent);
+    let bend = point(&extent, 0.45, 0.45);
+    for (kind, from_one) in [("beginning", 1), ("end", 1), ("middle", 1)] {
+        let set = session.ok(
+            "set_leg",
+            json!({
+                "project": project, "name": "A", "after": 1, "bends": [bend],
+                "flag": kind, "flag_bend": from_one
+            }),
+        );
+        assert_eq!(set["flag"], json!(kind));
+        assert_eq!(set["flag_bend"], json!(1));
+        assert_eq!(set["taped"], json!(false));
+        assert_eq!(listed_a(&mut session, &project)["legs"][1]["flag_bend"], 1);
+    }
+    for flag_bend in [0, 2, 70_000] {
+        let text = session.refused(
+            "set_leg",
+            json!({
+                "project": project, "name": "A", "after": 1, "bends": [bend],
+                "flag": "end", "flag_bend": flag_bend
+            }),
+        );
+        assert!(
+            text.contains("course A") && text.contains(&format!("bend {flag_bend},")),
+            "{text}"
+        );
+    }
+    for lone in [json!({ "flag": "end" }), json!({ "flag_bend": 1 })] {
+        let mut args = json!({ "project": project, "name": "A", "after": 1, "bends": [bend] });
+        args.as_object_mut()
+            .unwrap()
+            .extend(lone.as_object().unwrap().clone());
+        let text = session.refused("set_leg", args);
+        assert!(text.contains("flag and flag_bend"), "{text}");
+    }
+}
+
+#[test]
+fn mcp_set_leg_without_flag_keeps_or_clears_as_taped_does() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    course_a(&mut session, &project, &extent);
+    let (one, two) = (point(&extent, 0.45, 0.45), point(&extent, 0.42, 0.42));
+    let leg = |session: &mut Session, more: Value| {
+        let mut args = json!({ "project": project, "name": "A", "from_start": true });
+        args.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        let set = session.ok("set_leg", args);
+        (
+            set["taped"].clone(),
+            set["flag"].clone(),
+            set["flag_bend"].clone(),
+            set["flag_removed"].clone(),
+        )
+    };
+    let part = json!({ "bends": [one], "flag": "end", "flag_bend": 1 });
+    leg(&mut session, part.clone());
+    // Neither taped nor flag: the part follows its bend point.
+    assert_eq!(
+        leg(&mut session, json!({ "bends": [two, one] })),
+        (json!(false), json!("end"), json!(2), json!(false))
+    );
+    // The flagged bend is gone: so is the part, and the answer says so.
+    assert_eq!(
+        leg(&mut session, json!({ "bends": [two] })),
+        (json!(false), Value::Null, Value::Null, json!(true))
+    );
+    // `taped` given, true or false, decides the whole leg and drops the part.
+    leg(&mut session, part.clone());
+    assert_eq!(
+        leg(&mut session, json!({ "bends": [one], "taped": false })),
+        (json!(false), Value::Null, Value::Null, json!(true))
+    );
+    leg(&mut session, part);
+    assert_eq!(
+        leg(&mut session, json!({ "bends": [one], "taped": true })),
+        (json!(true), Value::Null, Value::Null, json!(false))
+    );
+    // A leg taped as a whole loses the flag when `taped` is left out, as before.
+    assert_eq!(
+        leg(&mut session, json!({ "bends": [one] })),
+        (json!(false), Value::Null, Value::Null, json!(false))
+    );
+}
+
+#[test]
+fn mcp_event_info_reports_both_lengths() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    course_a(&mut session, &project, &extent);
+    session.ok(
+        "set_course_details",
+        json!({ "project": project, "name": "A", "length_override_m": 4100 }),
+    );
+    let a = session.ok("event_info", json!({ "project": project }))["courses"][0].clone();
+    assert_eq!(a["length_m"], json!(4100.0));
+    assert_eq!(a["length_km"], json!(4.1));
+    assert_eq!(a["length_override_m"], json!(4100.0));
+    let measured = a["measured_length_m"].as_f64().unwrap();
+    assert!(measured > 0.0 && (measured - 4100.0).abs() > 1.0, "{a}");
+}

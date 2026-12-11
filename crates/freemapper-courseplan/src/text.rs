@@ -1182,10 +1182,13 @@ impl Localize for EditError {
                 },
                 &[],
             ),
-            EditError::BadCourseData(reason) => text(
+            EditError::BadCourseData { course, reason } => text(
                 lang,
                 "error-course-data",
-                &[("reason", v(course_data_reason(lang, &reason.to_string())))],
+                &[
+                    ("course", v(course)),
+                    ("reason", v(course_data_reason(lang, &reason.to_string()))),
+                ],
             ),
             EditError::FlagBendOutOfRange {
                 course,
@@ -1429,6 +1432,9 @@ mod tests {
     fn sample_args() -> Vec<(&'static str, FluentValue<'static>)> {
         [
             "found",
+            "load",
+            "measured",
+            "clear",
             "new",
             "old",
             "released",
@@ -2280,7 +2286,10 @@ mod tests {
             EditError::BadTransform(TransformError::AngleOutOfRange),
             EditError::BadTransform(TransformError::TextSizeOutOfRange),
             EditError::NothingToChange,
-            EditError::BadCourseData(CourseDataError::LengthOutOfRange),
+            EditError::BadCourseData {
+                course: s("A"),
+                reason: CourseDataError::LengthOutOfRange,
+            },
             EditError::FlagBendOutOfRange {
                 course: s("A"),
                 bend: 1,
