@@ -54,7 +54,7 @@ test("a flag follows its bend when another bend is inserted or removed", async (
 });
 
 test("the bodies of the course data panel and the flagging choice", async () => {
-  const { detailsBody, flagBody, parseWhole, parseLength, flaggedPart } = await import(path.join(web, "coursedata.js"));
+  const { detailsBody, flagBody, parseWhole, parseLength, flaggedPart, flagAnchor } = await import(path.join(web, "coursedata.js"));
   assert.deepEqual(detailsBody("A", "secondary_title", "  "), { name: "A", no_secondary_title: true });
   assert.deepEqual(detailsBody("A", "secondary_title", " Long "), { name: "A", secondary_title: "Long" });
   assert.deepEqual(detailsBody("A", "length_override_m", null), { name: "A", no_length_override: true });
@@ -84,6 +84,12 @@ test("the bodies of the course data panel and the flagging choice", async () => 
   assert.equal(flaggedPart(points, [[2, 0], [6, 0]], "end", 0), null);
   assert.deepEqual(flaggedPart(points, [[10, 3], [10, 8]], "end", 0), [[10, 3], [10, 8]]);
   assert.equal(flaggedPart(points, [[2, 0], [10, 0]], "middle", 0), null);
+  // A leg no longer than its two symbols has nothing drawn; the middle marker still sits at the bend.
+  for (const flag of ["beginning", "end", "middle"]) {
+    assert.equal(flaggedPart(points, [], flag, 0), null, flag);
+    assert.equal(flaggedPart(points, [[2, 0]], flag, 0), null, flag);
+  }
+  assert.deepEqual(flagAnchor(points, "middle", 0), [10, 0]);
 });
 
 test("course data and partial flagging in the editor", { skip, timeout: 300000 }, async () => {

@@ -47,7 +47,8 @@ function stretchOf(points, flag, flagBend) {
 // The part of `piece` (a drawn piece of the leg `points`) that is flagged, as a polyline, or null.
 export function flaggedPart(points, piece, flag, flagBend) {
   const stretch = stretchOf(points, flag, flagBend);
-  if (!stretch) return null;
+  // A leg no longer than its two symbols has nothing drawn.
+  if (!stretch || piece.length < 2) return null;
   const start = distanceAlong(points, piece[0]);
   const end = start + lengthOf(piece);
   const [from, to] = [Math.max(stretch[0], start), Math.min(stretch[1], end)];
