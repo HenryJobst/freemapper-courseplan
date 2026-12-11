@@ -159,6 +159,17 @@ pub enum ExportNote {
         from: String,
         to: String,
     },
+    /// A project linked before gaps holds some of its own, so these of the base file are removed: those
+    /// of a circle (`control` is a control, or the finish).
+    CircleGapsRemoved { course: String, control: String },
+    /// As [`ExportNote::CircleGapsRemoved`], for the gaps of a leg.
+    LegGapsRemoved {
+        course: String,
+        from: String,
+        to: String,
+    },
+    /// The linked file a new file replaces could not be read, so nothing was taken over from it.
+    LinkedFileNotRead,
     /// An object of the base file the project does not mention, kept as it was. An export deletes
     /// nothing.
     Kept(KeptObject),
@@ -349,10 +360,12 @@ pub fn export_ppen_as(
         });
     }
     notes.extend(written.kept.iter().cloned().map(ExportNote::Kept));
+    // Only the linked file's project keeps the parts, so only there is something taken over into it.
     let mut noted = HashSet::new();
     notes.extend(
         inherited
             .iter()
+            .filter(|_| target.linked)
             .filter(|(course, _, _)| noted.insert(course.clone()))
             .map(|(course, _, _)| ExportNote::CourseDataAdopted {
                 course: course.clone(),
@@ -401,7 +414,8 @@ pub fn export_ppen_as(
                 | ExportNote::SymbolVariantChosen { control, .. } => name(control),
                 ExportNote::FlaggingImplied { from, to, .. }
                 | ExportNote::PartialFlaggingDropped { from, to, .. }
-                | ExportNote::LegGapsDropped { from, to, .. } => {
+                | ExportNote::LegGapsDropped { from, to, .. }
+                | ExportNote::LegGapsRemoved { from, to, .. } => {
                     name(from);
                     name(to);
                 }

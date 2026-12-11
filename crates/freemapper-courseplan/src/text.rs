@@ -810,6 +810,15 @@ impl Localize for ExportNote {
                 "export-ppen-note-leg-gaps-dropped",
                 &[("course", v(course)), ("from", v(from)), ("to", v(to))],
             ),
+            ExportNote::CircleGapsRemoved { course, control } => t(
+                "export-ppen-note-circle-gaps-removed",
+                &[("course", v(course)), ("control", v(control))],
+            ),
+            ExportNote::LegGapsRemoved { course, from, to } => t(
+                "export-ppen-note-leg-gaps-removed",
+                &[("course", v(course)), ("from", v(from)), ("to", v(to))],
+            ),
+            ExportNote::LinkedFileNotRead => t("export-ppen-note-linked-file-not-read", &[]),
             ExportNote::Kept(KeptObject::Control { id, code }) => t(
                 "export-ppen-kept-control",
                 &[("id", v(id)), ("code", v(code))],
@@ -2675,6 +2684,22 @@ mod tests {
                 },
                 vec!["KURS7", "XCHG1"],
             ),
+            (
+                ExportNote::CircleGapsRemoved {
+                    course: s("KURS7"),
+                    control: s("XCHG1"),
+                },
+                vec!["KURS7", "XCHG1"],
+            ),
+            (
+                ExportNote::LegGapsRemoved {
+                    course: s("KURS7"),
+                    from: s("31"),
+                    to: s("XCHG1"),
+                },
+                vec!["KURS7", "XCHG1"],
+            ),
+            (ExportNote::LinkedFileNotRead, vec![]),
             (
                 ExportNote::PartialFlaggingDropped {
                     course: s("KURS7"),

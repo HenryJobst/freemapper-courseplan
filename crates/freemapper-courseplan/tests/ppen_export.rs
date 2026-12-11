@@ -2028,7 +2028,14 @@ fn a_project_that_holds_gaps_keeps_its_own_removals() {
     event.sources.ppen_course_data = false;
     ccs(&mut event.courses[0])[0].circle_gaps.clear();
     let notes = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
-    assert!(notes.is_empty(), "{notes:?}");
+    // Nothing is taken over; the one that goes is named.
+    assert_eq!(
+        notes,
+        [ExportNote::CircleGapsRemoved {
+            course: "Short".to_owned(),
+            control: "31".to_owned(),
+        }]
+    );
     assert!(ccs(&mut event.courses[0])[0].circle_gaps.is_empty());
     let out = export(&event, &map, &file, true);
     assert!(file_circle_gaps_at(&read(&out.text), "Short", 1).is_empty());
@@ -2048,4 +2055,51 @@ fn gaps_of_a_leg_whose_bends_differ_are_noted() {
         }),
         "{notes:?}"
     );
+}
+
+#[test]
+fn an_old_project_with_a_gap_of_its_own_names_the_file_gaps_it_removes() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    without_gaps(&mut event);
+    // As `course gap Short --control 1 --range 10,40` on an old project.
+    ccs(&mut event.courses[0])[0].circle_gaps = vec![cg(10.0, 40.0)];
+    let notes = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    let circle = |control: &str| ExportNote::CircleGapsRemoved {
+        course: "Short".to_owned(),
+        control: control.to_owned(),
+    };
+    assert_eq!(
+        notes,
+        [
+            circle("31"),
+            circle("32"),
+            circle("FIN1"),
+            ExportNote::LegGapsRemoved {
+                course: "Short".to_owned(),
+                from: "32".to_owned(),
+                to: "FIN1".to_owned(),
+            },
+        ]
+    );
+    // The marker is set, so the next write says nothing.
+    assert!(
+        adopt_course_data(&mut event, &map, map_kind(&map), &file)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_file_that_is_not_linked_claims_nothing_for_the_project() {
+    let (file, map, event) = with_new_course_on_flagged_legs();
+    for base in [None, Some(file.as_slice())] {
+        let out = export_ppen(&event, &map, target(base, false)).unwrap();
+        assert!(
+            !out.notes
+                .iter()
+                .any(|n| matches!(n, ExportNote::CourseDataAdopted { .. })),
+            "{:?}",
+            out.notes
+        );
+    }
 }

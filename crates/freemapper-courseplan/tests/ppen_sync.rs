@@ -2566,3 +2566,23 @@ fn sync_adopts_the_gaps_for_a_project_linked_before_them() {
     assert_eq!(project.courses, s.project.courses);
     assert!(project.sources.ppen_course_data);
 }
+
+#[test]
+fn sync_names_the_file_gaps_it_removes_for_an_old_project_with_a_gap_of_its_own() {
+    let s = setup_with(|e| controls_of(e, "A")[1].circle_gaps = vec![cgap(100.0, 130.0)]);
+    let mut old = s.project.clone();
+    old.sources.ppen_course_data = false;
+    controls_of(&mut old, "A")[1].circle_gaps.clear();
+    controls_of(&mut old, "A")[2].circle_gaps = vec![cgap(10.0, 40.0)];
+    let (_, ppen, _, report) = ready(s.run(&old, &s.base, &[]));
+    assert!(ppen.is_some());
+    assert!(
+        report.notes.iter().any(|n| matches!(
+            n,
+            SyncNote::Adoption(ExportNote::CircleGapsRemoved { course, control })
+                if course == "A" && control == "32"
+        )),
+        "{:?}",
+        report.notes
+    );
+}

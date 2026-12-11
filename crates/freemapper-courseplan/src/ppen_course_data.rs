@@ -8,13 +8,13 @@
 //! is written only once the file has such values.
 //!
 //! Gaps in circles and legs are older than the marker: a version that had them left none. So a project
-//! without the marker that holds any gap keeps its own, removals included, and one that holds none takes
-//! the file's.
+//! without the marker that holds any gap keeps its own, removals included, and a note names the file's
+//! gaps it does not have; one that holds none takes the file's.
 
 use std::collections::{HashMap, HashSet};
 
 use freemapper_courseplan_model::{
-    Course, CourseControl, CourseKind, Event, FlagPart, MapPoint, NumberPlacement,
+    CircleGap, Course, CourseControl, CourseKind, Event, FlagPart, MapPoint, NumberPlacement,
 };
 
 use crate::map::MapKind;
@@ -97,6 +97,8 @@ fn adopt(event: &mut Event, file: &PpenImport, old: &PpenImport) -> Vec<ExportNo
             adopt_course(course, &file.courses[j], &codes, &mut out);
             if take_gaps {
                 adopt_gaps(course, &file.courses[j], &codes, &mut out);
+            } else {
+                removed_gaps(course, &file.courses[j], &codes, &mut out);
             }
             if course.first_control_number != first {
                 renumbered.push((i, j));
@@ -396,6 +398,85 @@ fn adopt_gaps(
         }
     }
     out.append(&mut dropped);
+}
+
+/// Names the gaps of the file that a project course keeping its own does not have: writing the course
+/// removes them.
+fn removed_gaps(
+    p: &Course,
+    file: &Course,
+    codes: &HashMap<String, String>,
+    out: &mut Vec<ExportNote>,
+) {
+    let (
+        CourseKind::Individual { controls },
+        CourseKind::Individual {
+            controls: file_controls,
+        },
+    ) = (&p.kind, &file.kind)
+    else {
+        return;
+    };
+    let mine = chain(controls, |code| code.to_owned());
+    let theirs = chain(file_controls, |code| {
+        codes.get(code).cloned().unwrap_or_else(|| code.to_owned())
+    });
+    let close = |a: f64, b: f64| (a - b).abs() < 0.01;
+    let lacks_circle = |own: &[CircleGap], file: &[CircleGap]| {
+        file.iter().any(|f| {
+            !own.iter()
+                .any(|o| close(o.start, f.start) && close(o.end, f.end))
+        })
+    };
+    let mut named = HashSet::new();
+    let mut circle = |control: &str, out: &mut Vec<ExportNote>| {
+        if named.insert(control.to_owned()) {
+            out.push(ExportNote::CircleGapsRemoved {
+                course: p.name.clone(),
+                control: control.to_owned(),
+            });
+        }
+    };
+    let mut visits: HashMap<&str, usize> = HashMap::new();
+    for cc in controls {
+        let visit = visits.entry(cc.code.0.as_str()).or_insert(0);
+        let found = file_controls
+            .iter()
+            .filter(|f| codes.get(&f.code.0) == Some(&cc.code.0))
+            .nth(*visit);
+        *visit += 1;
+        if found.is_some_and(|f| lacks_circle(&cc.circle_gaps, &f.circle_gaps)) {
+            circle(&cc.code.0, out);
+        }
+    }
+    if lacks_circle(&p.finish_circle_gaps, &file.finish_circle_gaps) {
+        circle(&p.finish, out);
+    }
+    for k in 0..mine.len().saturating_sub(1) {
+        let Some(j) = same_leg(&mine, &theirs, k) else {
+            continue;
+        };
+        let theirs = match j.checked_sub(1) {
+            None => &file.start_leg_gaps,
+            Some(i) => &file_controls[i].leg_gaps,
+        };
+        let own = match k.checked_sub(1) {
+            None => &p.start_leg_gaps,
+            Some(i) => &controls[i].leg_gaps,
+        };
+        let lacks = theirs.iter().any(|f| {
+            !own.iter()
+                .any(|o| close(o.from, f.from) && close(o.to, f.to))
+        });
+        if lacks {
+            let name = |stop: &Option<String>, end: &str| stop.clone().unwrap_or(end.to_owned());
+            out.push(ExportNote::LegGapsRemoved {
+                course: p.name.clone(),
+                from: name(&mine[k], &p.start),
+                to: name(&mine[k + 1], &p.finish),
+            });
+        }
+    }
 }
 
 /// The leg of the file's chain `theirs` that is leg `k` of `mine`: the same visit of the pair of stops if

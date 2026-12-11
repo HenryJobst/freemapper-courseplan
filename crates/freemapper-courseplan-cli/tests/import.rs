@@ -440,3 +440,32 @@ fn export_new_onto_the_linked_file_adopts_the_course_data_too() {
     );
     assert!(read(&path).contains("ppen_course_data = true"));
 }
+
+#[test]
+fn export_new_says_when_the_linked_file_cannot_be_read() {
+    let dir = with_course_data();
+    let init = ["init", "park.omap", "--ppen", "park.ppen"];
+    assert!(run(dir.path(), "en", &init).status.success());
+    let path = project(dir.path());
+    let old: String = read(&path)
+        .lines()
+        .filter(|l| !l.starts_with("ppen_course_data"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    std::fs::write(&path, old).unwrap();
+    std::fs::write(dir.path().join("park.ppen"), "<course-scribe-event>").unwrap();
+    let export = [
+        "export",
+        "park.courseplan.toml",
+        "--ppen",
+        "park.ppen",
+        "--new",
+    ];
+    let out = run(dir.path(), "en", &export);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        stdout(&out).contains("note: the linked Purple Pen file could not be read"),
+        "{}",
+        stdout(&out)
+    );
+}

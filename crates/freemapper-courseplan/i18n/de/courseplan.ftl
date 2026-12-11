@@ -709,6 +709,9 @@ import-ppen-note-map-exchange = Bahn { $course }: der Kartenwechsel { $control }
 import-ppen-note-map-exchange-at-control = Bahn { $course }: der Kartenwechsel am Posten { $control } wird nicht übernommen
 export-ppen-note-course-data-adopted = Bahn { $course }: aus der Purple-Pen-Datei ins Projekt übernommen: { $field }
 export-ppen-note-leg-gaps-dropped = Bahn { $course }, Strecke { $from } nach { $to }: die Knickpunkte weichen von der Purple-Pen-Datei ab, deshalb entfallen die Lücken, die die Datei auf dieser Strecke hat
+export-ppen-note-circle-gaps-removed = Bahn { $course }: das Projekt hat die Kreislücken nicht, die die Purple-Pen-Datei bei { $control } hat, deshalb entfernt das Schreiben der Datei sie
+export-ppen-note-leg-gaps-removed = Bahn { $course }, Strecke { $from } nach { $to }: das Projekt hat die Lücken nicht, die die Purple-Pen-Datei auf dieser Strecke hat, deshalb entfernt das Schreiben der Datei sie
+export-ppen-note-linked-file-not-read = die verknüpfte Purple-Pen-Datei ließ sich nicht lesen, deshalb ersetzt die neue Datei sie, ohne etwas daraus zu übernehmen
 import-ppen-note-course-value-dropped = Bahn { $course }: { $field } im Event liegt außerhalb dessen, was ein Projekt aufnimmt, und entfällt
 import-ppen-note-flag-part-dropped = Bahn { $course }: die Teilabflaggung der Strecke { $from ->
     [start] ab dem Start

@@ -449,9 +449,19 @@ pub fn sync_ppen(input: SyncInput<'_>) -> Result<SyncPlan, SyncError> {
     report.notes.clear();
     report.notes.extend(base_note);
     report.notes.extend(notes);
-    report
-        .notes
-        .extend(adopted.into_iter().map(SyncNote::Adoption));
+    // Without a base copy a gap the project lacks is a difference to settle, not a removal.
+    report.notes.extend(
+        adopted
+            .into_iter()
+            .filter(|n| {
+                base.is_some()
+                    || !matches!(
+                        n,
+                        ExportNote::CircleGapsRemoved { .. } | ExportNote::LegGapsRemoved { .. }
+                    )
+            })
+            .map(SyncNote::Adoption),
+    );
 
     // D11 for the courses the import skips.
     let mut kept_ids: HashSet<u32> = HashSet::new();

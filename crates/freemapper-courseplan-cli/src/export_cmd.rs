@@ -16,6 +16,7 @@ use freemapper_courseplan::ppen_course_data::{adopt_course_data, holds_course_da
 use freemapper_courseplan::ppen_export::{
     Deletions, ExportNote, PpenExportError, Target, export_ppen_as, store_ids,
 };
+use freemapper_courseplan::ppen_import::import_ppen_as;
 use freemapper_courseplan::score::{ScoreError, evaluation_sheet, score_csv};
 use freemapper_courseplan::text::{FluentValue, Lang, Localize, ppen_export_error, text};
 use freemapper_courseplan_model::{CourseKind, ProjectError, ProjectFile, write_atomic};
@@ -345,8 +346,9 @@ pub(crate) fn export_ppen_file(
         }
         None if linked_file && target.exists() => read_course_file(target)
             .ok()
+            .filter(|bytes| import_ppen_as(bytes, &doc, kind).is_ok())
             .and_then(|bytes| adopt_course_data(&mut event, &doc, kind, &bytes).ok())
-            .unwrap_or_default(),
+            .unwrap_or_else(|| vec![ExportNote::LinkedFileNotRead]),
         _ => Vec::new(),
     };
     let mut exported = export_ppen_as(
