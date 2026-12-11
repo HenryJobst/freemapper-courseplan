@@ -9,6 +9,7 @@ import * as tools from "./tools.js";
 import * as keys from "./keys.js";
 import * as course from "./course.js";
 import * as bends from "./bends.js";
+import * as coursedata from "./coursedata.js";
 import * as gaps from "./gaps.js";
 import * as numbers from "./numbers.js";
 import * as specials from "./specials.js";
@@ -608,18 +609,20 @@ const setEvent = (body) => runAndSay("set_event_details", body, "editor-status-e
 const setWindow = (minutes) =>
   runAndSay("set_start_window", minutes === null ? { no_start_window: true } : { minutes }, "editor-status-window-changed");
 
-// One set_leg per gesture: the leg's whole bend list and its taped flag.
-async function setLeg(after, list, taped, messageId) {
-  const done = await runOp("set_leg", bends.legBody(state.course, after, list, taped));
+// One set_leg per gesture: the leg's whole bend list and what is taped of it (the whole leg or a part at a bend).
+async function setLeg(after, list, { taped, flag, flag_bend }, messageId) {
+  const done = await runOp("set_leg", bends.legBody(state.course, after, list, taped, flag, flag_bend));
   if (done) status.say(messageId);
   return done;
 }
 
 const legOf = (after) => state.overlay?.legs.find((l) => l.after === after);
 
-function setTaped(after, taped) {
+async function setFlagging(after, choice, bend) {
   const leg = legOf(after);
-  if (leg) setLeg(after, leg.bends, taped, "editor-status-taped-changed");
+  if (!leg) return;
+  const done = await runOp("set_leg", coursedata.flagBody(state.course, after, leg.bends, choice, bend));
+  if (done) status.say("editor-status-flagging-changed");
 }
 
 function removeBend() {
@@ -627,7 +630,10 @@ function removeBend() {
   const leg = selected?.kind === "bend" ? legOf(selected.after) : null;
   if (!leg || busy) return;
   state.selection = { kind: "leg", id: String(leg.after), after: leg.after, course: state.course };
-  setLeg(leg.after, bends.withoutBend(leg.bends, selected.index), leg.taped, "editor-status-bend-removed");
+  const part = bends.flagAfterBendRemoved(leg.flag, leg.flag_bend, selected.index);
+  const flagging = { taped: leg.taped, flag: part.flag, flag_bend: part.flagBend };
+  const message = part.dropped ? "editor-status-flag-removed" : "editor-status-bend-removed";
+  setLeg(leg.after, bends.withoutBend(leg.bends, selected.index), flagging, message);
 }
 
 // --- Circle gaps and leg gaps ---------------------------------------------------------------------------------
@@ -896,7 +902,7 @@ const propActions = {
   setProfile,
   setWindow,
   setEvent,
-  setTaped,
+  setFlagging,
   setSpecialCourses,
   setSpecialText,
   rotateSpecial,
@@ -1212,7 +1218,7 @@ function showOverlay() {
 }
 
 // A bend being dragged, or null: { after, index (null until the line gave one), at (the segment to split),
-// orig (the bends before), start (map mm under the pointer), moved }.
+// orig (the bends before), flagBend (the flagged bend before), start (map mm under the pointer), moved }.
 let legDrag = null;
 
 // A number box being dragged in course mode, or null: { number (the overlay entry), start, orig (its centre),
@@ -1276,7 +1282,10 @@ function cancelDrag() {
   drag = null;
   if (legDrag?.moved) {
     const leg = legOf(legDrag.after);
-    if (leg) bends.setLegBends(leg, legDrag.orig);
+    if (leg) {
+      bends.setLegBends(leg, legDrag.orig);
+      leg.flag_bend = legDrag.flagBend;
+    }
     state.selection = legSelection(legDrag.after);
     redraw();
   }
@@ -1292,6 +1301,8 @@ function dragBend(at) {
     if (legDrag.index === null) {
       legDrag.index = legDrag.at;
       legDrag.inserted = true;
+      // The flagged bend moves up in the list when the new one comes before it.
+      leg.flag_bend = bends.flagAfterBendInserted(leg.flag, legDrag.flagBend, legDrag.at).flagBend;
       bends.setLegBends(leg, bends.withInserted(leg.bends, legDrag.at, { x: at[0], y: at[1] }));
     }
     state.selection = bendSelection(legDrag.after, legDrag.index);
@@ -1313,7 +1324,7 @@ function dropBend() {
     redraw();
     return;
   }
-  setLeg(done.after, rounded, leg.taped, done.inserted ? "editor-status-bend-added" : "editor-status-bend-moved");
+  setLeg(done.after, rounded, leg, done.inserted ? "editor-status-bend-added" : "editor-status-bend-moved");
 }
 
 function startNudge(dx, dy) {
@@ -1559,6 +1570,7 @@ function bindMapInput() {
           index: target.bend ?? null,
           at: target.line,
           orig: target.leg.bends.map((b) => ({ ...b })),
+          flagBend: target.leg.flag_bend,
           start: at,
           inserted: false,
           moved: false,

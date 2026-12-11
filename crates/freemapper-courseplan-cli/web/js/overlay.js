@@ -5,6 +5,7 @@
 import { t } from "./texts.js";
 import { CUES, middle } from "./specials.js";
 import { handlesOf, pointAlong, pointOnCircle } from "./gaps.js";
+import { flagAnchor, flaggedPart } from "./coursedata.js";
 
 const NS = "http://www.w3.org/2000/svg";
 // The renderer's font metrics (core, Arimo): the baseline lies ASCENT times the size below the top of a line,
@@ -291,6 +292,42 @@ function drawGapHandles(o, selection, parent, halos) {
   }
 }
 
+const FLAG_LETTERS = { beginning: "B", end: "E", middle: "M" };
+
+// A partial flagging over the plain leg: a wider, lighter band in the marked-route dash along the flagged part, or a
+// diamond at the bend for the middle, and the letter B, E or M, so colour and weight are not the only cues.
+function drawFlag(leg, o, parent) {
+  if (!leg.points[leg.flag_bend + 1]) return;
+  for (const piece of leg.pieces ?? [leg.drawn]) {
+    const part = flaggedPart(leg.points, piece, leg.flag, leg.flag_bend);
+    if (!part) continue;
+    el("polyline", {
+      points: pointList(part),
+      fill: "none",
+      class: "flag-part",
+      "stroke-width": o.sizes.line * 3,
+      "stroke-dasharray": `${o.sizes.dash} ${o.sizes.dash_gap}`,
+    }, parent);
+  }
+  const at = flagAnchor(leg.points, leg.flag, leg.flag_bend);
+  const r = o.sizes.circle_r;
+  if (leg.flag === "middle") {
+    const d = r * 0.5;
+    el("path", {
+      d: `M${at[0]},${at[1] - d}L${at[0] + d},${at[1]}L${at[0]},${at[1] + d}L${at[0] - d},${at[1]}Z`,
+      class: "flag-marker",
+      "stroke-width": o.sizes.line,
+    }, parent);
+  }
+  const letter = el("text", {
+    x: at[0] + r * 0.6,
+    y: at[1] - r * 0.6,
+    "font-size": o.sizes.number_h * 0.9,
+    class: "flag-letter",
+  }, parent);
+  letter.textContent = FLAG_LETTERS[leg.flag];
+}
+
 // Draws `overlay` (the answer of api/overlay) into the attached layer. `course` names the course drawn, or null.
 // `extras` (course mode): { pool: controls not in the course, drawn faint and clickable; pending: the leg
 // (its `after`) chosen for an insertion, drawn thick }.
@@ -323,6 +360,7 @@ export function draw(overlay, selection, course = null, extras = {}) {
       line.dataset.id = `${course ?? ""}:${leg.after}`;
       if (chosen) line.classList.add("selected");
     }
+    if (leg.flag) drawFlag(leg, overlay, body);
     if (chosen) drawBends(leg, overlay, selection, body, halos);
   }
   // The mandatory links of a score course: marked-leg style, not selectable (they are no legs).
