@@ -6,7 +6,7 @@
 <!-- badges:start -->
 [![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-courseplan?label=Version)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-courseplan/badges/downloads.json)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-courseplan?label=Commits)](https://github.com/HenryJobst/freemapper-courseplan/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-courseplan/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-courseplan/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-1938-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-90k%2B-blue)](crates) [![Testbudget](https://img.shields.io/badge/Testbudget-15_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-1947-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-90k%2B-blue)](crates) [![Testbudget](https://img.shields.io/badge/Testbudget-15_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
 [![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-112-blue)](docs/adr/README.md) [![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
@@ -103,7 +103,7 @@ freemapper-courseplan ist früh in der Entwicklung. Auf einer Sprint- oder Schul
 ganze Einzelbahnen an. `freemapper-courseplan init <Karte>` erzeugt die Projektdatei. Mit `control`, `special`,
 `class` und `course` legst du Posten, Start, Ziel, Kategorien und Bahnen an, setzt Knickpunkte und lässt die
 Postennummern platzieren. `freemapper-courseplan info <Projekt>` zeigt, was im Projekt steht, auch die Länge jeder
-Bahn; `list` und `map` berichten über Einzelheiten und Karte, und `--json` gibt dieselbe Antwort wie die MCP-Werkzeuge. Dasselbe kann ein KI-Assistent über den MCP-Server `freemapper-courseplan mcp` für dich tun; wie du ihn
+Bahn; `list` und `map` berichten über Einzelheiten und Karte, und `--json` gibt dieselbe Antwort wie die MCP-Werkzeuge. `report` liefert eine Bahnübersicht, eine Posten-Kreuzliste, die Streckenlängen und die Belastung von Posten und Strecken ([Handbuch](docs/manual/de.md#berichte-über-die-bahnen)). Dasselbe kann ein KI-Assistent über den MCP-Server `freemapper-courseplan mcp` für dich tun; wie du ihn
 einrichtest, steht in [Kapitel 3 des Handbuchs](docs/manual/de.md#3-mit-einem-ki-assistenten), und [`AGENTS.md`](AGENTS.md) sagt dem
 Assistenten, wie er das Programm selbst installiert und benutzt. Die Projektdatei ist
 TOML, du kannst sie auch von Hand bearbeiten. `import`, `export --ppen` und `sync` tauschen Veranstaltungen mit Purple Pen aus. Mannschafts- und Staffelbahnen kann das Programm

@@ -314,3 +314,180 @@ fn course_set_json_equals_the_mcp_answer() {
         }),
     );
 }
+
+const REPORTS: [(&str, &str); 4] = [
+    ("courses", "report_courses"),
+    ("cross-reference", "report_cross_reference"),
+    ("leg-lengths", "report_leg_lengths"),
+    ("load", "report_load"),
+];
+
+#[test]
+fn report_courses_json_is_the_mcp_answer() {
+    same(&["report", "courses"], "report_courses", json!({}));
+}
+
+#[test]
+fn report_cross_reference_json_is_the_mcp_answer() {
+    same(
+        &["report", "cross-reference"],
+        "report_cross_reference",
+        json!({}),
+    );
+}
+
+#[test]
+fn report_leg_lengths_json_is_the_mcp_answer() {
+    same(&["report", "leg-lengths"], "report_leg_lengths", json!({}));
+}
+
+#[test]
+fn report_load_json_is_the_mcp_answer() {
+    same(&["report", "load"], "report_load", json!({}));
+}
+
+#[test]
+fn report_json_has_the_library_names_and_whole_metres() {
+    let (_dir, project) = luebeck();
+    let p = project.to_str().unwrap();
+    let report = |kind: &str| -> Value {
+        let o = run("en", &["report", kind, p, "--json"]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        serde_json::from_str(&out(&o)).unwrap()
+    };
+    assert_eq!(
+        report("courses")["courses"][0],
+        json!({
+            "name": "A", "score": false, "controls": 7, "length_m": 1287, "climb_m": 5,
+            "load": null, "classes": ["Offen"]
+        })
+    );
+    let cross = report("cross-reference");
+    assert_eq!(cross["courses"], json!(["A"]));
+    assert_eq!(cross["rows"][0], json!({ "code": "31", "visits": [[1]] }));
+    let legs = report("leg-lengths");
+    let course = &legs["courses"][0];
+    assert_eq!(course["course"], "A");
+    assert_eq!(course["legs"][0]["from"], "S1");
+    assert_eq!(course["legs"][0]["to"], "31");
+    for value in [
+        &course["legs"][0]["length_m"],
+        &course["min_m"],
+        &course["max_m"],
+        &course["mean_m"],
+    ] {
+        assert!(value.is_u64(), "{value}");
+    }
+    let load = report("load");
+    assert_eq!(
+        load["controls"][0],
+        json!({ "code": "31", "courses": ["A"], "load": 0, "courses_without_load": 1 })
+    );
+    assert_eq!(load["legs"][0]["courses"], json!(["A"]));
+}
+
+/// The words of each line, so that the tests do not depend on the column widths.
+fn lines(o: &Output) -> Vec<String> {
+    out(o)
+        .lines()
+        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect()
+}
+
+#[test]
+fn report_tables_have_a_header_and_the_rows() {
+    let (_dir, project) = luebeck();
+    let p = project.to_str().unwrap();
+    let report = |kind: &str| {
+        let o = run("en", &["report", kind, p]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        lines(&o)
+    };
+    let courses = report("courses");
+    assert_eq!(courses[0], "name kind controls km climb m load classes");
+    assert_eq!(courses[1], "A individual 7 1.287 5 Offen");
+    let cross = report("cross-reference");
+    assert_eq!(cross[0], "code A");
+    assert_eq!(cross[1], "31 1");
+    let legs = report("leg-lengths");
+    assert_eq!(legs[0], "course from to km");
+    assert!(legs[1].starts_with("A S1 31 0."), "{legs:?}");
+    assert!(
+        legs.contains(&"course min km max km mean km".to_owned()),
+        "{legs:?}"
+    );
+    let load = report("load");
+    assert_eq!(load[0], "code courses load without load");
+    assert_eq!(load[1], "31 A 0 1");
+    assert!(
+        load.contains(&"from to courses load without load".to_owned()),
+        "{load:?}"
+    );
+    let de = run("de", &["report", "courses", p]);
+    assert!(out(&de).starts_with("Name "), "{}", out(&de));
+}
+
+#[test]
+fn report_cross_reference_prints_x_for_a_score_course() {
+    let (_dir, project) = luebeck();
+    let p = project.to_str().unwrap();
+    for args in [
+        vec![
+            "course",
+            "add",
+            p,
+            "R",
+            "--kind",
+            "score",
+            "--start",
+            "S1",
+            "--finish",
+            "F1",
+            "--time-limit",
+            "30",
+        ],
+        vec!["score", "controls", p, "R", "31"],
+    ] {
+        let o = run("en", &args);
+        assert_eq!(o.status.code(), Some(0), "{args:?}: {}", err(&o));
+    }
+    let table = lines(&run("en", &["report", "cross-reference", p]));
+    assert_eq!(table[0], "code A R");
+    assert_eq!(table[1], "31 1 x");
+    assert_eq!(table[2], "32 2");
+    let json: Value = serde_json::from_str(&out(&run(
+        "en",
+        &["report", "cross-reference", p, "--json"],
+    )))
+    .unwrap();
+    assert_eq!(json["rows"][0]["visits"], json!([[1], [0]]));
+}
+
+#[test]
+fn reports_of_an_empty_project_exit_with_zero() {
+    let (dir, _project) = luebeck();
+    let project = dir.path().join("empty.courseplan.toml");
+    let p = project.to_str().unwrap();
+    let map = dir.path().join("luebeck.omap");
+    let o = run("en", &["init", map.to_str().unwrap(), "--project", p]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    for (kind, _) in REPORTS {
+        let o = run("en", &["report", kind, p]);
+        assert_eq!(o.status.code(), Some(0), "{kind}: {}", err(&o));
+        assert_eq!(out(&o).trim(), "nothing to list", "{kind}");
+        let o = run("en", &["report", kind, p, "--json"]);
+        assert_eq!(o.status.code(), Some(0), "{kind}: {}", err(&o));
+    }
+}
+
+#[test]
+fn reports_of_a_missing_project_are_errors() {
+    let (dir, _project) = luebeck();
+    let missing = dir.path().join("none.courseplan.toml");
+    for (kind, _) in REPORTS {
+        let o = run("en", &["report", kind, missing.to_str().unwrap()]);
+        assert_eq!(o.status.code(), Some(1), "{kind}");
+        assert_eq!(out(&o), "");
+        assert!(err(&o).starts_with("error: "), "{}", err(&o));
+    }
+}

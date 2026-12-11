@@ -9,6 +9,7 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 ### Added
 
 - `check` runs the checks of Purple Pen's Event Audit (ADR 0112). It warns when a course visits a control twice in a row and when a score course lists a code twice. It gives a hint for a leg that two courses run in opposite directions, a control on no course, an empty column D or E of a control description, a course without climb, and two controls with the same column D symbol at most 100.5 m apart. Existing events will show new hints; `finding accept` records the ones you want to keep.
+- Four reports on the courses: `report courses` (course summary), `report cross-reference` (control cross-reference), `report leg-lengths` (leg lengths with shortest, longest and mean leg) and `report load` (control and leg load), each also with `--json`. The MCP tools are `report_courses`, `report_cross_reference`, `report_leg_lengths` and `report_load` (67 tools). Courses hidden from reports are left out.
 
 ## [0.21.0] - 2026-12-11
 

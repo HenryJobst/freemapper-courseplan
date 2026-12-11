@@ -12,6 +12,7 @@ mod mcp;
 mod print;
 mod print_cmd;
 mod query_cmd;
+mod report_json;
 mod score_cmd;
 mod start;
 mod sync_cmd;
@@ -34,7 +35,7 @@ use freemapper_courseplan::text::{
     FluentValue, Lang, Localize, available, detect_lang, parse_lang_arg, text,
 };
 use freemapper_courseplan_model::{ControlKind, Course, CourseKind, ProjectFile};
-use query_cmd::{ListCmd, MapCmd};
+use query_cmd::{ListCmd, MapCmd, ReportCmd};
 use score_cmd::ScoreCmd;
 
 // The help texts come from the Fluent catalog, not from doc comments: `localized_command` sets
@@ -185,6 +186,11 @@ enum Command {
     List {
         #[command(subcommand)]
         action: ListCmd,
+    },
+    /// Report on the courses: summary, controls, leg lengths and load
+    Report {
+        #[command(subcommand)]
+        action: ReportCmd,
     },
     /// Show the map extent and the map objects near a point
     Map {
@@ -687,6 +693,7 @@ fn main() -> ExitCode {
         Command::Event { action } => check_cmd::event(&lang, action),
         Command::List { action } => query_cmd::list(&lang, action),
         Command::Map { action } => query_cmd::map(&lang, action),
+        Command::Report { action } => query_cmd::report(&lang, action),
         Command::Edit {
             project,
             port,
@@ -1007,6 +1014,7 @@ mod tests {
         ("export_cmd.rs", include_str!("export_cmd.rs")),
         ("import_cmd.rs", include_str!("import_cmd.rs")),
         ("print_cmd.rs", include_str!("print_cmd.rs")),
+        ("report_json.rs", include_str!("report_json.rs")),
         ("start/mod.rs", include_str!("start/mod.rs")),
         ("start/browse.rs", include_str!("start/browse.rs")),
         ("start/recent.rs", include_str!("start/recent.rs")),

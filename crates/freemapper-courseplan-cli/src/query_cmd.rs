@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! `list controls|courses|specials|classes` and `map extent|near`: the read-only MCP tools on the
-//! command line (ADR 0059). Each command runs the tool's operation through `CoursePlanServer::call_json`,
+//! `list controls|courses|specials|classes`, `report courses|cross-reference|leg-lengths|load` and
+//! `map extent|near`: the read-only MCP tools on the command line (ADR 0059). Each command runs the tool's operation through `CoursePlanServer::call_json`,
 //! so the answer is the one the MCP tool gives. `--json` prints it unchanged (with `"ok": true`, as the
 //! MCP result has it); without it the same value becomes a text table.
 
@@ -39,6 +39,34 @@ pub enum ListCmd {
     },
     /// List the classes
     Classes {
+        project: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum ReportCmd {
+    /// Summarize the courses
+    Courses {
+        project: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show which course visits which control
+    CrossReference {
+        project: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Measure the legs of the individual courses
+    LegLengths {
+        project: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Add up the expected runners per control and leg
+    Load {
         project: PathBuf,
         #[arg(long)]
         json: bool,
@@ -85,6 +113,27 @@ pub fn list(lang: &Lang, cmd: ListCmd) -> Outcome {
         _ => classes_table(lang, &value),
     };
     print_table(lang, &headers, rows);
+    Ok(())
+}
+
+pub fn report(lang: &Lang, cmd: ReportCmd) -> Outcome {
+    let (project, json, tool) = match cmd {
+        ReportCmd::Courses { project, json } => (project, json, "report_courses"),
+        ReportCmd::CrossReference { project, json } => (project, json, "report_cross_reference"),
+        ReportCmd::LegLengths { project, json } => (project, json, "report_leg_lengths"),
+        ReportCmd::Load { project, json } => (project, json, "report_load"),
+    };
+    let value = run_tool(lang, &project, tool, json!({}))?;
+    if json {
+        return print_json(&value);
+    }
+    let tables = match tool {
+        "report_courses" => vec![summary_table(lang, &value)],
+        "report_cross_reference" => vec![cross_reference_table(lang, &value)],
+        "report_leg_lengths" => leg_length_tables(lang, &value),
+        _ => load_tables(lang, &value),
+    };
+    print_tables(lang, tables);
     Ok(())
 }
 
@@ -297,6 +346,136 @@ fn classes_table(lang: &Lang, value: &Value) -> Table {
         })
         .collect();
     (headers(lang, &["name", "category", "starters"]), rows)
+}
+
+/// Metres as `list courses` shows a length: in kilometres.
+fn km(metres: &Value) -> String {
+    metres
+        .as_f64()
+        .map(|m| (m / 1000.0).to_string())
+        .unwrap_or_default()
+}
+
+fn summary_table(lang: &Lang, value: &Value) -> Table {
+    let rows = items(value, "courses")
+        .iter()
+        .map(|c| {
+            let kind = if c["score"] == true {
+                "word-kind-score"
+            } else {
+                "word-kind-individual"
+            };
+            vec![
+                s(&c["name"]),
+                word(lang, kind),
+                s(&c["controls"]),
+                km(&c["length_m"]),
+                s(&c["climb_m"]),
+                s(&c["load"]),
+                list_of(&c["classes"]),
+            ]
+        })
+        .collect();
+    let ids = [
+        "name", "kind", "controls", "length", "climb", "load", "classes",
+    ];
+    (headers(lang, &ids), rows)
+}
+
+/// One cell of the cross-reference: the numbers of the visits, or `x` for the `[0]` of a score
+/// course, which has no order.
+fn visits_cell(visits: &Value) -> String {
+    match visits.as_array().map(Vec::as_slice) {
+        Some([only]) if only.as_u64() == Some(0) => "x".to_owned(),
+        _ => list_of(visits),
+    }
+}
+
+fn cross_reference_table(lang: &Lang, value: &Value) -> Table {
+    let mut header = headers(lang, &["code"]);
+    header.extend(items(value, "courses").iter().map(s));
+    let rows = items(value, "rows")
+        .iter()
+        .map(|row| {
+            std::iter::once(s(&row["code"]))
+                .chain(items(row, "visits").iter().map(visits_cell))
+                .collect()
+        })
+        .collect();
+    (header, rows)
+}
+
+fn leg_length_tables(lang: &Lang, value: &Value) -> Vec<Table> {
+    let mut legs = Vec::new();
+    let mut courses = Vec::new();
+    for c in items(value, "courses") {
+        legs.extend(items(c, "legs").iter().map(|leg| {
+            vec![
+                s(&c["course"]),
+                s(&leg["from"]),
+                s(&leg["to"]),
+                km(&leg["length_m"]),
+            ]
+        }));
+        courses.push(vec![
+            s(&c["course"]),
+            km(&c["min_m"]),
+            km(&c["max_m"]),
+            km(&c["mean_m"]),
+        ]);
+    }
+    vec![
+        (headers(lang, &["course", "from", "to", "length"]), legs),
+        (headers(lang, &["course", "min", "max", "mean"]), courses),
+    ]
+}
+
+fn load_row(entry: &Value, keys: &[&str]) -> Vec<String> {
+    let mut row: Vec<String> = keys.iter().map(|key| s(&entry[*key])).collect();
+    row.extend([
+        list_of(&entry["courses"]),
+        s(&entry["load"]),
+        s(&entry["courses_without_load"]),
+    ]);
+    row
+}
+
+fn load_tables(lang: &Lang, value: &Value) -> Vec<Table> {
+    let controls = items(value, "controls")
+        .iter()
+        .map(|c| load_row(c, &["code"]))
+        .collect();
+    let legs = items(value, "legs")
+        .iter()
+        .map(|l| load_row(l, &["from", "to"]))
+        .collect();
+    vec![
+        (
+            headers(lang, &["code", "courses", "load", "without-load"]),
+            controls,
+        ),
+        (
+            headers(lang, &["from", "to", "courses", "load", "without-load"]),
+            legs,
+        ),
+    ]
+}
+
+/// The tables that have rows, a blank line between them; the word for nothing when none has.
+fn print_tables(lang: &Lang, tables: Vec<Table>) {
+    let filled: Vec<Table> = tables
+        .into_iter()
+        .filter(|(_, rows)| !rows.is_empty())
+        .collect();
+    if filled.is_empty() {
+        println!("{}", word(lang, "cli-list-empty"));
+    }
+    for (i, (header, rows)) in filled.into_iter().enumerate() {
+        if i > 0 {
+            println!();
+        }
+        print_table(lang, &header, rows);
+    }
 }
 
 /// Columns padded to their widest cell; the last column is not padded.

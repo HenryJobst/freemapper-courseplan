@@ -6,7 +6,7 @@
 <!-- badges:start -->
 [![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-courseplan?label=version)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-courseplan/badges/downloads.en.json)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-courseplan?label=Commits)](https://github.com/HenryJobst/freemapper-courseplan/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-courseplan/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-courseplan/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-1938-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-90k%2B-blue)](crates) [![Test budget](https://img.shields.io/badge/Test_budget-15_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-1947-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-90k%2B-blue)](crates) [![Test budget](https://img.shields.io/badge/Test_budget-15_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
 [![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-112-blue)](docs/adr/README.md) [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
@@ -102,7 +102,7 @@ The current version is [v0.21.0](https://github.com/HenryJobst/freemapper-course
 freemapper-courseplan is in early development. On a sprint or schoolyard map (`.omap`) you can already set whole
 individual courses. `freemapper-courseplan init <map>` creates the project file. With `control`, `special`,
 `class` and `course` you add controls, start, finish, classes and courses, set bends and have the control numbers
-placed. `freemapper-courseplan info <project>` shows what the project holds, including the length of each course; `list` and `map` report the details and the map, and `--json` gives the same answer as the MCP tools.
+placed. `freemapper-courseplan info <project>` shows what the project holds, including the length of each course; `list` and `map` report the details and the map, and `--json` gives the same answer as the MCP tools. `report` gives a course summary, a control cross-reference, leg lengths and the load of controls and legs ([manual](docs/manual/en.md#reports-on-the-courses)).
 An AI assistant can do the same for you through the MCP server `freemapper-courseplan mcp`; chapter 3 of the
 [user manual](docs/manual/en.md#3-with-an-ai-assistant) explains how to set it up, and [`AGENTS.md`](AGENTS.md) tells the assistant
 how to install and use the program itself. The project file is TOML, and

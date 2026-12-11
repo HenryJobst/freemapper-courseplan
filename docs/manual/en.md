@@ -1127,6 +1127,36 @@ rules. `accept_finding` and `remove_accepted_finding` match `finding accept` and
 `class set`, and `set_event_details` matches `event set`. Ask it, for example, to check the courses, explain each finding in one sentence and ask you before it
 accepts one. You write the note or dictate it. The assistant should not invent one.
 
+### Reports on the courses
+
+Four reports give you the figures for all courses at once. They change nothing:
+
+```sh
+freemapper-courseplan report courses hall.courseplan.toml
+freemapper-courseplan report cross-reference hall.courseplan.toml
+freemapper-courseplan report leg-lengths hall.courseplan.toml
+freemapper-courseplan report load hall.courseplan.toml
+```
+
+- `courses` is the course summary with one line per course: kind, number of control visits, length, climb, load and
+  classes. The length is the announced one (the length override when set). A score course has none.
+- `cross-reference` has one line per control and one column per course. A cell holds the control numbers at which the
+  course visits the control, for example `1, 3`. In the column of a score course, `x` means that the course lists the
+  control.
+- `leg-lengths` lists the measured legs of each individual course, from the start leg to the finish leg, and below that
+  the shortest, longest and mean leg per course.
+- `load` adds up the load of all courses that visit a control or run a leg, and counts the courses without a load
+  beside it. A leg has a direction: from 31 to 32 and from 32 to 31 are two legs.
+
+In the leg lengths and the leg load a crossing point does not split a leg: the leg goes from the start or a control
+through the crossing point to the next control or the finish. The load of a score course is an upper bound, because a
+runner need not visit every control. Courses you hid from reports (`course set --hide-from-reports`) are left out of
+all four, and so are team and relay courses.
+
+Text output gives lengths in kilometres. With `--json` each report prints the answer of the MCP tool of the same
+name (`report_courses`, `report_cross_reference`, `report_leg_lengths`, `report_load`) with lengths in whole metres.
+In the cross-reference of that answer, `[0]` is what the table prints as `x`.
+
 ## 9. Exchanging with Purple Pen
 
 The way in is `import`; the way back is `export --ppen` (below). `sync` brings changes made in Purple Pen back (below). `import` takes over a Purple Pen event (`.ppen`) drawn for the same map. The map

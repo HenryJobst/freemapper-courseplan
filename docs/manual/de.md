@@ -1183,6 +1183,38 @@ start-window` und `class set`, `set_event_details` entspricht `event set`. Bitte
 erklären und dich zu fragen, bevor er einen akzeptiert. Die Begründung schreibst du oder diktierst sie ihm. Er soll
 sie nicht erfinden.
 
+### Berichte über die Bahnen
+
+Vier Berichte geben dir die Zahlen für alle Bahnen auf einmal. Sie ändern nichts:
+
+```sh
+freemapper-courseplan report courses hall.courseplan.toml
+freemapper-courseplan report cross-reference hall.courseplan.toml
+freemapper-courseplan report leg-lengths hall.courseplan.toml
+freemapper-courseplan report load hall.courseplan.toml
+```
+
+- `courses` ist die Bahnübersicht mit einer Zeile je Bahn: Art, Zahl der Postenbesuche, Länge, Steigung,
+  Teilnehmerzahl und Kategorien. Die Länge ist die angegebene (die Längenangabe, wenn eine gesetzt ist). Eine
+  Score-Bahn hat keine.
+- `cross-reference` ist die Posten-Kreuzliste mit einer Zeile je Posten und einer Spalte je Bahn. In einer Zelle stehen
+  die Postennummern, unter denen die Bahn den Posten anläuft, zum Beispiel `1, 3`. In der Spalte einer Score-Bahn heißt
+  `x`, dass die Bahn den Posten führt.
+- `leg-lengths` listet die gemessenen Strecken jeder Einzelbahn von der Start- bis zur Zielstrecke auf, darunter je
+  Bahn die kürzeste, die längste und die mittlere Strecke.
+- `load` zählt die Teilnehmerzahlen aller Bahnen zusammen, die einen Posten anlaufen oder eine Strecke laufen, und
+  nennt daneben die Zahl der Bahnen ohne Teilnehmerzahl. Eine Strecke hat eine Richtung: von 31 nach 32 und von 32
+  nach 31 sind zwei Strecken.
+
+Bei den Streckenlängen und der Streckenbelastung teilt eine Querungsstelle eine Strecke nicht: Die Strecke führt vom
+Start oder von einem Posten durch die Querungsstelle zum nächsten Posten oder zum Ziel. Die Belastung durch eine
+Score-Bahn ist eine Obergrenze, weil niemand jeden Posten anlaufen muss. Bahnen mit ausgeblendeter Auswertung
+(`course set --hide-from-reports`) fehlen in allen vier Berichten, ebenso Team- und Staffelbahnen.
+
+Die Textausgabe nennt Längen in Kilometern. Mit `--json` gibt jeder Bericht die Antwort des gleichnamigen
+MCP-Werkzeugs aus (`report_courses`, `report_cross_reference`, `report_leg_lengths`, `report_load`), mit Längen in
+ganzen Metern. In der Posten-Kreuzliste dieser Antwort steht `[0]` für das, was die Tabelle als `x` zeigt.
+
 ## 9. Mit Purple Pen abgleichen
 
 Der Weg hinein ist `import`; der Weg zurück ist `export --ppen` (weiter unten). `sync` holt Änderungen aus Purple Pen zurück (weiter unten). `import` übernimmt ein Purple-Pen-Event (`.ppen`), das für dieselbe Karte gezeichnet
