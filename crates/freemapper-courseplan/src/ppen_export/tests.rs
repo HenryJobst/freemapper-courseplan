@@ -18,6 +18,8 @@ use crate::map::{MapKind, map_kind};
 use crate::numbers::{circle_outer_radius_mm, number_box_mm};
 use crate::omap::MapDocument;
 use crate::ppen_import::{import_columns, import_ppen, read};
+use freemapper_course::{LegFlagKind, LegFlagPart};
+use freemapper_courseplan_model::{FlagKind, FlagPart};
 
 fn some(s: &str) -> Option<String> {
     Some(s.to_owned())
@@ -773,6 +775,119 @@ fn course_fields() {
     assert_eq!(b.course_obj_ratio, Some(1.25));
     assert_eq!(out.source.map_scale, Some(4000));
     assert_eq!(out.source.item_scaling, Some(ItemScaling::None));
+}
+
+#[test]
+fn course_values_are_written_to_the_file_course() {
+    let mut a = course("A", &["31"]);
+    a.secondary_title = some("Women|Long");
+    a.length_override_m = Some(3200.5);
+    a.load = Some(0);
+    a.hide_from_reports = true;
+    a.first_control_number = 5;
+    let ev = event(&[("31", 10.0, 10.0)], vec![a]);
+    let out = sprint(&ev).event;
+    let a = raw_course(&out, "A");
+    assert_eq!(a.secondary_title.as_deref(), Some("Women|Long"));
+    assert_eq!(a.length_m, Some(3200.5));
+    assert_eq!(a.load, Some(0));
+    assert!(a.hide_from_reports);
+    assert_eq!(a.first_control_number, 5);
+}
+
+#[test]
+fn default_values_write_no_attributes() {
+    let ev = event(&[("31", 10.0, 10.0)], vec![course("A", &["31"])]);
+    let target = Target {
+        base: None,
+        linked: false,
+        map_path: "map.omap".to_owned(),
+        lang: "en",
+        delete: Deletions::default(),
+    };
+    let map = map(
+        4000,
+        vec![point_object(0, 0.0, 0.0), point_object(0, 100.0, 50.0)],
+    );
+    let text = export_ppen(&ev, &map, target).unwrap().text;
+    for absent in [
+        "control-number",
+        "hide-from-reports",
+        "load=",
+        "course-length",
+        "secondary-title",
+    ] {
+        assert!(!text.contains(absent), "{absent}: {text}");
+    }
+}
+
+#[test]
+fn flag_part_is_written_with_the_bend_point() {
+    let mut a = course("A", &["31"]);
+    a.start_bends = vec![pt(1.0, 2.0), pt(3.0, 4.0)];
+    a.start_flag_part = Some(FlagPart {
+        kind: FlagKind::End,
+        bend: 1,
+    });
+    individual(&mut a)[0].bends = vec![pt(20.0, 30.0)];
+    individual(&mut a)[0].flag_part = Some(FlagPart {
+        kind: FlagKind::Middle,
+        bend: 0,
+    });
+    let ev = event(&[("31", 10.0, 10.0)], vec![a]);
+    let out = sprint(&ev).event;
+    let legs = &raw_course(&out, "A").legs;
+    assert_eq!(
+        legs[0].flag_part,
+        Some(LegFlagPart {
+            kind: LegFlagKind::End,
+            at: rp(3.0, -4.0),
+        })
+    );
+    assert_eq!(
+        legs[1].flag_part,
+        Some(LegFlagPart {
+            kind: LegFlagKind::IssuePointMiddle,
+            at: rp(20.0, -30.0),
+        })
+    );
+    assert!(legs.iter().all(|l| !l.marked_route));
+}
+
+#[test]
+fn taped_leg_writes_no_part() {
+    // The model refuses both; the export does not write a part next to `all` even so.
+    let mut a = course("A", &["31"]);
+    a.start_taped = true;
+    a.start_bends = vec![pt(1.0, 2.0)];
+    a.start_flag_part = Some(FlagPart {
+        kind: FlagKind::Beginning,
+        bend: 0,
+    });
+    let ev = event(&[("31", 10.0, 10.0)], vec![a]);
+    let out = sprint(&ev).event;
+    let leg = &raw_course(&out, "A").legs[0];
+    assert!(leg.marked_route);
+    assert_eq!(leg.flag_part, None);
+}
+
+#[test]
+fn number_offset_has_the_width_of_the_printed_number() {
+    let dx = |first: u32| {
+        let mut a = course("A", &["31"]);
+        a.first_control_number = first;
+        let mut ev = event(&[("31", 10.0, 10.0)], vec![a]);
+        ev.controls[0].number = Some(NumberPlacement {
+            direction: 0.0,
+            gap_mm: 1.0,
+        });
+        let out = sprint(&ev).event;
+        raw_course(&out, "A").stops[1]
+            .number_text_at
+            .expect("a number offset")
+            .dx_mm
+    };
+    assert!(dx(10) > dx(1), "{} and {}", dx(10), dx(1));
 }
 
 #[test]

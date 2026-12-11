@@ -13,7 +13,9 @@
 //!   in file order. That is expected and not noted *(controller's ruling)*; [`ExportNote::CodeNotStored`]
 //!   is left for a normal control whose code the reader would not give back.
 //! - Courses: individual courses become normal courses with one leg per pair of stops, its bends and
-//!   whether it is taped (a marked route). Team, relay and score courses are skipped and named, as the IOF
+//!   whether it is taped (a marked route), or else the part of it that is flagged, named by the point of
+//!   its bend. Secondary title, length override, load, hiding from reports and first control number are
+//!   written as the course holds them. Team, relay and score courses are skipped and named, as the IOF
 //!   XML export does *(Claude's call)*. The print scale is the planned one, else the map scale, which is
 //!   what the project prints at.
 //! - Numbers: a stop's placement is the course control's own, else the control's central one, else none
@@ -63,14 +65,14 @@ use freemapper_course::description_symbols::{
 use freemapper_course::{
     Control as PControl, ControlKind as PKind, Course as PCourse, CourseFilter,
     CourseKind as PCourseKind, CourseSource, Description, DescriptionStandard, ItemScaling,
-    KeptObject, Leg, LineEnding, MapStandard, PatchOptions, PpenMap, PpenWriteError, RawEvent,
-    RawPoint, ScratchOptions, SourceFormat, Special, Stop, WriteNote, course_obj_ratio,
-    offset_from_placement, write_ppen, write_ppen_patch,
+    KeptObject, Leg, LegFlagKind, LegFlagPart, LineEnding, MapStandard, PatchOptions, PpenMap,
+    PpenWriteError, RawEvent, RawPoint, ScratchOptions, SourceFormat, Special, Stop, WriteNote,
+    course_obj_ratio, offset_from_placement, write_ppen, write_ppen_patch,
 };
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course, CourseKind, Event,
-    LegGap, MapPoint, NumberPlacement, SpecialObject, clip_leg_gaps, normalise_circle_gaps,
-    normalise_leg_gaps,
+    FlagKind, FlagPart, LegGap, MapPoint, NumberPlacement, SpecialObject, clip_leg_gaps,
+    normalise_circle_gaps, normalise_leg_gaps,
 };
 
 pub use freemapper_course::Deletions;
@@ -913,9 +915,14 @@ fn raw_course(
         bends: raw_points(&course.start_bends),
         gaps: leg_gaps(0, &course.start_leg_gaps),
         marked_route: course.start_taped,
-        flag_part: None,
+        flag_part: file_flag_part(
+            course.start_taped,
+            course.start_flag_part,
+            &course.start_bends,
+        ),
     }];
-    let mut number = 0;
+    // The number box is as wide as the number printed in it.
+    let mut number = course.first_control_number.saturating_sub(1);
     for (k, cc) in ccs.iter().enumerate() {
         let offset = match by_code.get(cc.code.0.as_str()) {
             Some(c) if c.kind == ControlKind::Control => {
@@ -932,7 +939,7 @@ fn raw_course(
             bends: raw_points(&cc.bends),
             gaps: leg_gaps(k + 1, &cc.leg_gaps),
             marked_route: cc.taped,
-            flag_part: None,
+            flag_part: file_flag_part(cc.taped, cc.flag_part, &cc.bends),
         });
     }
     stops.push(stop(&course.finish, None, &course.finish_circle_gaps));
@@ -944,14 +951,34 @@ fn raw_course(
         legs,
         stops,
         climb_m: course.climb_m.map(f64::from),
-        length_m: None,
+        length_m: course.length_override_m,
         print_scale_hint: print.hint,
         course_obj_ratio: Some(ratio),
-        secondary_title: None,
-        load: None,
-        hide_from_reports: false,
-        first_control_number: 1,
+        secondary_title: course.secondary_title.clone(),
+        load: course.load,
+        hide_from_reports: course.hide_from_reports,
+        first_control_number: course.first_control_number,
     }
+}
+
+/// The partial flagging of a leg in Purple Pen's form, which names the bend by its point. A leg taped as
+/// a whole has none.
+fn file_flag_part(
+    taped: bool,
+    part: Option<FlagPart>,
+    bends: &[MapPoint],
+) -> Option<LegFlagPart<RawPoint>> {
+    let part = part.filter(|_| !taped)?;
+    let at = bends.get(usize::from(part.bend));
+    debug_assert!(at.is_some(), "a flag part without its bend is not valid");
+    Some(LegFlagPart {
+        kind: match part.kind {
+            FlagKind::Beginning => LegFlagKind::Beginning,
+            FlagKind::End => LegFlagKind::End,
+            FlagKind::Middle => LegFlagKind::IssuePointMiddle,
+        },
+        at: raw_point(at?),
+    })
 }
 
 /// The circle gaps of a stop in Purple Pen's form: degrees counter-clockwise from +x on paper, `(start, stop)`

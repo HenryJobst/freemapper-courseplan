@@ -17,8 +17,8 @@ use freemapper_courseplan::ppen_export::{
 };
 use freemapper_courseplan::ppen_import::import_ppen;
 use freemapper_courseplan_model::{
-    CircleGap, Control, ControlCode, ControlKind, Course, CourseControl, CourseKind, Event, LegGap,
-    MapPoint, NumberPlacement, ProjectFile, SpecialObject,
+    CircleGap, Control, ControlCode, ControlKind, Course, CourseControl, CourseKind, Event,
+    FlagKind, FlagPart, LegGap, MapPoint, NumberPlacement, ProjectFile, SpecialObject,
 };
 
 fn target(base: Option<&[u8]>, linked: bool) -> Target<'_> {
@@ -163,8 +163,7 @@ fn changed_course_keeps_what_the_project_does_not_hold() {
 
 #[test]
 fn changed_course_keeps_load_hiding_and_first_number_of_the_base() {
-    // The project holds none of the three; a changed course takes them from the base file, else the
-    // writer would reset them.
+    // A changed course keeps the three values, which the import took over, as the base file has them.
     let text = String::from_utf8(bytes("lincoln-park.ppen"))
         .unwrap()
         .replace(
@@ -1599,5 +1598,135 @@ fn moved_start_writes_the_new_control_position() {
             y: before.y - 3.0,
         },
         "start",
+    );
+}
+
+const COURSE_DATA: &str = "course-data.ppen";
+
+/// The course data fixture with one change to its course Long: the output and the base text.
+fn changed_long(change: impl FnOnce(&mut Course)) -> (String, String) {
+    let (file, map, mut event) = imported(COURSE_DATA);
+    change(course_mut(&mut event, "Long"));
+    let out = export(&event, &map, &file, true);
+    (out.text, String::from_utf8(file).unwrap())
+}
+
+#[test]
+fn course_data_fixture_exports_byte_for_byte() {
+    let (file, map, event) = imported(COURSE_DATA);
+    for linked in [true, false] {
+        let out = export(&event, &map, &file, linked);
+        assert_eq!(
+            out.text,
+            String::from_utf8(file.clone()).unwrap(),
+            "linked {linked}"
+        );
+    }
+}
+
+#[test]
+fn changed_first_number_changes_only_that_attribute() {
+    let (out, base) = changed_long(|c| c.first_control_number = 6);
+    assert_eq!(
+        changed_lines(&base, &out),
+        [r#"    <first course-control="1" control-number="6" />"#]
+    );
+}
+
+#[test]
+fn changed_flag_kind_changes_only_the_flagging_element() {
+    let (out, base) = changed_long(|c| {
+        ccs(c)[0].flag_part = Some(FlagPart {
+            kind: FlagKind::Beginning,
+            bend: 0,
+        });
+    });
+    assert_eq!(
+        changed_lines(&base, &out),
+        [r#"    <flagging kind="beginning-part" x="60" y="22" />"#]
+    );
+}
+
+#[test]
+fn moved_flag_bend_changes_only_the_flagging_point() {
+    let (out, base) = changed_long(|c| {
+        ccs(c)[0].flag_part = Some(FlagPart {
+            kind: FlagKind::End,
+            bend: 1,
+        });
+    });
+    assert_eq!(
+        changed_lines(&base, &out),
+        [r#"    <flagging kind="end-part" x="70" y="35" />"#]
+    );
+}
+
+#[test]
+fn removed_flag_part_removes_the_flagging_element() {
+    let (out, base) = changed_long(|c| ccs(c)[0].flag_part = None);
+    let line = "    <flagging kind=\"end-part\" x=\"60\" y=\"22\" />\n";
+    assert!(base.contains(line));
+    assert_eq!(out, base.replace(line, ""));
+}
+
+#[test]
+fn removed_length_override_removes_course_length_only() {
+    let (out, base) = changed_long(|c| c.length_override_m = None);
+    assert_eq!(out, base.replace(r#" course-length="3200""#, ""));
+}
+
+/// What the course data of a course is, for a comparison across a round trip.
+fn course_data(course: &Course) -> impl PartialEq + std::fmt::Debug + use<> {
+    let legs: Vec<_> = match &course.kind {
+        CourseKind::Individual { controls } => {
+            controls.iter().map(|c| (c.taped, c.flag_part)).collect()
+        }
+        other => panic!("{other:?}"),
+    };
+    (
+        course.secondary_title.clone(),
+        course.length_override_m,
+        course.load,
+        course.hide_from_reports,
+        course.first_control_number,
+        (course.start_taped, course.start_flag_part),
+        legs,
+    )
+}
+
+fn set_other_course_data(c: &mut Course) {
+    c.secondary_title = Some("Men".to_owned());
+    c.length_override_m = Some(4100.5);
+    c.load = Some(7);
+    c.hide_from_reports = false;
+    c.first_control_number = 9;
+    ccs(c)[0].flag_part = Some(FlagPart {
+        kind: FlagKind::Middle,
+        bend: 1,
+    });
+    ccs(c)[1].taped = false;
+}
+
+#[test]
+fn new_course_in_project_writes_its_course_data_without_a_base() {
+    let (_, map, mut event) = imported(COURSE_DATA);
+    set_other_course_data(course_mut(&mut event, "Long"));
+    let out = export_ppen(&event, &map, target(None, false)).unwrap();
+    let back = valid_event(&import_ppen(out.text.as_bytes(), &map).unwrap());
+    assert_eq!(
+        course_data(&back.courses[0]),
+        course_data(&event.courses[0])
+    );
+}
+
+#[test]
+fn export_then_import_gives_equal_course_data() {
+    let (file, map, mut event) = imported(COURSE_DATA);
+    set_other_course_data(course_mut(&mut event, "Long"));
+    let out = export(&event, &map, &file, true);
+    let back = valid_event(&import_ppen(out.text.as_bytes(), &map).unwrap());
+    assert_eq!(
+        course_data(&back.courses[0]),
+        course_data(&event.courses[0])
     );
 }
