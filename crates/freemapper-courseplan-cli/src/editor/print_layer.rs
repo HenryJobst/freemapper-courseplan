@@ -1043,9 +1043,10 @@ mod tests {
     fn a_map_without_scale_draws_at_base_size() {
         assert_eq!(course_factor(MapKind::Sprint, 0), 1.0);
         assert!((course_factor(MapKind::Sprint, 3000) - 4.0 / 3.0).abs() < 1e-12);
-        // A non-standard row keeps the base size (ADR 0058), not 4000 / 5000 or 4000 / 2000.
+        // A scale inside the sprint range without a row of its own is enlarged like the map (core ADR 0051).
+        assert_eq!(course_factor(MapKind::Sprint, 2000), 2.0);
+        // Outside the range the base size stays (ADR 0058), not 4000 / 5000.
         assert_eq!(course_factor(MapKind::Sprint, 5000), 1.0);
-        assert_eq!(course_factor(MapKind::Sprint, 2000), 1.0);
     }
 
     /// Core's renderer does not draw a white-out until its M4 (a mask). The print layer hands it over all the same;

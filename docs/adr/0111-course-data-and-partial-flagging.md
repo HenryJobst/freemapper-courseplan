@@ -123,6 +123,7 @@ value.
 - A project whose column F texts and start and finish descriptions were all removed in 0.19.0 or 0.20.0 without
   writing the file gets them back once, with a note. One that already wrote the file without them needs an earlier
   copy of the `.ppen`.
+- Anything removed after the update but before the first export or `sync` is taken over once more, with a note.
 - A project linked by 0.18.1 or earlier to which one text or description was added in 0.19.0 or 0.20.0, without
   writing the file, still loses the file's others at the next write, now with a note.
 - Print: freemapper-print 0.19.0 or newer numbers the controls on the map from the first control number. Its

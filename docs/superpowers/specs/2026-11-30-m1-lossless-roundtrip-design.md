@@ -36,14 +36,14 @@ MCP, editor, `--json`, texts in both languages, tests, ADR and changelog pair ar
 | S2 | Circle gaps and leg gaps, manual; automatic leg gaps stay a drawing matter | none (core has `circle_gaps`, `Leg.gaps`) |
 | S3a | Special kinds boundary, line, white-out, text; move, rotate, stretch of every special object. **Done** (ADR 0109) | none; core v0.34.0 has the four kinds. Found: its writer cannot write a `Text`, its renderer ignores `WhiteOut` |
 | S3b | Registration mark, optional crossing point, temporary construction, image, descriptions special; write a text; text box width and font; line appearance; white-out mask | core: these kinds are unknown elements in v0.34.0, the writer refuses a text, the renderer has no white-out mask |
-| S4 | Course data: secondary title, length override, load, hide from reports, first control number; leg flagging none/all/begin/end/middle. **Done** (ADR 0111) | core v0.37.0 (its ADR 0050) added partial flagging, load, hide and first number; the pin is v0.39.0 (ADR 0110). Open in core and print: drawing a partial flag, and the first number in the description box |
+| S4 | Course data: secondary title, length override, load, hide from reports, first control number; leg flagging none/all/begin/end/middle. **Done** (ADR 0111) | core v0.37.0 (its ADR 0050) added partial flagging, load, hide and first number; the pin is v0.41.1. Open in core and print: drawing a partial flag, and the first number in the description box |
 | S5 | Event-audit equivalents in `check` and four reports (course summary, cross-reference, leg lengths, control and leg load) | none |
 | S6 | Editing tools: duplicate course, automatic numbering, remove unused controls, prompt-free equivalent for moving a shared control (move here or everywhere), code rules with swap on conflict | none |
 | S7 | Parity audit of editor against CLI and MCP; `--json` and exit codes for every command; the operation-registry test | none |
 
 Core changes are batched: S4 (and S3 if needed) wait for one core release, which is pinned afterwards (ADR 0006
 two-week age rule applies to dependencies, core is the user's own library and exempt as in ADR 0091 *(to confirm
-in that ADR)*). The pin was at v0.29.1 until S3a, v0.34.0 for S3a and is v0.39.0 now (ADR 0110). Core v0.37.0 covers S4;
+in that ADR)*). The pin was at v0.29.1 until S3a, v0.34.0 for S3a and is v0.41.1 now. Core v0.37.0 covers S4;
 S3b still needs a core release.
 
 ## Approach
