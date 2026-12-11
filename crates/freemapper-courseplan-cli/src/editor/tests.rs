@@ -491,6 +491,7 @@ mod overlay {
             number,
             bends: vec![],
             taped: false,
+            flag_part: None,
         }
     }
 
@@ -557,6 +558,7 @@ mod overlay {
                 load: None,
                 hide_from_reports: false,
                 first_control_number: 1,
+                start_flag_part: None,
             }],
             accepted_findings: vec![],
             sync: None,
@@ -1295,6 +1297,7 @@ mod state {
                         number: None,
                         bends: vec![],
                         taped: false,
+                        flag_part: None,
                     }],
                 },
                 secondary_title: None,
@@ -1302,6 +1305,7 @@ mod state {
                 load: None,
                 hide_from_reports: false,
                 first_control_number: 1,
+                start_flag_part: None,
             }];
         })
     }
@@ -1582,6 +1586,7 @@ mod state {
                 load: None,
                 hide_from_reports: false,
                 first_control_number: 1,
+                start_flag_part: None,
             }];
         });
         let (status, _, body) = raw(

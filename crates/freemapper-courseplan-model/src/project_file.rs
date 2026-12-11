@@ -127,6 +127,13 @@ pub enum ModelError {
     },
     #[error("course {course} has invalid course data: {reason}")]
     BadCourseData { course: String, reason: String },
+    /// `after` is the position whose leg it is, as in `LegRef`: 0 is the leg from the start.
+    #[error("course {course} has invalid flagging on the leg after position {after}: {reason}")]
+    BadFlagPart {
+        course: String,
+        after: usize,
+        reason: String,
+    },
     #[error("project file format {0} is newer than this program supports")]
     UnsupportedFormat(u32),
     /// `table` is a dotted path such as `courses[0]` or `controls[2].description`, empty for
@@ -344,8 +351,12 @@ fn tidy(table: &mut Table) {
         table.remove(&key);
     }
     for (mut key, mut item) in table.iter_mut() {
-        // Leg references are short; the format writes them inline, as `{ course = "A", after = 3 }`.
-        if key.get() == "legs" && matches!(item, Item::ArrayOfTables(_)) {
+        // Leg references and flag parts are short; the format writes them inline, as
+        // `{ course = "A", after = 3 }`.
+        if (key.get() == "legs" && matches!(item, Item::ArrayOfTables(_)))
+            || (matches!(key.get(), "flag_part" | "start_flag_part")
+                && matches!(item, Item::Table(_)))
+        {
             item.make_value();
             if let Some(value) = item.as_value_mut() {
                 value.decor_mut().set_prefix(" ");

@@ -511,6 +511,7 @@ source = { doc = "DOC", section = "1.2" }
             load: None,
             hide_from_reports: false,
             first_control_number: 1,
+            start_flag_part: None,
         };
         // A planned print scale wins over the map scale.
         assert_eq!(print_scale_of(&course(Some(4000)), 5000), 4000);
@@ -661,6 +662,7 @@ source = { doc = "DOC", section = "1.2" }
             load: None,
             hide_from_reports: false,
             first_control_number: 1,
+            start_flag_part: None,
         };
         let scale = print_scale_of(&course, 10000);
         assert_eq!(

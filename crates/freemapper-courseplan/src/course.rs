@@ -205,6 +205,7 @@ mod tests {
             number: None,
             bends,
             taped: false,
+            flag_part: None,
         }
     }
 
@@ -228,6 +229,7 @@ mod tests {
             load: None,
             hide_from_reports: false,
             first_control_number: 1,
+            start_flag_part: None,
         }
     }
 

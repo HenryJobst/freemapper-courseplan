@@ -257,6 +257,7 @@ fn event_of(stops: &[Stop], start: Pt, finish: Pt, start_bends: &[Pt]) -> Event 
                         }),
                         bends: s.bends.iter().map(|p| mp(*p)).collect(),
                         taped: false,
+                        flag_part: None,
                     })
                     .collect(),
             },
@@ -265,6 +266,7 @@ fn event_of(stops: &[Stop], start: Pt, finish: Pt, start_bends: &[Pt]) -> Event 
             load: None,
             hide_from_reports: false,
             first_control_number: 1,
+            start_flag_part: None,
         }],
         accepted_findings: vec![],
         sync: None,

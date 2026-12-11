@@ -6,10 +6,10 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::{
-    ControlCode, Course, CourseKind, Event, FORMAT_VERSION, GapError, ModelError, RelayPart,
-    ScoreControl, ScoreLink, ScoreSettings, SpecialObject, check_first_control_number,
-    check_length_override, check_load, check_special_text, normalise_circle_gaps,
-    normalise_leg_gaps, normalise_secondary_title,
+    ControlCode, Course, CourseKind, Event, FORMAT_VERSION, FlagPart, FlagPartError, GapError,
+    ModelError, RelayPart, ScoreControl, ScoreLink, ScoreSettings, SpecialObject,
+    check_first_control_number, check_length_override, check_load, check_special_text,
+    normalise_circle_gaps, normalise_leg_gaps, normalise_secondary_title,
 };
 
 /// Longest control code or special object id, in characters (the limit of freemapper-course).
@@ -179,6 +179,7 @@ pub fn validate(event: &Event) -> Vec<ModelError> {
 
         check_course_gaps(&mut errors, course);
         check_course_data(&mut errors, course);
+        check_flag_parts(&mut errors, course);
 
         let mut used: Vec<&ControlCode> = Vec::new();
         match &course.kind {
@@ -263,6 +264,36 @@ fn check_course_gaps(errors: &mut Vec<ModelError>, course: &Course) {
             {
                 bad(&control.code.0, reason);
             }
+        }
+    }
+}
+
+/// A partial flagging names a bend of its leg, and its leg is not taped as a whole.
+fn check_flag_parts(errors: &mut Vec<ModelError>, course: &Course) {
+    let mut check = |after: usize, part: Option<FlagPart>, bends: usize, taped: bool| {
+        let Some(part) = part else { return };
+        let reason = if taped {
+            FlagPartError::WithTaped
+        } else if usize::from(part.bend) >= bends {
+            FlagPartError::NoSuchBend
+        } else {
+            return;
+        };
+        errors.push(ModelError::BadFlagPart {
+            course: course.name.clone(),
+            after,
+            reason: reason.to_string(),
+        });
+    };
+    check(
+        0,
+        course.start_flag_part,
+        course.start_bends.len(),
+        course.start_taped,
+    );
+    if let CourseKind::Individual { controls } = &course.kind {
+        for (i, c) in controls.iter().enumerate() {
+            check(i + 1, c.flag_part, c.bends.len(), c.taped);
         }
     }
 }

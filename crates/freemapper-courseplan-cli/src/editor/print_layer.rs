@@ -367,6 +367,7 @@ mod tests {
                 number: None,
                 bends: vec![p(-45.0, -20.0)],
                 taped: false,
+                flag_part: None,
             },
         );
         controls[0].bends = vec![p(-60.0, -20.0), p(-55.0, -30.0)];

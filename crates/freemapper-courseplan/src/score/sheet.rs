@@ -274,6 +274,7 @@ mod tests {
                     load: None,
                     hide_from_reports: false,
                     first_control_number: 1,
+                    start_flag_part: None,
                 },
                 Course {
                     start_leg_gaps: Vec::new(),
@@ -294,6 +295,7 @@ mod tests {
                     load: None,
                     hide_from_reports: false,
                     first_control_number: 1,
+                    start_flag_part: None,
                 },
             ],
             accepted_findings: vec![],

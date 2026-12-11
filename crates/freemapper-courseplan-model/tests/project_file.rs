@@ -3,9 +3,10 @@
 use std::path::{Path, PathBuf};
 
 use freemapper_courseplan_model::{
-    AcceptedFinding, CircleGap, ControlCode, ControlKind, CourseKind, Event, GapError, LegGap,
-    LegRef, MapPoint, ModelError, PrintArea, ProjectError, ProjectFile, ScoreControl,
-    ScoreSettings, Side, SpecialObject, SyncDecision, SyncState, default_penalty, score_penalty,
+    AcceptedFinding, CircleGap, ControlCode, ControlKind, CourseKind, Event, FlagKind, FlagPart,
+    GapError, LegGap, LegRef, MapPoint, ModelError, PrintArea, ProjectError, ProjectFile,
+    ScoreControl, ScoreSettings, Side, SpecialObject, SyncDecision, SyncState, default_penalty,
+    score_penalty,
 };
 
 fn fixture(name: &str) -> PathBuf {
@@ -1751,4 +1752,111 @@ fn first_control_number_zero_in_a_file_is_refused() {
         &load_errors(&file)[..],
         [ModelError::BadCourseData { course, .. }] if course == "A"
     ));
+}
+
+/// Course A with a bend on the leg from the start and one on the leg from control 31, then a
+/// second course B, so that a table written for A cannot slip to B unnoticed.
+fn bent_event() -> String {
+    let mut text = event_text("", "", "start_bends = [[5.0, 5.0]]\n").replace(
+        "{ code = 31 }",
+        "{ code = 31, bends = [[12.0, 14.0], [16.0, 20.0]] }",
+    );
+    text.push_str(
+        "\n[[courses]]\nname = \"B\"\nkind = \"individual\"\nstart = \"S1\"\nfinish = \"F1\"\ncontrols = [{ code = 32 }]\n",
+    );
+    text
+}
+
+#[test]
+fn flag_part_round_trips_through_toml() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = write_event(dir.path(), &bent_event());
+    let mut project = ProjectFile::load(&file).unwrap();
+    let course = &mut project.event.courses[0];
+    course.start_flag_part = Some(FlagPart {
+        kind: FlagKind::End,
+        bend: 0,
+    });
+    let CourseKind::Individual { controls } = &mut course.kind else {
+        panic!("not individual");
+    };
+    controls[0].flag_part = Some(FlagPart {
+        kind: FlagKind::Beginning,
+        bend: 1,
+    });
+    project.save().unwrap();
+    let saved = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        saved.contains("flag_part = { kind = \"beginning\", bend = 1 }"),
+        "{saved}"
+    );
+    assert!(
+        saved.contains("start_flag_part = { kind = \"end\", bend = 0 }"),
+        "{saved}"
+    );
+    let mut again = ProjectFile::load(&file).unwrap();
+    assert_eq!(again.event, project.event);
+    again.save().unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), saved);
+    // Without the flag parts the file is as before.
+    let course = &mut again.event.courses[0];
+    course.start_flag_part = None;
+    let CourseKind::Individual { controls } = &mut course.kind else {
+        panic!("not individual");
+    };
+    controls[0].flag_part = None;
+    again.save().unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), bent_event());
+}
+
+#[test]
+fn a_new_project_file_writes_flag_parts_inline() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = write_event(dir.path(), &bent_event());
+    let mut event = ProjectFile::load(&source).unwrap().event;
+    event.courses[0].start_flag_part = Some(FlagPart {
+        kind: FlagKind::Middle,
+        bend: 0,
+    });
+    let file = dir.path().join("new.toml");
+    ProjectFile::create(&file, event.clone()).unwrap();
+    let saved = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        saved.contains("start_flag_part = { kind = \"middle\", bend = 0 }"),
+        "{saved}"
+    );
+    assert_eq!(ProjectFile::load(&file).unwrap().event, event);
+}
+
+#[test]
+fn old_file_with_taped_only_is_unchanged_on_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = event_text("", "", "start_taped = true\n")
+        .replace("{ code = 31 }", "{ code = 31, taped = true }");
+    let file = write_event(dir.path(), &text);
+    let mut project = ProjectFile::load(&file).unwrap();
+    project.save().unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+    project.event.courses[0].climb_m = Some(10);
+    project.save().unwrap();
+    let saved = std::fs::read_to_string(&file).unwrap();
+    assert!(!saved.contains("flag_part"), "{saved}");
+}
+
+#[test]
+fn unknown_flag_kind_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let bent = "{ code = 31, bends = [[1.0, 1.0]], flag_part = { kind = \"start\", bend = 0 } }";
+    let text = event_text("", "", "").replace("{ code = 31 }", bent);
+    let file = write_event(dir.path(), &text);
+    let err = ProjectFile::load(&file).unwrap_err();
+    assert!(matches!(err, ProjectError::Parse { .. }), "{err:?}");
+    // So is a key a flag part does not have.
+    let text = text.replace(
+        "kind = \"start\", bend = 0",
+        "kind = \"end\", bend = 0, to = 1",
+    );
+    let file = write_event(dir.path(), &text);
+    let err = ProjectFile::load(&file).unwrap_err();
+    assert!(matches!(err, ProjectError::Parse { .. }), "{err:?}");
 }

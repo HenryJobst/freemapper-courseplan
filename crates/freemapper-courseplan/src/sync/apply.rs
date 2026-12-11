@@ -578,6 +578,7 @@ impl<'a> Ctx<'a> {
                 number: old_numbers.get(&(code.clone(), *visit)).cloned().flatten(),
                 bends,
                 taped,
+                flag_part: None,
             });
         }
         *controls = out;
@@ -1316,6 +1317,7 @@ mod tests {
                         number: None,
                         bends: vec![],
                         taped: false,
+                        flag_part: None,
                     })
                     .collect(),
             },
@@ -1324,6 +1326,7 @@ mod tests {
             load: None,
             hide_from_reports: false,
             first_control_number: 1,
+            start_flag_part: None,
         }
     }
 
@@ -1603,6 +1606,7 @@ mod tests {
                 number: None,
                 bends: vec![],
                 taped: false,
+                flag_part: None,
             }],
             free: vec![ControlCode("34".to_owned())],
         };

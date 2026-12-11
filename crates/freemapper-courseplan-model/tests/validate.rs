@@ -3,8 +3,9 @@
 //! Consistency checks on names, ids and geometry (final review of M2a, items 2, 3 and 13).
 
 use freemapper_courseplan_model::{
-    ControlCode, Course, CourseDataError, Event, LOAD_MAX, MAX_CODE_CHARS, MAX_NAME_CHARS,
-    ModelError, SECONDARY_TITLE_MAX_CHARS, SECONDARY_TITLE_MAX_LINES, ScoreSettings,
+    ControlCode, Course, CourseControl, CourseDataError, CourseKind, Event, FlagKind, FlagPart,
+    FlagPartError, Flagging, LOAD_MAX, MAX_CODE_CHARS, MAX_NAME_CHARS, MapPoint, ModelError,
+    SECONDARY_TITLE_MAX_CHARS, SECONDARY_TITLE_MAX_LINES, ScoreSettings,
     check_first_control_number, check_length_override, check_load, normalise_secondary_title,
     validate,
 };
@@ -821,4 +822,101 @@ fn refused_course_data_names_the_course() {
     for error in errors {
         assert!(error.to_string().starts_with("course A "), "{error}");
     }
+}
+
+fn beginning(bend: u16) -> Option<FlagPart> {
+    Some(FlagPart {
+        kind: FlagKind::Beginning,
+        bend,
+    })
+}
+
+fn controls_of(course: &mut Course) -> &mut Vec<CourseControl> {
+    let CourseKind::Individual { controls } = &mut course.kind else {
+        panic!("not individual");
+    };
+    controls
+}
+
+/// The error of course A for a flag part on the leg after position `after`.
+fn bad_flag(after: usize, reason: FlagPartError) -> ModelError {
+    ModelError::BadFlagPart {
+        course: "A".into(),
+        after,
+        reason: reason.to_string(),
+    }
+}
+
+const BEND: MapPoint = MapPoint { x: 15.0, y: 15.0 };
+
+#[test]
+fn flag_part_bend_out_of_range_is_refused() {
+    let errors = course_data_errors(|c| {
+        let first = &mut controls_of(c)[0];
+        first.bends = vec![BEND];
+        first.flag_part = beginning(1);
+    });
+    assert_eq!(errors, [bad_flag(1, FlagPartError::NoSuchBend)]);
+    let errors = course_data_errors(|c| controls_of(c)[1].flag_part = beginning(0));
+    assert_eq!(errors, [bad_flag(2, FlagPartError::NoSuchBend)]);
+    let errors = course_data_errors(|c| {
+        let first = &mut controls_of(c)[0];
+        first.bends = vec![BEND];
+        first.flag_part = beginning(0);
+    });
+    assert_eq!(errors, []);
+}
+
+#[test]
+fn flag_part_with_taped_is_refused_naming_course_and_leg() {
+    let errors = course_data_errors(|c| {
+        let second = &mut controls_of(c)[1];
+        second.bends = vec![BEND];
+        second.taped = true;
+        second.flag_part = beginning(0);
+    });
+    assert_eq!(errors, [bad_flag(2, FlagPartError::WithTaped)]);
+    let text = errors[0].to_string();
+    assert!(
+        text.contains("course A ") && text.contains("position 2"),
+        "{text}"
+    );
+}
+
+#[test]
+fn flag_part_on_start_leg_is_checked_against_start_bends() {
+    let errors = course_data_errors(|c| c.start_flag_part = beginning(0));
+    assert_eq!(errors, [bad_flag(0, FlagPartError::NoSuchBend)]);
+    let errors = course_data_errors(|c| {
+        c.start_bends = vec![BEND];
+        c.start_flag_part = beginning(0);
+    });
+    assert_eq!(errors, []);
+    let errors = course_data_errors(|c| {
+        c.start_bends = vec![BEND];
+        c.start_taped = true;
+        c.start_flag_part = beginning(0);
+    });
+    assert_eq!(errors, [bad_flag(0, FlagPartError::WithTaped)]);
+}
+
+#[test]
+fn flagging_accessor_reads_all_part_and_none() {
+    let mut e = event("");
+    let course = &mut e.courses[0];
+    assert_eq!(course.start_flagging(), Flagging::None);
+    course.start_flag_part = beginning(0);
+    assert_eq!(
+        course.start_flagging(),
+        Flagging::Part(beginning(0).unwrap())
+    );
+    course.start_taped = true;
+    assert_eq!(course.start_flagging(), Flagging::All);
+
+    let mut control = CourseControl::new(ControlCode("31".into()));
+    assert_eq!(control.flagging(), Flagging::None);
+    control.flag_part = beginning(2);
+    assert_eq!(control.flagging(), Flagging::Part(beginning(2).unwrap()));
+    control.taped = true;
+    assert_eq!(control.flagging(), Flagging::All);
 }

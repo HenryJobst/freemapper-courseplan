@@ -1270,6 +1270,7 @@ pub fn course_control(code: String) -> CourseControl {
         number: None,
         bends: vec![],
         taped: false,
+        flag_part: None,
     }
 }
 
@@ -1377,6 +1378,7 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
                 load: None,
                 hide_from_reports: false,
                 first_control_number: 1,
+                start_flag_part: None,
             };
             edit::add_course(&mut file.event, course).map_err(|e| refused(lang, e))?;
             save(lang, &mut file)?;

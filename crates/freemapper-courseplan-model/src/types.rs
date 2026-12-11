@@ -469,6 +469,9 @@ pub struct CourseControl {
     /// The leg leaving this control is a marked route.
     #[serde(default, skip_serializing_if = "is_false")]
     pub taped: bool,
+    /// The part of the leg leaving this control that is taped; not together with `taped`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flag_part: Option<FlagPart>,
     /// Parts of the circle of this visit that are not drawn.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub circle_gaps: Vec<CircleGap>,
@@ -485,10 +488,62 @@ impl CourseControl {
             number: None,
             bends: Vec::new(),
             taped: false,
+            flag_part: None,
             circle_gaps: Vec::new(),
             leg_gaps: Vec::new(),
         }
     }
+
+    /// What is taped of the leg leaving this control.
+    pub fn flagging(&self) -> Flagging {
+        flagging(self.taped, self.flag_part)
+    }
+}
+
+/// Which end of a leg, or its middle, a partial flagging covers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FlagKind {
+    /// From the start of the leg to the bend.
+    Beginning,
+    /// From the bend to the end of the leg.
+    End,
+    /// At the bend.
+    Middle,
+}
+
+/// A partial flagging of a leg.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FlagPart {
+    pub kind: FlagKind,
+    /// Index into the bends of the leg, from 0.
+    pub bend: u16,
+}
+
+/// What is taped of a leg.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flagging {
+    None,
+    All,
+    Part(FlagPart),
+}
+
+fn flagging(taped: bool, part: Option<FlagPart>) -> Flagging {
+    match part {
+        _ if taped => Flagging::All,
+        Some(part) => Flagging::Part(part),
+        None => Flagging::None,
+    }
+}
+
+/// Why a partial flagging is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum FlagPartError {
+    #[error("its bend is not a bend of the leg")]
+    NoSuchBend,
+    #[error("the leg is a marked route as a whole")]
+    WithTaped,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -654,6 +709,10 @@ pub struct Course {
     /// The leg from the start to the first control is a marked route.
     #[serde(default, skip_serializing_if = "is_false")]
     pub start_taped: bool,
+    /// The part of the leg from the start to the first control that is taped; not together with
+    /// `start_taped`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_flag_part: Option<FlagPart>,
     /// Parts of the leg from the start to the first control that are not drawn.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub start_leg_gaps: Vec<LegGap>,
@@ -690,6 +749,13 @@ pub struct Course {
     pub ppen_id: Option<u32>,
     #[serde(flatten)]
     pub kind: CourseKind,
+}
+
+impl Course {
+    /// What is taped of the leg from the start to the first control.
+    pub fn start_flagging(&self) -> Flagging {
+        flagging(self.start_taped, self.start_flag_part)
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1099,6 +1165,7 @@ mod tests {
             number: None,
             bends: vec![],
             taped: false,
+            flag_part: None,
         }
     }
 
@@ -1194,6 +1261,7 @@ mod tests {
             load: None,
             hide_from_reports: false,
             first_control_number: 1,
+            start_flag_part: None,
         };
         let event = Event {
             format: FORMAT_VERSION,
@@ -1568,6 +1636,7 @@ controls = [
                         }),
                         bends: vec![],
                         taped: false,
+                        flag_part: None,
                     },
                     CourseControl {
                         circle_gaps: Vec::new(),
@@ -1576,6 +1645,7 @@ controls = [
                         number: None,
                         bends: vec![MapPoint { x: 20.0, y: -30.0 }],
                         taped: false,
+                        flag_part: None,
                     },
                 ],
             },
@@ -1584,6 +1654,7 @@ controls = [
             load: None,
             hide_from_reports: false,
             first_control_number: 1,
+            start_flag_part: None,
         };
         assert_eq!(got, want);
     }

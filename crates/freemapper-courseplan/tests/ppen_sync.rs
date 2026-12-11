@@ -247,6 +247,7 @@ fn team_course_is_reported_not_written() {
         number: None,
         bends: vec![],
         taped: false,
+        flag_part: None,
     };
     ours.courses.push(Course {
         start_leg_gaps: Vec::new(),
@@ -271,6 +272,7 @@ fn team_course_is_reported_not_written() {
         load: None,
         hide_from_reports: false,
         first_control_number: 1,
+        start_flag_part: None,
     });
     let (project, ppen, _, report) = ready(s.run(&ours, &s.base, &[]));
     assert!(report.notes.iter().any(|n| matches!(
@@ -661,6 +663,7 @@ fn set_stops(e: &mut Event, course: &str, codes: &[&str]) {
                 .and_then(|o| o.number.clone()),
             bends: vec![],
             taped: false,
+            flag_part: None,
         })
         .collect();
 }
@@ -1041,6 +1044,7 @@ fn a_number_reset_keeps_the_placement_of_team_and_relay_stops() {
         number: None,
         bends: vec![],
         taped: false,
+        flag_part: None,
     };
     let template = project.courses[0].clone();
     let mut team = template.clone();
@@ -1365,6 +1369,7 @@ fn setup_two_courses() -> Setup {
                 number: None,
                 bends: Vec::new(),
                 taped: false,
+                flag_part: None,
             })
             .collect(),
     };

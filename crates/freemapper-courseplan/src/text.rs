@@ -173,6 +173,18 @@ fn course_data_reason(lang: &Lang, reason: &str) -> String {
         )
 }
 
+/// The reason a partial flagging is refused, worded like [`course_data_reason`].
+fn flag_part_reason(lang: &Lang, reason: &str) -> String {
+    use freemapper_courseplan_model::FlagPartError;
+    [
+        (FlagPartError::NoSuchBend, "error-flag-part-no-such-bend"),
+        (FlagPartError::WithTaped, "error-flag-part-with-taped"),
+    ]
+    .into_iter()
+    .find(|(e, _)| e.to_string() == reason)
+    .map_or_else(|| reason.to_owned(), |(_, id)| text(lang, id, &[]))
+}
+
 /// The reason a text special object is refused, as the catalog words it. The model hands over the English
 /// sentence of `SpecialTextError`; a sentence that is none of the four stays as it is.
 fn special_text_reason(lang: &Lang, reason: &str) -> String {
@@ -385,6 +397,19 @@ impl Localize for ModelError {
                 &[
                     ("course", v(course)),
                     ("reason", v(course_data_reason(lang, reason))),
+                ],
+            ),
+            ModelError::BadFlagPart {
+                course,
+                after,
+                reason,
+            } => text(
+                lang,
+                "error-model-bad-flag-part",
+                &[
+                    ("course", v(course)),
+                    ("after", v(after)),
+                    ("reason", v(flag_part_reason(lang, reason))),
                 ],
             ),
             ModelError::UnsupportedFormat(format) => text(
@@ -1348,6 +1373,7 @@ mod tests {
             "page",
             "platform",
             "needed",
+            "after",
             "current",
             "text",
             "code",

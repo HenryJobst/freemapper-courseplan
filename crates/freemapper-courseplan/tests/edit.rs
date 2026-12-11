@@ -27,6 +27,7 @@ fn cc(s: &str) -> CourseControl {
         number: None,
         bends: vec![],
         taped: false,
+        flag_part: None,
     }
 }
 
@@ -61,6 +62,7 @@ fn course(name: &str, kind: CourseKind) -> Course {
         load: None,
         hide_from_reports: false,
         first_control_number: 1,
+        start_flag_part: None,
     }
 }
 

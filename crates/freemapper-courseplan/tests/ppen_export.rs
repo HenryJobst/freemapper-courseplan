@@ -476,6 +476,7 @@ fn luebeck() -> (Event, MapDocument) {
             number: None,
             bends: vec![],
             taped: false,
+            flag_part: None,
         },
     );
     event.specials.extend([
