@@ -866,3 +866,107 @@ fn cli_list_courses_json_shows_every_new_value() {
         assert!(table.contains(word), "{word}: {table}");
     }
 }
+
+#[test]
+fn cli_course_leg_no_flag_removes_the_partial_flag_and_keeps_the_bend() {
+    let (_dir, project) = luebeck_event();
+    let flagged = [
+        "--after",
+        "1",
+        "--bend",
+        "-49,-30",
+        "--flag",
+        "end",
+        "--flag-bend",
+        "1",
+    ];
+    assert_ok(&course_cmd(&project, "leg", "A", &flagged));
+    let out = course_cmd(
+        &project,
+        "leg",
+        "A",
+        &["--after", "1", "--bend", "-49,-30", "--no-flag"],
+    );
+    assert_ok(&out);
+    let said = stdout(&out);
+    assert!(
+        said.contains("bends 1, not taped") && !said.contains("removed"),
+        "{said}"
+    );
+    assert_eq!(
+        listed(&project, "A")["legs"][1]["flag"],
+        serde_json::Value::Null
+    );
+    for other in [&["--taped"][..], &["--flag", "end", "--flag-bend", "1"][..]] {
+        let mut args = vec!["--after", "1", "--bend", "-49,-30", "--no-flag"];
+        args.extend_from_slice(other);
+        let out = course_cmd(&project, "leg", "A", &args);
+        assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn cli_course_set_write_failure_names_the_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let (dir, project) = luebeck_event();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
+    let out = course_cmd(&project, "set", "A", &["--load", "3"]);
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let err = stderr(&out);
+    assert_eq!(out.status.code(), Some(1), "{err}");
+    assert!(
+        err.starts_with("error: cannot write ") && err.contains("event.courseplan.toml"),
+        "{err}"
+    );
+}
+
+#[test]
+fn cli_info_and_list_show_a_first_control_number_other_than_one() {
+    let (_dir, project) = luebeck_event();
+    let table = || {
+        stdout(&run(
+            project.parent().unwrap(),
+            &["list", "courses", project.to_str().unwrap()],
+        ))
+    };
+    assert!(!info(&project).contains("first control number"));
+    assert!(table().contains("first number"));
+    assert!(!table().contains("101"));
+    assert_ok(&course_cmd(
+        &project,
+        "set",
+        "A",
+        &["--first-number", "101"],
+    ));
+    assert!(info(&project).contains("  first control number: 101\n"));
+    assert!(table().contains("101"), "{}", table());
+}
+
+#[test]
+fn cli_course_set_non_finite_length_gives_the_real_reason() {
+    let (_dir, project) = luebeck_event();
+    assert_ok(&course_cmd(
+        &project,
+        "add",
+        "Sc",
+        &[
+            "--kind",
+            "score",
+            "--start",
+            "S1",
+            "--finish",
+            "F1",
+            "--time-limit",
+            "30",
+        ],
+    ));
+    for bad in ["NaN", "inf", "-inf"] {
+        let err = refused_course(&project, "set", "Sc", &["--length", bad]);
+        assert!(err.contains("course Sc is a score course"), "{err}");
+        let err = refused_course(&project, "set", "Nope", &["--length", bad]);
+        assert!(err.contains("there is no course Nope"), "{err}");
+    }
+    let err = refused_course(&project, "set", "Sc", &["--first-number", "-1"]);
+    assert!(err.contains("course Sc is a score course"), "{err}");
+}

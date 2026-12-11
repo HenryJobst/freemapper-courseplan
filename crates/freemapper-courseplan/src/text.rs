@@ -1434,6 +1434,7 @@ mod tests {
             "found",
             "load",
             "measured",
+            "first",
             "clear",
             "new",
             "old",

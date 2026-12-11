@@ -1334,3 +1334,47 @@ fn mcp_event_info_reports_both_lengths() {
     let measured = a["measured_length_m"].as_f64().unwrap();
     assert!(measured > 0.0 && (measured - 4100.0).abs() > 1.0, "{a}");
 }
+
+#[test]
+fn the_course_listings_describe_the_reported_length_and_the_legs() {
+    for lang in ["en", "de"] {
+        let mut session = Session::spawn(lang, &[]);
+        let reply = session.request("tools/list", json!({}));
+        let tools = reply["tools"].as_array().unwrap();
+        for name in ["event_info", "list_courses"] {
+            let tool = tools.iter().find(|t| t["name"] == name).unwrap();
+            let text = tool["description"].as_str().unwrap();
+            for word in [
+                "length_m",
+                "length_override_m",
+                "measured_length_m",
+                "legs",
+                "flag_bend",
+                "secondary_title",
+                "first_control_number",
+            ] {
+                assert!(text.contains(word), "{lang} {name} {word}: {text}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_german_flag_refusals_start_with_a_capital() {
+    let mut session = Session::spawn("de", &[]);
+    let (_dir, project, extent) = event(&mut session);
+    course_a(&mut session, &project, &extent);
+    let text = session.refused(
+        "set_leg",
+        json!({
+            "project": project, "name": "A", "after": 1, "taped": true,
+            "flag": "end", "flag_bend": 1
+        }),
+    );
+    assert!(text.contains("Gib entweder taped"), "{text}");
+    let text = session.refused(
+        "set_course_details",
+        json!({ "project": project, "name": "A", "load": 1, "no_load": true }),
+    );
+    assert!(text.contains("Gib entweder load"), "{text}");
+}

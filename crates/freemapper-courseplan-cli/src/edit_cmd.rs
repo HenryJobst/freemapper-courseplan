@@ -16,9 +16,8 @@ use freemapper_courseplan::omap::read::read_map_file;
 use freemapper_courseplan::rules::print_scale_of;
 use freemapper_courseplan::text::{FluentValue, Lang, Localize, text};
 use freemapper_courseplan_model::{
-    Class, ControlCode, ControlDescription, ControlKind, Course, CourseControl, CourseDataError,
-    CourseKind, FlagKind, FlagPart, Flagging, MapPoint, NumberPlacement, ProjectFile,
-    SpecialObject,
+    Class, ControlCode, ControlDescription, ControlKind, Course, CourseControl, CourseKind,
+    FlagKind, FlagPart, Flagging, MapPoint, NumberPlacement, ProjectFile, SpecialObject,
 };
 
 /// Why a command failed: a wrong call (exit code 2), a refused operation (exit code 1), or a
@@ -355,6 +354,8 @@ pub enum CourseCmd {
         flag: Option<FlagArg>,
         #[arg(long, value_name = "N", requires = "flag", allow_hyphen_values = true)]
         flag_bend: Option<String>,
+        #[arg(long, conflicts_with_all = ["taped", "flag"])]
+        no_flag: bool,
     },
     /// Set the circle gaps or the leg gaps of a course
     #[command(group(
@@ -1496,6 +1497,7 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
             taped,
             flag,
             flag_bend,
+            no_flag,
         } => {
             // The command line counts from 1 as on the map; the library counts from 0.
             let shown = after.as_deref().map(|a| parse_count(lang, a)).transpose()?;
@@ -1556,8 +1558,9 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
                     let flagging = Flagging::Part(part);
                     edit::set_leg(&mut file.event, extent, &name, leg, bends, flagging)
                 }
-                None if taped => {
-                    edit::set_leg(&mut file.event, extent, &name, leg, bends, Flagging::All)
+                None if taped || no_flag => {
+                    let flagging = if taped { Flagging::All } else { Flagging::None };
+                    edit::set_leg(&mut file.event, extent, &name, leg, bends, flagging)
                 }
                 None => edit::set_leg_bends(&mut file.event, extent, &name, leg, bends),
             };
@@ -1586,7 +1589,8 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
                     )
                 }
             };
-            let removed = had_part && !taped && !matches!(stored, Flagging::Part(_));
+            // Only a flag that went without being asked for is worth a line.
+            let removed = had_part && !taped && !no_flag && !matches!(stored, Flagging::Part(_));
             let mut args = vec![
                 ("name", v(name.clone())),
                 ("bends", v(count.to_string())),
@@ -1788,16 +1792,9 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
                         &[("value", v(length.clone()))],
                     ))
                 })?;
-                // JSON has no NaN or infinity, so the library's refusal is given here.
-                if !metres.is_finite() {
-                    return Err(refused(
-                        lang,
-                        edit::EditError::BadCourseData {
-                            course: name,
-                            reason: CourseDataError::LengthOutOfRange,
-                        },
-                    ));
-                }
+                // JSON has no NaN or infinity. 0 is as far out of range, so the library
+                // refuses it after the course checks, as it does any other bad length.
+                let metres = if metres.is_finite() { metres } else { 0.0 };
                 set("length_override_m", metres.into());
             }
             if let Some(load) = load {

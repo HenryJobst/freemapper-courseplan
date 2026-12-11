@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use freemapper_courseplan::check::{
     ArgValue, Args, CheckReport, Finding, Location, check_event_as, source_text,
 };
-use freemapper_courseplan::course::{control_numbers, course_length_m};
+use freemapper_courseplan::course::{control_numbers, course_length_m, course_reported_length_m};
 use freemapper_courseplan::edit::{self, Accepted, CircleSite, LegStart};
 use freemapper_courseplan::init::{InitError, init_project};
 use freemapper_courseplan::map::{FeatureGeometry, MapIndex, map_kind_for_file};
@@ -26,8 +26,8 @@ use freemapper_courseplan::rules::{
 use freemapper_courseplan::text::{FluentValue, Lang, Localize, text};
 use freemapper_courseplan_model::{
     AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
-    Course, CourseControl, CourseDataError, CourseKind, Event, FlagKind, FlagPart, Flagging,
-    LegGap, LegRef, MapPoint, NumberPlacement, ProjectError, ProjectFile, SpecialObject,
+    Course, CourseControl, CourseKind, Event, FlagKind, FlagPart, Flagging, LegGap, LegRef,
+    MapPoint, NumberPlacement, ProjectError, ProjectFile, SpecialObject,
 };
 use rmcp::handler::server::tool::ToolCallContext;
 use rmcp::handler::server::{router::tool::ToolRouter, wrapper::Parameters};
@@ -304,9 +304,10 @@ fn course_json(event: &Event, course: &Course, map_scale: u32, lang: &Lang) -> A
     }
     if let CourseKind::Individual { controls } = &course.kind {
         let measured = course_length_m(event, course, map_scale).map_err(|e| e.localize(lang))?;
-        let measured = round(measured, 1);
-        let length = course.length_override_m.unwrap_or(measured);
-        out["measured_length_m"] = json!(measured);
+        let length =
+            course_reported_length_m(event, course, map_scale).map_err(|e| e.localize(lang))?;
+        let length = round(length, 1);
+        out["measured_length_m"] = json!(round(measured, 1));
         out["length_m"] = json!(length);
         let legs = std::iter::once(course.start_flagging())
             .chain(controls.iter().map(CourseControl::flagging));
@@ -654,7 +655,7 @@ fn project_error(lang: &Lang, error: ProjectError) -> String {
         error,
         ProjectError::Read { .. } | ProjectError::Write { .. }
     ) {
-        IO_FAILED.with(|failed| failed.set(true));
+        IO_FAILED.with_borrow_mut(|failed| *failed = Some(error.localize(lang)));
     }
     let (path, message) = match error {
         ProjectError::Parse { path, message } => (path, message),
@@ -2291,18 +2292,11 @@ impl CoursePlanServer {
                 ("length_override_m", "no_length_override"),
             )?;
             let load = self.value_or_clear(req.load, req.no_load, ("load", "no_load"))?;
+            // Below 0 or above u32 is as far out of range as 0, which the library refuses
+            // after the course checks.
             let first = req
                 .first_control_number
-                .map(|n| {
-                    // Below 0 or above u32 is as far out of range as 0.
-                    u32::try_from(n).map_err(|_| {
-                        self.refused(edit::EditError::BadCourseData {
-                            course: req.name.0.clone(),
-                            reason: CourseDataError::FirstNumberOutOfRange,
-                        })
-                    })
-                })
-                .transpose()?;
+                .map(|n| u32::try_from(n).unwrap_or(0));
             let change = edit::CourseDetails {
                 classes: req.classes.map(name_list),
                 climb_m: climb,
@@ -2970,7 +2964,7 @@ pub(crate) const EDITOR_EXCLUDED: &[&str] = &[
 
 thread_local! {
     /// Set when a project file could not be read or written; `call_json` turns it into [`OpError::Io`].
-    static IO_FAILED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static IO_FAILED: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Why `call_json` did not run a tool.
@@ -2979,7 +2973,8 @@ pub(crate) enum OpError {
     UnknownTool,
     BadArgs(String),
     /// The project file could not be read or written: a problem of the machine, not of the request.
-    Io,
+    /// The text names the file and is for the person at the command line.
+    Io(String),
     /// The tool refused; the text is the redacted message the MCP tool returns.
     Refused(String),
 }
@@ -3009,13 +3004,10 @@ impl CoursePlanServer {
             ($ty:ty, $op:ident) => {{
                 let req: $ty = serde_json::from_value(Value::Object(map))
                     .map_err(|e| OpError::BadArgs(e.to_string()))?;
-                IO_FAILED.with(|failed| failed.set(false));
-                self.$op(req).map_err(|message| {
-                    if IO_FAILED.with(|failed| failed.replace(false)) {
-                        OpError::Io
-                    } else {
-                        OpError::Refused(message)
-                    }
+                IO_FAILED.take();
+                self.$op(req).map_err(|message| match IO_FAILED.take() {
+                    Some(failure) => OpError::Io(failure),
+                    None => OpError::Refused(message),
                 })
             }};
         }

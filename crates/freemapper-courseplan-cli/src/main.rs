@@ -928,6 +928,12 @@ fn info_course_data(line: &impl Fn(&str, &[(&str, FluentValue)]), course: &Cours
             &[("title", FluentValue::from(title.clone()))],
         );
     }
+    if course.first_control_number != 1 {
+        indented(
+            "cli-info-course-first-number",
+            &[("first", FluentValue::from(course.first_control_number))],
+        );
+    }
     if let Some(load) = course.load {
         indented("cli-info-course-load", &[("load", FluentValue::from(load))]);
     }

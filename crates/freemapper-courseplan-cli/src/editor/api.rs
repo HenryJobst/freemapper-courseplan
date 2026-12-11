@@ -486,7 +486,7 @@ pub(crate) fn run_op(
             StatusCode::BAD_REQUEST,
             json!({ "error": tidy(&without_project_field(&message), &[]) }),
         ),
-        Err(OpError::Io) => {
+        Err(OpError::Io(_)) => {
             reload(st);
             fail(StatusCode::INTERNAL_SERVER_ERROR, "editor-io-failed")
         }
@@ -609,7 +609,7 @@ pub(super) fn run_read(job: ReadJob) -> Result<Value, ReadEnd> {
             StatusCode::BAD_REQUEST,
             json!({ "error": tidy(&without_project_field(&message), &[]) }),
         ))),
-        Err(OpError::Io) => Err(fail(StatusCode::INTERNAL_SERVER_ERROR, "editor-io-failed")),
+        Err(OpError::Io(_)) => Err(fail(StatusCode::INTERNAL_SERVER_ERROR, "editor-io-failed")),
         Err(OpError::Refused(message)) => Err(ReadEnd::Reply((
             StatusCode::UNPROCESSABLE_ENTITY,
             json!({ "error": tidy(&message, &[&job.project]) }),
