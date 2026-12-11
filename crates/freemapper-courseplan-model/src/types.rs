@@ -1038,6 +1038,11 @@ pub struct Sources {
     pub map: PathBuf,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ppen: Option<PathBuf>,
+    /// The project holds the course data and flag parts of the linked `.ppen`, so a default here is the
+    /// user's removal. A project linked before it could hold them lacks the marker and takes the file's
+    /// values over at its next export or sync.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub ppen_course_data: bool,
 }
 
 /// A whole event as stored in the project file.
@@ -1275,6 +1280,7 @@ mod tests {
                 start_window_min: Some(90),
             },
             sources: Sources {
+                ppen_course_data: false,
                 map: "maps/a.omap".into(),
                 ppen: Some("a.ppen".into()),
             },

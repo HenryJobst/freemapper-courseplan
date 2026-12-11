@@ -363,10 +363,14 @@ fn render_value(value: &FieldValue, v: &Views, m: &Matching) -> String {
             .collect::<Vec<_>>()
             .join(", "),
         FieldValue::Scale(s) => scale(*s),
-        FieldValue::OptText(t) => t.as_deref().map_or_else(|| "none".to_owned(), quoted),
-        FieldValue::Hundredths(h) => h.map_or_else(
+        // A title is the user's text: no part of it is a word to translate, also after "; ".
+        FieldValue::OptText(t) => t.as_deref().map_or_else(
             || "none".to_owned(),
-            |h| format!("{:.2} m", h as f64 / 100.0),
+            |t| quoted(&t.replace("; ", ";\u{a0}")),
+        ),
+        FieldValue::Length(bits) => bits.map_or_else(
+            || "none".to_owned(),
+            |bits| format!("{} m", f32::from_bits(bits)),
         ),
         FieldValue::Flag(on) => if *on { "yes" } else { "no" }.to_owned(),
         FieldValue::Object(parts) => parts
@@ -585,6 +589,7 @@ mod tests {
             base: import.clone(),
             ours: import.clone(),
             theirs: import,
+            theirs_notes: Vec::new(),
             ours_ids: Default::default(),
             ours_names: Default::default(),
             skipped: vec![],
@@ -622,6 +627,7 @@ mod tests {
             base: empty.clone(),
             ours: empty.clone(),
             theirs: empty,
+            theirs_notes: Vec::new(),
             ours_ids: Default::default(),
             ours_names: Default::default(),
             skipped: vec![],

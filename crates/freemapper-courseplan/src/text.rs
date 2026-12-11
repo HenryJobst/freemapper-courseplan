@@ -799,6 +799,13 @@ impl Localize for ExportNote {
                 "export-ppen-note-partial-flagging-dropped",
                 &[("course", v(course)), ("from", v(from)), ("to", v(to))],
             ),
+            ExportNote::CourseDataAdopted { course, field } => t(
+                "export-ppen-note-course-data-adopted",
+                &[
+                    ("course", v(course)),
+                    ("field", v(word(lang, "word-import-field", field))),
+                ],
+            ),
             ExportNote::Kept(KeptObject::Control { id, code }) => t(
                 "export-ppen-kept-control",
                 &[("id", v(id)), ("code", v(code))],
@@ -843,6 +850,14 @@ impl Localize for SyncNote {
             SyncNote::NotWritten(note) => {
                 t("sync-note-not-written", &[("note", v(note.localize(lang)))])
             }
+            SyncNote::NotTaken(note) => note.localize(lang),
+            SyncNote::CourseDataAdopted { course, field } => t(
+                "sync-note-course-data-adopted",
+                &[
+                    ("course", v(course)),
+                    ("field", v(word(lang, "word-import-field", field))),
+                ],
+            ),
         }
     }
 }
@@ -1831,7 +1846,14 @@ mod tests {
         ] {
             ids.insert(format!("word-import-special-{kind}"));
         }
-        for field in ["secondary-title", "length", "load", "first-control-number"] {
+        for field in [
+            "secondary-title",
+            "length",
+            "load",
+            "first-control-number",
+            "hide-from-reports",
+            "partial-flagging",
+        ] {
             ids.insert(format!("word-import-field-{field}"));
         }
         for why in ["missing", "other-link", "hash"] {
@@ -2639,6 +2661,13 @@ mod tests {
                 vec!["KURS7", "FROM1", "TO1"],
             ),
             (
+                ExportNote::CourseDataAdopted {
+                    course: s("KURS7"),
+                    field: "load",
+                },
+                vec!["KURS7"],
+            ),
+            (
                 ExportNote::PartialFlaggingDropped {
                     course: s("KURS7"),
                     from: s("FROM1"),
@@ -2704,6 +2733,11 @@ mod tests {
         // A note that was not written carries the text of the export note inside its own.
         let wrapped = SyncNote::NotWritten(ExportNote::CodeNotStored { code: s("CODE88") });
         speaks(&wrapped, &["CODE88"]);
+        let adopted = SyncNote::CourseDataAdopted {
+            course: s("KURS7"),
+            field: "load",
+        };
+        speaks(&adopted, &["KURS7"]);
         // The reason of an ignored base copy is a German phrase, not the English key.
         for why in ["missing", "other link", "hash"] {
             let out = SyncNote::BaseIgnored { why }.localize(&de());

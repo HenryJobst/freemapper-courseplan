@@ -236,6 +236,7 @@ mod tests {
                 start_window_min: None,
             },
             sources: Sources {
+                ppen_course_data: false,
                 map: "a.omap".into(),
                 ppen: None,
             },

@@ -17,6 +17,7 @@ pub mod map;
 pub mod mapped;
 pub mod numbers;
 pub mod omap;
+pub mod ppen_course_data;
 pub mod ppen_export;
 pub mod ppen_import;
 pub mod rules;

@@ -11,7 +11,7 @@ use super::SyncError;
 use crate::map::MapKind;
 use crate::omap::MapDocument;
 use crate::ppen_export::{ExportIds, ExportNote, Target, export_ppen_as};
-use crate::ppen_import::{PpenImport, PpenImportError, import_ppen_as};
+use crate::ppen_import::{ImportNote, PpenImport, PpenImportError, import_ppen_as};
 
 /// The three versions in the Purple Pen view.
 #[derive(Debug, Clone, PartialEq)]
@@ -24,6 +24,8 @@ pub struct Views {
     /// The project's own name of each object of the ours view, by index: Purple Pen's import names a start
     /// `STA1`, the project calls it `S1`. `None` when the project has no such object.
     pub ours_names: OursNames,
+    /// The values of the Purple Pen file that the import leaves out for the project's limits.
+    pub theirs_notes: Vec<ImportNote>,
     /// The `CourseSkipped` and `SpecialSkipped` notes of the ours export ("not written to Purple Pen").
     pub skipped: Vec<ExportNote>,
 }
@@ -146,7 +148,16 @@ pub fn views(
             notes: Vec::new(),
         },
     };
-    let theirs_view = quiet(import_ppen_as(theirs, map, kind).map_err(SyncError::Theirs)?);
+    let mut theirs_view = import_ppen_as(theirs, map, kind).map_err(SyncError::Theirs)?;
+    let theirs_notes = std::mem::take(&mut theirs_view.notes)
+        .into_iter()
+        .filter(|n| {
+            matches!(
+                n,
+                ImportNote::CourseValueDropped { .. } | ImportNote::FlagPartDropped { .. }
+            )
+        })
+        .collect();
     let exported = export_ppen_as(
         project,
         map,
@@ -191,6 +202,7 @@ pub fn views(
         base: base_view,
         ours: ours_view,
         theirs: theirs_view,
+        theirs_notes,
         ours_ids: exported.ids,
         ours_names,
         skipped,

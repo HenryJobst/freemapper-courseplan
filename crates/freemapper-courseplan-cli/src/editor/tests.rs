@@ -509,6 +509,7 @@ mod overlay {
                 start_window_min: None,
             },
             sources: Sources {
+                ppen_course_data: false,
                 map: "a.omap".into(),
                 ppen: None,
             },
@@ -1115,6 +1116,7 @@ mod state {
                 start_window_min: None,
             },
             sources: Sources {
+                ppen_course_data: false,
                 map: "map.omap".into(),
                 ppen: None,
             },

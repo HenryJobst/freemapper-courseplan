@@ -120,8 +120,8 @@ pub enum FieldValue {
     Scale(Option<u32>),
     /// A text, or none.
     OptText(Option<String>),
-    /// A length in hundredths of a metre, or none.
-    Hundredths(Option<i64>),
+    /// A length in metres, or none, as the bits of the single-precision number a `.ppen` holds.
+    Length(Option<u32>),
     Flag(bool),
     /// All field values of a whole object, for outcomes on `FieldKey::Object`.
     Object(Vec<FieldValue>),
@@ -311,7 +311,7 @@ fn course_fields(
     );
     out.insert(
         key(CourseField::LengthOverride),
-        FieldValue::Hundredths(c.length_override_m.map(|m| (m * 100.0).round() as i64)),
+        FieldValue::Length(c.length_override_m.map(|m| (m as f32).to_bits())),
     );
     out.insert(key(CourseField::Load), FieldValue::Scale(c.load));
     out.insert(
@@ -651,6 +651,7 @@ mod tests {
             base,
             ours,
             theirs,
+            theirs_notes: Vec::new(),
             ours_ids: Default::default(),
             ours_names: Default::default(),
             skipped: vec![],
@@ -670,6 +671,7 @@ mod tests {
                 start_window_min: None,
             },
             sources: Sources {
+                ppen_course_data: false,
                 map: "m.omap".into(),
                 ppen: None,
             },

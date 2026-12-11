@@ -208,6 +208,7 @@ pub(crate) fn event(controls: &[(&str, f64, f64)], courses: Vec<Course>) -> Even
             start_window_min: None,
         },
         sources: Sources {
+            ppen_course_data: false,
             map: "map.omap".into(),
             ppen: None,
         },

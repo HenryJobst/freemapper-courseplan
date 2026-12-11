@@ -10,6 +10,7 @@ use freemapper_courseplan::map::{MapKind, map_kind_for_file};
 use freemapper_courseplan::omap::OmapError;
 use freemapper_courseplan::omap::model::MapDocument;
 use freemapper_courseplan::omap::read::read_map_file;
+use freemapper_courseplan::ppen_course_data::holds_course_data;
 use freemapper_courseplan::ppen_import::{
     ImportNote, MAX_COURSE_FILE_BYTES, PpenImportError, import_ppen_as,
 };
@@ -176,8 +177,14 @@ fn bring_in(
     event.controls = import.controls;
     event.specials = import.specials;
     event.courses = import.courses;
+    // The project holds the file's course data now. An upload has no link and leaves what the marker
+    // says about the linked file, unless it brings course data itself.
+    let holds = holds_course_data(&event.courses);
     if link.is_some() {
         event.sources.ppen = link;
+        event.sources.ppen_course_data = holds;
+    } else {
+        event.sources.ppen_course_data |= holds;
     }
     Ok(report)
 }

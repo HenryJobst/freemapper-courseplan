@@ -12,6 +12,7 @@ use freemapper_courseplan::map::map_kind_for_file;
 use freemapper_courseplan::omap::OmapError;
 use freemapper_courseplan::omap::model::MapDocument;
 use freemapper_courseplan::omap::read::read_map_file;
+use freemapper_courseplan::ppen_course_data::{adopt_course_data, holds_course_data};
 use freemapper_courseplan::ppen_export::{
     Deletions, ExportNote, PpenExportError, Target, export_ppen_as, store_ids,
 };
@@ -331,10 +332,20 @@ pub(crate) fn export_ppen_file(
         )
         .replace('\\', "/");
     let lang_code = lang.code();
-    let exported = export_ppen_as(
-        &file.event,
+    let kind = map_kind_for_file(&doc, &file.map_path());
+    let mut event = file.event.clone();
+    // A project linked before it could hold course data and flag parts takes them over from its
+    // linked file, so that writing it does not delete them.
+    let adopted = match &base {
+        Some(bytes) if linked => adopt_course_data(&mut event, &doc, kind, bytes).map_err(|e| {
+            ExportError::Ppen(target.to_path_buf(), Box::new(PpenExportError::Base(e)))
+        })?,
+        _ => Vec::new(),
+    };
+    let mut exported = export_ppen_as(
+        &event,
         &doc,
-        map_kind_for_file(&doc, &file.map_path()),
+        kind,
         Target {
             base: base.as_deref(),
             linked,
@@ -348,7 +359,9 @@ pub(crate) fn export_ppen_file(
     let mut ids_stored = 0;
     let linked_now = linked && !linked_file;
     if linked {
-        let mut event = file.event.clone();
+        // The marker is set once the linked file has course data. A new link starts from this file.
+        let holds = holds_course_data(&event.courses);
+        event.sources.ppen_course_data = holds || (!linked_now && event.sources.ppen_course_data);
         ids_stored = store_ids(&mut event, &exported.ids);
         if linked_now {
             event.sources.ppen =
@@ -360,6 +373,12 @@ pub(crate) fn export_ppen_file(
                 .map_err(|e| ExportError::IdsNotStored(target.to_path_buf(), e))?;
         }
     }
+    exported
+        .notes
+        .extend(adopted.into_iter().map(|a| ExportNote::CourseDataAdopted {
+            course: a.course,
+            field: a.field,
+        }));
     Ok(PpenReport {
         courses: exported.courses,
         notes: exported.notes,

@@ -92,6 +92,7 @@ pub fn valid_event(import: &PpenImport) -> Event {
             start_window_min: None,
         },
         sources: Sources {
+            ppen_course_data: false,
             map: "map.omap".into(),
             ppen: Some("event.ppen".into()),
         },

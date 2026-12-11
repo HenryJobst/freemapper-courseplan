@@ -196,6 +196,7 @@ fn event_of(stops: &[Stop], start: Pt, finish: Pt, start_bends: &[Pt]) -> Event 
             start_window_min: None,
         },
         sources: Sources {
+            ppen_course_data: false,
             map: "a.omap".into(),
             ppen: None,
         },

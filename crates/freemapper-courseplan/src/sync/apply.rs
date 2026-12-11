@@ -21,6 +21,7 @@ use super::merge3::Pick;
 use super::view::Views;
 use crate::edit::{rename_control, rename_course};
 use crate::ppen_export::{Deletions, ExportNote};
+use crate::ppen_import::ImportNote;
 
 /// Sets the symbol of one description column, `'c'` to `'h'`.
 fn set_column(d: &mut ControlDescription, letter: char, text: &Option<String>) {
@@ -53,6 +54,10 @@ pub enum SyncNote {
     BaseRepaired,
     /// An object the project holds that Purple Pen's normal courses cannot.
     NotWritten(ExportNote),
+    /// A value of the Purple Pen file that the project cannot hold.
+    NotTaken(ImportNote),
+    /// A project linked before it could hold the value took it over from the Purple Pen file.
+    CourseDataAdopted { course: String, field: &'static str },
 }
 
 /// The merged event and what the writer must delete from the Purple Pen file.
@@ -1046,8 +1051,13 @@ pub fn apply(
                     (CourseField::SecondaryTitle, Some(FieldValue::OptText(t))) => {
                         cx.ev.courses[ci].secondary_title.clone_from(t);
                     }
-                    (CourseField::LengthOverride, Some(FieldValue::Hundredths(h))) => {
-                        cx.ev.courses[ci].length_override_m = h.map(|h| h as f64 / 100.0);
+                    (CourseField::LengthOverride, _) => {
+                        // The field compares as the file holds a number; the project takes the
+                        // value itself.
+                        if let Some(ti) = m.courses[id].theirs {
+                            cx.ev.courses[ci].length_override_m =
+                                v.theirs.courses[ti].length_override_m;
+                        }
                     }
                     (CourseField::Load, Some(FieldValue::Scale(n))) => {
                         cx.ev.courses[ci].load = *n;
@@ -1278,6 +1288,8 @@ pub fn apply(
         }
     }
 
+    cx.notes
+        .extend(v.theirs_notes.iter().cloned().map(SyncNote::NotTaken));
     for n in &v.skipped {
         cx.notes.push(SyncNote::NotWritten(n.clone()));
     }
@@ -1420,6 +1432,7 @@ mod tests {
                 start_window_min: None,
             },
             sources: Sources {
+                ppen_course_data: false,
                 map: "m.omap".into(),
                 ppen: None,
             },
@@ -1478,6 +1491,7 @@ mod tests {
             base,
             ours,
             theirs,
+            theirs_notes: Vec::new(),
             ours_ids: ids,
             ours_names: Default::default(),
             skipped: vec![],

@@ -2065,7 +2065,7 @@ fn sync_reports_a_conflict_when_both_changed_the_length_override() {
     assert_eq!(c.key, "course/A/length_override");
     assert_eq!(
         (c.base.as_str(), c.ours.as_str(), c.theirs.as_str()),
-        ("none", "4100.50 m", "4200.00 m")
+        ("none", "4100.5 m", "4200 m")
     );
     for (side, want) in [(Side::Theirs, 4200.0), (Side::Ours, 4100.5)] {
         let (mut project, _, _, _) = ready(s.run(&ours, &theirs, &[Take::All(side)]));
@@ -2320,4 +2320,150 @@ fn sync_keeps_a_flag_part_changed_here_on_a_leg_with_fine_coordinates() {
         controls_of(&mut second, "Long")[0].flag_part,
         part(FlagKind::Beginning, 1)
     );
+}
+
+/// The flagged project with every course value set, and the same project as a version before this
+/// slice left it.
+fn linked_before() -> (Setup, Event) {
+    let mut s = flagged_setup();
+    let mut full = s.project.clone();
+    let a = course_a(&mut full);
+    a.secondary_title = Some("Women".to_owned());
+    a.length_override_m = Some(4100.5);
+    a.load = Some(12);
+    a.hide_from_reports = true;
+    a.first_control_number = 7;
+    s = setup_with(|e| *e = full.clone());
+    let mut old = s.project.clone();
+    old.sources.ppen_course_data = false;
+    let a = course_a(&mut old);
+    a.secondary_title = None;
+    a.length_override_m = None;
+    a.load = None;
+    a.hide_from_reports = false;
+    a.first_control_number = 1;
+    a.start_flag_part = None;
+    controls_of(&mut old, "A")[1].flag_part = None;
+    (s, old)
+}
+
+fn adopted_notes(report: &freemapper_courseplan::sync::SyncReport) -> usize {
+    report
+        .notes
+        .iter()
+        .filter(|n| matches!(n, SyncNote::CourseDataAdopted { course, .. } if course == "A"))
+        .count()
+}
+
+#[test]
+fn sync_adopts_the_course_data_for_a_project_linked_before() {
+    let (s, old) = linked_before();
+    let (mut project, ppen, _, report) = ready(s.run(&old, &s.base, &[]));
+    assert!(ppen.is_none(), "the file stays as it is");
+    assert_eq!(course_a(&mut project).load, Some(12));
+    assert_eq!(
+        course_a(&mut project).start_flag_part,
+        part(FlagKind::Beginning, 1)
+    );
+    assert!(project.sources.ppen_course_data);
+    assert_eq!(adopted_notes(&report), 6, "{:?}", report.notes);
+
+    // From now on a removal is the user's.
+    course_a(&mut project).load = None;
+    let (mut after, ppen, _, report) = ready(s.run(&project, &s.base, &[]));
+    assert_eq!(course_a(&mut after).load, None);
+    assert!(!ppen.unwrap().contains("load="));
+    assert_eq!(adopted_notes(&report), 0);
+}
+
+#[test]
+fn sync_without_a_base_adopts_the_course_data_from_the_linked_file() {
+    let (s, old) = linked_before();
+    let plan = sync_ppen(SyncInput {
+        project: &old,
+        base: None,
+        theirs: s.base.as_bytes(),
+        map: &s.map,
+        kind: s.kind,
+        take: &[],
+        base_note: None,
+    });
+    let (mut project, ppen, _, report) = ready(plan);
+    assert!(ppen.is_none());
+    assert_eq!(course_a(&mut project).first_control_number, 7);
+    assert_eq!(adopted_notes(&report), 6, "{:?}", report.notes);
+}
+
+#[test]
+fn sync_of_a_file_without_course_data_writes_no_marker() {
+    let s = setup();
+    let (project, _, _, _) = ready(s.run(&s.project, &s.base, &[]));
+    assert!(!project.sources.ppen_course_data);
+}
+
+#[test]
+fn sync_reports_the_values_of_the_purple_pen_file_it_cannot_take() {
+    let s = flagged_setup();
+    let theirs = purple_pen_saves(&s.base, |e| course_a(e).load = Some(40), false)
+        .replace(r#"load="40""#, r#"load="100001""#);
+    // A flag point that is no bend of its leg.
+    let key = r#"kind="end-part" x=""#;
+    let (head, tail) = theirs.split_once(key).expect("a flagged leg");
+    let (_, rest) = tail.split_once('"').expect("a closed value");
+    let theirs = format!("{head}{key}0\"{rest}");
+    let (_, _, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    use freemapper_courseplan::ppen_import::ImportNote;
+    assert!(
+        report.notes.iter().any(|n| matches!(
+            n,
+            SyncNote::NotTaken(ImportNote::CourseValueDropped { field: "load", .. })
+        )),
+        "{:?}",
+        report.notes
+    );
+    assert!(
+        report
+            .notes
+            .iter()
+            .any(|n| matches!(n, SyncNote::NotTaken(ImportNote::FlagPartDropped { .. }))),
+        "{:?}",
+        report.notes
+    );
+}
+
+#[test]
+fn sync_takes_the_exact_length_override_of_purple_pen() {
+    let s = setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| course_a(e).length_override_m = Some(3200.123),
+        false,
+    );
+    assert!(theirs.contains(r#"course-length="3200.123""#), "{theirs}");
+    let (mut project, ppen, _, _) = ready(s.run(&s.project, &theirs, &[]));
+    assert_eq!(course_a(&mut project).length_override_m, Some(3200.123));
+    assert!(ppen.is_none(), "nothing goes back to Purple Pen");
+}
+
+#[test]
+fn a_secondary_title_is_never_translated() {
+    use freemapper_courseplan::text::{Lang, available, sync_value};
+    let s = setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| course_a(e).secondary_title = Some("Damen; yes".to_owned()),
+        false,
+    );
+    let mut ours = s.project.clone();
+    course_a(&mut ours).secondary_title = Some("Herren; none; deleted".to_owned());
+    let report = match s.run(&ours, &theirs, &[]).unwrap() {
+        SyncPlan::Conflicts(report) => report,
+        SyncPlan::Ready { .. } => panic!("no conflict"),
+    };
+    let c = &report.conflicts[0];
+    assert_eq!(c.key, "course/A/secondary_title");
+    let de: Lang = available().into_iter().find(|l| l.code() == "de").unwrap();
+    for shown in [&c.ours, &c.theirs] {
+        assert_eq!(&sync_value(&de, shown), shown);
+    }
 }

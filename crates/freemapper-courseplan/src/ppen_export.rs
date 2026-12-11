@@ -150,6 +150,8 @@ pub enum ExportNote {
         from: String,
         to: String,
     },
+    /// A project linked before it could hold the value took it over from the base file.
+    CourseDataAdopted { course: String, field: &'static str },
     /// An object of the base file the project does not mention, kept as it was. An export deletes
     /// nothing.
     Kept(KeptObject),

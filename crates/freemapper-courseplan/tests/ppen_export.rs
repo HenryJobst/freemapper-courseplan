@@ -10,8 +10,10 @@ use std::path::{Path, PathBuf};
 
 use common::{FIXTURES, bytes, course_data_with_decimals, frame_map, valid_event};
 use freemapper_course::{KeptObject, RawEvent, read_ppen};
+use freemapper_courseplan::map::map_kind;
 use freemapper_courseplan::omap::MapDocument;
 use freemapper_courseplan::omap::read::read_map_file;
+use freemapper_courseplan::ppen_course_data::adopt_course_data;
 use freemapper_courseplan::ppen_export::{
     Deletions, ExportNote, PpenExport, PpenExportError, Target, export_ppen,
 };
@@ -1776,4 +1778,93 @@ fn flag_part_gained_on_a_leg_with_fine_coordinates_is_written() {
         ccs(course_mut(e, "Long"))[0].flag_part = flag(FlagKind::Middle, 1);
     });
     assert_eq!(course_data(&got), course_data(&want), "{out}");
+}
+
+/// The project as a version before this slice left it: linked, without course data, flag parts or
+/// the marker.
+fn as_linked_before(event: &mut Event) {
+    event.sources.ppen_course_data = false;
+    for c in &mut event.courses {
+        c.secondary_title = None;
+        c.length_override_m = None;
+        c.load = None;
+        c.hide_from_reports = false;
+        c.first_control_number = 1;
+        c.start_flag_part = None;
+        ccs(c).iter_mut().for_each(|cc| cc.flag_part = None);
+    }
+}
+
+#[test]
+fn old_project_gains_the_course_data_of_the_file_and_a_later_removal_is_written() {
+    let (file, map, original) = imported(COURSE_DATA);
+    let mut event = original.clone();
+    as_linked_before(&mut event);
+    let adopted = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    let fields: Vec<(&str, &str)> = adopted
+        .iter()
+        .map(|a| (a.course.as_str(), a.field))
+        .collect();
+    assert_eq!(
+        fields,
+        [
+            ("Long", "secondary title"),
+            ("Long", "length"),
+            ("Long", "load"),
+            ("Long", "hide from reports"),
+            ("Long", "first control number"),
+            ("Long", "partial flagging"),
+        ]
+    );
+    assert!(event.sources.ppen_course_data);
+    assert_eq!(
+        course_data(&event.courses[0]),
+        course_data(&original.courses[0])
+    );
+    let out = export(&event, &map, &file, true);
+    assert_eq!(out.text.as_bytes(), file.as_slice());
+
+    // The project holds the values now, so a removal is the user's and goes to the file.
+    event.courses[0].load = None;
+    assert!(
+        adopt_course_data(&mut event, &map, map_kind(&map), &file)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(event.courses[0].load, None);
+    let out = export(&event, &map, &file, true);
+    assert_eq!(
+        out.text,
+        String::from_utf8(file)
+            .unwrap()
+            .replace(r#" load="120""#, "")
+    );
+}
+
+#[test]
+fn adoption_keeps_what_the_project_holds_itself() {
+    let (file, map, mut event) = imported(COURSE_DATA);
+    as_linked_before(&mut event);
+    event.courses[0].load = Some(40);
+    ccs(&mut event.courses[0])[0].taped = true;
+    adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    assert_eq!(event.courses[0].load, Some(40));
+    assert_eq!(ccs(&mut event.courses[0])[0].flag_part, None);
+    assert_eq!(
+        event.courses[0].secondary_title.as_deref(),
+        Some("Damen|Lang")
+    );
+}
+
+#[test]
+fn a_file_without_course_data_writes_no_marker() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    let before = event.clone();
+    assert!(
+        adopt_course_data(&mut event, &map, map_kind(&map), &file)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(event, before);
+    assert!(!event.sources.ppen_course_data);
 }

@@ -84,6 +84,7 @@ pub fn new_event(
             start_window_min: None,
         },
         sources: Sources {
+            ppen_course_data: false,
             map: relative_path(&project_dir, &map_abs),
             ppen: None,
         },

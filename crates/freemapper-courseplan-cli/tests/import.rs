@@ -316,3 +316,76 @@ fn a_missing_ppen_file_is_named() {
     assert_eq!(out.status.code(), Some(1));
     assert!(stderr(&out).contains("nope.ppen"), "{}", stderr(&out));
 }
+
+/// The park event with a secondary title and a load on its course.
+fn with_course_data() -> tempfile::TempDir {
+    setup(|s| {
+        s.replace(
+            "<name>Short</name>",
+            "<name>Short</name><secondary-title>Women</secondary-title>",
+        )
+        .replace(
+            r#"<options print-scale="5000""#,
+            r#"<options load="40" print-scale="5000""#,
+        )
+    })
+}
+
+#[test]
+fn export_adopts_the_course_data_for_a_project_linked_before() {
+    for (lang, note) in [
+        (
+            "en",
+            "note: course Short: the load is taken over from the Purple Pen file",
+        ),
+        (
+            "de",
+            "Hinweis: Bahn Short: die Teilnehmerzahl aus der Purple-Pen-Datei übernommen",
+        ),
+    ] {
+        let dir = with_course_data();
+        let init = ["init", "park.omap", "--ppen", "park.ppen"];
+        assert!(run(dir.path(), "en", &init).status.success());
+        let path = project(dir.path());
+        let toml = read(&path);
+        assert!(toml.contains("ppen_course_data = true"), "{toml}");
+        // As a version before could not hold the values, nor the marker.
+        let old: String = toml
+            .lines()
+            .filter(|l| {
+                !["ppen_course_data", "secondary_title", "load"]
+                    .iter()
+                    .any(|key| l.starts_with(key))
+            })
+            .map(|l| format!("{l}\n"))
+            .collect();
+        std::fs::write(&path, old).unwrap();
+        let ppen = read(&dir.path().join("park.ppen"));
+
+        let export = ["export", "park.courseplan.toml", "--ppen", "park.ppen"];
+        let out = run(dir.path(), lang, &export);
+        assert!(out.status.success(), "{}", stderr(&out));
+        assert!(stdout(&out).contains(note), "{}", stdout(&out));
+        assert_eq!(read(&dir.path().join("park.ppen")), ppen);
+        let toml = read(&path);
+        assert!(toml.contains("load = 40"), "{toml}");
+        assert!(toml.contains("ppen_course_data = true"), "{toml}");
+
+        // A removal afterwards is written.
+        std::fs::write(&path, toml.replace("load = 40\n", "")).unwrap();
+        let out = run(dir.path(), lang, &export);
+        assert!(out.status.success(), "{}", stderr(&out));
+        assert!(!read(&dir.path().join("park.ppen")).contains(r#"load="40""#));
+        assert!(!read(&path).contains("load = "));
+    }
+}
+
+#[test]
+fn a_file_without_course_data_leaves_no_marker_in_the_project() {
+    let dir = plain();
+    let init = ["init", "park.omap", "--ppen", "park.ppen"];
+    assert!(run(dir.path(), "en", &init).status.success());
+    let export = ["export", "park.courseplan.toml", "--ppen", "park.ppen"];
+    assert!(run(dir.path(), "en", &export).status.success());
+    assert!(!read(&project(dir.path())).contains("ppen_course_data"));
+}
