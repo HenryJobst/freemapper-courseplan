@@ -20,6 +20,7 @@ pub mod omap;
 pub mod ppen_course_data;
 pub mod ppen_export;
 pub mod ppen_import;
+pub mod report;
 pub mod rules;
 pub mod score;
 pub mod sync;

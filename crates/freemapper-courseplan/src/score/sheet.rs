@@ -44,7 +44,7 @@ fn find<'a>(event: &'a Event, name: &str) -> Result<Found<'a>, ScoreError> {
 }
 
 /// Codes in number order where both are numbers, then as text.
-fn by_code(a: &str, b: &str) -> Ordering {
+pub(crate) fn by_code(a: &str, b: &str) -> Ordering {
     match (a.parse::<u64>(), b.parse::<u64>()) {
         (Ok(x), Ok(y)) => x.cmp(&y).then_with(|| a.cmp(b)),
         (Ok(_), Err(_)) => Ordering::Less,
