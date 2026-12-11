@@ -1860,3 +1860,66 @@ fn unknown_flag_kind_is_refused() {
     let err = ProjectFile::load(&file).unwrap_err();
     assert!(matches!(err, ProjectError::Parse { .. }), "{err:?}");
 }
+
+/// Course A written in sections, with a flag part section on the start leg and on the leg from
+/// control 31, both commented.
+fn flag_part_sections() -> String {
+    let (head, _) = event_text("", "", "")
+        .split_once("controls = [")
+        .map(|(a, b)| (a.to_owned(), b.to_owned()))
+        .unwrap();
+    head + r#"start_bends = [[5.0, 5.0]]
+
+# the start leg
+[courses.start_flag_part]
+kind = "end" # from the bend on
+bend = 0
+
+[[courses.controls]]
+code = 31
+bends = [[12.0, 14.0], [16.0, 20.0]]
+
+# the first leg
+[courses.controls.flag_part]
+kind = "beginning" # up to the bend
+bend = 0
+
+[[courses.controls]]
+code = 32
+"#
+}
+
+#[test]
+fn hand_written_flag_part_sections_stay_on_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = flag_part_sections();
+    let file = write_event(dir.path(), &text);
+    let mut project = ProjectFile::load(&file).unwrap();
+    project.save().unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+    project.event.courses[0].climb_m = Some(10);
+    project.save().unwrap();
+    let saved = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(saved.replace("climb_m = 10\n", ""), text, "{saved}");
+}
+
+#[test]
+fn a_changed_flag_part_section_keeps_its_comments() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = flag_part_sections();
+    let file = write_event(dir.path(), &text);
+    let mut project = ProjectFile::load(&file).unwrap();
+    let course = &mut project.event.courses[0];
+    course.start_flag_part.as_mut().unwrap().kind = FlagKind::Middle;
+    let CourseKind::Individual { controls } = &mut course.kind else {
+        panic!("not individual");
+    };
+    controls[0].flag_part.as_mut().unwrap().bend = 1;
+    project.save().unwrap();
+    let saved = std::fs::read_to_string(&file).unwrap();
+    let want = text
+        .replace("kind = \"end\" #", "kind = \"middle\" #")
+        .replace("# up to the bend\nbend = 0", "# up to the bend\nbend = 1");
+    assert_eq!(saved, want);
+    assert_eq!(ProjectFile::load(&file).unwrap().event, project.event);
+}

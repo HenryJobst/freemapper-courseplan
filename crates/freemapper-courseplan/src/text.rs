@@ -1349,6 +1349,7 @@ mod tests {
     use super::*;
     use crate::sync::decide::KindWord;
     use freemapper_courseplan_model::{ControlCode, MapPoint};
+    use freemapper_courseplan_model::{CourseDataError, FlagPartError};
     use std::collections::BTreeSet;
     use std::path::PathBuf;
 
@@ -1848,6 +1849,37 @@ mod tests {
         x.to_owned()
     }
 
+    fn bad_course_data(reason: CourseDataError) -> ModelError {
+        ModelError::BadCourseData {
+            course: s("A"),
+            reason: reason.to_string(),
+        }
+    }
+
+    fn bad_flag_part(reason: FlagPartError) -> ModelError {
+        ModelError::BadFlagPart {
+            course: s("A"),
+            after: 1,
+            reason: reason.to_string(),
+        }
+    }
+
+    /// A reason left in English would still pass `check`, because the sentence around it is German.
+    #[test]
+    fn course_data_and_flag_part_reasons_speak_german() {
+        let mut seen = BTreeSet::new();
+        for e in model_errors() {
+            if let ModelError::BadCourseData { reason, .. }
+            | ModelError::BadFlagPart { reason, .. } = &e
+            {
+                let german = e.localize(&de());
+                assert!(!german.contains(reason.as_str()), "{german}");
+                seen.insert(german);
+            }
+        }
+        assert_eq!(seen.len(), 8, "{seen:#?}");
+    }
+
     fn model_errors() -> Vec<ModelError> {
         vec![
             ModelError::DuplicateControl(code("31")),
@@ -1953,6 +1985,14 @@ mod tests {
                     length_mm: 12.0,
                 },
             },
+            bad_course_data(CourseDataError::TitleTooLong { max: 200 }),
+            bad_course_data(CourseDataError::TitleControlCharacter),
+            bad_course_data(CourseDataError::TitleTooManyLines { max: 4 }),
+            bad_course_data(CourseDataError::LengthOutOfRange),
+            bad_course_data(CourseDataError::LoadTooLarge { max: 100_000 }),
+            bad_course_data(CourseDataError::FirstNumberOutOfRange),
+            bad_flag_part(FlagPartError::NoSuchBend),
+            bad_flag_part(FlagPartError::WithTaped),
             ModelError::UnsupportedFormat(7),
             ModelError::UnknownKey {
                 table: s(""),

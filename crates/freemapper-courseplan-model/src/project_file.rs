@@ -652,6 +652,10 @@ fn merge_item(old: &mut Item, new: Item, identity: Option<&str>, reordered: &mut
     };
     match (&mut *old, new) {
         (Item::Table(o), Item::Table(n)) => merge_tables(o, n, reordered),
+        // A flag part is written inline, but a `[section]` of the file stays a section.
+        (Item::Table(o), Item::Value(Value::InlineTable(n))) => {
+            merge_tables(o, n.into_table(), reordered);
+        }
         (Item::ArrayOfTables(o), Item::ArrayOfTables(n)) if identity.is_some() => {
             merge_by_identity(o, n, identity.unwrap_or_default(), reordered);
         }
