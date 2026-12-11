@@ -382,7 +382,19 @@ fn export_adopts_the_course_data_for_a_project_linked_before() {
 
 #[test]
 fn a_file_without_course_data_leaves_no_marker_in_the_project() {
-    let dir = plain();
+    // Lincoln Park without its circle and leg gaps.
+    let dir = setup(|s| {
+        let mut out = String::new();
+        let mut inside = false;
+        for line in s.split_inclusive('\n') {
+            inside |= line.trim() == "<gaps>";
+            if !inside && !line.contains("<gaps ") && !line.contains("<circle-gaps ") {
+                out.push_str(line);
+            }
+            inside &= line.trim() != "</gaps>";
+        }
+        out
+    });
     let init = ["init", "park.omap", "--ppen", "park.ppen"];
     assert!(run(dir.path(), "en", &init).status.success());
     let export = ["export", "park.courseplan.toml", "--ppen", "park.ppen"];

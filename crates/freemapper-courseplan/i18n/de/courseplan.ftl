@@ -708,6 +708,7 @@ import-ppen-note-fit-other = die Anpassung an die Karte meldet etwas, wofür die
 import-ppen-note-map-exchange = Bahn { $course }: der Kartenwechsel { $control } wurde zu einem Knickpunkt der Strecke
 import-ppen-note-map-exchange-at-control = Bahn { $course }: der Kartenwechsel am Posten { $control } wird nicht übernommen
 export-ppen-note-course-data-adopted = Bahn { $course }: aus der Purple-Pen-Datei ins Projekt übernommen: { $field }
+export-ppen-note-leg-gaps-dropped = Bahn { $course }, Strecke { $from } nach { $to }: die Knickpunkte weichen von der Purple-Pen-Datei ab, deshalb entfallen die Lücken, die die Datei auf dieser Strecke hat
 import-ppen-note-course-value-dropped = Bahn { $course }: { $field } im Event liegt außerhalb dessen, was ein Projekt aufnimmt, und entfällt
 import-ppen-note-flag-part-dropped = Bahn { $course }: die Teilabflaggung der Strecke { $from ->
     [start] ab dem Start
@@ -735,6 +736,8 @@ word-import-field-load = die Teilnehmerzahl
 word-import-field-first-control-number = die erste Postennummer
 word-import-field-hide-from-reports = das Ausblenden in Auswertungen
 word-import-field-partial-flagging = die Teilabflaggung
+word-import-field-circle-gaps = die Lücken in den Kreisen
+word-import-field-leg-gaps = die Lücken in den Strecken
 word-import-special-out-of-bounds = Sperrgebiet
 word-import-special-dangerous-area = Gefahrenbereich
 word-import-special-forbidden-route = verbotene Route

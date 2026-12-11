@@ -714,6 +714,7 @@ import-ppen-note-fit-other = the fit to the map reported something that has no t
 import-ppen-note-map-exchange = course { $course }: map exchange { $control } became a bend of the leg
 import-ppen-note-map-exchange-at-control = course { $course }: the map exchange at control { $control } is not kept
 export-ppen-note-course-data-adopted = course { $course }: taken over from the Purple Pen file into the project: { $field }
+export-ppen-note-leg-gaps-dropped = course { $course }, leg { $from } to { $to }: the bends differ from the Purple Pen file, so the gaps the file has on this leg are dropped
 import-ppen-note-course-value-dropped = course { $course }: the { $field } in the event is outside what a project can hold and is left out
 import-ppen-note-flag-part-dropped = course { $course }: the partial flagging of the leg { $from ->
     [start] from the start
@@ -741,6 +742,8 @@ word-import-field-load = load
 word-import-field-first-control-number = first control number
 word-import-field-hide-from-reports = hiding from reports
 word-import-field-partial-flagging = partial flagging
+word-import-field-circle-gaps = circle gaps
+word-import-field-leg-gaps = leg gaps
 word-import-special-out-of-bounds = out-of-bounds area
 word-import-special-dangerous-area = dangerous area
 word-import-special-forbidden-route = forbidden route

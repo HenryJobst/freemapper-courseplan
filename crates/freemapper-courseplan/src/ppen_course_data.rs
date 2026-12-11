@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Course data and partial flagging of a project linked to a `.ppen` before it could hold them.
+//! Course data, partial flagging and gaps of a project linked to a `.ppen` before it could hold them.
 //!
 //! Such a project has the defaults where the file has values, and writing it would delete them. The
 //! marker `sources.ppen_course_data` says that the project holds what the linked file has, so a default
 //! is the user's removal. Without the marker, export and sync first adopt the file's values. The marker
 //! is written only once the file has such values.
+//!
+//! Gaps in circles and legs are older than the marker: a version that had them left none. So a project
+//! without the marker that holds any gap keeps its own, removals included, and one that holds none takes
+//! the file's.
 
 use std::collections::{HashMap, HashSet};
 
@@ -18,20 +22,21 @@ use crate::omap::MapDocument;
 use crate::ppen_export::ExportNote;
 use crate::ppen_import::{PpenImport, PpenImportError, Widths, import_ppen_as, import_with};
 
-/// Whether an individual course holds course data other than the defaults, or a flag part.
+/// Whether an individual course holds course data other than the defaults, a flag part or a gap.
 pub fn holds_course_data(courses: &[Course]) -> bool {
-    courses.iter().any(|c| {
-        let CourseKind::Individual { controls } = &c.kind else {
-            return false;
-        };
-        c.secondary_title.is_some()
-            || c.length_override_m.is_some()
-            || c.load.is_some()
-            || c.hide_from_reports
-            || c.first_control_number != 1
-            || c.start_flag_part.is_some()
-            || controls.iter().any(|cc| cc.flag_part.is_some())
-    })
+    holds_gaps(courses)
+        || courses.iter().any(|c| {
+            let CourseKind::Individual { controls } = &c.kind else {
+                return false;
+            };
+            c.secondary_title.is_some()
+                || c.length_override_m.is_some()
+                || c.load.is_some()
+                || c.hide_from_reports
+                || c.first_control_number != 1
+                || c.start_flag_part.is_some()
+                || controls.iter().any(|cc| cc.flag_part.is_some())
+        })
 }
 
 /// Gives every individual course of a project without the marker the values the file `base`, the one the
@@ -54,6 +59,20 @@ pub fn adopt_course_data(
     Ok(adopt(event, &file, &old))
 }
 
+/// Whether an individual course holds a gap in a circle or a leg.
+fn holds_gaps(courses: &[Course]) -> bool {
+    courses.iter().any(|c| {
+        let CourseKind::Individual { controls } = &c.kind else {
+            return false;
+        };
+        !c.start_leg_gaps.is_empty()
+            || !c.finish_circle_gaps.is_empty()
+            || controls
+                .iter()
+                .any(|cc| !cc.circle_gaps.is_empty() || !cc.leg_gaps.is_empty())
+    })
+}
+
 /// [`adopt_course_data`] with the file as this version reads it (`file`) and with the number widths of a
 /// version before first control numbers (`old`).
 fn adopt(event: &mut Event, file: &PpenImport, old: &PpenImport) -> Vec<ExportNote> {
@@ -61,6 +80,8 @@ fn adopt(event: &mut Event, file: &PpenImport, old: &PpenImport) -> Vec<ExportNo
         return Vec::new();
     }
     event.sources.ppen_course_data = true;
+    // Evaluated before anything is taken over: see the module on gaps.
+    let take_gaps = !holds_gaps(&event.courses);
     let codes = project_codes(event, file);
     let mut out = Vec::new();
     // Courses that took over a first number, by project and file index.
@@ -74,6 +95,9 @@ fn adopt(event: &mut Event, file: &PpenImport, old: &PpenImport) -> Vec<ExportNo
         if let Some(j) = found {
             let first = course.first_control_number;
             adopt_course(course, &file.courses[j], &codes, &mut out);
+            if take_gaps {
+                adopt_gaps(course, &file.courses[j], &codes, &mut out);
+            }
             if course.first_control_number != first {
                 renumbered.push((i, j));
             }
@@ -244,14 +268,7 @@ fn adopt_course(
 
     let mut flagged = false;
     for k in 0..mine.len().saturating_sub(1) {
-        // The same visit of the pair if the file has it there, else its first one.
-        let pair = &mine[k..k + 2];
-        let found = if theirs.get(k..k + 2) == Some(pair) {
-            Some(k)
-        } else {
-            theirs.windows(2).position(|w| w == pair)
-        };
-        let Some(j) = found else {
+        let Some(j) = same_leg(&mine, &theirs, k) else {
             continue;
         };
         let (bends, part) = match j.checked_sub(1) {
@@ -294,6 +311,108 @@ fn adopt_course(
     }
 }
 
+/// Takes the file's circle and leg gaps over into a project course that has none.
+fn adopt_gaps(
+    p: &mut Course,
+    file: &Course,
+    codes: &HashMap<String, String>,
+    out: &mut Vec<ExportNote>,
+) {
+    let CourseKind::Individual {
+        controls: file_controls,
+    } = &file.kind
+    else {
+        return;
+    };
+    let theirs = chain(file_controls, |code| {
+        codes.get(code).cloned().unwrap_or_else(|| code.to_owned())
+    });
+    let CourseKind::Individual { controls } = &mut p.kind else {
+        return;
+    };
+    let mine = chain(controls, |code| code.to_owned());
+    let mut circles = false;
+    let mut legs = false;
+    let mut dropped = Vec::new();
+
+    // Circle gaps go by the visit of a control.
+    let mut visits: HashMap<String, usize> = HashMap::new();
+    for cc in controls.iter_mut() {
+        let visit = visits.entry(cc.code.0.clone()).or_insert(0);
+        let found = file_controls
+            .iter()
+            .filter(|f| codes.get(&f.code.0) == Some(&cc.code.0))
+            .nth(*visit);
+        *visit += 1;
+        if let Some(f) = found
+            && !f.circle_gaps.is_empty()
+        {
+            cc.circle_gaps.clone_from(&f.circle_gaps);
+            circles = true;
+        }
+    }
+    if !file.finish_circle_gaps.is_empty() {
+        p.finish_circle_gaps.clone_from(&file.finish_circle_gaps);
+        circles = true;
+    }
+
+    // Leg gaps lie along the leg, so they need the file's bends.
+    for k in 0..mine.len().saturating_sub(1) {
+        let Some(j) = same_leg(&mine, &theirs, k) else {
+            continue;
+        };
+        let (bends, gaps) = match j.checked_sub(1) {
+            None => (&file.start_bends, &file.start_leg_gaps),
+            Some(i) => (&file_controls[i].bends, &file_controls[i].leg_gaps),
+        };
+        if gaps.is_empty() {
+            continue;
+        }
+        let (own, slot) = match k.checked_sub(1) {
+            None => (&p.start_bends, &mut p.start_leg_gaps),
+            Some(i) => {
+                let cc = &mut controls[i];
+                (&cc.bends, &mut cc.leg_gaps)
+            }
+        };
+        if own.len() == bends.len() && own.iter().zip(bends).all(|(a, b)| same_point(a, b)) {
+            slot.clone_from(gaps);
+            legs = true;
+        } else {
+            let name = |stop: &Option<String>, end: &str| stop.clone().unwrap_or(end.to_owned());
+            dropped.push(ExportNote::LegGapsDropped {
+                course: p.name.clone(),
+                from: name(&mine[k], &p.start),
+                to: name(&mine[k + 1], &p.finish),
+            });
+        }
+    }
+    for (taken, field) in [(circles, "circle gaps"), (legs, "leg gaps")] {
+        if taken {
+            out.push(ExportNote::CourseDataAdopted {
+                course: p.name.clone(),
+                field,
+            });
+        }
+    }
+    out.append(&mut dropped);
+}
+
+/// The leg of the file's chain `theirs` that is leg `k` of `mine`: the same visit of the pair of stops if
+/// the file has it there, else its first one.
+fn same_leg(mine: &[Option<String>], theirs: &[Option<String>], k: usize) -> Option<usize> {
+    let pair = &mine[k..k + 2];
+    if theirs.get(k..k + 2) == Some(pair) {
+        Some(k)
+    } else {
+        theirs.windows(2).position(|w| w == pair)
+    }
+}
+
+fn same_point(a: &MapPoint, b: &MapPoint) -> bool {
+    (a.x - b.x).abs() < 0.0005 && (a.y - b.y).abs() < 0.0005
+}
+
 fn chain(controls: &[CourseControl], name: impl Fn(&str) -> String) -> Vec<Option<String>> {
     std::iter::once(None)
         .chain(controls.iter().map(|c| Some(name(&c.code.0))))
@@ -306,7 +425,7 @@ fn chain(controls: &[CourseControl], name: impl Fn(&str) -> String) -> Vec<Optio
 fn same_bend(own: &[MapPoint], file: &[MapPoint], part: FlagPart) -> Option<u16> {
     let at = file.get(usize::from(part.bend))?;
     own.iter()
-        .position(|b| (b.x - at.x).abs() < 0.0005 && (b.y - at.y).abs() < 0.0005)
+        .position(|b| same_point(b, at))
         .and_then(|i| u16::try_from(i).ok())
         .or_else(|| (own.len() == file.len()).then_some(part.bend))
 }

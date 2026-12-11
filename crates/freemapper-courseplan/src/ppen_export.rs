@@ -153,6 +153,12 @@ pub enum ExportNote {
     },
     /// A project linked before it could hold the value took it over from the base file.
     CourseDataAdopted { course: String, field: &'static str },
+    /// The base file's gaps of a leg could not be taken over, because the project's bends differ.
+    LegGapsDropped {
+        course: String,
+        from: String,
+        to: String,
+    },
     /// An object of the base file the project does not mention, kept as it was. An export deletes
     /// nothing.
     Kept(KeptObject),
@@ -394,7 +400,8 @@ pub fn export_ppen_as(
                 | ExportNote::ColumnTextDropped { control }
                 | ExportNote::SymbolVariantChosen { control, .. } => name(control),
                 ExportNote::FlaggingImplied { from, to, .. }
-                | ExportNote::PartialFlaggingDropped { from, to, .. } => {
+                | ExportNote::PartialFlaggingDropped { from, to, .. }
+                | ExportNote::LegGapsDropped { from, to, .. } => {
                     name(from);
                     name(to);
                 }

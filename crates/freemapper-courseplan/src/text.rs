@@ -806,6 +806,10 @@ impl Localize for ExportNote {
                     ("field", v(word(lang, "word-import-field", field))),
                 ],
             ),
+            ExportNote::LegGapsDropped { course, from, to } => t(
+                "export-ppen-note-leg-gaps-dropped",
+                &[("course", v(course)), ("from", v(from)), ("to", v(to))],
+            ),
             ExportNote::Kept(KeptObject::Control { id, code }) => t(
                 "export-ppen-kept-control",
                 &[("id", v(id)), ("code", v(code))],
@@ -1847,6 +1851,8 @@ mod tests {
             "first-control-number",
             "hide-from-reports",
             "partial-flagging",
+            "circle-gaps",
+            "leg-gaps",
         ] {
             ids.insert(format!("word-import-field-{field}"));
         }
@@ -2660,6 +2666,14 @@ mod tests {
                     field: "load",
                 },
                 vec!["KURS7"],
+            ),
+            (
+                ExportNote::LegGapsDropped {
+                    course: s("KURS7"),
+                    from: s("31"),
+                    to: s("XCHG1"),
+                },
+                vec!["KURS7", "XCHG1"],
             ),
             (
                 ExportNote::PartialFlaggingDropped {

@@ -1859,7 +1859,10 @@ fn adoption_keeps_what_the_project_holds_itself() {
 
 #[test]
 fn a_file_without_course_data_writes_no_marker() {
-    let (file, map, mut event) = imported("lincoln-park.ppen");
+    let file = without_gap_elements(&String::from_utf8(bytes("lincoln-park.ppen")).unwrap());
+    let map = frame_map(file.as_bytes());
+    let mut event = valid_event(&import_ppen(file.as_bytes(), &map).unwrap());
+    let file = file.into_bytes();
     let before = event.clone();
     assert!(
         adopt_course_data(&mut event, &map, map_kind(&map), &file)
@@ -1915,6 +1918,20 @@ fn a_flag_part_that_cannot_be_adopted_is_noted() {
     );
 }
 
+/// The file without its circle and leg gaps.
+fn without_gap_elements(text: &str) -> String {
+    let mut out = String::new();
+    let mut inside = false;
+    for line in text.split_inclusive('\n') {
+        inside |= line.trim() == "<gaps>";
+        if !inside && !line.contains("<gaps ") && !line.contains("<circle-gaps ") {
+            out.push_str(line);
+        }
+        inside &= line.trim() != "</gaps>";
+    }
+    out
+}
+
 /// Course data with its course Long copied as a new course of the project, without flag parts.
 fn with_new_course_on_flagged_legs() -> (Vec<u8>, MapDocument, Event) {
     let (file, map, mut event) = imported(COURSE_DATA);
@@ -1965,5 +1982,70 @@ fn a_new_course_takes_over_the_flag_parts_in_a_file_from_scratch() {
     assert_eq!(
         flag_parts(event.courses.last().unwrap()),
         flag_parts(&event.courses[0])
+    );
+}
+
+/// Lincoln Park as a version before gaps left it: imported, without circle and leg gaps and without
+/// the marker.
+fn without_gaps(event: &mut Event) {
+    event.sources.ppen_course_data = false;
+    for c in &mut event.courses {
+        c.start_leg_gaps.clear();
+        c.finish_circle_gaps.clear();
+        for cc in ccs(c) {
+            cc.circle_gaps.clear();
+            cc.leg_gaps.clear();
+        }
+    }
+}
+
+#[test]
+fn a_project_linked_before_gaps_gets_them_back_and_a_later_removal_is_written() {
+    let (file, map, original) = imported("lincoln-park.ppen");
+    let mut event = original.clone();
+    without_gaps(&mut event);
+    let notes = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    let out = export(&event, &map, &file, true);
+    assert_eq!(out.text, String::from_utf8(file.clone()).unwrap());
+    assert_eq!(event.courses, original.courses);
+    let taken = |field| ExportNote::CourseDataAdopted {
+        course: "Short".to_owned(),
+        field,
+    };
+    assert_eq!(notes, ["circle gaps", "leg gaps"].map(taken));
+    assert!(event.sources.ppen_course_data);
+
+    ccs(&mut event.courses[0])[0].circle_gaps.clear();
+    adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    let out = export(&event, &map, &file, true);
+    assert!(file_circle_gaps_at(&read(&out.text), "Short", 1).is_empty());
+}
+
+#[test]
+fn a_project_that_holds_gaps_keeps_its_own_removals() {
+    // As a project used with a version that had gaps: some are there, one was removed.
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    event.sources.ppen_course_data = false;
+    ccs(&mut event.courses[0])[0].circle_gaps.clear();
+    let notes = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    assert!(ccs(&mut event.courses[0])[0].circle_gaps.is_empty());
+    let out = export(&event, &map, &file, true);
+    assert!(file_circle_gaps_at(&read(&out.text), "Short", 1).is_empty());
+}
+
+#[test]
+fn gaps_of_a_leg_whose_bends_differ_are_noted() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    without_gaps(&mut event);
+    ccs(&mut event.courses[0])[1].bends = vec![MapPoint { x: 60.0, y: -60.0 }];
+    let notes = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    assert!(
+        notes.contains(&ExportNote::LegGapsDropped {
+            course: "Short".to_owned(),
+            from: "32".to_owned(),
+            to: "FIN1".to_owned(),
+        }),
+        "{notes:?}"
     );
 }

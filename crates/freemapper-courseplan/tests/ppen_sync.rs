@@ -2542,3 +2542,27 @@ fn sync_lets_a_new_course_take_over_the_flag_parts_of_its_legs() {
         report.notes
     );
 }
+
+#[test]
+fn sync_adopts_the_gaps_for_a_project_linked_before_them() {
+    let s = setup_with(|e| {
+        let a = course_a(e);
+        a.finish_circle_gaps = vec![cgap(10.0, 40.0)];
+        a.start_leg_gaps = vec![lgap(0.5, 1.5)];
+        let cc = &mut controls_of(e, "A")[1];
+        cc.circle_gaps = vec![cgap(100.0, 130.0)];
+        cc.leg_gaps = vec![lgap(0.5, 1.0)];
+    });
+    let mut old = s.project.clone();
+    old.sources.ppen_course_data = false;
+    let a = course_a(&mut old);
+    a.finish_circle_gaps.clear();
+    a.start_leg_gaps.clear();
+    let cc = &mut controls_of(&mut old, "A")[1];
+    cc.circle_gaps.clear();
+    cc.leg_gaps.clear();
+    let (project, ppen, _, report) = ready(s.run(&old, &s.base, &[]));
+    assert!(ppen.is_none(), "{:?}", report.changes);
+    assert_eq!(project.courses, s.project.courses);
+    assert!(project.sources.ppen_course_data);
+}
