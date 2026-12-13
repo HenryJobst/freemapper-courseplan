@@ -227,6 +227,22 @@ pub(super) struct ControlRef {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(super) struct RemoveUnusedControls {
+    pub(super) project: String,
+    pub(super) dry_run: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RenumberControls {
+    pub(super) project: String,
+    pub(super) start: Option<u32>,
+    pub(super) keep_invertible: Option<bool>,
+    pub(super) dry_run: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(super) struct SetControlCode {
     pub(super) project: String,
     pub(super) from: Code,

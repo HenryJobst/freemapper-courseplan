@@ -71,6 +71,27 @@ pub enum ControlCmd {
     },
     /// Remove a control
     Remove { project: PathBuf, code: String },
+    /// Remove the controls no course uses
+    Prune {
+        project: PathBuf,
+        #[arg(long)]
+        dry_run: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Number the controls automatically
+    Renumber {
+        project: PathBuf,
+        // Not called `start`: the catalog texts and the trimmed ids of the special objects use that name.
+        #[arg(long = "start", value_name = "N")]
+        first: Option<u32>,
+        #[arg(long)]
+        keep_invertible: bool,
+        #[arg(long)]
+        dry_run: bool,
+        #[arg(long)]
+        json: bool,
+    },
     /// Set the description symbols of a control
     #[command(group(
         ArgGroup::new("change")
@@ -907,6 +928,71 @@ pub fn control(lang: &Lang, cmd: ControlCmd) -> Outcome {
             }
             say_cleared(lang, &removed.cleared);
             say_dropped(lang, &removed.dropped);
+        }
+        ControlCmd::Prune {
+            project,
+            dry_run,
+            json,
+        } => {
+            let args = serde_json::json!({ "dry_run": dry_run });
+            let value = crate::query_cmd::run_tool(lang, &project, "remove_unused_controls", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            let codes: Vec<&str> = value["removed"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|c| c.as_str())
+                .collect();
+            if codes.is_empty() {
+                say(lang, "cli-edit-prune-none", &[]);
+            } else {
+                let id = if dry_run {
+                    "cli-edit-prune-would"
+                } else {
+                    "cli-edit-pruned"
+                };
+                say(lang, id, &[("codes", v(codes.join(", ")))]);
+            }
+        }
+        ControlCmd::Renumber {
+            project,
+            first,
+            keep_invertible,
+            dry_run,
+            json,
+        } => {
+            let mut args = serde_json::json!({ "dry_run": dry_run });
+            if let Some(first) = first {
+                args["start"] = serde_json::json!(first);
+            }
+            if keep_invertible {
+                args["keep_invertible"] = serde_json::json!(true);
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "renumber_controls", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            let changes = value["changes"].as_array().cloned().unwrap_or_default();
+            if changes.is_empty() {
+                say(lang, "cli-edit-renumber-none", &[]);
+            } else {
+                let id = if dry_run {
+                    "cli-edit-renumber-would"
+                } else {
+                    "cli-edit-renumbered"
+                };
+                say(lang, id, &[]);
+                for change in &changes {
+                    let side = |key: &str| v(change[key].as_str().unwrap_or_default().to_owned());
+                    say(
+                        lang,
+                        "cli-edit-renumber-change",
+                        &[("from", side("from")), ("to", side("to"))],
+                    );
+                }
+            }
         }
         ControlCmd::Describe {
             project,

@@ -3608,6 +3608,57 @@ mod ops {
     }
 
     #[tokio::test]
+    async fn prune_and_renumber_are_one_undo_step_and_a_dry_run_records_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = crowded_project(dir.path());
+        let server = crate::mcp::CoursePlanServer::new(Lang::english());
+        server
+            .call_json(
+                &path,
+                "add_control",
+                json!({"at": {"x": 70.0, "y": 60.0}, "code": "40"}),
+            )
+            .unwrap();
+        let app = router_for(&path);
+        let first = state(&app).await;
+        let before = std::fs::read(&path).unwrap();
+        let (status, dry) = op(
+            &app,
+            "remove_unused_controls",
+            first["revision"].as_str().unwrap(),
+            json!({"dry_run": true}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{dry}");
+        assert_eq!(dry["result"]["removed"], json!(["40"]), "{dry}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        let (status, done) = op(
+            &app,
+            "remove_unused_controls",
+            dry["revision"].as_str().unwrap(),
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{done}");
+        let (status, _) = history(&app, "undo", done["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+
+        let (status, moved) = op(
+            &app,
+            "renumber_controls",
+            state(&app).await["revision"].as_str().unwrap(),
+            json!({"start": 50}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{moved}");
+        assert_eq!(moved["result"]["changes"][0]["to"], "50", "{moved}");
+        let (status, _) = history(&app, "undo", moved["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    #[tokio::test]
     async fn moving_a_shared_control_in_one_course_is_one_undo_step() {
         let dir = tempfile::tempdir().unwrap();
         let path = crowded_project(dir.path());

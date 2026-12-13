@@ -4362,3 +4362,133 @@ fn a_split_is_refused_for_other_course_kinds_and_for_a_course_without_a_visit() 
     )
     .unwrap();
 }
+
+fn score_course(name: &str, codes: &[&str]) -> Course {
+    course(
+        name,
+        CourseKind::Score {
+            time_limit_min: 60,
+            penalty_per_min: Some(1),
+            controls: codes
+                .iter()
+                .map(|c| ScoreControl {
+                    code: code(c),
+                    value: 1,
+                })
+                .collect(),
+            links: vec![],
+        },
+    )
+}
+
+fn control_codes(e: &Event) -> Vec<String> {
+    e.controls.iter().map(|c| c.code.0.clone()).collect()
+}
+
+#[test]
+fn prune_removes_controls_no_course_uses() {
+    let mut e = event();
+    e.controls.push(control("40"));
+    let mut crossing = control("41");
+    crossing.kind = ControlKind::CrossingPoint;
+    e.controls.push(crossing);
+    e.controls.push(control("42"));
+    e.courses.push(score_course("S", &["42"]));
+    let dry = remove_unused_controls(&mut e, true).unwrap();
+    assert_eq!(dry, [code("40"), code("41")]);
+    assert_eq!(e.controls.len(), 6);
+    let removed = remove_unused_controls(&mut e, false).unwrap();
+    assert_eq!(removed, dry);
+    assert_eq!(control_codes(&e), ["31", "32", "33", "42"]);
+    assert_eq!(e.specials.len(), 2);
+    assert!(remove_unused_controls(&mut e, false).unwrap().is_empty());
+}
+
+#[test]
+fn renumber_follows_the_first_visit_and_handles_collisions() {
+    let mut e = event();
+    e.controls = ["31", "32", "33", "34", "35"].map(control).to_vec();
+    e.courses = vec![course("A", individual(&["35", "34", "33", "32", "31"]))];
+    let plan = renumber_controls(&mut e, 31, true, true).unwrap();
+    let pairs: Vec<(&str, &str)> = plan
+        .iter()
+        .map(|c| (c.from.0.as_str(), c.to.0.as_str()))
+        .collect();
+    assert_eq!(
+        pairs,
+        [("35", "31"), ("34", "32"), ("32", "34"), ("31", "35")]
+    );
+    assert_eq!(codes_of(&e, "A"), ["35", "34", "33", "32", "31"]);
+    let done = renumber_controls(&mut e, 31, true, false).unwrap();
+    assert_eq!(done, plan);
+    assert_eq!(codes_of(&e, "A"), ["31", "32", "33", "34", "35"]);
+    assert_eq!(control_codes(&e).len(), 5);
+    assert!(
+        renumber_controls(&mut e, 31, true, false)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn renumber_butterfly_crossing_points_and_unvisited_controls() {
+    let mut e = event();
+    let mut cp = control("34");
+    cp.kind = ControlKind::CrossingPoint;
+    e.controls = vec![control("50"), control("60"), cp, control("70")];
+    e.courses = vec![course("A", individual(&["60", "34", "50", "60"]))];
+    let plan = renumber_controls(&mut e, 33, true, false).unwrap();
+    assert_eq!(plan.len(), 3);
+    // 34 belongs to the crossing point, so the numbers go 33, 35, 36.
+    assert_eq!(codes_of(&e, "A"), ["33", "34", "35", "33"]);
+    assert_eq!(control_codes(&e), ["35", "33", "34", "36"]);
+}
+
+#[test]
+fn renumber_skips_invertible_codes_unless_kept() {
+    let mut e = event();
+    e.controls = vec![control("40"), control("41")];
+    e.courses = vec![course("A", individual(&["40", "41"]))];
+    let mut kept = e.clone();
+    renumber_controls(&mut e, 68, false, false).unwrap();
+    // 68 reads as 89 when turned, 69 reads as itself.
+    assert_eq!(codes_of(&e, "A"), ["69", "70"]);
+    renumber_controls(&mut kept, 68, true, false).unwrap();
+    assert_eq!(codes_of(&kept, "A"), ["68", "69"]);
+}
+
+#[test]
+fn renumber_refuses_when_a_score_course_uses_a_control() {
+    let mut e = event();
+    e.courses.push(score_course("S", &["33"]));
+    let before = e.clone();
+    assert_eq!(
+        renumber_controls(&mut e, 40, true, false),
+        Err(EditError::InUse {
+            id: "33".to_owned(),
+            courses: vec!["S".to_owned()]
+        })
+    );
+    assert_eq!(
+        renumber_controls(&mut e, 40, true, true),
+        Err(EditError::InUse {
+            id: "33".to_owned(),
+            courses: vec!["S".to_owned()]
+        })
+    );
+    assert_eq!(e, before);
+}
+
+#[test]
+fn renumber_moves_accepted_findings_along() {
+    let mut e = event();
+    e.accepted_findings.push(AcceptedFinding {
+        rule: "r".to_owned(),
+        course: None,
+        controls: vec![code("33")],
+        legs: vec![],
+        note: "n".to_owned(),
+    });
+    renumber_controls(&mut e, 50, true, false).unwrap();
+    assert_eq!(e.accepted_findings[0].controls, [code("52")]);
+}

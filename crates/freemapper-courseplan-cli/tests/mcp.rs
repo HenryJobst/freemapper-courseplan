@@ -8,7 +8,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use serde_json::{Value, json};
 
-const TOOLS: [&str; 67] = [
+const TOOLS: [&str; 69] = [
     "event_info",
     "list_controls",
     "list_courses",
@@ -22,6 +22,8 @@ const TOOLS: [&str; 67] = [
     "move_control",
     "remove_control",
     "set_control_code",
+    "remove_unused_controls",
+    "renumber_controls",
     "rename_course",
     "describe_control",
     "describe_special",
@@ -2133,7 +2135,7 @@ fn mcp_tool_list_and_count_include_the_three_transforms() {
     let mut session = Session::start();
     let tools = session.request("tools/list", json!({}));
     let listed = tools["tools"].as_array().unwrap();
-    assert_eq!(listed.len(), 67);
+    assert_eq!(listed.len(), 69);
     for (name, needed) in [
         ("move_special", vec!["id", "dx", "dy"]),
         ("rotate_special", vec!["id", "degrees", "pivot"]),
@@ -2153,4 +2155,89 @@ fn mcp_tool_list_and_count_include_the_three_transforms() {
             );
         }
     }
+}
+
+#[test]
+fn remove_unused_controls_and_renumber_tools() {
+    let (_dir, map, project) = workspace();
+    let mut session = Session::start();
+    session.ok("init_event", json!({ "map": map, "project": project }));
+    let extent = session.ok("map_extent", json!({ "project": project }))["extent"].clone();
+    let p = |fx, fy| point(&extent, fx, fy);
+    for (kind, id, fx) in [("start", "S1", 0.4), ("finish", "F1", 0.6)] {
+        session.ok(
+            "add_special",
+            json!({ "project": project, "kind": kind, "id": id, "at": p(fx, fx) }),
+        );
+    }
+    for (code, fx) in [("40", 0.45), ("50", 0.5), ("60", 0.55), ("70", 0.35)] {
+        session.ok(
+            "add_control",
+            json!({ "project": project, "at": p(fx, 0.5), "code": code }),
+        );
+    }
+    session.ok("add_class", json!({ "project": project, "name": "H10" }));
+    session.ok(
+        "add_course",
+        json!({
+            "project": project, "name": "A", "start": "S1", "finish": "F1",
+            "controls": ["60", "40"], "classes": ["H10"]
+        }),
+    );
+
+    let before = std::fs::read(&project).unwrap();
+    let dry = session.ok(
+        "renumber_controls",
+        json!({ "project": project, "start": 31, "dry_run": true }),
+    );
+    assert_eq!(dry["dry_run"], true, "{dry}");
+    assert_eq!(
+        dry["changes"],
+        json!([
+            { "from": "60", "to": "31" },
+            { "from": "40", "to": "32" },
+            { "from": "50", "to": "33" },
+            { "from": "70", "to": "34" },
+        ]),
+        "{dry}"
+    );
+    let dry = session.ok(
+        "remove_unused_controls",
+        json!({ "project": project, "dry_run": true }),
+    );
+    assert_eq!(dry["removed"], json!(["50", "70"]), "{dry}");
+    assert_eq!(
+        std::fs::read_to_string(&project).unwrap().len(),
+        before.len()
+    );
+
+    let pruned = session.ok("remove_unused_controls", json!({ "project": project }));
+    assert_eq!(pruned["removed"], json!(["50", "70"]), "{pruned}");
+    let done = session.ok("renumber_controls", json!({ "project": project }));
+    assert_eq!(done["dry_run"], false, "{done}");
+    let info = session.ok("event_info", json!({ "project": project }));
+    assert_eq!(
+        info["courses"][0]["controls"],
+        json!(["31", "32"]),
+        "{info}"
+    );
+    let none = session.ok("renumber_controls", json!({ "project": project }));
+    assert_eq!(none["changes"], json!([]), "{none}");
+
+    // A score course that uses a control refuses the numbering and leaves the file alone.
+    session.ok(
+        "add_score_course",
+        json!({ "project": project, "name": "S", "start": "S1", "finish": "F1", "time_limit_min": 30 }),
+    );
+    session.ok(
+        "set_score_controls",
+        json!({ "project": project, "name": "S", "controls": [{ "code": "31" }] }),
+    );
+    let saved = std::fs::read(&project).unwrap();
+    let (error, text) = session.call(
+        "renumber_controls",
+        json!({ "project": project, "start": 50 }),
+    );
+    assert!(error && text.contains("S"), "{text}");
+    assert_eq!(std::fs::read(&project).unwrap(), saved);
 }

@@ -1085,6 +1085,22 @@ impl CoursePlanServer {
         reply(self.set_control_code_op(req))
     }
 
+    #[tool(description = "Remove the controls no course uses")]
+    async fn remove_unused_controls(
+        &self,
+        Parameters(req): Parameters<RemoveUnusedControls>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.remove_unused_controls_op(req))
+    }
+
+    #[tool(description = "Number the controls automatically")]
+    async fn renumber_controls(
+        &self,
+        Parameters(req): Parameters<RenumberControls>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.renumber_controls_op(req))
+    }
+
     #[tool(description = "Rename a course")]
     async fn rename_course(
         &self,
@@ -1704,6 +1720,34 @@ impl CoursePlanServer {
                 answer["swapped_with"] = json!(other.0);
             }
             Ok(answer)
+        })
+    }
+
+    fn remove_unused_controls_op(&self, req: RemoveUnusedControls) -> Answer {
+        self.edit(&req.project, |file| {
+            let dry_run = flag(req.dry_run);
+            let removed = edit::remove_unused_controls(&mut file.event, dry_run)
+                .map_err(|e| self.refused(e))?;
+            let codes: Vec<&str> = removed.iter().map(|c| c.0.as_str()).collect();
+            Ok(json!({ "dry_run": dry_run, "removed": codes }))
+        })
+    }
+
+    fn renumber_controls_op(&self, req: RenumberControls) -> Answer {
+        self.edit(&req.project, |file| {
+            let dry_run = flag(req.dry_run);
+            let changes = edit::renumber_controls(
+                &mut file.event,
+                u64::from(req.start.unwrap_or(31)),
+                flag(req.keep_invertible),
+                dry_run,
+            )
+            .map_err(|e| self.refused(e))?;
+            let changes: Vec<Value> = changes
+                .iter()
+                .map(|c| json!({ "from": c.from.0, "to": c.to.0 }))
+                .collect();
+            Ok(json!({ "dry_run": dry_run, "changes": changes }))
         })
     }
 
@@ -2992,6 +3036,8 @@ pub(crate) const EDITOR_TOOLS: &[&str] = &[
     "move_control",
     "remove_control",
     "set_control_code",
+    "remove_unused_controls",
+    "renumber_controls",
     "describe_control",
     "describe_special",
     "set_control_number",
@@ -3129,6 +3175,8 @@ impl CoursePlanServer {
             "move_control" => run!(MoveControl, move_control_op),
             "remove_control" => run!(ControlRef, remove_control_op),
             "set_control_code" => run!(SetControlCode, set_control_code_op),
+            "remove_unused_controls" => run!(RemoveUnusedControls, remove_unused_controls_op),
+            "renumber_controls" => run!(RenumberControls, renumber_controls_op),
             "rename_course" => run!(RenameCourse, rename_course_op),
             "describe_control" => run!(DescribeControl, describe_control_op),
             "describe_special" => run!(DescribeSpecial, describe_special_op),
@@ -3721,7 +3769,7 @@ mod tests {
         for lang in available() {
             let server = CoursePlanServer::new(lang.clone());
             let tools = server.tool_router.list_all();
-            assert_eq!(tools.len(), 67);
+            assert_eq!(tools.len(), 69);
             let mut seen = 0;
             for tool in &tools {
                 let id = format!("mcp-tool-{}", tool.name.replace('_', "-"));

@@ -2421,3 +2421,59 @@ fn cli_special_transform_help_is_localised() {
         assert_ne!(de, en);
     }
 }
+
+#[test]
+fn control_prune_and_renumber_cli() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    course_setup(d, p);
+    ok(d, &["control", "add", p, "--at", "20,20"]);
+    ok(
+        d,
+        &["course", "add", p, "A", "--start", "S1", "--finish", "F1"],
+    );
+    ok(d, &["course", "controls", p, "A", "33,31"]);
+
+    assert_eq!(
+        ok(d, &["control", "prune", p, "--dry-run"]),
+        "would remove the unused controls 32, 34"
+    );
+    let json = ok(d, &["control", "prune", p, "--json"]);
+    let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(value["removed"], serde_json::json!(["32", "34"]), "{json}");
+    assert_eq!(
+        ok(d, &["control", "prune", p]),
+        "No control is unused; nothing removed"
+    );
+
+    assert_eq!(
+        ok(d, &["control", "renumber", p, "--start", "50", "--dry-run"]),
+        "would renumber the controls:\n33 becomes 50\n31 becomes 51"
+    );
+    assert_eq!(
+        ok(d, &["control", "renumber", p, "--start", "50"]),
+        "renumbered the controls:\n33 becomes 50\n31 becomes 51"
+    );
+    assert_eq!(
+        ok(d, &["control", "renumber", p, "--start", "50"]),
+        "The controls already have these codes; nothing changed"
+    );
+    let json = ok(d, &["control", "renumber", p, "--json"]);
+    let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(
+        value["changes"][0],
+        serde_json::json!({"from": "50", "to": "31"}),
+        "{json}"
+    );
+    let german = run_lang(
+        d,
+        "de",
+        &["control", "renumber", p, "--start", "40", "--dry-run"],
+    );
+    assert!(
+        stdout(&german).starts_with("würde die Posten so nummerieren:"),
+        "{}",
+        stdout(&german)
+    );
+}

@@ -19,6 +19,7 @@ import * as exchange from "./exchange.js";
 import * as sync from "./sync.js";
 import * as printing from "./printing.js";
 import * as reports from "./reports.js";
+import * as cleanup from "./cleanup.js";
 import * as score from "./score.js";
 
 const POLL_MS = 2000;
@@ -1004,6 +1005,12 @@ sync.bind({
   written: exchangeWritten,
 });
 
+// Remove unused controls and number the controls: a dry run first, then one operation each (ADR 0114).
+cleanup.bind({
+  runOp,
+  say: (id) => status.say(id),
+});
+
 const propActions = {
   describe: describeControl,
   describeSpecial,
@@ -1061,7 +1068,7 @@ function syncPreview(force = false) {
   setReadOnly(state.preview);
   // The preview shows the print, it edits nothing: the panes, the tools, undo and redo and the writing menu items
   // are dead while it is on. The preview button, zoom and help stay.
-  for (const id of ["pane-tree", "pane-props", "tool-select", "tool-control", "tool-crossing", "tool-special", "tool-course", "undo-btn", "redo-btn", "special-options", "menu-import", "menu-sync", "print-btn", "layout-btn"]) {
+  for (const id of ["pane-tree", "pane-props", "tool-select", "tool-control", "tool-crossing", "tool-special", "tool-course", "undo-btn", "redo-btn", "special-options", "menu-import", "menu-sync", "menu-prune", "menu-renumber", "print-btn", "layout-btn"]) {
     document.getElementById(id).inert = state.preview;
   }
   for (const layer of [document.getElementById("layer-overlay"), findingsLayer, scoreLayer]) {
@@ -1877,7 +1884,7 @@ function bindMapInput() {
       view.panBy(dx * (v.x1 - v.x0) * PAN_STEP, dy * (v.y1 - v.y0) * PAN_STEP);
     },
     help: () => helpDialog.showModal(),
-    dialogOpen: () => confirmDialog.open || swapDialog.open || moveDialog.open || helpDialog.open || nameDialog.open || findings.dialogOpen() || exchange.dialogOpen() || sync.dialogOpen() || printing.dialogOpen() || reports.dialogOpen(),
+    dialogOpen: () => confirmDialog.open || swapDialog.open || moveDialog.open || helpDialog.open || nameDialog.open || findings.dialogOpen() || exchange.dialogOpen() || sync.dialogOpen() || cleanup.dialogOpen() || printing.dialogOpen() || reports.dialogOpen(),
   });
 }
 

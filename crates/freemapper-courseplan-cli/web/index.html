@@ -65,6 +65,8 @@
         <li><button type="button" id="menu-export-ppen" data-text="editor-menu-export-ppen"></button></li>
         <li><button type="button" id="menu-import" data-text="editor-menu-import"></button></li>
         <li><button type="button" id="menu-sync" data-text="editor-menu-sync"></button></li>
+        <li><button type="button" id="menu-prune" data-text="editor-menu-prune"></button></li>
+        <li><button type="button" id="menu-renumber" data-text="editor-menu-renumber"></button></li>
         <li><button type="button" id="menu-close" data-text="editor-menu-close"></button></li>
       </ul>
     </details>
@@ -98,6 +100,20 @@
       <button type="button" id="move-all" data-text="editor-move-all"></button>
       <button type="button" id="move-course"></button>
       <button type="button" id="move-no" data-text="editor-cancel" autofocus></button>
+    </div>
+  </dialog>
+  <dialog id="cleanup-dialog" aria-labelledby="cleanup-title">
+    <h2 id="cleanup-title"></h2>
+    <p id="cleanup-intro"></p>
+    <div id="cleanup-options" hidden>
+      <p><label for="cleanup-start" data-text="editor-cleanup-start"></label> <input id="cleanup-start" type="text" inputmode="numeric" size="6" value="31"></p>
+      <p><label class="check"><input id="cleanup-keep-invertible" type="checkbox"> <span data-text="editor-cleanup-keep-invertible"></span></label></p>
+    </div>
+    <ul id="cleanup-list" hidden></ul>
+    <p id="cleanup-none" role="status" hidden></p>
+    <div class="dialog-buttons">
+      <button type="button" id="cleanup-apply" disabled></button>
+      <button type="button" id="cleanup-cancel" data-text="editor-cancel" autofocus></button>
     </div>
   </dialog>
   <dialog id="name-dialog" aria-labelledby="name-title">

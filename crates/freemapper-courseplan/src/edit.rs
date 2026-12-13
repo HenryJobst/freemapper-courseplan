@@ -784,6 +784,160 @@ pub fn remove_control(event: &mut Event, code: &ControlCode) -> Result<RemovedCo
     })
 }
 
+/// Removes every control that no course of any kind uses, crossing points included (ADR 0114).
+/// Start and finish are special objects and stay. With `dry_run` nothing changes. Returns the
+/// removed (or, on a dry run, removable) codes in the order of the control list.
+pub fn remove_unused_controls(
+    event: &mut Event,
+    dry_run: bool,
+) -> Result<Vec<ControlCode>, EditError> {
+    let unused: Vec<ControlCode> = event
+        .controls
+        .iter()
+        .filter(|c| {
+            !event
+                .courses
+                .iter()
+                .any(|k| course_kind_uses(&k.kind, &c.code))
+        })
+        .map(|c| c.code.clone())
+        .collect();
+    if dry_run || unused.is_empty() {
+        return Ok(unused);
+    }
+    apply(event, |e| {
+        e.controls.retain(|c| !unused.contains(&c.code));
+        Ok(())
+    })?;
+    Ok(unused)
+}
+
+/// One code change of [`renumber_controls`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeRename {
+    pub from: ControlCode,
+    pub to: ControlCode,
+}
+
+/// The mapping [`renumber_controls`] would apply, without the controls that keep their code.
+fn renumber_plan(
+    event: &Event,
+    start: u64,
+    keep_invertible: bool,
+) -> Result<Vec<CodeRename>, EditError> {
+    let crossing: std::collections::HashSet<&ControlCode> = event
+        .controls
+        .iter()
+        .filter(|c| c.kind == ControlKind::CrossingPoint)
+        .map(|c| &c.code)
+        .collect();
+    for control in event
+        .controls
+        .iter()
+        .filter(|c| c.kind != ControlKind::CrossingPoint)
+    {
+        let blocked: Vec<String> = event
+            .courses
+            .iter()
+            .filter(|k| {
+                !matches!(k.kind, CourseKind::Individual { .. })
+                    && course_kind_uses(&k.kind, &control.code)
+            })
+            .map(|k| k.name.clone())
+            .collect();
+        if !blocked.is_empty() {
+            return Err(EditError::InUse {
+                id: control.code.0.clone(),
+                courses: blocked,
+            });
+        }
+    }
+    // Order of first visit, then the controls no course visits in their current order.
+    let mut order: Vec<&ControlCode> = Vec::new();
+    let mut seen: std::collections::HashSet<&ControlCode> = std::collections::HashSet::new();
+    let visits = event.courses.iter().filter_map(|k| match &k.kind {
+        CourseKind::Individual { controls } => Some(controls),
+        _ => None,
+    });
+    for controls in visits {
+        for stop in controls {
+            if !crossing.contains(&stop.code) && seen.insert(&stop.code) {
+                order.push(&stop.code);
+            }
+        }
+    }
+    for control in &event.controls {
+        if !crossing.contains(&control.code) && seen.insert(&control.code) {
+            order.push(&control.code);
+        }
+    }
+    let mut next = start;
+    let mut plan = Vec::new();
+    for from in order {
+        let to = loop {
+            let candidate = ControlCode(next.to_string());
+            next += 1;
+            if crossing.contains(&candidate) {
+                continue;
+            }
+            if !keep_invertible
+                && code_warnings(&candidate)
+                    .iter()
+                    .any(|w| w.rule == CodeRule::Invertible)
+            {
+                continue;
+            }
+            break candidate;
+        };
+        if &to != from {
+            plan.push(CodeRename {
+                from: from.clone(),
+                to,
+            });
+        }
+    }
+    Ok(plan)
+}
+
+/// Numbers the controls automatically (ADR 0114): `start`, `start` + 1 and so on in the order
+/// the individual courses first visit them (courses in event order, stops in running order);
+/// controls no individual course visits follow in their current order. A crossing point keeps its
+/// code, and no control gets that code. Codes that read as another number when turned are skipped
+/// unless `keep_invertible`. A score, team or relay course that uses a control refuses the call,
+/// because the code of a score control carries its value. The renames go through temporary codes,
+/// so no step collides with a code that is still in use. With `dry_run` nothing changes. Returns
+/// the changes, left out where a control keeps its code.
+pub fn renumber_controls(
+    event: &mut Event,
+    start: u64,
+    keep_invertible: bool,
+    dry_run: bool,
+) -> Result<Vec<CodeRename>, EditError> {
+    let plan = renumber_plan(event, start, keep_invertible)?;
+    if dry_run || plan.is_empty() {
+        return Ok(plan);
+    }
+    apply(event, |e| {
+        let mut n = 0usize;
+        let prefix = loop {
+            let probe = format!("~renum{n}-");
+            if !e.controls.iter().any(|c| c.code.0.starts_with(&probe)) {
+                break probe;
+            }
+            n += 1;
+        };
+        let temp = |i: usize| ControlCode(format!("{prefix}{i}"));
+        for (i, change) in plan.iter().enumerate() {
+            rename_control(e, &change.from, &temp(i));
+        }
+        for (i, change) in plan.iter().enumerate() {
+            rename_control(e, &temp(i), &change.to);
+        }
+        Ok(())
+    })?;
+    Ok(plan)
+}
+
 /// Replaces the description of a control. Each symbol that differs from the control's current one must
 /// exist for its column, by the rules of the Purple Pen export (`ppen_columns`: D takes D, E takes E or D,
 /// and so on). Ids already in the file and left as they are stay unchecked, so an old project still loads and
