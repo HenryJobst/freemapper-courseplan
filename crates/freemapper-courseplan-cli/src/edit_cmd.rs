@@ -360,6 +360,14 @@ pub enum CourseCmd {
         from: String,
         to: String,
     },
+    /// Copy a course under a new name
+    Duplicate {
+        project: PathBuf,
+        from: String,
+        to: String,
+        #[arg(long)]
+        json: bool,
+    },
     /// Remove a course
     Remove { project: PathBuf, name: String },
     /// Set the bends and the flagging of one leg
@@ -1660,6 +1668,23 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
                 "cli-edit-course-renamed"
             };
             say(lang, id, &[("from", v(from)), ("to", v(to))]);
+        }
+        CourseCmd::Duplicate {
+            project,
+            from,
+            to,
+            json,
+        } => {
+            let args = serde_json::json!({ "from": from, "to": to });
+            let value = crate::query_cmd::run_tool(lang, &project, "duplicate_course", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            say(
+                lang,
+                "cli-edit-course-duplicated",
+                &[("from", v(from)), ("to", v(to))],
+            );
         }
         CourseCmd::Remove { project, name } => {
             let mut file = load(lang, &project)?;

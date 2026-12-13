@@ -1101,6 +1101,14 @@ impl CoursePlanServer {
         reply(self.renumber_controls_op(req))
     }
 
+    #[tool(description = "Copy a course under a new name")]
+    async fn duplicate_course(
+        &self,
+        Parameters(req): Parameters<DuplicateCourse>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.duplicate_course_op(req))
+    }
+
     #[tool(description = "Rename a course")]
     async fn rename_course(
         &self,
@@ -1754,6 +1762,14 @@ impl CoursePlanServer {
     fn rename_course_op(&self, req: RenameCourse) -> Answer {
         self.edit(&req.project, |file| {
             edit::change_course_name(&mut file.event, &req.from.0, &req.to.0)
+                .map_err(|e| self.refused(e))?;
+            Ok(json!({ "from": req.from.0, "name": req.to.0 }))
+        })
+    }
+
+    fn duplicate_course_op(&self, req: DuplicateCourse) -> Answer {
+        self.edit(&req.project, |file| {
+            edit::duplicate_course(&mut file.event, &req.from.0, &req.to.0)
                 .map_err(|e| self.refused(e))?;
             Ok(json!({ "from": req.from.0, "name": req.to.0 }))
         })
@@ -3051,6 +3067,7 @@ pub(crate) const EDITOR_TOOLS: &[&str] = &[
     "add_course",
     "remove_course",
     "rename_course",
+    "duplicate_course",
     "set_course_controls",
     "set_leg",
     "set_course_details",
@@ -3178,6 +3195,7 @@ impl CoursePlanServer {
             "remove_unused_controls" => run!(RemoveUnusedControls, remove_unused_controls_op),
             "renumber_controls" => run!(RenumberControls, renumber_controls_op),
             "rename_course" => run!(RenameCourse, rename_course_op),
+            "duplicate_course" => run!(DuplicateCourse, duplicate_course_op),
             "describe_control" => run!(DescribeControl, describe_control_op),
             "describe_special" => run!(DescribeSpecial, describe_special_op),
             "set_control_number" => run!(SetControlNumber, set_control_number_op),
@@ -3769,7 +3787,7 @@ mod tests {
         for lang in available() {
             let server = CoursePlanServer::new(lang.clone());
             let tools = server.tool_router.list_all();
-            assert_eq!(tools.len(), 69);
+            assert_eq!(tools.len(), 70);
             let mut seen = 0;
             for tool in &tools {
                 let id = format!("mcp-tool-{}", tool.name.replace('_', "-"));

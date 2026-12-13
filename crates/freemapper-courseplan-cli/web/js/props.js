@@ -9,7 +9,7 @@ import * as describe from "./describe.js";
 import * as score from "./score.js";
 import * as transform from "./transform.js";
 import {
-  MAX_NAME_CHARS, nameProblem, courseFields, courseDataFields, stopList, courseRemoveButton, classPanel, eventPanel,
+  MAX_NAME_CHARS, nameProblem, courseFields, courseDataFields, stopList, courseDuplicateButton, courseRemoveButton, classPanel, eventPanel,
 } from "./course.js";
 
 export { nameProblem };
@@ -100,6 +100,7 @@ function courseRows(host, list, state, name, actions) {
     // A score course has no running order: the Score panel takes the place of the stop list and the numbers.
     courseDataFields(host, course, actions);
     score.panel(host, state, course);
+    courseDuplicateButton(host, course, actions);
     courseRemoveButton(host, course, actions);
     return;
   }
@@ -107,6 +108,7 @@ function courseRows(host, list, state, name, actions) {
   courseDataFields(host, course, actions);
   stopList(host, course, actions);
   numbers.panel(host, actions);
+  courseDuplicateButton(host, course, actions);
   courseRemoveButton(host, course, actions);
 }
 

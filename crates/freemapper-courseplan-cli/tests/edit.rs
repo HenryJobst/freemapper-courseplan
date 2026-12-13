@@ -2477,3 +2477,29 @@ fn control_prune_and_renumber_cli() {
         stdout(&german)
     );
 }
+
+#[test]
+fn course_duplicate_cli() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    course_setup(d, p);
+    ok(
+        d,
+        &["course", "add", p, "A", "--start", "S1", "--finish", "F1"],
+    );
+    assert_eq!(
+        ok(d, &["course", "duplicate", p, "A", "A2"]),
+        "copied course A to A2"
+    );
+    let taken = run(d, &["course", "duplicate", p, "A", "A2"]);
+    assert_eq!(taken.status.code(), Some(1));
+    assert_eq!(stderr(&taken).trim_end(), "error: course A2 already exists");
+    let json = ok(d, &["course", "duplicate", p, "A", "A3", "--json"]);
+    let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(value["name"], "A3", "{json}");
+    let german = run_lang(d, "de", &["course", "duplicate", p, "A", "A4"]);
+    assert_eq!(stdout(&german).trim_end(), "Bahn A nach A4 kopiert");
+    let toml = std::fs::read_to_string(&project).unwrap();
+    assert_eq!(toml.matches("name = \"A").count(), 4, "{toml}");
+}

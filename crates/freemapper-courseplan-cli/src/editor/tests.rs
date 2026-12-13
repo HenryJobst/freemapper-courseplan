@@ -3608,6 +3608,36 @@ mod ops {
     }
 
     #[tokio::test]
+    async fn duplicating_a_course_is_one_undo_step() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = crowded_project(dir.path());
+        let app = router_for(&path);
+        let first = state(&app).await;
+        let before = std::fs::read(&path).unwrap();
+        let (status, done) = op(
+            &app,
+            "duplicate_course",
+            first["revision"].as_str().unwrap(),
+            json!({"from": "A", "to": "A2"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{done}");
+        assert_eq!(done["result"]["name"], "A2", "{done}");
+        assert_ne!(std::fs::read(&path).unwrap(), before);
+        let (status, taken) = op(
+            &app,
+            "duplicate_course",
+            done["revision"].as_str().unwrap(),
+            json!({"from": "A", "to": "A2"}),
+        )
+        .await;
+        assert_ne!(status, StatusCode::OK, "{taken}");
+        let (status, _) = history(&app, "undo", done["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    #[tokio::test]
     async fn prune_and_renumber_are_one_undo_step_and_a_dry_run_records_none() {
         let dir = tempfile::tempdir().unwrap();
         let path = crowded_project(dir.path());

@@ -8,7 +8,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use serde_json::{Value, json};
 
-const TOOLS: [&str; 69] = [
+const TOOLS: [&str; 70] = [
     "event_info",
     "list_controls",
     "list_courses",
@@ -25,6 +25,7 @@ const TOOLS: [&str; 69] = [
     "remove_unused_controls",
     "renumber_controls",
     "rename_course",
+    "duplicate_course",
     "describe_control",
     "describe_special",
     "set_control_number",
@@ -2135,7 +2136,7 @@ fn mcp_tool_list_and_count_include_the_three_transforms() {
     let mut session = Session::start();
     let tools = session.request("tools/list", json!({}));
     let listed = tools["tools"].as_array().unwrap();
-    assert_eq!(listed.len(), 69);
+    assert_eq!(listed.len(), 70);
     for (name, needed) in [
         ("move_special", vec!["id", "dx", "dy"]),
         ("rotate_special", vec!["id", "degrees", "pivot"]),
@@ -2239,5 +2240,61 @@ fn remove_unused_controls_and_renumber_tools() {
         json!({ "project": project, "start": 50 }),
     );
     assert!(error && text.contains("S"), "{text}");
+    assert_eq!(std::fs::read(&project).unwrap(), saved);
+}
+
+#[test]
+fn duplicate_course_tool() {
+    let (_dir, map, project) = workspace();
+    let mut session = Session::start();
+    session.ok("init_event", json!({ "map": map, "project": project }));
+    let extent = session.ok("map_extent", json!({ "project": project }))["extent"].clone();
+    let p = |fx, fy| point(&extent, fx, fy);
+    for (kind, id, fx) in [("start", "S1", 0.4), ("finish", "F1", 0.6)] {
+        session.ok(
+            "add_special",
+            json!({ "project": project, "kind": kind, "id": id, "at": p(fx, fx) }),
+        );
+    }
+    session.ok(
+        "add_control",
+        json!({ "project": project, "at": p(0.5, 0.5), "code": "31" }),
+    );
+    session.ok("add_class", json!({ "project": project, "name": "H10" }));
+    session.ok(
+        "add_course",
+        json!({
+            "project": project, "name": "A", "start": "S1", "finish": "F1",
+            "controls": ["31"], "classes": ["H10"]
+        }),
+    );
+    let done = session.ok(
+        "duplicate_course",
+        json!({ "project": project, "from": "A", "to": "A2" }),
+    );
+    assert_eq!(done["from"], "A", "{done}");
+    assert_eq!(done["name"], "A2", "{done}");
+    let info = session.ok("event_info", json!({ "project": project }));
+    assert_eq!(info["courses"][1]["name"], "A2", "{info}");
+    assert_eq!(info["courses"][1]["controls"], json!(["31"]), "{info}");
+    let courses = session.ok("list_courses", json!({ "project": project }));
+    assert_eq!(
+        courses["courses"][0]["classes"],
+        json!(["H10"]),
+        "{courses}"
+    );
+    assert_eq!(courses["courses"][1]["classes"], json!([]), "{courses}");
+
+    let saved = std::fs::read(&project).unwrap();
+    let (error, text) = session.call(
+        "duplicate_course",
+        json!({ "project": project, "from": "A", "to": "A2" }),
+    );
+    assert!(error && text.contains("A2"), "{text}");
+    let (error, _) = session.call(
+        "duplicate_course",
+        json!({ "project": project, "from": "Z", "to": "Z2" }),
+    );
+    assert!(error);
     assert_eq!(std::fs::read(&project).unwrap(), saved);
 }

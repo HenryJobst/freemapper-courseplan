@@ -260,6 +260,14 @@ pub(super) struct RenameCourse {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(super) struct DuplicateCourse {
+    pub(super) project: String,
+    pub(super) from: Name,
+    pub(super) to: Name,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(super) struct DescribeControl {
     pub(super) project: String,
     pub(super) code: Code,

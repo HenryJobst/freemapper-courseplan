@@ -445,6 +445,21 @@ async function renameCourse(from, to) {
   await selectKey(`course:${to}`);
 }
 
+// Copies a course under a name the person types; one operation, so one undo step (ADR 0114).
+async function duplicateCourse(from) {
+  const to = await course.askName({
+    titleId: "editor-duplicate-course-title",
+    labelId: "editor-new-course-label",
+    errorId: "editor-error-course-name",
+    others: state.data.event.courses.map((c) => c.name),
+  });
+  if (to === null) return;
+  const done = await runOp("duplicate_course", { from, to });
+  if (!done) return;
+  status.say("editor-status-course-duplicated");
+  await selectKey(`course:${to}`);
+}
+
 async function placeControl(at, crossing) {
   const body = { at: { x: mmValue(at[0]), y: mmValue(at[1]) } };
   if (crossing) body.crossing_point = true;
@@ -1020,6 +1035,7 @@ const propActions = {
   remove: requestDelete,
   changeCode,
   renameCourse,
+  duplicateCourse,
   setStops,
   setDetails,
   removeCourse,
