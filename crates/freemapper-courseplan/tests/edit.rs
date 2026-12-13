@@ -4492,3 +4492,164 @@ fn renumber_moves_accepted_findings_along() {
     renumber_controls(&mut e, 50, true, false).unwrap();
     assert_eq!(e.accepted_findings[0].controls, [code("52")]);
 }
+
+/// Course "A" with bends, flags, gaps, a number placement, course data and an accepted finding.
+fn rich_event() -> Event {
+    let mut e = event();
+    e.specials.push(water(&["A", "B"]));
+    e.accepted_findings.push(AcceptedFinding {
+        rule: "wkb2026.leg.opposing".to_owned(),
+        controls: vec![],
+        course: Some("A".to_owned()),
+        legs: vec![LegRef::at("A", 1)],
+        note: "n".to_owned(),
+    });
+    let a = &mut e.courses[0];
+    a.start_bends = vec![pt(2.0, 2.0)];
+    a.start_flag_part = Some(BEGINNING);
+    a.start_leg_gaps = vec![lgap(1.0, 2.0)];
+    a.finish_circle_gaps = vec![cgap(10.0, 20.0)];
+    a.climb_m = Some(40);
+    a.planned_print_scale = Some(10_000);
+    a.secondary_title = Some("Two".to_owned());
+    a.length_override_m = Some(3000.0);
+    a.load = Some(25);
+    a.hide_from_reports = true;
+    a.first_control_number = 5;
+    a.ppen_id = Some(7);
+    let CourseKind::Individual { controls } = &mut a.kind else {
+        panic!()
+    };
+    controls[0].bends = vec![pt(4.0, 4.0), pt(5.0, 5.0)];
+    controls[0].taped = true;
+    controls[0].circle_gaps = vec![cgap(30.0, 60.0)];
+    controls[0].leg_gaps = vec![lgap(0.5, 1.5)];
+    controls[0].number = Some(NumberPlacement {
+        direction: 90.0,
+        gap_mm: 0.5,
+    });
+    controls[1].flag_part = Some(END);
+    e
+}
+
+#[test]
+fn duplicate_course_copies_legs_data_and_numbers_but_not_classes_or_findings() {
+    let mut e = rich_event();
+    let findings = e.accepted_findings.clone();
+    duplicate_course(&mut e, "A", "A2").unwrap();
+    assert_eq!(e.courses.len(), 3);
+    let (src, copy) = (e.courses[0].clone(), e.courses[2].clone());
+    assert_eq!(copy.name, "A2");
+    assert!(copy.classes.is_empty());
+    assert_eq!(copy.ppen_id, None);
+    let mut expected = src.clone();
+    expected.name = "A2".to_owned();
+    expected.classes = Vec::new();
+    expected.ppen_id = None;
+    assert_eq!(copy, expected);
+    assert_eq!(e.accepted_findings, findings);
+    assert_eq!(src.classes, ["H21"]);
+}
+
+#[test]
+fn duplicate_course_joins_the_course_lists_of_specials() {
+    let mut e = rich_event();
+    e.specials.push(SpecialObject::Water {
+        id: "w2".to_owned(),
+        ppen_id: None,
+        map_mm: pt(1.0, 1.0),
+        courses: vec!["B".to_owned()],
+    });
+    e.specials.push(SpecialObject::Water {
+        id: "w3".to_owned(),
+        ppen_id: None,
+        map_mm: pt(2.0, 2.0),
+        courses: vec![],
+    });
+    duplicate_course(&mut e, "A", "A2").unwrap();
+    assert_eq!(e.specials[2].courses(), ["A", "B", "A2"]);
+    assert_eq!(e.specials[3].courses(), ["B"]);
+    assert!(e.specials[4].courses().is_empty());
+}
+
+#[test]
+fn duplicate_course_refuses_taken_missing_bad_and_unsupported() {
+    let mut e = event();
+    e.courses.push(course(
+        "T",
+        CourseKind::Team {
+            team_size: 2,
+            mandatory: vec![],
+            free: vec![],
+        },
+    ));
+    let before = e.clone();
+    assert_eq!(
+        duplicate_course(&mut e, "A", "B"),
+        Err(EditError::NameTaken("B".to_owned()))
+    );
+    assert_eq!(
+        duplicate_course(&mut e, "A", "A"),
+        Err(EditError::NameTaken("A".to_owned()))
+    );
+    assert!(matches!(
+        duplicate_course(&mut e, "Z", "Y"),
+        Err(EditError::NotFound { what: "course", .. })
+    ));
+    for bad in ["", " X", "X ", &"x".repeat(201)] {
+        assert!(
+            matches!(
+                duplicate_course(&mut e, "A", bad),
+                Err(EditError::Invalid(_))
+            ),
+            "{bad:?}"
+        );
+    }
+    assert_eq!(
+        duplicate_course(&mut e, "T", "T2"),
+        Err(EditError::NotSupported {
+            course: "T".to_owned()
+        })
+    );
+    assert_eq!(e, before);
+}
+
+#[test]
+fn duplicate_course_leaves_the_source_alone_when_the_copy_is_edited() {
+    let mut e = rich_event();
+    duplicate_course(&mut e, "A", "A2").unwrap();
+    assert!(freemapper_courseplan_model::validate(&e).is_empty());
+    let source = e.courses[0].clone();
+    set_leg(
+        &mut e,
+        extent(),
+        "A2",
+        LegStart::Start,
+        vec![pt(9.0, 9.0)],
+        Flagging::None,
+    )
+    .unwrap();
+    set_course_controls(&mut e, "A2", &[code("33")]).unwrap();
+    assert_eq!(e.courses[0], source);
+}
+
+#[test]
+fn duplicate_course_copies_a_score_course() {
+    let mut e = event();
+    e.courses.push(course(
+        "S",
+        CourseKind::Score {
+            time_limit_min: 60,
+            penalty_per_min: Some(2),
+            controls: vec![ScoreControl {
+                code: code("32"),
+                value: 10,
+            }],
+            links: vec![],
+        },
+    ));
+    duplicate_course(&mut e, "S", "S2").unwrap();
+    assert_eq!(e.courses[3].name, "S2");
+    assert_eq!(e.courses[3].kind, e.courses[2].kind);
+    assert!(e.courses[3].classes.is_empty());
+}

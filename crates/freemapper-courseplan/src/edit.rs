@@ -2340,6 +2340,12 @@ pub fn change_course_name(event: &mut Event, from: &str, to: &str) -> Result<(),
     })
 }
 
+/// Copies an individual or score course under a new name.
+pub fn duplicate_course(event: &mut Event, from: &str, to: &str) -> Result<(), EditError> {
+    let _ = (event, from, to);
+    todo!()
+}
+
 /// Rewrites the stored sync decisions whose key names `from` as a control or a course (the key
 /// forms of `sync::decide::conflict_key`), so they keep matching after a rename.
 fn rename_decision_keys(event: &mut Event, is_control: bool, from: &str, to: &str) {
