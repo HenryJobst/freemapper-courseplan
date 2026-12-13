@@ -8,7 +8,7 @@
 
 [![Tests](https://img.shields.io/badge/Tests-1991-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-95k%2B-blue)](crates) [![Testbudget](https://img.shields.io/badge/Testbudget-15_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
-[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-113-blue)](docs/adr/README.md) [![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-blue)](LICENSE)
+[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-114-blue)](docs/adr/README.md) [![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
 
 <!-- claude-cost:start -->
@@ -103,7 +103,7 @@ freemapper-courseplan ist früh in der Entwicklung. Auf einer Sprint- oder Schul
 ganze Einzelbahnen an. `freemapper-courseplan init <Karte>` erzeugt die Projektdatei. Mit `control`, `special`,
 `class` und `course` legst du Posten, Start, Ziel, Kategorien und Bahnen an, setzt Knickpunkte und lässt die
 Postennummern platzieren. `freemapper-courseplan info <Projekt>` zeigt, was im Projekt steht, auch die Länge jeder
-Bahn; `list` und `map` berichten über Einzelheiten und Karte, und `--json` gibt dieselbe Antwort wie die MCP-Werkzeuge. `report` liefert eine Bahnübersicht, eine Posten-Kreuzliste, die Streckenlängen und die Belastung von Posten und Strecken ([Handbuch](docs/manual/de.md#berichte-über-die-bahnen)). Dasselbe kann ein KI-Assistent über den MCP-Server `freemapper-courseplan mcp` für dich tun; wie du ihn
+Bahn; `list` und `map` berichten über Einzelheiten und Karte, und `--json` gibt dieselbe Antwort wie die MCP-Werkzeuge. `report` liefert eine Bahnübersicht, eine Posten-Kreuzliste, die Streckenlängen und die Belastung von Posten und Strecken ([Handbuch](docs/manual/de.md#berichte-über-die-bahnen)). `course duplicate` kopiert eine Bahn, `control prune` entfernt die Posten, die keine Bahn nutzt, `control renumber` nummeriert die Posten in der Reihenfolge der Bahnen, `control move --course` verschiebt einen gemeinsamen Posten nur für eine Bahn, und `control code --swap` tauscht die Codes zweier Posten (ADR 0114). Dasselbe kann ein KI-Assistent über den MCP-Server `freemapper-courseplan mcp` für dich tun; wie du ihn
 einrichtest, steht in [Kapitel 3 des Handbuchs](docs/manual/de.md#3-mit-einem-ki-assistenten), und [`AGENTS.md`](AGENTS.md) sagt dem
 Assistenten, wie er das Programm selbst installiert und benutzt. Die Projektdatei ist
 TOML, du kannst sie auch von Hand bearbeiten. `import`, `export --ppen` und `sync` tauschen Veranstaltungen mit Purple Pen aus. Mannschafts- und Staffelbahnen kann das Programm

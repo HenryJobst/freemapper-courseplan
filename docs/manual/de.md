@@ -445,10 +445,31 @@ die Datei, wie sie war, und eine Meldung nennt den Grund.
   speichert einmal, wenn du die Taste loslässt; eine gehaltene Taste ergibt also nur einen Schritt zum
   Rückgängigmachen. Ohne Auswahl verschieben die Pfeiltasten die Ansicht.
 - **Code ändern.** Ändere das Feld „Kennzahl“ in den Eigenschaften. Die Bahnen und akzeptierten Befunde, die den
-  Posten nennen, ziehen mit. Der Editor lehnt einen Code ab, der leer ist, Leerzeichen am Anfang oder Ende hat, länger
-  als 64 Zeichen ist oder einem anderen Posten gehört. In der Kommandozeile geht dasselbe mit
-  `freemapper-courseplan control code halle.courseplan.toml 31 K7` (siehe „Code oder Namen in der Kommandozeile
-  ändern“ weiter unten).
+  Posten nennen, ziehen mit. Der Editor lehnt einen Code ab, der leer ist, Leerraum darin oder am Anfang oder Ende hat
+  oder länger als 64 Zeichen ist. Ein Code mit mehr als 3 Zeichen, mit führender Null oder einer, der auf dem Kopf
+  stehend als andere Zahl gelesen wird (6, 9, 68, 100), wird angenommen, und die Statusleiste warnt. Gehört der Code
+  schon einem anderen Posten, fragt der Editor „Codes tauschen?“. „Tauschen“ vertauscht die Codes der beiden Posten
+  überall, auch in den Bahnen und akzeptierten Befunden; in einer Score-Bahn nimmt jeder Posten den Wert seines neuen
+  Codes an. In der Kommandozeile geht dasselbe mit `freemapper-courseplan control code halle.courseplan.toml 31 K7`,
+  mit `--swap` für einen Tausch (siehe „Code oder Namen in der Kommandozeile ändern“ weiter unten).
+- **Gemeinsamen Posten nur für eine Bahn verschieben.** Ziehst du einen Posten, den mehr als eine Bahn besucht, fragt
+  ein Dialog „Den Posten für welche Bahnen verschieben?“. „Alle Bahnen“ verschiebt ihn wie bisher. „Nur in A“ legt
+  an der neuen Stelle einen neuen Posten mit dem nächsten freien Code an. Er übernimmt Art, Beschreibung und
+  Nummernlage des alten und ersetzt jeden Besuch in Bahn A; die anderen Bahnen behalten den alten Posten. Die
+  Strecken von A zum neuen Posten und von ihm weg verlieren Knicke, Abflaggung und Lücken. Eine Score-, Team- oder
+  Staffelbahn, die den Posten besucht, lehnt das ab. In der Kommandozeile: `control move halle.courseplan.toml 31 --at
+  60,40 --course A`, mit `--new-code` für den Code des neuen Postens.
+- **Unbenutzte Posten entfernen.** „Unbenutzte Posten entfernen…“ im Menü „Veranstaltung“ listet die Posten, die keine
+  Bahn nutzt, Querungsstellen eingeschlossen. „Entfernen“ löscht sie in einem Schritt für Rückgängig. Start und Ziel
+  bleiben, und ein Posten in einer Score-Bahn gilt als benutzt. In der Kommandozeile: `control prune
+  halle.courseplan.toml`; mit `--dry-run` listet es nur auf.
+- **Posten nummerieren.** „Posten nummerieren…“ im Menü „Veranstaltung“ gibt den Posten die Codes 31, 32 und so weiter
+  in der Reihenfolge, in der die Einzelbahnen sie besuchen. Posten ohne Bahn folgen, Querungsstellen behalten ihren
+  Code. Der Dialog zeigt jede Änderung (`35 wird 31`), bevor „Nummerieren“ sie ausführt, und ein Feld setzt den ersten
+  Code. Codes, die gedreht als andere Zahl gelesen werden (6, 9, 68 ...), werden übersprungen, außer du setzt den Haken
+  bei „Auch Codes verwenden, die gedreht als andere Zahl gelesen werden“. Nutzt eine Score-, Team- oder Staffelbahn
+  einen Posten, bricht die Nummerierung ab, weil der Code eines Score-Postens sein Wert ist. In der Kommandozeile:
+  `control renumber halle.courseplan.toml [--start N] [--keep-invertible] [--dry-run]`.
 - **Löschen.** Drücke Entf oder Rücktaste, solange der Fokus auf der Karte oder im Baum liegt, oder nimm „Posten
   löschen“ in den Eigenschaften. In einem Feld oder auf einer Schaltfläche tun die Tasten nichts. Einen Posten, den
   keine Bahn besucht, löscht der Editor sofort; mit Rückgängig holst du ihn zurück. Besuchen Bahnen den Posten, listet
@@ -468,6 +489,11 @@ die Datei, wie sie war, und eine Meldung nennt den Grund.
 - **Bahn umbenennen.** Ändere das Feld „Name“ in den Eigenschaften der Bahn. Sonderobjekte und akzeptierte Befunde,
   die die Bahn nennen, ziehen mit. In der Kommandozeile gilt `freemapper-courseplan course rename
   halle.courseplan.toml A Lang`.
+- **Bahn duplizieren.** „Bahn duplizieren“ in den Eigenschaften fragt nach einem Namen und kopiert die Bahn: Posten,
+  Knicke, Abflaggung, Lücken, Höhenmeter, Druckmaßstab, Bahndaten und Nummernlagen. Die Kopie hat keine Kategorien und
+  keine akzeptierten Befunde. Sonderobjekte, die zur Bahn gehören, gehören auch zur Kopie. In der Kommandozeile:
+  `freemapper-courseplan course duplicate halle.courseplan.toml A A2`. Team- und Staffelbahnen lassen sich nicht
+  kopieren.
 - **Bahnmodus.** Wähle eine Bahn und dann „Bahnmodus“. Die Posten, die die Bahn nicht besucht, erscheinen grau. Ein
   Klick auf einen Posten hängt ihn vor dem Ziel an. Um einen Posten mitten in die Bahn einzufügen, klickst du zuerst
   die Strecke, an die er gehört, und dann den Posten. Die gewählte Strecke wird dick und blau, und die Statusleiste
@@ -847,13 +873,19 @@ tippst, gilt nie als Kürzel.
 
 ```sh
 freemapper-courseplan control code halle.courseplan.toml 31 K7
+freemapper-courseplan control code halle.courseplan.toml 31 32 --swap
 freemapper-courseplan course rename halle.courseplan.toml A Lang
 ```
 
-`control code` gibt Posten 31 den Code K7. `course rename` benennt Bahn A in Lang um. Bahnen, Sonderobjekte und
+`control code` gibt Posten 31 den Code K7. Mit `--swap` und einem Code, den Posten 32 hat, tauschen die beiden Posten
+ihre Codes. Ohne `--swap` lehnt das Programm ab, und die Meldung nennt die Option: `Posten 32 gibt es schon; mit swap
+tauschen die beiden Posten ihre Codes`. `course rename` benennt Bahn A in Lang um. Bahnen, Sonderobjekte und
 akzeptierte Befunde, die den Posten oder die Bahn nennen, ziehen mit. Einen Code oder Namen, den es schon gibt, der
 leer ist, Leerzeichen am Rand hat oder zu lang ist, lehnt das Programm mit einer Meldung ab, und die Datei bleibt,
-wie sie war. Der KI-Assistent hat dafür die Werkzeuge `set_control_code` und `rename_course`.
+wie sie war. Ein Code mit Leerraum darin wird ebenfalls abgelehnt. Ein Code mit mehr als 3 Zeichen, mit führender Null
+oder einer, der gedreht als andere Zahl gelesen wird, wird angenommen, und das Programm gibt eine Warnung aus. Der
+KI-Assistent hat dafür die Werkzeuge `set_control_code` (mit `swap`) und `rename_course`, außerdem `move_control`
+(mit `course`), `remove_unused_controls`, `renumber_controls` und `duplicate_course` für die Werkzeuge oben.
 
 ### Änderungen von außerhalb des Editors
 

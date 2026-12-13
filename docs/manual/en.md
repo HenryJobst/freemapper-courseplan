@@ -428,9 +428,30 @@ why.
   when you release the key, so holding a key makes a single undo step. Without a selection, the arrow keys move the
   view.
 - **Change the code.** Edit the "Code" field in the properties. The courses and accepted findings that name the
-  control follow. The editor refuses a code that is empty, has spaces at its ends, is longer than 64 characters or
-  belongs to another control. On the command line the same is `freemapper-courseplan control code
-  hall.courseplan.toml 31 K7` (see "Changing a code or a name on the command line" below).
+  control follow. The editor refuses a code that is empty, has white space inside or at its ends, or is longer than
+  64 characters. A code that is longer than 3 characters, starts with 0 or reads as another number when the flag is
+  turned upside down (6, 9, 68, 100) is accepted, and the status line warns. If another control has the code, the
+  editor asks "Swap the codes?". "Swap" exchanges the codes of the two controls everywhere, in the courses and
+  accepted findings too; in a score course each control takes the value its new code carries. On the command line
+  the same is `freemapper-courseplan control code hall.courseplan.toml 31 K7`, with `--swap` for an exchange (see
+  "Changing a code or a name on the command line" below).
+- **Move a shared control for one course.** When you drag a control that more than one course visits, a dialog
+  asks "Move the control for which courses?". "All courses" moves it as before. "Only in A" makes a new control with
+  the next free code at the new place. It copies kind, description and number placement of the old one and replaces
+  every visit in course A; the other courses keep the old control. The legs of A to and from the new control lose
+  their bends, flagging and gaps. A score, team or relay course that visits the
+  control refuses this. On the command line: `control move hall.courseplan.toml 31 --at 60,40 --course A`, with
+  `--new-code` for the code of the new control.
+- **Remove unused controls.** "Remove unused controls..." in the Event menu lists the controls that no course uses,
+  crossing points included. "Remove" deletes them in one undo step. Start and finish stay, and a control in a score
+  course counts as used. On the command line: `control prune hall.courseplan.toml`, and `--dry-run` only lists them.
+- **Number the controls.** "Number controls..." in the Event menu gives the controls the codes 31, 32 and so on, in
+  the order the individual courses visit them. Controls on no course follow, and crossing points keep their code.
+  The dialog shows each change (`35 becomes 31`) before "Renumber" applies it, and a field sets the first code.
+  Codes that read as another number when turned (6, 9, 68 ...) are skipped, unless you tick "Also use codes that
+  read as another number when turned". A score, team or relay course that uses a control stops the numbering,
+  because the code of a score control is its value. On the command line: `control renumber hall.courseplan.toml
+  [--start N] [--keep-invertible] [--dry-run]`.
 - **Delete.** Press Delete or Backspace while the focus is on the map or the tree, or use "Delete control" in the
   properties. In a field or on a button the keys do nothing. A control that no course visits is deleted at once;
   undo takes it back. If courses visit the control, a dialog lists them and asks. The focus is on "Cancel".
@@ -449,6 +470,10 @@ why.
 - **Rename a course.** Edit the "Name" field in the properties of the course. Special objects and accepted findings
   that name the course follow. On the command line use `freemapper-courseplan course rename hall.courseplan.toml A
   Long`.
+- **Duplicate a course.** "Duplicate course" in the properties asks for a name and copies the course: controls,
+  bends, flagging, gaps, climb, print scale, course data and number placements. The copy has no categories and no
+  accepted findings. Special objects that belong to the course belong to the copy too. On the command line:
+  `freemapper-courseplan course duplicate hall.courseplan.toml A A2`. Team and relay courses cannot be copied.
 - **Course mode.** Select a course, then choose "Course mode". The controls the course does not visit appear in
   grey. A click on a control adds it before the finish. To insert a control inside the course, first click the leg
   where it belongs, then the control. The chosen leg turns thick and blue, and the status bar says which one it is.
@@ -804,13 +829,19 @@ a shortcut.
 
 ```sh
 freemapper-courseplan control code hall.courseplan.toml 31 K7
+freemapper-courseplan control code hall.courseplan.toml 31 32 --swap
 freemapper-courseplan course rename hall.courseplan.toml A Long
 ```
 
-`control code` gives control 31 the code K7. `course rename` renames course A to Long. Courses, special objects and
-accepted findings that name the control or course follow. A code or name that is taken, empty, padded with spaces
-or too long is refused with a message, and the file stays as it was. The AI assistant has the tools
-`set_control_code` and `rename_course` for the same.
+`control code` gives control 31 the code K7. With `--swap` and a code that control 32 has, the two controls
+exchange their codes. Without `--swap` the program refuses and the message names the option: `control 32 already
+exists; pass swap to exchange the codes of the two controls`. `course rename` renames course A to Long. Courses,
+special objects and accepted findings that name the control or course follow. A code or name that is taken, empty,
+padded with spaces or too long is refused with a message, and the file stays as it was. A code with white space
+inside is refused too. A code that is longer than 3 characters, starts with 0 or reads as another number when
+turned is accepted, and the program prints a warning. The AI assistant has the tools `set_control_code` (with
+`swap`) and `rename_course` for the same, and `move_control` (with `course`), `remove_unused_controls`,
+`renumber_controls` and `duplicate_course` for the tools above.
 
 ### Changed outside the editor
 

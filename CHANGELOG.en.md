@@ -6,6 +6,16 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+### Added
+
+- Four editing tools (ADR 0114). `course duplicate FROM TO` copies a course under a new name, with bends, flagging, gaps and course data but without classes and accepted findings. `control prune [--dry-run]` removes the controls no course uses. `control renumber [--start N] [--keep-invertible] [--dry-run]` numbers the controls in the order the individual courses visit them and skips codes that read as another number when turned. `control move --course NAME [--new-code CODE]` moves a shared control for one course only: the course gets a new control, the other courses keep the old one. The MCP tools are `duplicate_course`, `remove_unused_controls` and `renumber_controls` (70 tools). The editor has "Duplicate course" in the course properties, "Remove unused controls..." and "Number controls..." in the Event menu (both show the changes before they apply) and a question when you drag a control that several courses visit.
+- Code rules. A code with white space inside is refused. A code with more than 3 characters, with a leading zero or one that reads as another number when turned is accepted and comes back as a warning (`warnings` in `add_control` and `set_control_code`, a line from `control add` and `control code`, and the editor's status line). Codes already in a file are not tested.
+- `control code --swap` and `swap` in `set_control_code` exchange the codes of two controls when the new code is taken. Without it the error says so. The editor asks "Swap the codes?".
+
+### Changed
+
+- `move_control` answers with `code`, `split`, `cleared_legs` and `dropped_acceptances`, and takes `course` and `new_code`.
+
 ## [0.22.0] - 2026-12-11
 
 ### Added

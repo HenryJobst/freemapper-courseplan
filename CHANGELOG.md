@@ -6,6 +6,16 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Vier Bearbeitungswerkzeuge (ADR 0114). `course duplicate VON NACH` kopiert eine Bahn unter neuem Namen, mit Knicken, Abflaggung, Lücken und Bahndaten, aber ohne Kategorien und akzeptierte Befunde. `control prune [--dry-run]` entfernt die Posten, die keine Bahn nutzt. `control renumber [--start N] [--keep-invertible] [--dry-run]` nummeriert die Posten in der Reihenfolge, in der die Einzelbahnen sie besuchen, und überspringt Codes, die gedreht als andere Zahl gelesen werden. `control move --course NAME [--new-code CODE]` verschiebt einen gemeinsamen Posten nur für eine Bahn: die Bahn bekommt einen neuen Posten, die anderen Bahnen behalten den alten. Die MCP-Werkzeuge heißen `duplicate_course`, `remove_unused_controls` und `renumber_controls` (70 Werkzeuge). Der Editor hat „Bahn duplizieren“ in den Bahneigenschaften, „Unbenutzte Posten entfernen…“ und „Posten nummerieren…“ im Menü „Veranstaltung“ (beide zeigen die Änderungen vor dem Ausführen) und eine Rückfrage, wenn du einen Posten ziehst, den mehrere Bahnen besuchen.
+- Coderegeln. Ein Code mit Leerraum darin wird abgelehnt. Ein Code mit mehr als 3 Zeichen, mit führender Null oder einer, der gedreht als andere Zahl gelesen wird, wird angenommen und als Warnung gemeldet (`warnings` bei `add_control` und `set_control_code`, eine Zeile bei `control add` und `control code` und die Statusleiste des Editors). Codes, die schon in einer Datei stehen, werden nicht geprüft.
+- `control code --swap` und `swap` bei `set_control_code` tauschen die Codes zweier Posten, wenn der neue Code vergeben ist. Ohne diese Angabe sagt die Fehlermeldung das. Der Editor fragt „Codes tauschen?“.
+
+### Geändert
+
+- `move_control` antwortet mit `code`, `split`, `cleared_legs` und `dropped_acceptances` und nimmt `course` und `new_code`.
+
 ## [0.22.0] - 2026-12-11
 
 ### Hinzugefügt
