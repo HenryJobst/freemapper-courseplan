@@ -310,9 +310,72 @@ async function history(redo) {
 const mmValue = (v) => Math.round(v * 100) / 100;
 const mmValue3 = (v) => Math.round(v * 1000) / 1000;
 
+const moveDialog = document.getElementById("move-dialog");
+
+// Asks which courses a shared control moves for; resolves "all", "course" or null (cancel, Escape).
+function askMoveScope(code, course) {
+  document.getElementById("move-question").textContent = t("editor-move-question").replace("%CODE%", code);
+  const only = document.getElementById("move-course");
+  only.textContent = t("editor-move-course").replace("%COURSE%", course);
+  const all = document.getElementById("move-all");
+  const no = document.getElementById("move-no");
+  return new Promise((resolve) => {
+    let answer = null;
+    const pick = (value) => () => {
+      answer = value;
+      moveDialog.close();
+    };
+    const onAll = pick("all");
+    const onOnly = pick("course");
+    const onNo = () => moveDialog.close();
+    all.addEventListener("click", onAll);
+    only.addEventListener("click", onOnly);
+    no.addEventListener("click", onNo);
+    moveDialog.addEventListener(
+      "close",
+      () => {
+        all.removeEventListener("click", onAll);
+        only.removeEventListener("click", onOnly);
+        no.removeEventListener("click", onNo);
+        resolve(answer);
+      },
+      { once: true },
+    );
+    moveDialog.showModal();
+  });
+}
+
 async function moveControl(code, x, y) {
-  const done = await runOp("move_control", { code, at: { x, y } });
-  if (done) status.say("editor-status-moved");
+  const body = { code, at: { x, y } };
+  const users = coursesUsing(code);
+  let split = false;
+  // A control that the selected course shares with other courses: ask whether they move along.
+  if (state.course && users.includes(state.course) && users.length > 1 && !isScore()) {
+    if (busy) {
+      dropped();
+      return;
+    }
+    const choice = await askMoveScope(code, state.course);
+    if (!choice) {
+      // The drag drew the circle at the new place; draw it where the file has it.
+      const control = controlOf(code);
+      if (control) setCircle(code, control.map_mm);
+      redraw();
+      return;
+    }
+    if (choice === "course") {
+      body.course = state.course;
+      split = true;
+    }
+  }
+  const done = await runOp("move_control", body);
+  if (!done) return;
+  if (split && done.result.split) {
+    status.say(t("editor-status-moved-split").replace("%CODE%", done.result.code), true);
+    await selectKey(`control:${done.result.code}`);
+  } else {
+    status.say("editor-status-moved");
+  }
 }
 
 // The status line after a code change or a new control: the base text, then one sentence per code rule the code breaks.
@@ -1814,7 +1877,7 @@ function bindMapInput() {
       view.panBy(dx * (v.x1 - v.x0) * PAN_STEP, dy * (v.y1 - v.y0) * PAN_STEP);
     },
     help: () => helpDialog.showModal(),
-    dialogOpen: () => confirmDialog.open || swapDialog.open || helpDialog.open || nameDialog.open || findings.dialogOpen() || exchange.dialogOpen() || sync.dialogOpen() || printing.dialogOpen() || reports.dialogOpen(),
+    dialogOpen: () => confirmDialog.open || swapDialog.open || moveDialog.open || helpDialog.open || nameDialog.open || findings.dialogOpen() || exchange.dialogOpen() || sync.dialogOpen() || printing.dialogOpen() || reports.dialogOpen(),
   });
 }
 

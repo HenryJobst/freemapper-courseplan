@@ -214,6 +214,8 @@ pub(super) struct MoveControl {
     pub(super) project: String,
     pub(super) code: Code,
     pub(super) at: Point,
+    pub(super) course: Option<String>,
+    pub(super) new_code: Option<Code>,
 }
 
 #[derive(Deserialize, JsonSchema)]

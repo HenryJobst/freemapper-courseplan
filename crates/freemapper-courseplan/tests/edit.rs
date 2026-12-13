@@ -189,14 +189,33 @@ fn add_control_outside_map_is_refused() {
 #[test]
 fn move_control_checks_extent_and_existence() {
     let mut e = event();
-    move_control(&mut e, extent(), &code("31"), pt(5.0, 5.0)).unwrap();
+    move_control(
+        &mut e,
+        extent(),
+        &code("31"),
+        pt(5.0, 5.0),
+        MoveScope::Everywhere,
+    )
+    .unwrap();
     assert_eq!(e.controls[0].map_mm, pt(5.0, 5.0));
     assert!(matches!(
-        move_control(&mut e, extent(), &code("31"), pt(500.0, 0.0)),
+        move_control(
+            &mut e,
+            extent(),
+            &code("31"),
+            pt(500.0, 0.0),
+            MoveScope::Everywhere
+        ),
         Err(EditError::OutsideMap { .. })
     ));
     assert!(matches!(
-        move_control(&mut e, extent(), &code("99"), pt(0.0, 0.0)),
+        move_control(
+            &mut e,
+            extent(),
+            &code("99"),
+            pt(0.0, 0.0),
+            MoveScope::Everywhere
+        ),
         Err(EditError::NotFound {
             what: "control",
             ..
@@ -700,7 +719,13 @@ fn set_special_courses_assigns_checks_and_widens() {
 fn move_unknown_control_outside_map_is_not_found() {
     let mut e = event();
     assert!(matches!(
-        move_control(&mut e, extent(), &code("99"), pt(999.0, 0.0)),
+        move_control(
+            &mut e,
+            extent(),
+            &code("99"),
+            pt(999.0, 0.0),
+            MoveScope::Everywhere
+        ),
         Err(EditError::NotFound {
             what: "control",
             ..
@@ -1466,7 +1491,14 @@ fn a_project_with_an_odd_code_still_loads_and_edits() {
     let mut e = event();
     e.controls.push(control("12 3"));
     assert!(freemapper_courseplan_model::validate(&e).is_empty());
-    move_control(&mut e, extent(), &code("12 3"), pt(2.0, 2.0)).unwrap();
+    move_control(
+        &mut e,
+        extent(),
+        &code("12 3"),
+        pt(2.0, 2.0),
+        MoveScope::Everywhere,
+    )
+    .unwrap();
     add_control(&mut e, extent(), pt(1.0, 1.0), None, ControlKind::Control).unwrap();
     change_code(&mut e, &code("31"), &code("41"), false).unwrap();
 }
@@ -4036,4 +4068,297 @@ fn a_part_on_the_second_visit_stays_with_that_visit_when_reordered() {
     let edit = set_course_controls(&mut e, "A", &codes).unwrap();
     assert!(edit.cleared.contains(&leg("A", 4)), "{:?}", edit.cleared);
     assert_eq!(parts_of(&e).iter().flatten().count(), 0);
+}
+
+fn only_in(name: &str, new_code: Option<&str>) -> MoveScope {
+    MoveScope::Course {
+        name: name.to_owned(),
+        new_code: new_code.map(code),
+    }
+}
+
+#[test]
+fn moving_a_shared_control_everywhere_keeps_one_control() {
+    let mut e = event();
+    let moved = move_control(
+        &mut e,
+        extent(),
+        &code("32"),
+        pt(7.0, 7.0),
+        MoveScope::Everywhere,
+    )
+    .unwrap();
+    assert_eq!(moved.code, code("32"));
+    assert!(!moved.split && moved.cleared.is_empty() && moved.dropped.is_empty());
+    assert_eq!(e.controls.len(), 3);
+    assert_eq!(e.controls[1].map_mm, pt(7.0, 7.0));
+}
+
+#[test]
+fn moving_a_shared_control_in_one_course_splits_it() {
+    let mut e = event();
+    e.controls[1].description.f_text = Some("pit".to_owned());
+    e.controls[1].number = Some(NumberPlacement {
+        direction: 45.0,
+        gap_mm: 1.5,
+    });
+    let moved = move_control(
+        &mut e,
+        extent(),
+        &code("32"),
+        pt(50.0, 5.0),
+        only_in("A", None),
+    )
+    .unwrap();
+    assert_eq!(moved.code, code("34"));
+    assert!(moved.split);
+    assert_eq!(codes_of(&e, "A"), ["31", "34"]);
+    assert_eq!(
+        codes_of(&e, "B"),
+        ["33", "32"],
+        "the other course keeps the original"
+    );
+    let original = e.controls.iter().find(|c| c.code == code("32")).unwrap();
+    assert_eq!(original.map_mm, pt(10.0, 10.0));
+    let fresh = e.controls.iter().find(|c| c.code == code("34")).unwrap();
+    assert_eq!(fresh.map_mm, pt(50.0, 5.0));
+    assert_eq!(fresh.kind, original.kind);
+    assert_eq!(fresh.description, original.description);
+    assert_eq!(fresh.number, original.number);
+}
+
+#[test]
+fn a_split_takes_a_given_code_and_refuses_a_taken_one() {
+    let mut e = event();
+    let before = e.clone();
+    assert_eq!(
+        move_control(
+            &mut e,
+            extent(),
+            &code("32"),
+            pt(1.0, 1.0),
+            only_in("A", Some("33"))
+        ),
+        Err(EditError::CodeTaken(code("33")))
+    );
+    assert_eq!(
+        move_control(
+            &mut e,
+            extent(),
+            &code("32"),
+            pt(1.0, 1.0),
+            only_in("A", Some("1 2"))
+        ),
+        Err(EditError::BadCode(code("1 2")))
+    );
+    assert_eq!(e, before);
+    let moved = move_control(
+        &mut e,
+        extent(),
+        &code("32"),
+        pt(1.0, 1.0),
+        only_in("A", Some("77")),
+    )
+    .unwrap();
+    assert_eq!(moved.code, code("77"));
+    assert_eq!(codes_of(&e, "A"), ["31", "77"]);
+}
+
+#[test]
+fn a_control_only_that_course_visits_is_moved_plainly() {
+    let mut e = event();
+    let moved = move_control(
+        &mut e,
+        extent(),
+        &code("31"),
+        pt(3.0, 3.0),
+        only_in("A", None),
+    )
+    .unwrap();
+    assert_eq!(moved.code, code("31"));
+    assert!(!moved.split);
+    assert_eq!(e.controls.len(), 3);
+    assert_eq!(e.controls[0].map_mm, pt(3.0, 3.0));
+}
+
+#[test]
+fn a_butterfly_course_replaces_all_its_visits() {
+    let mut e = event();
+    raw_codes(&mut e, "A", &["32", "31", "32"]);
+    let moved = move_control(
+        &mut e,
+        extent(),
+        &code("32"),
+        pt(9.0, 9.0),
+        only_in("A", None),
+    )
+    .unwrap();
+    assert!(moved.split);
+    assert_eq!(codes_of(&e, "A"), ["34", "31", "34"]);
+    assert_eq!(codes_of(&e, "B"), ["33", "32"]);
+}
+
+#[test]
+fn a_split_clears_the_legs_to_and_from_the_replaced_visit() {
+    let mut e = bent_course();
+    e.courses.push(course("B", individual(&["32"])));
+    let moved = move_control(
+        &mut e,
+        extent(),
+        &code("32"),
+        pt(20.0, 20.0),
+        only_in("A", None),
+    )
+    .unwrap();
+    assert_eq!(moved.code, code("35"));
+    assert_eq!(moved.cleared, [leg("A", 1), leg("A", 2)]);
+    assert_eq!(
+        legs_of(&e),
+        [
+            ("31".to_owned(), 0, false),
+            ("35".to_owned(), 0, false),
+            ("33".to_owned(), 1, false)
+        ]
+    );
+    let CourseKind::Individual { controls } = &e.courses[0].kind else {
+        unreachable!()
+    };
+    assert_eq!(
+        controls[1].number.as_ref().map(|n| n.direction),
+        Some(90.0),
+        "the visit keeps its own number placement"
+    );
+}
+
+#[test]
+fn a_split_of_the_last_stop_clears_the_leg_to_the_finish() {
+    let mut e = bent_course();
+    e.courses.push(course("B", individual(&["33"])));
+    let moved = move_control(
+        &mut e,
+        extent(),
+        &code("33"),
+        pt(30.0, 20.0),
+        only_in("A", None),
+    )
+    .unwrap();
+    assert_eq!(moved.cleared, [leg("A", 2), leg("A", 3)]);
+}
+
+#[test]
+fn a_split_moves_accepted_findings_of_the_course_along() {
+    let mut e = bent_course();
+    e.courses.push(course("B", individual(&["32"])));
+    let on_leg = |after: u32, from: &str, to: &str| LegRef {
+        course: "A".to_owned(),
+        after,
+        from: from.to_owned(),
+        to: to.to_owned(),
+    };
+    e.accepted_findings = vec![
+        AcceptedFinding {
+            course: Some("A".to_owned()),
+            ..acceptance("wkb2026.control.x", &["32"], "on the control")
+        },
+        AcceptedFinding {
+            legs: vec![on_leg(1, "31", "32")],
+            ..acceptance("wkb2026.leg.x", &[], "to the replaced stop")
+        },
+        AcceptedFinding {
+            legs: vec![on_leg(3, "33", "F1")],
+            ..acceptance("wkb2026.leg.y", &[], "elsewhere")
+        },
+        AcceptedFinding {
+            course: Some("B".to_owned()),
+            ..acceptance("wkb2026.control.x", &["32"], "other course")
+        },
+    ];
+    let moved = move_control(
+        &mut e,
+        extent(),
+        &code("32"),
+        pt(20.0, 20.0),
+        only_in("A", None),
+    )
+    .unwrap();
+    assert_eq!(moved.dropped, [on_leg(1, "31", "32")]);
+    assert_eq!(e.accepted_findings.len(), 3);
+    assert_eq!(e.accepted_findings[0].controls, [code("35")]);
+    assert_eq!(e.accepted_findings[1].legs, [on_leg(3, "33", "F1")]);
+    assert_eq!(e.accepted_findings[2].controls, [code("32")]);
+}
+
+#[test]
+fn a_split_is_refused_for_other_course_kinds_and_for_a_course_without_a_visit() {
+    let mut e = event();
+    e.courses.push(course(
+        "S",
+        CourseKind::Score {
+            time_limit_min: 60,
+            penalty_per_min: None,
+            controls: vec![ScoreControl {
+                code: code("32"),
+                value: 10,
+            }],
+            links: vec![],
+        },
+    ));
+    let before = e.clone();
+    assert_eq!(
+        move_control(
+            &mut e,
+            extent(),
+            &code("32"),
+            pt(1.0, 1.0),
+            only_in("A", None)
+        ),
+        Err(EditError::NotSupported {
+            course: "S".to_owned()
+        })
+    );
+    assert_eq!(
+        move_control(
+            &mut e,
+            extent(),
+            &code("32"),
+            pt(1.0, 1.0),
+            only_in("S", None)
+        ),
+        Err(EditError::ScoreCourse {
+            course: "S".to_owned()
+        })
+    );
+    assert_eq!(
+        move_control(
+            &mut e,
+            extent(),
+            &code("31"),
+            pt(1.0, 1.0),
+            only_in("B", None)
+        ),
+        Err(EditError::NotVisited {
+            course: "B".to_owned(),
+            code: code("31")
+        })
+    );
+    assert!(matches!(
+        move_control(
+            &mut e,
+            extent(),
+            &code("32"),
+            pt(1.0, 1.0),
+            only_in("Z", None)
+        ),
+        Err(EditError::NotFound { what: "course", .. })
+    ));
+    assert_eq!(e, before);
+    // Everywhere still works with a score course around.
+    move_control(
+        &mut e,
+        extent(),
+        &code("32"),
+        pt(1.0, 1.0),
+        MoveScope::Everywhere,
+    )
+    .unwrap();
 }

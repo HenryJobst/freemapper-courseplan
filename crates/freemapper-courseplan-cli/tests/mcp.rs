@@ -906,6 +906,28 @@ fn names_and_lists_are_trimmed_and_codes_may_be_integers() {
     );
     let removed = session.ok("remove_control", json!({ "project": project, "code": 32 }));
     assert_eq!(removed["left_courses"], json!(["A"]), "{removed}");
+    let plain = session.ok(
+        "move_control",
+        json!({ "project": project, "code": 31, "at": p(0.5, 0.5), "course": "A" }),
+    );
+    assert_eq!(plain["code"], "31", "{plain}");
+    assert_eq!(plain["split"], false, "{plain}");
+    assert_eq!(plain["cleared_legs"], json!([]), "{plain}");
+    session.ok(
+        "add_course",
+        json!({ "project": project, "name": "B", "start": "S", "finish": "F", "controls": [31] }),
+    );
+    let split = session.ok(
+        "move_control",
+        json!({ "project": project, "code": 31, "at": p(0.45, 0.5), "course": "B", "new_code": "K5" }),
+    );
+    assert_eq!(split["code"], "K5", "{split}");
+    assert_eq!(split["split"], true, "{split}");
+    let (error, text) = session.call(
+        "move_control",
+        json!({ "project": project, "code": 31, "at": p(0.5, 0.5), "course": "Z" }),
+    );
+    assert!(error, "{text}");
     let (error, text) = session.call("remove_control", json!({ "project": project, "code": 3.5 }));
     assert!(error, "{text}");
 }

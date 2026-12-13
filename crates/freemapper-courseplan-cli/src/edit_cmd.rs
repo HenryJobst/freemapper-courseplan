@@ -52,6 +52,12 @@ pub enum ControlCmd {
         code: String,
         #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
         at: String,
+        #[arg(long, value_name = "NAME")]
+        course: Option<String>,
+        #[arg(long, value_name = "CODE", requires = "course")]
+        new_code: Option<String>,
+        #[arg(long)]
+        json: bool,
     },
     /// Change the code of a control
     Code {
@@ -805,19 +811,53 @@ pub fn control(lang: &Lang, cmd: ControlCmd) -> Outcome {
                 }),
             );
         }
-        ControlCmd::Move { project, code, at } => {
-            let at = parse_point(lang, &at)?;
-            let mut file = load(lang, &project)?;
-            let extent = map_extent(lang, &file)?;
-            let (x, y) = (fmt(at.x), fmt(at.y));
-            edit::move_control(&mut file.event, extent, &ControlCode(code.clone()), at)
-                .map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
-            say(
-                lang,
-                "cli-edit-control-moved",
-                &[("code", v(code)), ("x", v(x)), ("y", v(y))],
-            );
+        ControlCmd::Move {
+            project,
+            code,
+            at,
+            course,
+            new_code,
+            json,
+        } => {
+            let point = parse_point(lang, &at)?;
+            let (x, y) = (fmt(point.x), fmt(point.y));
+            let mut args = serde_json::json!({
+                "code": code,
+                "at": { "x": point.x, "y": point.y },
+            });
+            if let Some(name) = &course {
+                args["course"] = serde_json::json!(name);
+            }
+            if let Some(new_code) = &new_code {
+                args["new_code"] = serde_json::json!(new_code);
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "move_control", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            if value["split"].as_bool() == Some(true) {
+                say(
+                    lang,
+                    "cli-edit-control-moved-split",
+                    &[
+                        ("name", v(course.unwrap_or_default())),
+                        ("from", v(code)),
+                        (
+                            "code",
+                            v(value["code"].as_str().unwrap_or_default().to_owned()),
+                        ),
+                        ("x", v(x)),
+                        ("y", v(y)),
+                    ],
+                );
+            } else {
+                say(
+                    lang,
+                    "cli-edit-control-moved",
+                    &[("code", v(code)), ("x", v(x)), ("y", v(y))],
+                );
+            }
+            say_cleared_json(lang, &value);
         }
         ControlCmd::Code {
             project,
@@ -2022,6 +2062,34 @@ fn say_cleared(lang: &Lang, cleared: &[edit::ClearedLeg]) {
                 &[name, ("index", v(after.to_string()))],
             ),
         }
+    }
+}
+
+/// The lines for `cleared_legs` and `dropped_acceptances` of a tool answer.
+fn say_cleared_json(lang: &Lang, value: &serde_json::Value) {
+    let text_of =
+        |item: &serde_json::Value, key: &str| item[key].as_str().unwrap_or_default().to_owned();
+    for leg in value["cleared_legs"].as_array().into_iter().flatten() {
+        let cleared = edit::ClearedLeg {
+            course: text_of(leg, "course"),
+            after: leg["after"].as_u64().unwrap_or_default() as usize,
+        };
+        say_cleared(lang, &[cleared]);
+    }
+    for leg in value["dropped_acceptances"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        say(
+            lang,
+            "cli-edit-acceptance-dropped",
+            &[
+                ("name", v(text_of(leg, "course"))),
+                ("from", v(text_of(leg, "from"))),
+                ("to", v(text_of(leg, "to"))),
+            ],
+        );
     }
 }
 

@@ -1662,14 +1662,27 @@ impl CoursePlanServer {
     fn move_control_op(&self, req: MoveControl) -> Answer {
         self.edit(&req.project, |file| {
             let extent = self.extent(file)?;
-            edit::move_control(
+            let scope = match req.course {
+                Some(name) => edit::MoveScope::Course {
+                    name,
+                    new_code: req.new_code.map(|c| ControlCode(c.0)),
+                },
+                None => edit::MoveScope::Everywhere,
+            };
+            let moved = edit::move_control(
                 &mut file.event,
                 extent,
                 &ControlCode(req.code.0.clone()),
                 req.at.map_point(),
+                scope,
             )
             .map_err(|e| self.refused(e))?;
-            Ok(json!({ "code": req.code.0 }))
+            Ok(json!({
+                "code": moved.code.0,
+                "split": moved.split,
+                "cleared_legs": cleared_json(&moved.cleared),
+                "dropped_acceptances": dropped_json(&moved.dropped),
+            }))
         })
     }
 

@@ -45,6 +45,9 @@ pub enum EditError {
     /// The code has white space or a control character inside (code rules, ADR 0114).
     #[error("the control code \"{}\" must not contain white space or control characters", .0.0)]
     BadCode(ControlCode),
+    /// The course has no visit of the control, so a move limited to it has nothing to change.
+    #[error("course {course} does not visit control {}", .code.0)]
+    NotVisited { course: String, code: ControlCode },
     /// Another special object already has this id.
     #[error("special object {0} already exists")]
     IdTaken(String),
@@ -548,19 +551,168 @@ pub fn add_control(
     })
 }
 
-/// Moves a control to `at`.
+/// Where a move of a control takes effect.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MoveScope {
+    /// The control moves for every course that visits it.
+    Everywhere,
+    /// Only the named individual course visits the control at the new place. When other courses
+    /// visit it too, a new control is made for the visits of that course: it has `new_code` or the
+    /// next free code, and copies kind, description and number placement of the original.
+    Course {
+        name: String,
+        new_code: Option<ControlCode>,
+    },
+}
+
+/// What [`move_control`] did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MovedControl {
+    /// The control now at the new position: the same code, or the code of the new control.
+    pub code: ControlCode,
+    /// A new control was made because other courses visit the original.
+    pub split: bool,
+    /// The legs that lost their bends, flagging and gaps because they now run to or from another
+    /// stop.
+    pub cleared: Vec<ClearedLeg>,
+    /// Accepted findings dropped because the leg they sit on no longer exists.
+    pub dropped: Vec<LegRef>,
+}
+
+/// Moves a control to `at`, for every course or, with [`MoveScope::Course`], for one individual
+/// course only (ADR 0114). A control that other courses visit is split then: the course gets a new
+/// control at `at` in place of every visit of the original (a butterfly course replaces all of
+/// them), and the other courses keep the original. A control that only the named course visits is
+/// moved as it is. Legs to or from a replaced visit lose their bends, flagging and gaps
+/// (ruling R12), accepted findings of the course follow the new code, and those on a leg that no
+/// longer exists are dropped. A score, team or relay course that visits the control refuses the
+/// course scope.
 pub fn move_control(
     event: &mut Event,
     extent: Option<(MapPoint, MapPoint)>,
     code: &ControlCode,
     at: MapPoint,
-) -> Result<(), EditError> {
+    scope: MoveScope,
+) -> Result<MovedControl, EditError> {
     apply(event, |e| {
         let control = control_mut(e, code)?;
         check_inside(&extent, &at)?;
-        control.map_mm = at;
-        Ok(())
+        let MoveScope::Course { name, new_code } = scope else {
+            control.map_mm = at;
+            return Ok(MovedControl {
+                code: code.clone(),
+                split: false,
+                cleared: Vec::new(),
+                dropped: Vec::new(),
+            });
+        };
+        let original = control.clone();
+        if !individual_mut(course_mut(e, &name)?)?
+            .iter()
+            .any(|c| &c.code == code)
+        {
+            return Err(EditError::NotVisited {
+                course: name,
+                code: code.clone(),
+            });
+        }
+        let other_users: Vec<(String, bool)> = e
+            .courses
+            .iter()
+            .filter(|c| c.name != name)
+            .filter_map(|c| match &c.kind {
+                CourseKind::Individual { controls } => controls
+                    .iter()
+                    .any(|x| &x.code == code)
+                    .then(|| (c.name.clone(), true)),
+                other => course_kind_uses(other, code).then(|| (c.name.clone(), false)),
+            })
+            .collect();
+        if let Some((course, _)) = other_users.iter().find(|(_, individual)| !individual) {
+            return Err(EditError::NotSupported {
+                course: course.clone(),
+            });
+        }
+        if other_users.is_empty() {
+            control_mut(e, code)?.map_mm = at;
+            return Ok(MovedControl {
+                code: code.clone(),
+                split: false,
+                cleared: Vec::new(),
+                dropped: Vec::new(),
+            });
+        }
+        let fresh = new_code.unwrap_or_else(|| next_free_code(e));
+        check_code(&fresh)?;
+        if e.controls.iter().any(|c| c.code == fresh) {
+            return Err(EditError::CodeTaken(fresh));
+        }
+        e.controls.push(Control {
+            ppen_id: None,
+            code: fresh.clone(),
+            kind: original.kind,
+            map_mm: at,
+            description: original.description,
+            number: original.number,
+        });
+        let course = course_mut(e, &name)?;
+        let old_ids = stop_ids(course);
+        let CourseKind::Individual { controls } = &mut course.kind else {
+            unreachable!("checked above");
+        };
+        let old_first = controls.first().map(|c| c.code.clone());
+        // A replaced visit gets a sentinel as its old next stop, so the leg that leaves it clears
+        // even when its next stop stays the same; the leg that arrives clears on its own.
+        let sentinel = Some(ControlCode(String::new()));
+        let old_next: Vec<Option<ControlCode>> = (0..controls.len())
+            .map(|k| {
+                if &controls[k].code == code {
+                    sentinel.clone()
+                } else {
+                    controls.get(k + 1).map(|c| c.code.clone())
+                }
+            })
+            .collect();
+        for visit in controls.iter_mut().filter(|c| &c.code == code) {
+            visit.code = fresh.clone();
+        }
+        let cleared = clear_changed_legs(course, old_first, &old_next);
+        let new_ids = stop_ids(course);
+        let dropped = remap_accepted_legs(e, &name, &old_ids, &new_ids);
+        for finding in e
+            .accepted_findings
+            .iter_mut()
+            .filter(|f| f.course.as_deref() == Some(name.as_str()))
+        {
+            for c in finding.controls.iter_mut().filter(|c| *c == code) {
+                *c = fresh.clone();
+            }
+        }
+        Ok(MovedControl {
+            code: fresh,
+            split: true,
+            cleared,
+            dropped,
+        })
     })
+}
+
+/// Whether a course of any kind names the control.
+fn course_kind_uses(kind: &CourseKind, code: &ControlCode) -> bool {
+    let uses = |controls: &[CourseControl]| controls.iter().any(|c| &c.code == code);
+    match kind {
+        CourseKind::Individual { controls } => uses(controls),
+        CourseKind::Team {
+            mandatory, free, ..
+        } => uses(mandatory) || free.contains(code),
+        CourseKind::Relay { parts, .. } => parts.iter().any(|p| match p {
+            freemapper_courseplan_model::RelayPart::Common { controls } => uses(controls),
+            freemapper_courseplan_model::RelayPart::Fork { variants } => {
+                variants.iter().any(|v| uses(v))
+            }
+        }),
+        CourseKind::Score { controls, .. } => controls.iter().any(|c| &c.code == code),
+    }
 }
 
 /// Removes a control and every visit of it in individual courses. A leg that ran to a removed

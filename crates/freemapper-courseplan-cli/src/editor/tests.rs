@@ -3608,6 +3608,38 @@ mod ops {
     }
 
     #[tokio::test]
+    async fn moving_a_shared_control_in_one_course_is_one_undo_step() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = crowded_project(dir.path());
+        let server = crate::mcp::CoursePlanServer::new(Lang::english());
+        server
+            .call_json(
+                &path,
+                "add_course",
+                json!({"name": "B", "start": "S1", "finish": "F1", "controls": [32]}),
+            )
+            .unwrap();
+        let app = router_for(&path);
+        let first = state(&app).await;
+        let before = std::fs::read(&path).unwrap();
+        let (status, moved) = op(
+            &app,
+            "move_control",
+            first["revision"].as_str().unwrap(),
+            json!({"code": "32", "at": {"x": 100.0, "y": 60.0}, "course": "A"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{moved}");
+        assert_eq!(moved["result"]["split"], true, "{moved}");
+        let fresh = moved["result"]["code"].as_str().unwrap().to_owned();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains(&format!("code = {fresh}")), "{text}");
+        let (status, _) = history(&app, "undo", moved["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    #[tokio::test]
     async fn check_route_equals_mcp_check() {
         let dir = tempfile::tempdir().unwrap();
         let path = crowded_project(dir.path());

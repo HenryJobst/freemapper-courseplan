@@ -1436,6 +1436,102 @@ fn control_code_cli() {
 }
 
 #[test]
+fn control_move_in_one_course_cli() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    course_setup(d, p);
+    for name in ["A", "B"] {
+        ok(
+            d,
+            &["course", "add", p, name, "--start", "S1", "--finish", "F1"],
+        );
+    }
+    ok(d, &["course", "controls", p, "A", "31,32,33"]);
+    ok(d, &["course", "controls", p, "B", "32"]);
+    ok(
+        d,
+        &["course", "leg", p, "A", "--after", "2", "--bend", "40,40"],
+    );
+
+    // Only in A: the shared control 32 splits into a new control, and the legs to and from it lose their bends.
+    let split = ok(
+        d,
+        &["control", "move", p, "32", "--at", "50,30", "--course", "A"],
+    );
+    assert_eq!(
+        split,
+        "course A: control 32 stays where it was for the other courses; this course now visits the new control 34 at 50,30\ncourse A: cleared the bends, flagging and gaps of the leg after position 2, which now runs to another stop"
+    );
+    let file = freemapper_courseplan_model::ProjectFile::load(&project).unwrap();
+    let codes = |name: &str| match &file
+        .event
+        .courses
+        .iter()
+        .find(|c| c.name == name)
+        .unwrap()
+        .kind
+    {
+        freemapper_courseplan_model::CourseKind::Individual { controls } => controls
+            .iter()
+            .map(|c| c.code.0.clone())
+            .collect::<Vec<_>>(),
+        _ => unreachable!(),
+    };
+    assert_eq!(codes("A"), ["31", "34", "33"]);
+    assert_eq!(codes("B"), ["32"]);
+
+    // --new-code and --json; the control is shared again after the split, so another split follows.
+    ok(d, &["course", "controls", p, "B", "34,32"]);
+    let json = ok(
+        d,
+        &[
+            "control",
+            "move",
+            p,
+            "34",
+            "--at",
+            "20,20",
+            "--course",
+            "B",
+            "--new-code",
+            "K1",
+            "--json",
+        ],
+    );
+    let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(value["code"], "K1", "{json}");
+    assert_eq!(value["split"], true, "{json}");
+
+    // Refusals leave the file alone.
+    let before = std::fs::read(&project).unwrap();
+    let none = run(
+        d,
+        &["control", "move", p, "31", "--at", "1,1", "--course", "B"],
+    );
+    assert_eq!(none.status.code(), Some(1));
+    assert_eq!(
+        stderr(&none).trim_end(),
+        "error: course B does not visit control 31"
+    );
+    let alone = run(
+        d,
+        &["control", "move", p, "31", "--at", "1,1", "--new-code", "9"],
+    );
+    assert_eq!(alone.status.code(), Some(2), "--new-code needs --course");
+    assert_eq!(std::fs::read(&project).unwrap(), before);
+
+    // Plain move of a control only that course visits.
+    assert_eq!(
+        ok(
+            d,
+            &["control", "move", p, "31", "--at", "2,3", "--course", "A"]
+        ),
+        "moved control 31 to 2,3"
+    );
+}
+
+#[test]
 fn course_rename_cli() {
     let (dir, project) = project();
     let p = project.to_str().unwrap();
