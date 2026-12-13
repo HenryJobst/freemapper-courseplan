@@ -130,6 +130,16 @@ fn placement(number: &Option<NumberPlacement>) -> Value {
     }
 }
 
+/// The code warnings as `[{code, rule}]`; the rules are `too_long`, `leading_zero` and `invertible`.
+pub(crate) fn warnings_json(warnings: &[edit::CodeWarning]) -> Value {
+    Value::Array(
+        warnings
+            .iter()
+            .map(|w| json!({ "code": w.code.0, "rule": w.rule.as_str() }))
+            .collect(),
+    )
+}
+
 /// The legs that lost bends, flagging or gaps, as `[{course, after}]`; `after` counts from 1, and 0
 /// is the leg from the start.
 fn cleared_json(cleared: &[edit::ClearedLeg]) -> Value {
@@ -1644,7 +1654,8 @@ impl CoursePlanServer {
                 kind,
             )
             .map_err(|e| self.refused(e))?;
-            Ok(json!({ "code": code.0 }))
+            let warnings = edit::code_warnings(&code);
+            Ok(json!({ "code": code.0, "warnings": warnings_json(&warnings) }))
         })
     }
 
@@ -1664,13 +1675,22 @@ impl CoursePlanServer {
 
     fn set_control_code_op(&self, req: SetControlCode) -> Answer {
         self.edit(&req.project, |file| {
-            edit::change_code(
+            let change = edit::change_code(
                 &mut file.event,
                 &ControlCode(req.from.0.clone()),
                 &ControlCode(req.to.0.clone()),
+                flag(req.swap),
             )
             .map_err(|e| self.refused(e))?;
-            Ok(json!({ "from": req.from.0, "code": req.to.0 }))
+            let mut answer = json!({
+                "from": req.from.0,
+                "code": req.to.0,
+                "warnings": warnings_json(&change.warnings),
+            });
+            if let Some(other) = change.swapped_with {
+                answer["swapped_with"] = json!(other.0);
+            }
+            Ok(answer)
         })
     }
 

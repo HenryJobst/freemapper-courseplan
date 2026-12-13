@@ -1334,7 +1334,7 @@ fn change_code_follows_into_courses_and_accepted_findings() {
         }],
         note: "n".to_owned(),
     });
-    change_code(&mut e, &code("32"), &code("77")).unwrap();
+    change_code(&mut e, &code("32"), &code("77"), false).unwrap();
     assert_eq!(codes_of(&e, "A"), ["31", "77"]);
     assert_eq!(codes_of(&e, "B"), ["33", "77"]);
     assert!(e.controls.iter().any(|c| c.code == code("77")));
@@ -1349,12 +1349,12 @@ fn change_code_to_a_taken_code_is_refused_and_leaves_the_event_equal() {
     let mut e = event();
     let before = e.clone();
     assert_eq!(
-        change_code(&mut e, &code("31"), &code("32")),
-        Err(EditError::CodeTaken(code("32")))
+        change_code(&mut e, &code("31"), &code("32"), false),
+        Err(EditError::CodeTakenSwap(code("32")))
     );
     assert_eq!(e, before);
     assert!(matches!(
-        change_code(&mut e, &code("99"), &code("98")),
+        change_code(&mut e, &code("99"), &code("98"), false),
         Err(EditError::NotFound {
             what: "control",
             ..
@@ -1363,7 +1363,7 @@ fn change_code_to_a_taken_code_is_refused_and_leaves_the_event_equal() {
     for bad in ["", " 40", "40 ", &"x".repeat(65)] {
         assert!(
             matches!(
-                change_code(&mut e, &code("31"), &code(bad)),
+                change_code(&mut e, &code("31"), &code(bad), false),
                 Err(EditError::Invalid(_))
             ),
             "{bad:?}"
@@ -1371,8 +1371,205 @@ fn change_code_to_a_taken_code_is_refused_and_leaves_the_event_equal() {
     }
     assert_eq!(e, before);
     // The same code is no change.
-    change_code(&mut e, &code("31"), &code("31")).unwrap();
+    change_code(&mut e, &code("31"), &code("31"), false).unwrap();
     assert_eq!(e, before);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Code rules and swap on conflict
+
+fn warned(c: &str) -> Vec<&'static str> {
+    code_warnings(&code(c))
+        .iter()
+        .map(|w| w.rule.as_str())
+        .collect()
+}
+
+#[test]
+fn code_warnings_name_the_rule_but_refuse_nothing() {
+    assert_eq!(warned("6"), ["invertible"]);
+    assert_eq!(warned("68"), ["invertible"]);
+    assert_eq!(warned("106"), ["invertible"]);
+    assert_eq!(warned("007"), ["leading_zero"]);
+    assert_eq!(warned("1234"), ["too_long"]);
+    assert_eq!(warned("0060"), ["too_long", "leading_zero", "invertible"]);
+    for plain in ["31", "0", "8", "11", "88", "69", "K7", "123"] {
+        assert!(warned(plain).is_empty(), "{plain}");
+    }
+    assert_eq!(code_warnings(&code("6"))[0].code, code("6"));
+}
+
+#[test]
+fn white_space_inside_a_code_is_refused_for_add_and_change() {
+    let mut e = event();
+    let before = e.clone();
+    for bad in ["1 2", "a\tb", "x\u{a0}y", "a\u{7}b", "a\nb"] {
+        assert!(
+            matches!(
+                add_control(
+                    &mut e,
+                    extent(),
+                    pt(1.0, 1.0),
+                    Some(code(bad)),
+                    ControlKind::Control
+                ),
+                Err(EditError::BadCode(_))
+            ),
+            "{bad:?}"
+        );
+        assert!(
+            matches!(
+                change_code(&mut e, &code("31"), &code(bad), false),
+                Err(EditError::BadCode(_))
+            ),
+            "{bad:?}"
+        );
+    }
+    assert_eq!(e, before);
+    assert!(matches!(
+        add_control(
+            &mut e,
+            extent(),
+            pt(1.0, 1.0),
+            Some(code("")),
+            ControlKind::Control
+        ),
+        Err(EditError::Invalid(_))
+    ));
+}
+
+#[test]
+fn odd_codes_are_accepted_with_warnings() {
+    let mut e = event();
+    for odd in ["007", "6", "1234"] {
+        let added = add_control(
+            &mut e,
+            extent(),
+            pt(1.0, 1.0),
+            Some(code(odd)),
+            ControlKind::Control,
+        )
+        .unwrap();
+        assert_eq!(added, code(odd));
+        assert!(!check_code(&added).unwrap().is_empty(), "{odd}");
+    }
+    let change = change_code(&mut e, &code("31"), &code("981"), false).unwrap();
+    assert_eq!(change.swapped_with, None);
+    assert_eq!(change.warnings.len(), 1);
+    assert_eq!(change.warnings[0].rule.as_str(), "invertible");
+    let plain = change_code(&mut e, &code("32"), &code("40"), false).unwrap();
+    assert!(plain.warnings.is_empty());
+}
+
+#[test]
+fn a_project_with_an_odd_code_still_loads_and_edits() {
+    let mut e = event();
+    e.controls.push(control("12 3"));
+    assert!(freemapper_courseplan_model::validate(&e).is_empty());
+    move_control(&mut e, extent(), &code("12 3"), pt(2.0, 2.0)).unwrap();
+    add_control(&mut e, extent(), pt(1.0, 1.0), None, ControlKind::Control).unwrap();
+    change_code(&mut e, &code("31"), &code("41"), false).unwrap();
+}
+
+#[test]
+fn swap_exchanges_two_codes_everywhere() {
+    let mut e = event();
+    e.controls[0].map_mm = pt(5.0, 5.0);
+    e.accepted_findings.push(acceptance(
+        "wkb2026.distance.min",
+        &["31", "32"],
+        "on purpose",
+    ));
+    e.accepted_findings.push(AcceptedFinding {
+        rule: "wkb2026.leg.opposing".to_owned(),
+        controls: vec![],
+        course: None,
+        legs: vec![LegRef {
+            course: "A".to_owned(),
+            after: 1,
+            from: "31".to_owned(),
+            to: "32".to_owned(),
+        }],
+        note: "n".to_owned(),
+    });
+    let change = change_code(&mut e, &code("31"), &code("32"), true).unwrap();
+    assert_eq!(change.swapped_with, Some(code("32")));
+    assert_eq!(codes_of(&e, "A"), ["32", "31"]);
+    assert_eq!(codes_of(&e, "B"), ["33", "31"]);
+    let at = |c: &str| {
+        e.controls
+            .iter()
+            .find(|x| x.code == code(c))
+            .unwrap()
+            .map_mm
+            .clone()
+    };
+    assert_eq!(at("32"), pt(5.0, 5.0));
+    assert_eq!(e.controls.len(), 3);
+    assert_eq!(e.accepted_findings[0].controls, [code("32"), code("31")]);
+    assert_eq!(e.accepted_findings[1].legs[0].from, "32");
+    assert_eq!(e.accepted_findings[1].legs[0].to, "31");
+}
+
+#[test]
+fn swap_without_a_conflict_is_a_plain_change() {
+    let mut e = event();
+    let change = change_code(&mut e, &code("31"), &code("77"), true).unwrap();
+    assert_eq!(change.swapped_with, None);
+    assert!(e.controls.iter().any(|c| c.code == code("77")));
+    let before = e.clone();
+    change_code(&mut e, &code("77"), &code("77"), true).unwrap();
+    assert!(change_code(&mut e, &code("99"), &code("32"), true).is_err());
+    assert_eq!(e, before);
+}
+
+#[test]
+fn swap_in_a_score_course_makes_values_follow_the_codes() {
+    let mut e = score_event();
+    change_code(&mut e, &code("31"), &code("32"), true).unwrap();
+    let (_, _, controls, _) = score_of(&e, "Sc");
+    assert_eq!(
+        controls,
+        [
+            ("32".to_owned(), 2),
+            ("31".to_owned(), 1),
+            ("33".to_owned(), 3)
+        ]
+    );
+}
+
+#[test]
+fn swap_picks_a_temporary_code_nobody_uses() {
+    let mut e = event();
+    e.controls.push(control("~swap"));
+    change_code(&mut e, &code("31"), &code("32"), true).unwrap();
+    assert_eq!(codes_of(&e, "A"), ["32", "31"]);
+    assert!(e.controls.iter().any(|c| c.code == code("~swap")));
+}
+
+#[test]
+fn swap_rewrites_sync_decisions_of_both_controls() {
+    use freemapper_courseplan_model::{Side, SyncDecision, SyncState};
+    let mut e = event();
+    let d = |key: &str| SyncDecision {
+        key: key.to_owned(),
+        take: Side::Ours,
+        fingerprint: "f".to_owned(),
+    };
+    e.sync = Some(SyncState {
+        decisions: vec![d("control/31/position"), d("control/32/position")],
+        ..Default::default()
+    });
+    change_code(&mut e, &code("31"), &code("32"), true).unwrap();
+    let keys: Vec<&str> = e
+        .sync
+        .as_ref()
+        .unwrap()
+        .decisions
+        .iter()
+        .map(|d| d.key.as_str())
+        .collect();
+    assert_eq!(keys, ["control/32/position", "control/31/position"]);
 }
 
 #[test]
@@ -1520,7 +1717,7 @@ fn renaming_a_control_or_course_rewrites_sync_decisions() {
         ],
         ..Default::default()
     });
-    change_code(&mut e, &code("31"), &code("41")).unwrap();
+    change_code(&mut e, &code("31"), &code("41"), false).unwrap();
     change_course_name(&mut e, "A", "Lang").unwrap();
     let keys: Vec<&str> = e
         .sync

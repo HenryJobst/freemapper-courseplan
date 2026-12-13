@@ -1823,6 +1823,68 @@ fn tool_list_has_sync_tools_in_both_languages() {
 }
 
 #[test]
+fn code_rules_and_swap_over_mcp() {
+    let (_dir, map, project) = workspace();
+    let mut session = Session::start();
+    session.ok("init_event", json!({ "map": map, "project": project }));
+    let extent = session.ok("map_extent", json!({ "project": project }))["extent"].clone();
+    let p = |fx, fy| point(&extent, fx, fy);
+    for (kind, id, fx) in [("start", "S1", 0.4), ("finish", "F1", 0.6)] {
+        session.ok(
+            "add_special",
+            json!({ "project": project, "kind": kind, "id": id, "at": p(fx, fx) }),
+        );
+    }
+    let added = session.ok(
+        "add_control",
+        json!({ "project": project, "at": p(0.45, 0.5), "code": "31" }),
+    );
+    assert_eq!(added["warnings"], json!([]), "{added}");
+    let added = session.ok(
+        "add_control",
+        json!({ "project": project, "at": p(0.55, 0.5), "code": 6 }),
+    );
+    assert_eq!(
+        added["warnings"],
+        json!([{ "code": "6", "rule": "invertible" }]),
+        "{added}"
+    );
+    let before = std::fs::read(&project).unwrap();
+    let (error, text) = session.call(
+        "add_control",
+        json!({ "project": project, "at": p(0.5, 0.5), "code": "1 2" }),
+    );
+    assert!(error, "{text}");
+    // A taken code names swap as the way out.
+    let (error, text) = session.call(
+        "set_control_code",
+        json!({ "project": project, "from": "31", "to": 6 }),
+    );
+    assert!(error && text.contains("swap"), "{text}");
+    assert_eq!(std::fs::read(&project).unwrap(), before);
+
+    let swapped = session.ok(
+        "set_control_code",
+        json!({ "project": project, "from": "31", "to": 6, "swap": true }),
+    );
+    assert_eq!(swapped["swapped_with"], "6", "{swapped}");
+    assert_eq!(swapped["code"], "6");
+    assert_eq!(
+        swapped["warnings"],
+        json!([{ "code": "6", "rule": "invertible" }])
+    );
+    let plain = session.ok(
+        "set_control_code",
+        json!({ "project": project, "from": "31", "to": "007" }),
+    );
+    assert!(plain.get("swapped_with").is_none(), "{plain}");
+    assert_eq!(
+        plain["warnings"],
+        json!([{ "code": "007", "rule": "leading_zero" }])
+    );
+}
+
+#[test]
 fn set_control_code_tool() {
     let (_dir, map, project) = workspace();
     let mut session = Session::start();

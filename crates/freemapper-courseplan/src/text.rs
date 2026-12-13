@@ -1075,6 +1075,10 @@ impl Localize for EditError {
                 &[("what", v(word(lang, "word-what", what))), ("id", v(id))],
             ),
             EditError::CodeTaken(code) => text(lang, "error-edit-code-taken", &[("code", v(code))]),
+            EditError::CodeTakenSwap(code) => {
+                text(lang, "error-edit-code-taken-swap", &[("code", v(code))])
+            }
+            EditError::BadCode(code) => text(lang, "error-edit-bad-code", &[("code", v(code))]),
             EditError::IdTaken(id) => text(lang, "error-edit-id-taken", &[("id", v(id))]),
             EditError::NameTaken(name) => text(lang, "error-edit-name-taken", &[("name", v(name))]),
             EditError::OutsideMap { at, min, max } => text(
@@ -2216,6 +2220,8 @@ mod tests {
         let mut edits = vec![
             EditError::Invalid(model_errors()),
             EditError::CodeTaken(code("31")),
+            EditError::CodeTakenSwap(code("31")),
+            EditError::BadCode(code("3 1")),
             EditError::IdTaken(s("w1")),
             EditError::NameTaken(s("A")),
             EditError::OutsideMap { at, min, max },

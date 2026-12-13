@@ -230,7 +230,8 @@ function controlRows(host, list, state, code, actions, overlay) {
     labelId: "editor-prop-code",
     value: String(control.code),
     limit: MAX_CODE_CHARS,
-    others: state.event.controls.map((c) => String(c.code)).filter((c) => c !== String(code)),
+    // A code that another control has is allowed: the editor asks whether the two controls swap their codes.
+    others: [],
     errorId: "editor-error-code",
     commit: (to) => actions.changeCode(String(control.code), to),
   });

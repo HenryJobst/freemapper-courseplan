@@ -1967,6 +1967,55 @@ mod ops {
     }
 
     #[tokio::test]
+    async fn code_rules_and_swap_go_through_the_op_endpoint_as_one_undo_step() {
+        let (_dir, path, app, first) = setup().await;
+        let at = centre(&first);
+        let mut revision = first["revision"].as_str().unwrap().to_owned();
+        for (code, dx) in [("31", 0.0), ("6", 2.0)] {
+            let to = json!({"x": at["x"].as_f64().unwrap() + dx, "y": at["y"]});
+            let (status, added) = op(
+                &app,
+                "add_control",
+                &revision,
+                json!({"at": to, "code": code}),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{added}");
+            revision = added["revision"].as_str().unwrap().to_owned();
+            let rules = if code == "6" {
+                json!([{"code": "6", "rule": "invertible"}])
+            } else {
+                json!([])
+            };
+            assert_eq!(added["result"]["warnings"], rules);
+        }
+        let before = std::fs::read(&path).unwrap();
+        let (status, taken) = op(
+            &app,
+            "set_control_code",
+            &revision,
+            json!({"from": "31", "to": "6"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{taken}");
+        assert!(taken["error"].as_str().unwrap().contains("swap"), "{taken}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        let (status, swapped) = op(
+            &app,
+            "set_control_code",
+            &revision,
+            json!({"from": "31", "to": "6", "swap": true}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{swapped}");
+        assert_eq!(swapped["result"]["swapped_with"], "6");
+        assert_ne!(std::fs::read(&path).unwrap(), before);
+        let (status, _) = history(&app, "undo", swapped["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    #[tokio::test]
     async fn stale_revision_is_refused_and_file_unchanged() {
         let (_dir, path, app, first) = setup().await;
         let at = centre(&first);

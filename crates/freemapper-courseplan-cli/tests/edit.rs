@@ -1394,7 +1394,7 @@ fn control_code_cli() {
     assert_eq!(taken.status.code(), Some(1));
     assert_eq!(
         stderr(&taken).trim_end(),
-        "error: control 32 already exists"
+        "error: control 32 already exists; pass swap to exchange the codes of the two controls"
     );
     let missing = run(d, &["control", "code", p, "99", "98"]);
     assert_eq!(missing.status.code(), Some(1));
@@ -1410,6 +1410,22 @@ fn control_code_cli() {
     assert_eq!(bad.status.code(), Some(1));
     assert!(stderr(&bad).contains("U+202E"), "{}", stderr(&bad));
     assert_eq!(std::fs::read(&project).unwrap(), before);
+
+    // --swap exchanges the codes; a code that breaks a rule of thumb is accepted with a warning.
+    assert_eq!(
+        ok(d, &["control", "code", p, "K7", "32", "--swap"]),
+        "swapped the codes of control K7 and control 32"
+    );
+    let json = ok(d, &["control", "code", p, "32", "007", "--json"]);
+    let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(value["warnings"][0]["rule"], "leading_zero", "{json}");
+    assert_eq!(
+        ok(d, &["control", "code", p, "007", "6"]),
+        "changed the code of control 007 to 6\nwarning: the code 6 reads as another number when the flag is turned upside down"
+    );
+    let spaced = run(d, &["control", "add", p, "--at", "3,3", "--code", "a b"]);
+    assert_eq!(spaced.status.code(), Some(1));
+    ok(d, &["control", "code", p, "6", "K9"]);
 
     let german = run_lang(d, "de", &["control", "code", p, "K7", "31"]);
     assert!(german.status.success(), "{}", stderr(&german));

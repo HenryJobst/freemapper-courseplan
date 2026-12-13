@@ -39,6 +39,12 @@ pub enum EditError {
     /// Another control already has this code.
     #[error("control {0} already exists")]
     CodeTaken(ControlCode),
+    /// Another control already has the new code; `swap` would exchange the two codes.
+    #[error("control {0} already exists; pass swap to exchange the codes of the two controls")]
+    CodeTakenSwap(ControlCode),
+    /// The code has white space or a control character inside (code rules, ADR 0114).
+    #[error("the control code \"{}\" must not contain white space or control characters", .0.0)]
+    BadCode(ControlCode),
     /// Another special object already has this id.
     #[error("special object {0} already exists")]
     IdTaken(String),
@@ -526,6 +532,7 @@ pub fn add_control(
     apply(event, |e| {
         check_inside(&extent, &at)?;
         let code = code.unwrap_or_else(|| next_free_code(e));
+        check_code(&code)?;
         if e.controls.iter().any(|c| c.code == code) {
             return Err(EditError::CodeTaken(code));
         }
@@ -1890,20 +1897,126 @@ pub fn set_rule_profile(
     Ok(set)
 }
 
+/// The code rule a warning names (ADR 0114).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CodeRule {
+    /// More than 3 characters.
+    TooLong,
+    /// A leading zero on a code other than "0".
+    LeadingZero,
+    /// The code reads as another number when the control flag is turned by 180 degrees.
+    Invertible,
+}
+
+impl CodeRule {
+    /// The rule's name in answers: `too_long`, `leading_zero`, `invertible`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CodeRule::TooLong => "too_long",
+            CodeRule::LeadingZero => "leading_zero",
+            CodeRule::Invertible => "invertible",
+        }
+    }
+}
+
+/// A code that is allowed but breaks a rule of thumb for control codes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeWarning {
+    pub code: ControlCode,
+    pub rule: CodeRule,
+}
+
+/// The warnings a code earns: too long, leading zero, invertible. Refuses nothing.
+pub fn code_warnings(code: &ControlCode) -> Vec<CodeWarning> {
+    let text = code.0.as_str();
+    let mut rules = Vec::new();
+    if text.chars().count() > 3 {
+        rules.push(CodeRule::TooLong);
+    }
+    if text.len() > 1 && text.starts_with('0') {
+        rules.push(CodeRule::LeadingZero);
+    }
+    if crate::check::codes::rotated(text).is_some_and(|r| r != text) {
+        rules.push(CodeRule::Invertible);
+    }
+    rules
+        .into_iter()
+        .map(|rule| CodeWarning {
+            code: code.clone(),
+            rule,
+        })
+        .collect()
+}
+
+/// The code rules for a code the user adds or changes: white space or a control character inside is
+/// refused; everything else is allowed and comes back as warnings. Empty codes and white space at
+/// the ends are left to the model's validation. Codes already in a file are never tested.
+pub fn check_code(code: &ControlCode) -> Result<Vec<CodeWarning>, EditError> {
+    if code
+        .0
+        .trim()
+        .chars()
+        .any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(EditError::BadCode(code.clone()));
+    }
+    Ok(code_warnings(code))
+}
+
+/// What [`change_code`] did besides the rename.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeChange {
+    /// The code `to` had a control, which now carries `from` (only with `swap`).
+    pub swapped_with: Option<ControlCode>,
+    /// The code rules the new code breaks.
+    pub warnings: Vec<CodeWarning>,
+}
+
 /// Changes the code of a control, and with it every place that names the control (see
-/// [`rename_control`]). The new code must be free and valid; the same code is no change.
+/// [`rename_control`]). The new code must be valid; the same code is no change. When another
+/// control has the new code the call is refused, unless `swap` is set: then the two controls
+/// exchange their codes everywhere, through a temporary code that no control uses.
 pub fn change_code(
     event: &mut Event,
     from: &ControlCode,
     to: &ControlCode,
-) -> Result<(), EditError> {
+    swap: bool,
+) -> Result<CodeChange, EditError> {
     apply(event, |e| {
         control_mut(e, from)?;
-        if from != to && e.controls.iter().any(|c| &c.code == to) {
-            return Err(EditError::CodeTaken(to.clone()));
+        if from == to {
+            return Ok(CodeChange {
+                swapped_with: None,
+                warnings: Vec::new(),
+            });
         }
-        rename_control(e, from, to);
-        Ok(())
+        let warnings = check_code(to)?;
+        let taken = e.controls.iter().any(|c| &c.code == to);
+        if !taken {
+            rename_control(e, from, to);
+            return Ok(CodeChange {
+                swapped_with: None,
+                warnings,
+            });
+        }
+        if !swap {
+            return Err(EditError::CodeTakenSwap(to.clone()));
+        }
+        let mut n = 0usize;
+        let temp = loop {
+            let candidate = ControlCode(format!("~swap{n}"));
+            if !e.controls.iter().any(|c| c.code == candidate) {
+                break candidate;
+            }
+            n += 1;
+        };
+        rename_control(e, from, &temp);
+        rename_control(e, to, from);
+        rename_control(e, &temp, to);
+        Ok(CodeChange {
+            swapped_with: Some(to.clone()),
+            warnings,
+        })
     })
 }
 

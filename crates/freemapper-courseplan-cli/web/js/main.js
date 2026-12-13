@@ -315,10 +315,62 @@ async function moveControl(code, x, y) {
   if (done) status.say("editor-status-moved");
 }
 
+// The status line after a code change or a new control: the base text, then one sentence per code rule the code breaks.
+function sayWithWarnings(id, warnings) {
+  const rules = (warnings ?? []).map((w) => t(`editor-code-warning-${w.rule.replaceAll("_", "-")}`));
+  status.say([t(id), ...rules].join(" "), true);
+}
+
+const swapDialog = document.getElementById("swap-dialog");
+
+// Asks whether two controls should exchange their codes; resolves true on "Swap", false on cancel or Escape.
+function askSwap(from, to) {
+  document.getElementById("swap-question").textContent = t("editor-swap-question")
+    .replace("%FROM%", from)
+    .replace("%TO%", to);
+  return new Promise((resolve) => {
+    let answer = false;
+    const yes = document.getElementById("swap-yes");
+    const no = document.getElementById("swap-no");
+    const onYes = () => {
+      answer = true;
+      swapDialog.close();
+    };
+    const onNo = () => swapDialog.close();
+    yes.addEventListener("click", onYes);
+    no.addEventListener("click", onNo);
+    swapDialog.addEventListener(
+      "close",
+      () => {
+        yes.removeEventListener("click", onYes);
+        no.removeEventListener("click", onNo);
+        resolve(answer);
+      },
+      { once: true },
+    );
+    swapDialog.showModal();
+  });
+}
+
 async function changeCode(from, to) {
-  const done = await runOp("set_control_code", { from, to });
+  let swap = false;
+  if (to !== from && controlOf(to)) {
+    if (busy) {
+      dropped();
+      return;
+    }
+    swap = await askSwap(from, to);
+    if (!swap) {
+      // The field shows the taken code; draw it again with the old one.
+      await selectKey(`control:${from}`);
+      return;
+    }
+  }
+  const body = { from, to };
+  if (swap) body.swap = true;
+  const done = await runOp("set_control_code", body);
   if (!done) return;
-  status.say("editor-status-code-changed");
+  sayWithWarnings(swap ? "editor-status-code-swapped" : "editor-status-code-changed", done.result.warnings);
   await selectKey(`control:${to}`);
 }
 
@@ -334,7 +386,7 @@ async function placeControl(at, crossing) {
   if (crossing) body.crossing_point = true;
   const done = await runOp("add_control", body);
   if (!done) return;
-  status.say(crossing ? "editor-status-placed-crossing" : "editor-status-placed");
+  sayWithWarnings(crossing ? "editor-status-placed-crossing" : "editor-status-placed", done.result.warnings);
   await selectKey(`control:${done.result.code}`);
 }
 
@@ -1762,7 +1814,7 @@ function bindMapInput() {
       view.panBy(dx * (v.x1 - v.x0) * PAN_STEP, dy * (v.y1 - v.y0) * PAN_STEP);
     },
     help: () => helpDialog.showModal(),
-    dialogOpen: () => confirmDialog.open || helpDialog.open || nameDialog.open || findings.dialogOpen() || exchange.dialogOpen() || sync.dialogOpen() || printing.dialogOpen() || reports.dialogOpen(),
+    dialogOpen: () => confirmDialog.open || swapDialog.open || helpDialog.open || nameDialog.open || findings.dialogOpen() || exchange.dialogOpen() || sync.dialogOpen() || printing.dialogOpen() || reports.dialogOpen(),
   });
 }
 

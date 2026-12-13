@@ -229,6 +229,7 @@ pub(super) struct SetControlCode {
     pub(super) project: String,
     pub(super) from: Code,
     pub(super) to: Code,
+    pub(super) swap: Option<bool>,
 }
 
 #[derive(Deserialize, JsonSchema)]

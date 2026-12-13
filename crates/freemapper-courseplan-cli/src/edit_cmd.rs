@@ -43,6 +43,8 @@ pub enum ControlCmd {
         code: Option<String>,
         #[arg(long)]
         crossing_point: bool,
+        #[arg(long)]
+        json: bool,
     },
     /// Move a control
     Move {
@@ -56,6 +58,10 @@ pub enum ControlCmd {
         project: PathBuf,
         from: String,
         to: String,
+        #[arg(long)]
+        swap: bool,
+        #[arg(long)]
+        json: bool,
     },
     /// Remove a control
     Remove { project: PathBuf, code: String },
@@ -595,6 +601,22 @@ fn localize_subcommands(
     parent
 }
 
+/// One line per code warning of a tool answer (`warnings: [{code, rule}]`).
+fn say_warnings(lang: &Lang, value: &serde_json::Value) {
+    for warning in value["warnings"].as_array().into_iter().flatten() {
+        let code = warning["code"].as_str().unwrap_or_default().to_owned();
+        let rule = warning["rule"]
+            .as_str()
+            .unwrap_or_default()
+            .replace('_', "-");
+        say(
+            lang,
+            &format!("cli-edit-code-warning-{rule}"),
+            &[("code", v(code))],
+        );
+    }
+}
+
 /// The columns of a description for the confirmation line: `C 1.3, D 5.2, F text 5x5`, or the word for none.
 fn describe_columns(lang: &Lang, description: &ControlDescription) -> String {
     let columns: Vec<String> = [
@@ -747,6 +769,7 @@ pub fn control(lang: &Lang, cmd: ControlCmd) -> Outcome {
             at,
             code,
             crossing_point,
+            json,
         } => {
             let at = parse_point(lang, &at)?;
             let mut file = load(lang, &project)?;
@@ -760,12 +783,27 @@ pub fn control(lang: &Lang, cmd: ControlCmd) -> Outcome {
             let code = edit::add_control(&mut file.event, extent, at, code.map(ControlCode), kind)
                 .map_err(|e| refused(lang, e))?;
             save(lang, &mut file)?;
+            let warnings = edit::code_warnings(&code);
+            if json {
+                let value = serde_json::json!({
+                    "ok": true,
+                    "code": code.0,
+                    "warnings": crate::mcp::warnings_json(&warnings),
+                });
+                return crate::query_cmd::print_json(&value);
+            }
             let id = if crossing_point {
                 "cli-edit-crossing-point-added"
             } else {
                 "cli-edit-control-added"
             };
             say(lang, id, &[("code", v(code.0)), ("x", v(x)), ("y", v(y))]);
+            say_warnings(
+                lang,
+                &serde_json::json!({
+                    "warnings": crate::mcp::warnings_json(&warnings),
+                }),
+            );
         }
         ControlCmd::Move { project, code, at } => {
             let at = parse_point(lang, &at)?;
@@ -781,21 +819,36 @@ pub fn control(lang: &Lang, cmd: ControlCmd) -> Outcome {
                 &[("code", v(code)), ("x", v(x)), ("y", v(y))],
             );
         }
-        ControlCmd::Code { project, from, to } => {
-            let mut file = load(lang, &project)?;
-            edit::change_code(
-                &mut file.event,
-                &ControlCode(from.clone()),
-                &ControlCode(to.clone()),
-            )
-            .map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
-            let id = if from == to {
-                "cli-edit-control-code-unchanged"
+        ControlCmd::Code {
+            project,
+            from,
+            to,
+            swap,
+            json,
+        } => {
+            let mut args = serde_json::json!({ "from": from, "to": to });
+            if swap {
+                args["swap"] = serde_json::json!(true);
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "set_control_code", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            if let Some(other) = value["swapped_with"].as_str() {
+                say(
+                    lang,
+                    "cli-edit-control-code-swapped",
+                    &[("from", v(from)), ("to", v(other.to_owned()))],
+                );
             } else {
-                "cli-edit-control-code-changed"
-            };
-            say(lang, id, &[("from", v(from)), ("to", v(to))]);
+                let id = if from == to {
+                    "cli-edit-control-code-unchanged"
+                } else {
+                    "cli-edit-control-code-changed"
+                };
+                say(lang, id, &[("from", v(from)), ("to", v(to))]);
+            }
+            say_warnings(lang, &value);
         }
         ControlCmd::Remove { project, code } => {
             let mut file = load(lang, &project)?;
