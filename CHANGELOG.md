@@ -6,6 +6,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+## [0.23.0] - 2026-12-14
+
 ### Hinzugefügt
 
 - Vier Bearbeitungswerkzeuge (ADR 0114). `course duplicate VON NACH` kopiert eine Bahn unter neuem Namen, mit Knicken, Abflaggung, Lücken und Bahndaten, aber ohne Kategorien und akzeptierte Befunde. `control prune [--dry-run]` entfernt die Posten, die keine Bahn nutzt. `control renumber [--start N] [--keep-invertible] [--dry-run]` nummeriert die Posten in der Reihenfolge, in der die Einzelbahnen sie besuchen, und überspringt Codes, die gedreht als andere Zahl gelesen werden. `control move --course NAME [--new-code CODE]` verschiebt einen gemeinsamen Posten nur für eine Bahn: die Bahn bekommt einen neuen Posten, die anderen Bahnen behalten den alten. Die MCP-Werkzeuge heißen `duplicate_course`, `remove_unused_controls` und `renumber_controls` (70 Werkzeuge). Der Editor hat „Bahn duplizieren“ in den Bahneigenschaften, „Unbenutzte Posten entfernen…“ und „Posten nummerieren…“ im Menü „Veranstaltung“ (beide zeigen die Änderungen vor dem Ausführen) und eine Rückfrage, wenn du einen Posten ziehst, den mehrere Bahnen besuchen.

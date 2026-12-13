@@ -6,6 +6,8 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-14
+
 ### Added
 
 - Four editing tools (ADR 0114). `course duplicate FROM TO` copies a course under a new name, with bends, flagging, gaps and course data but without classes and accepted findings. `control prune [--dry-run]` removes the controls no course uses. `control renumber [--start N] [--keep-invertible] [--dry-run]` numbers the controls in the order the individual courses visit them and skips codes that read as another number when turned. `control move --course NAME [--new-code CODE]` moves a shared control for one course only: the course gets a new control, the other courses keep the old one. The MCP tools are `duplicate_course`, `remove_unused_controls` and `renumber_controls` (70 tools). The editor has "Duplicate course" in the course properties, "Remove unused controls..." and "Number controls..." in the Event menu (both show the changes before they apply) and a question when you drag a control that several courses visit.
