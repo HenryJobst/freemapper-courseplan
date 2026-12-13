@@ -2340,10 +2340,32 @@ pub fn change_course_name(event: &mut Event, from: &str, to: &str) -> Result<(),
     })
 }
 
-/// Copies an individual or score course under a new name.
+/// Copies an individual or score course under a new name: controls, legs, flags, gaps, climb, print
+/// scale, course data and number placements. Classes stay with the source (a class belongs to one
+/// course), accepted findings and the `.ppen` id are not copied. The copy joins the course list of
+/// every special object that lists the source; an empty list (all courses) stays empty. The name
+/// rules are those of [`change_course_name`].
 pub fn duplicate_course(event: &mut Event, from: &str, to: &str) -> Result<(), EditError> {
-    let _ = (event, from, to);
-    todo!()
+    apply(event, |e| {
+        let source = course_mut(e, from)?;
+        individual_or_score(source)?;
+        let mut copy = source.clone();
+        if e.courses.iter().any(|c| c.name == to) {
+            return Err(EditError::NameTaken(to.to_owned()));
+        }
+        to.clone_into(&mut copy.name);
+        copy.classes.clear();
+        copy.ppen_id = None;
+        e.courses.push(copy);
+        for special in &mut e.specials {
+            if let Some(list) = special_courses_mut(special)
+                && list.iter().any(|name| name == from)
+            {
+                list.push(to.to_owned());
+            }
+        }
+        Ok(())
+    })
 }
 
 /// Rewrites the stored sync decisions whose key names `from` as a control or a course (the key

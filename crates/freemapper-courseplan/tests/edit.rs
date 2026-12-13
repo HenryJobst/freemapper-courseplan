@@ -4528,6 +4528,7 @@ fn rich_event() -> Event {
         direction: 90.0,
         gap_mm: 0.5,
     });
+    controls[1].bends = vec![pt(6.0, 6.0)];
     controls[1].flag_part = Some(END);
     e
 }
