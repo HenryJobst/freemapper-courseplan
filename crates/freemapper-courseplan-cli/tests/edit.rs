@@ -1394,7 +1394,7 @@ fn control_code_cli() {
     assert_eq!(taken.status.code(), Some(1));
     assert_eq!(
         stderr(&taken).trim_end(),
-        "error: control 32 already exists"
+        "error: control 32 already exists; pass swap to exchange the codes of the two controls"
     );
     let missing = run(d, &["control", "code", p, "99", "98"]);
     assert_eq!(missing.status.code(), Some(1));
@@ -1411,11 +1411,123 @@ fn control_code_cli() {
     assert!(stderr(&bad).contains("U+202E"), "{}", stderr(&bad));
     assert_eq!(std::fs::read(&project).unwrap(), before);
 
+    // --swap exchanges the codes; a code that breaks a rule of thumb is accepted with a warning.
+    assert_eq!(
+        ok(d, &["control", "code", p, "K7", "32", "--swap"]),
+        "swapped the codes of control K7 and control 32"
+    );
+    let json = ok(d, &["control", "code", p, "32", "007", "--json"]);
+    let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(value["warnings"][0]["rule"], "leading_zero", "{json}");
+    assert_eq!(
+        ok(d, &["control", "code", p, "007", "6"]),
+        "changed the code of control 007 to 6\nwarning: the code 6 reads as another number when the flag is turned upside down"
+    );
+    let spaced = run(d, &["control", "add", p, "--at", "3,3", "--code", "a b"]);
+    assert_eq!(spaced.status.code(), Some(1));
+    ok(d, &["control", "code", p, "6", "K9"]);
+
     let german = run_lang(d, "de", &["control", "code", p, "K7", "31"]);
     assert!(german.status.success(), "{}", stderr(&german));
     assert_eq!(
         stdout(&german).trim_end(),
         "Code von Posten K7 auf 31 geändert"
+    );
+}
+
+#[test]
+fn control_move_in_one_course_cli() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    course_setup(d, p);
+    for name in ["A", "B"] {
+        ok(
+            d,
+            &["course", "add", p, name, "--start", "S1", "--finish", "F1"],
+        );
+    }
+    ok(d, &["course", "controls", p, "A", "31,32,33"]);
+    ok(d, &["course", "controls", p, "B", "32"]);
+    ok(
+        d,
+        &["course", "leg", p, "A", "--after", "2", "--bend", "40,40"],
+    );
+
+    // Only in A: the shared control 32 splits into a new control, and the legs to and from it lose their bends.
+    let split = ok(
+        d,
+        &["control", "move", p, "32", "--at", "50,30", "--course", "A"],
+    );
+    assert_eq!(
+        split,
+        "course A: control 32 stays where it was for the other courses; this course now visits the new control 34 at 50,30\ncourse A: cleared the bends, flagging and gaps of the leg after position 2, which now runs to another stop"
+    );
+    let file = freemapper_courseplan_model::ProjectFile::load(&project).unwrap();
+    let codes = |name: &str| match &file
+        .event
+        .courses
+        .iter()
+        .find(|c| c.name == name)
+        .unwrap()
+        .kind
+    {
+        freemapper_courseplan_model::CourseKind::Individual { controls } => controls
+            .iter()
+            .map(|c| c.code.0.clone())
+            .collect::<Vec<_>>(),
+        _ => unreachable!(),
+    };
+    assert_eq!(codes("A"), ["31", "34", "33"]);
+    assert_eq!(codes("B"), ["32"]);
+
+    // --new-code and --json; the control is shared again after the split, so another split follows.
+    ok(d, &["course", "controls", p, "B", "34,32"]);
+    let json = ok(
+        d,
+        &[
+            "control",
+            "move",
+            p,
+            "34",
+            "--at",
+            "20,20",
+            "--course",
+            "B",
+            "--new-code",
+            "K1",
+            "--json",
+        ],
+    );
+    let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(value["code"], "K1", "{json}");
+    assert_eq!(value["split"], true, "{json}");
+
+    // Refusals leave the file alone.
+    let before = std::fs::read(&project).unwrap();
+    let none = run(
+        d,
+        &["control", "move", p, "31", "--at", "1,1", "--course", "B"],
+    );
+    assert_eq!(none.status.code(), Some(1));
+    assert_eq!(
+        stderr(&none).trim_end(),
+        "error: course B does not visit control 31"
+    );
+    let alone = run(
+        d,
+        &["control", "move", p, "31", "--at", "1,1", "--new-code", "9"],
+    );
+    assert_eq!(alone.status.code(), Some(2), "--new-code needs --course");
+    assert_eq!(std::fs::read(&project).unwrap(), before);
+
+    // Plain move of a control only that course visits.
+    assert_eq!(
+        ok(
+            d,
+            &["control", "move", p, "31", "--at", "2,3", "--course", "A"]
+        ),
+        "moved control 31 to 2,3"
     );
 }
 
@@ -2308,4 +2420,86 @@ fn cli_special_transform_help_is_localised() {
         assert!(!en.contains("cli-help") && !en.contains("cli-arg"), "{en}");
         assert_ne!(de, en);
     }
+}
+
+#[test]
+fn control_prune_and_renumber_cli() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    course_setup(d, p);
+    ok(d, &["control", "add", p, "--at", "20,20"]);
+    ok(
+        d,
+        &["course", "add", p, "A", "--start", "S1", "--finish", "F1"],
+    );
+    ok(d, &["course", "controls", p, "A", "33,31"]);
+
+    assert_eq!(
+        ok(d, &["control", "prune", p, "--dry-run"]),
+        "would remove the unused controls 32, 34"
+    );
+    let json = ok(d, &["control", "prune", p, "--json"]);
+    let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(value["removed"], serde_json::json!(["32", "34"]), "{json}");
+    assert_eq!(
+        ok(d, &["control", "prune", p]),
+        "No control is unused; nothing removed"
+    );
+
+    assert_eq!(
+        ok(d, &["control", "renumber", p, "--start", "50", "--dry-run"]),
+        "would renumber the controls:\n33 becomes 50\n31 becomes 51"
+    );
+    assert_eq!(
+        ok(d, &["control", "renumber", p, "--start", "50"]),
+        "renumbered the controls:\n33 becomes 50\n31 becomes 51"
+    );
+    assert_eq!(
+        ok(d, &["control", "renumber", p, "--start", "50"]),
+        "The controls already have these codes; nothing changed"
+    );
+    let json = ok(d, &["control", "renumber", p, "--json"]);
+    let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(
+        value["changes"][0],
+        serde_json::json!({"from": "50", "to": "31"}),
+        "{json}"
+    );
+    let german = run_lang(
+        d,
+        "de",
+        &["control", "renumber", p, "--start", "40", "--dry-run"],
+    );
+    assert!(
+        stdout(&german).starts_with("würde die Posten so nummerieren:"),
+        "{}",
+        stdout(&german)
+    );
+}
+
+#[test]
+fn course_duplicate_cli() {
+    let (dir, project) = project();
+    let p = project.to_str().unwrap();
+    let d = dir.path();
+    course_setup(d, p);
+    ok(
+        d,
+        &["course", "add", p, "A", "--start", "S1", "--finish", "F1"],
+    );
+    assert_eq!(
+        ok(d, &["course", "duplicate", p, "A", "A2"]),
+        "copied course A to A2"
+    );
+    let taken = run(d, &["course", "duplicate", p, "A", "A2"]);
+    assert_eq!(taken.status.code(), Some(1));
+    assert_eq!(stderr(&taken).trim_end(), "error: course A2 already exists");
+    let json = ok(d, &["course", "duplicate", p, "A", "A3", "--json"]);
+    let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(value["name"], "A3", "{json}");
+    let german = run_lang(d, "de", &["course", "duplicate", p, "A", "A4"]);
+    assert_eq!(stdout(&german).trim_end(), "Bahn A nach A4 kopiert");
+    let toml = std::fs::read_to_string(&project).unwrap();
+    assert_eq!(toml.matches("name = \"A").count(), 4, "{toml}");
 }

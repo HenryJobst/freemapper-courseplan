@@ -214,6 +214,8 @@ pub(super) struct MoveControl {
     pub(super) project: String,
     pub(super) code: Code,
     pub(super) at: Point,
+    pub(super) course: Option<String>,
+    pub(super) new_code: Option<Code>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -225,15 +227,40 @@ pub(super) struct ControlRef {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(super) struct RemoveUnusedControls {
+    pub(super) project: String,
+    pub(super) dry_run: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RenumberControls {
+    pub(super) project: String,
+    pub(super) start: Option<u32>,
+    pub(super) keep_invertible: Option<bool>,
+    pub(super) dry_run: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(super) struct SetControlCode {
     pub(super) project: String,
     pub(super) from: Code,
     pub(super) to: Code,
+    pub(super) swap: Option<bool>,
 }
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RenameCourse {
+    pub(super) project: String,
+    pub(super) from: Name,
+    pub(super) to: Name,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct DuplicateCourse {
     pub(super) project: String,
     pub(super) from: Name,
     pub(super) to: Name,

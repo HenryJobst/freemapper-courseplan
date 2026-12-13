@@ -361,6 +361,10 @@ export function stopList(host, course, actions) {
   host.append(list, hint);
 }
 
+export function courseDuplicateButton(host, course, actions) {
+  host.append(button("prop-duplicate-course", "editor-prop-duplicate-course", () => actions.duplicateCourse(course.name)));
+}
+
 export function courseRemoveButton(host, course, actions) {
   host.append(removeButton("prop-delete-course", "editor-prop-delete-course", () => actions.removeCourse(course.name)));
 }

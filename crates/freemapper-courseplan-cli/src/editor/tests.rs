@@ -1967,6 +1967,55 @@ mod ops {
     }
 
     #[tokio::test]
+    async fn code_rules_and_swap_go_through_the_op_endpoint_as_one_undo_step() {
+        let (_dir, path, app, first) = setup().await;
+        let at = centre(&first);
+        let mut revision = first["revision"].as_str().unwrap().to_owned();
+        for (code, dx) in [("31", 0.0), ("6", 2.0)] {
+            let to = json!({"x": at["x"].as_f64().unwrap() + dx, "y": at["y"]});
+            let (status, added) = op(
+                &app,
+                "add_control",
+                &revision,
+                json!({"at": to, "code": code}),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{added}");
+            revision = added["revision"].as_str().unwrap().to_owned();
+            let rules = if code == "6" {
+                json!([{"code": "6", "rule": "invertible"}])
+            } else {
+                json!([])
+            };
+            assert_eq!(added["result"]["warnings"], rules);
+        }
+        let before = std::fs::read(&path).unwrap();
+        let (status, taken) = op(
+            &app,
+            "set_control_code",
+            &revision,
+            json!({"from": "31", "to": "6"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{taken}");
+        assert!(taken["error"].as_str().unwrap().contains("swap"), "{taken}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        let (status, swapped) = op(
+            &app,
+            "set_control_code",
+            &revision,
+            json!({"from": "31", "to": "6", "swap": true}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{swapped}");
+        assert_eq!(swapped["result"]["swapped_with"], "6");
+        assert_ne!(std::fs::read(&path).unwrap(), before);
+        let (status, _) = history(&app, "undo", swapped["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    #[tokio::test]
     async fn stale_revision_is_refused_and_file_unchanged() {
         let (_dir, path, app, first) = setup().await;
         let at = centre(&first);
@@ -3556,6 +3605,119 @@ mod ops {
             )
             .unwrap();
         path
+    }
+
+    #[tokio::test]
+    async fn duplicating_a_course_is_one_undo_step() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = crowded_project(dir.path());
+        let app = router_for(&path);
+        let first = state(&app).await;
+        let before = std::fs::read(&path).unwrap();
+        let (status, done) = op(
+            &app,
+            "duplicate_course",
+            first["revision"].as_str().unwrap(),
+            json!({"from": "A", "to": "A2"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{done}");
+        assert_eq!(done["result"]["name"], "A2", "{done}");
+        assert_ne!(std::fs::read(&path).unwrap(), before);
+        let (status, taken) = op(
+            &app,
+            "duplicate_course",
+            done["revision"].as_str().unwrap(),
+            json!({"from": "A", "to": "A2"}),
+        )
+        .await;
+        assert_ne!(status, StatusCode::OK, "{taken}");
+        let (status, _) = history(&app, "undo", done["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    #[tokio::test]
+    async fn prune_and_renumber_are_one_undo_step_and_a_dry_run_records_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = crowded_project(dir.path());
+        let server = crate::mcp::CoursePlanServer::new(Lang::english());
+        server
+            .call_json(
+                &path,
+                "add_control",
+                json!({"at": {"x": 70.0, "y": 60.0}, "code": "40"}),
+            )
+            .unwrap();
+        let app = router_for(&path);
+        let first = state(&app).await;
+        let before = std::fs::read(&path).unwrap();
+        let (status, dry) = op(
+            &app,
+            "remove_unused_controls",
+            first["revision"].as_str().unwrap(),
+            json!({"dry_run": true}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{dry}");
+        assert_eq!(dry["result"]["removed"], json!(["40"]), "{dry}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        let (status, done) = op(
+            &app,
+            "remove_unused_controls",
+            dry["revision"].as_str().unwrap(),
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{done}");
+        let (status, _) = history(&app, "undo", done["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+
+        let (status, moved) = op(
+            &app,
+            "renumber_controls",
+            state(&app).await["revision"].as_str().unwrap(),
+            json!({"start": 50}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{moved}");
+        assert_eq!(moved["result"]["changes"][0]["to"], "50", "{moved}");
+        let (status, _) = history(&app, "undo", moved["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    #[tokio::test]
+    async fn moving_a_shared_control_in_one_course_is_one_undo_step() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = crowded_project(dir.path());
+        let server = crate::mcp::CoursePlanServer::new(Lang::english());
+        server
+            .call_json(
+                &path,
+                "add_course",
+                json!({"name": "B", "start": "S1", "finish": "F1", "controls": [32]}),
+            )
+            .unwrap();
+        let app = router_for(&path);
+        let first = state(&app).await;
+        let before = std::fs::read(&path).unwrap();
+        let (status, moved) = op(
+            &app,
+            "move_control",
+            first["revision"].as_str().unwrap(),
+            json!({"code": "32", "at": {"x": 100.0, "y": 60.0}, "course": "A"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{moved}");
+        assert_eq!(moved["result"]["split"], true, "{moved}");
+        let fresh = moved["result"]["code"].as_str().unwrap().to_owned();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains(&format!("code = {fresh}")), "{text}");
+        let (status, _) = history(&app, "undo", moved["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(std::fs::read(&path).unwrap(), before);
     }
 
     #[tokio::test]

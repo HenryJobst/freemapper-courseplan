@@ -19,6 +19,7 @@ import * as exchange from "./exchange.js";
 import * as sync from "./sync.js";
 import * as printing from "./printing.js";
 import * as reports from "./reports.js";
+import * as cleanup from "./cleanup.js";
 import * as score from "./score.js";
 
 const POLL_MS = 2000;
@@ -310,15 +311,130 @@ async function history(redo) {
 const mmValue = (v) => Math.round(v * 100) / 100;
 const mmValue3 = (v) => Math.round(v * 1000) / 1000;
 
+const moveDialog = document.getElementById("move-dialog");
+
+// Asks which courses a shared control moves for; resolves "all", "course" or null (cancel, Escape).
+function askMoveScope(code, course) {
+  document.getElementById("move-question").textContent = t("editor-move-question").replace("%CODE%", code);
+  const only = document.getElementById("move-course");
+  only.textContent = t("editor-move-course").replace("%COURSE%", course);
+  const all = document.getElementById("move-all");
+  const no = document.getElementById("move-no");
+  return new Promise((resolve) => {
+    let answer = null;
+    const pick = (value) => () => {
+      answer = value;
+      moveDialog.close();
+    };
+    const onAll = pick("all");
+    const onOnly = pick("course");
+    const onNo = () => moveDialog.close();
+    all.addEventListener("click", onAll);
+    only.addEventListener("click", onOnly);
+    no.addEventListener("click", onNo);
+    moveDialog.addEventListener(
+      "close",
+      () => {
+        all.removeEventListener("click", onAll);
+        only.removeEventListener("click", onOnly);
+        no.removeEventListener("click", onNo);
+        resolve(answer);
+      },
+      { once: true },
+    );
+    moveDialog.showModal();
+  });
+}
+
 async function moveControl(code, x, y) {
-  const done = await runOp("move_control", { code, at: { x, y } });
-  if (done) status.say("editor-status-moved");
+  const body = { code, at: { x, y } };
+  const users = coursesUsing(code);
+  let split = false;
+  // A control that the selected course shares with other courses: ask whether they move along.
+  if (state.course && users.includes(state.course) && users.length > 1 && !isScore()) {
+    if (busy) {
+      dropped();
+      return;
+    }
+    const choice = await askMoveScope(code, state.course);
+    if (!choice) {
+      // The drag drew the circle at the new place; draw it where the file has it.
+      const control = controlOf(code);
+      if (control) setCircle(code, control.map_mm);
+      redraw();
+      return;
+    }
+    if (choice === "course") {
+      body.course = state.course;
+      split = true;
+    }
+  }
+  const done = await runOp("move_control", body);
+  if (!done) return;
+  if (split && done.result.split) {
+    status.say(t("editor-status-moved-split").replace("%CODE%", done.result.code), true);
+    await selectKey(`control:${done.result.code}`);
+  } else {
+    status.say("editor-status-moved");
+  }
+}
+
+// The status line after a code change or a new control: the base text, then one sentence per code rule the code breaks.
+function sayWithWarnings(id, warnings) {
+  const rules = (warnings ?? []).map((w) => t(`editor-code-warning-${w.rule.replaceAll("_", "-")}`));
+  status.say([t(id), ...rules].join(" "), true);
+}
+
+const swapDialog = document.getElementById("swap-dialog");
+
+// Asks whether two controls should exchange their codes; resolves true on "Swap", false on cancel or Escape.
+function askSwap(from, to) {
+  document.getElementById("swap-question").textContent = t("editor-swap-question")
+    .replace("%FROM%", from)
+    .replace("%TO%", to);
+  return new Promise((resolve) => {
+    let answer = false;
+    const yes = document.getElementById("swap-yes");
+    const no = document.getElementById("swap-no");
+    const onYes = () => {
+      answer = true;
+      swapDialog.close();
+    };
+    const onNo = () => swapDialog.close();
+    yes.addEventListener("click", onYes);
+    no.addEventListener("click", onNo);
+    swapDialog.addEventListener(
+      "close",
+      () => {
+        yes.removeEventListener("click", onYes);
+        no.removeEventListener("click", onNo);
+        resolve(answer);
+      },
+      { once: true },
+    );
+    swapDialog.showModal();
+  });
 }
 
 async function changeCode(from, to) {
-  const done = await runOp("set_control_code", { from, to });
+  let swap = false;
+  if (to !== from && controlOf(to)) {
+    if (busy) {
+      dropped();
+      return;
+    }
+    swap = await askSwap(from, to);
+    if (!swap) {
+      // The field shows the taken code; draw it again with the old one.
+      await selectKey(`control:${from}`);
+      return;
+    }
+  }
+  const body = { from, to };
+  if (swap) body.swap = true;
+  const done = await runOp("set_control_code", body);
   if (!done) return;
-  status.say("editor-status-code-changed");
+  sayWithWarnings(swap ? "editor-status-code-swapped" : "editor-status-code-changed", done.result.warnings);
   await selectKey(`control:${to}`);
 }
 
@@ -329,12 +445,27 @@ async function renameCourse(from, to) {
   await selectKey(`course:${to}`);
 }
 
+// Copies a course under a name the person types; one operation, so one undo step (ADR 0114).
+async function duplicateCourse(from) {
+  const to = await course.askName({
+    titleId: "editor-duplicate-course-title",
+    labelId: "editor-new-course-label",
+    errorId: "editor-error-course-name",
+    others: state.data.event.courses.map((c) => c.name),
+  });
+  if (to === null) return;
+  const done = await runOp("duplicate_course", { from, to });
+  if (!done) return;
+  status.say("editor-status-course-duplicated");
+  await selectKey(`course:${to}`);
+}
+
 async function placeControl(at, crossing) {
   const body = { at: { x: mmValue(at[0]), y: mmValue(at[1]) } };
   if (crossing) body.crossing_point = true;
   const done = await runOp("add_control", body);
   if (!done) return;
-  status.say(crossing ? "editor-status-placed-crossing" : "editor-status-placed");
+  sayWithWarnings(crossing ? "editor-status-placed-crossing" : "editor-status-placed", done.result.warnings);
   await selectKey(`control:${done.result.code}`);
 }
 
@@ -889,6 +1020,12 @@ sync.bind({
   written: exchangeWritten,
 });
 
+// Remove unused controls and number the controls: a dry run first, then one operation each (ADR 0114).
+cleanup.bind({
+  runOp,
+  say: (id) => status.say(id),
+});
+
 const propActions = {
   describe: describeControl,
   describeSpecial,
@@ -898,6 +1035,7 @@ const propActions = {
   remove: requestDelete,
   changeCode,
   renameCourse,
+  duplicateCourse,
   setStops,
   setDetails,
   removeCourse,
@@ -946,7 +1084,7 @@ function syncPreview(force = false) {
   setReadOnly(state.preview);
   // The preview shows the print, it edits nothing: the panes, the tools, undo and redo and the writing menu items
   // are dead while it is on. The preview button, zoom and help stay.
-  for (const id of ["pane-tree", "pane-props", "tool-select", "tool-control", "tool-crossing", "tool-special", "tool-course", "undo-btn", "redo-btn", "special-options", "menu-import", "menu-sync", "print-btn", "layout-btn"]) {
+  for (const id of ["pane-tree", "pane-props", "tool-select", "tool-control", "tool-crossing", "tool-special", "tool-course", "undo-btn", "redo-btn", "special-options", "menu-import", "menu-sync", "menu-prune", "menu-renumber", "print-btn", "layout-btn"]) {
     document.getElementById(id).inert = state.preview;
   }
   for (const layer of [document.getElementById("layer-overlay"), findingsLayer, scoreLayer]) {
@@ -1762,7 +1900,7 @@ function bindMapInput() {
       view.panBy(dx * (v.x1 - v.x0) * PAN_STEP, dy * (v.y1 - v.y0) * PAN_STEP);
     },
     help: () => helpDialog.showModal(),
-    dialogOpen: () => confirmDialog.open || helpDialog.open || nameDialog.open || findings.dialogOpen() || exchange.dialogOpen() || sync.dialogOpen() || printing.dialogOpen() || reports.dialogOpen(),
+    dialogOpen: () => confirmDialog.open || swapDialog.open || moveDialog.open || helpDialog.open || nameDialog.open || findings.dialogOpen() || exchange.dialogOpen() || sync.dialogOpen() || cleanup.dialogOpen() || printing.dialogOpen() || reports.dialogOpen(),
   });
 }
 

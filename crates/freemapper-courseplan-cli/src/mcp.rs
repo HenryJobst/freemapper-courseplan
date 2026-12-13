@@ -130,6 +130,16 @@ fn placement(number: &Option<NumberPlacement>) -> Value {
     }
 }
 
+/// The code warnings as `[{code, rule}]`; the rules are `too_long`, `leading_zero` and `invertible`.
+pub(crate) fn warnings_json(warnings: &[edit::CodeWarning]) -> Value {
+    Value::Array(
+        warnings
+            .iter()
+            .map(|w| json!({ "code": w.code.0, "rule": w.rule.as_str() }))
+            .collect(),
+    )
+}
+
 /// The legs that lost bends, flagging or gaps, as `[{course, after}]`; `after` counts from 1, and 0
 /// is the leg from the start.
 fn cleared_json(cleared: &[edit::ClearedLeg]) -> Value {
@@ -1075,6 +1085,30 @@ impl CoursePlanServer {
         reply(self.set_control_code_op(req))
     }
 
+    #[tool(description = "Remove the controls no course uses")]
+    async fn remove_unused_controls(
+        &self,
+        Parameters(req): Parameters<RemoveUnusedControls>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.remove_unused_controls_op(req))
+    }
+
+    #[tool(description = "Number the controls automatically")]
+    async fn renumber_controls(
+        &self,
+        Parameters(req): Parameters<RenumberControls>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.renumber_controls_op(req))
+    }
+
+    #[tool(description = "Copy a course under a new name")]
+    async fn duplicate_course(
+        &self,
+        Parameters(req): Parameters<DuplicateCourse>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.duplicate_course_op(req))
+    }
+
     #[tool(description = "Rename a course")]
     async fn rename_course(
         &self,
@@ -1644,39 +1678,98 @@ impl CoursePlanServer {
                 kind,
             )
             .map_err(|e| self.refused(e))?;
-            Ok(json!({ "code": code.0 }))
+            let warnings = edit::code_warnings(&code);
+            Ok(json!({ "code": code.0, "warnings": warnings_json(&warnings) }))
         })
     }
 
     fn move_control_op(&self, req: MoveControl) -> Answer {
         self.edit(&req.project, |file| {
             let extent = self.extent(file)?;
-            edit::move_control(
+            let scope = match req.course {
+                Some(name) => edit::MoveScope::Course {
+                    name,
+                    new_code: req.new_code.map(|c| ControlCode(c.0)),
+                },
+                None => edit::MoveScope::Everywhere,
+            };
+            let moved = edit::move_control(
                 &mut file.event,
                 extent,
                 &ControlCode(req.code.0.clone()),
                 req.at.map_point(),
+                scope,
             )
             .map_err(|e| self.refused(e))?;
-            Ok(json!({ "code": req.code.0 }))
+            Ok(json!({
+                "code": moved.code.0,
+                "split": moved.split,
+                "cleared_legs": cleared_json(&moved.cleared),
+                "dropped_acceptances": dropped_json(&moved.dropped),
+            }))
         })
     }
 
     fn set_control_code_op(&self, req: SetControlCode) -> Answer {
         self.edit(&req.project, |file| {
-            edit::change_code(
+            let change = edit::change_code(
                 &mut file.event,
                 &ControlCode(req.from.0.clone()),
                 &ControlCode(req.to.0.clone()),
+                flag(req.swap),
             )
             .map_err(|e| self.refused(e))?;
-            Ok(json!({ "from": req.from.0, "code": req.to.0 }))
+            let mut answer = json!({
+                "from": req.from.0,
+                "code": req.to.0,
+                "warnings": warnings_json(&change.warnings),
+            });
+            if let Some(other) = change.swapped_with {
+                answer["swapped_with"] = json!(other.0);
+            }
+            Ok(answer)
+        })
+    }
+
+    fn remove_unused_controls_op(&self, req: RemoveUnusedControls) -> Answer {
+        self.edit(&req.project, |file| {
+            let dry_run = flag(req.dry_run);
+            let removed = edit::remove_unused_controls(&mut file.event, dry_run)
+                .map_err(|e| self.refused(e))?;
+            let codes: Vec<&str> = removed.iter().map(|c| c.0.as_str()).collect();
+            Ok(json!({ "dry_run": dry_run, "removed": codes }))
+        })
+    }
+
+    fn renumber_controls_op(&self, req: RenumberControls) -> Answer {
+        self.edit(&req.project, |file| {
+            let dry_run = flag(req.dry_run);
+            let changes = edit::renumber_controls(
+                &mut file.event,
+                u64::from(req.start.unwrap_or(31)),
+                flag(req.keep_invertible),
+                dry_run,
+            )
+            .map_err(|e| self.refused(e))?;
+            let changes: Vec<Value> = changes
+                .iter()
+                .map(|c| json!({ "from": c.from.0, "to": c.to.0 }))
+                .collect();
+            Ok(json!({ "dry_run": dry_run, "changes": changes }))
         })
     }
 
     fn rename_course_op(&self, req: RenameCourse) -> Answer {
         self.edit(&req.project, |file| {
             edit::change_course_name(&mut file.event, &req.from.0, &req.to.0)
+                .map_err(|e| self.refused(e))?;
+            Ok(json!({ "from": req.from.0, "name": req.to.0 }))
+        })
+    }
+
+    fn duplicate_course_op(&self, req: DuplicateCourse) -> Answer {
+        self.edit(&req.project, |file| {
+            edit::duplicate_course(&mut file.event, &req.from.0, &req.to.0)
                 .map_err(|e| self.refused(e))?;
             Ok(json!({ "from": req.from.0, "name": req.to.0 }))
         })
@@ -2959,6 +3052,8 @@ pub(crate) const EDITOR_TOOLS: &[&str] = &[
     "move_control",
     "remove_control",
     "set_control_code",
+    "remove_unused_controls",
+    "renumber_controls",
     "describe_control",
     "describe_special",
     "set_control_number",
@@ -2972,6 +3067,7 @@ pub(crate) const EDITOR_TOOLS: &[&str] = &[
     "add_course",
     "remove_course",
     "rename_course",
+    "duplicate_course",
     "set_course_controls",
     "set_leg",
     "set_course_details",
@@ -3096,7 +3192,10 @@ impl CoursePlanServer {
             "move_control" => run!(MoveControl, move_control_op),
             "remove_control" => run!(ControlRef, remove_control_op),
             "set_control_code" => run!(SetControlCode, set_control_code_op),
+            "remove_unused_controls" => run!(RemoveUnusedControls, remove_unused_controls_op),
+            "renumber_controls" => run!(RenumberControls, renumber_controls_op),
             "rename_course" => run!(RenameCourse, rename_course_op),
+            "duplicate_course" => run!(DuplicateCourse, duplicate_course_op),
             "describe_control" => run!(DescribeControl, describe_control_op),
             "describe_special" => run!(DescribeSpecial, describe_special_op),
             "set_control_number" => run!(SetControlNumber, set_control_number_op),
@@ -3688,7 +3787,7 @@ mod tests {
         for lang in available() {
             let server = CoursePlanServer::new(lang.clone());
             let tools = server.tool_router.list_all();
-            assert_eq!(tools.len(), 67);
+            assert_eq!(tools.len(), 70);
             let mut seen = 0;
             for tool in &tools {
                 let id = format!("mcp-tool-{}", tool.name.replace('_', "-"));

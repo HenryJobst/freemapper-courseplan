@@ -39,6 +39,15 @@ pub enum EditError {
     /// Another control already has this code.
     #[error("control {0} already exists")]
     CodeTaken(ControlCode),
+    /// Another control already has the new code; `swap` would exchange the two codes.
+    #[error("control {0} already exists; pass swap to exchange the codes of the two controls")]
+    CodeTakenSwap(ControlCode),
+    /// The code has white space or a control character inside (code rules, ADR 0114).
+    #[error("the control code \"{}\" must not contain white space or control characters", .0.0)]
+    BadCode(ControlCode),
+    /// The course has no visit of the control, so a move limited to it has nothing to change.
+    #[error("course {course} does not visit control {}", .code.0)]
+    NotVisited { course: String, code: ControlCode },
     /// Another special object already has this id.
     #[error("special object {0} already exists")]
     IdTaken(String),
@@ -526,6 +535,7 @@ pub fn add_control(
     apply(event, |e| {
         check_inside(&extent, &at)?;
         let code = code.unwrap_or_else(|| next_free_code(e));
+        check_code(&code)?;
         if e.controls.iter().any(|c| c.code == code) {
             return Err(EditError::CodeTaken(code));
         }
@@ -541,19 +551,168 @@ pub fn add_control(
     })
 }
 
-/// Moves a control to `at`.
+/// Where a move of a control takes effect.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MoveScope {
+    /// The control moves for every course that visits it.
+    Everywhere,
+    /// Only the named individual course visits the control at the new place. When other courses
+    /// visit it too, a new control is made for the visits of that course: it has `new_code` or the
+    /// next free code, and copies kind, description and number placement of the original.
+    Course {
+        name: String,
+        new_code: Option<ControlCode>,
+    },
+}
+
+/// What [`move_control`] did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MovedControl {
+    /// The control now at the new position: the same code, or the code of the new control.
+    pub code: ControlCode,
+    /// A new control was made because other courses visit the original.
+    pub split: bool,
+    /// The legs that lost their bends, flagging and gaps because they now run to or from another
+    /// stop.
+    pub cleared: Vec<ClearedLeg>,
+    /// Accepted findings dropped because the leg they sit on no longer exists.
+    pub dropped: Vec<LegRef>,
+}
+
+/// Moves a control to `at`, for every course or, with [`MoveScope::Course`], for one individual
+/// course only (ADR 0114). A control that other courses visit is split then: the course gets a new
+/// control at `at` in place of every visit of the original (a butterfly course replaces all of
+/// them), and the other courses keep the original. A control that only the named course visits is
+/// moved as it is. Legs to or from a replaced visit lose their bends, flagging and gaps
+/// (ruling R12), accepted findings of the course follow the new code, and those on a leg that no
+/// longer exists are dropped. A score, team or relay course that visits the control refuses the
+/// course scope.
 pub fn move_control(
     event: &mut Event,
     extent: Option<(MapPoint, MapPoint)>,
     code: &ControlCode,
     at: MapPoint,
-) -> Result<(), EditError> {
+    scope: MoveScope,
+) -> Result<MovedControl, EditError> {
     apply(event, |e| {
         let control = control_mut(e, code)?;
         check_inside(&extent, &at)?;
-        control.map_mm = at;
-        Ok(())
+        let MoveScope::Course { name, new_code } = scope else {
+            control.map_mm = at;
+            return Ok(MovedControl {
+                code: code.clone(),
+                split: false,
+                cleared: Vec::new(),
+                dropped: Vec::new(),
+            });
+        };
+        let original = control.clone();
+        if !individual_mut(course_mut(e, &name)?)?
+            .iter()
+            .any(|c| &c.code == code)
+        {
+            return Err(EditError::NotVisited {
+                course: name,
+                code: code.clone(),
+            });
+        }
+        let other_users: Vec<(String, bool)> = e
+            .courses
+            .iter()
+            .filter(|c| c.name != name)
+            .filter_map(|c| match &c.kind {
+                CourseKind::Individual { controls } => controls
+                    .iter()
+                    .any(|x| &x.code == code)
+                    .then(|| (c.name.clone(), true)),
+                other => course_kind_uses(other, code).then(|| (c.name.clone(), false)),
+            })
+            .collect();
+        if let Some((course, _)) = other_users.iter().find(|(_, individual)| !individual) {
+            return Err(EditError::NotSupported {
+                course: course.clone(),
+            });
+        }
+        if other_users.is_empty() {
+            control_mut(e, code)?.map_mm = at;
+            return Ok(MovedControl {
+                code: code.clone(),
+                split: false,
+                cleared: Vec::new(),
+                dropped: Vec::new(),
+            });
+        }
+        let fresh = new_code.unwrap_or_else(|| next_free_code(e));
+        check_code(&fresh)?;
+        if e.controls.iter().any(|c| c.code == fresh) {
+            return Err(EditError::CodeTaken(fresh));
+        }
+        e.controls.push(Control {
+            ppen_id: None,
+            code: fresh.clone(),
+            kind: original.kind,
+            map_mm: at,
+            description: original.description,
+            number: original.number,
+        });
+        let course = course_mut(e, &name)?;
+        let old_ids = stop_ids(course);
+        let CourseKind::Individual { controls } = &mut course.kind else {
+            unreachable!("checked above");
+        };
+        let old_first = controls.first().map(|c| c.code.clone());
+        // A replaced visit gets a sentinel as its old next stop, so the leg that leaves it clears
+        // even when its next stop stays the same; the leg that arrives clears on its own.
+        let sentinel = Some(ControlCode(String::new()));
+        let old_next: Vec<Option<ControlCode>> = (0..controls.len())
+            .map(|k| {
+                if &controls[k].code == code {
+                    sentinel.clone()
+                } else {
+                    controls.get(k + 1).map(|c| c.code.clone())
+                }
+            })
+            .collect();
+        for visit in controls.iter_mut().filter(|c| &c.code == code) {
+            visit.code = fresh.clone();
+        }
+        let cleared = clear_changed_legs(course, old_first, &old_next);
+        let new_ids = stop_ids(course);
+        let dropped = remap_accepted_legs(e, &name, &old_ids, &new_ids);
+        for finding in e
+            .accepted_findings
+            .iter_mut()
+            .filter(|f| f.course.as_deref() == Some(name.as_str()))
+        {
+            for c in finding.controls.iter_mut().filter(|c| *c == code) {
+                *c = fresh.clone();
+            }
+        }
+        Ok(MovedControl {
+            code: fresh,
+            split: true,
+            cleared,
+            dropped,
+        })
     })
+}
+
+/// Whether a course of any kind names the control.
+fn course_kind_uses(kind: &CourseKind, code: &ControlCode) -> bool {
+    let uses = |controls: &[CourseControl]| controls.iter().any(|c| &c.code == code);
+    match kind {
+        CourseKind::Individual { controls } => uses(controls),
+        CourseKind::Team {
+            mandatory, free, ..
+        } => uses(mandatory) || free.contains(code),
+        CourseKind::Relay { parts, .. } => parts.iter().any(|p| match p {
+            freemapper_courseplan_model::RelayPart::Common { controls } => uses(controls),
+            freemapper_courseplan_model::RelayPart::Fork { variants } => {
+                variants.iter().any(|v| uses(v))
+            }
+        }),
+        CourseKind::Score { controls, .. } => controls.iter().any(|c| &c.code == code),
+    }
 }
 
 /// Removes a control and every visit of it in individual courses. A leg that ran to a removed
@@ -623,6 +782,160 @@ pub fn remove_control(event: &mut Event, code: &ControlCode) -> Result<RemovedCo
         e.controls.retain(|c| &c.code != code);
         Ok(removed)
     })
+}
+
+/// Removes every control that no course of any kind uses, crossing points included (ADR 0114).
+/// Start and finish are special objects and stay. With `dry_run` nothing changes. Returns the
+/// removed (or, on a dry run, removable) codes in the order of the control list.
+pub fn remove_unused_controls(
+    event: &mut Event,
+    dry_run: bool,
+) -> Result<Vec<ControlCode>, EditError> {
+    let unused: Vec<ControlCode> = event
+        .controls
+        .iter()
+        .filter(|c| {
+            !event
+                .courses
+                .iter()
+                .any(|k| course_kind_uses(&k.kind, &c.code))
+        })
+        .map(|c| c.code.clone())
+        .collect();
+    if dry_run || unused.is_empty() {
+        return Ok(unused);
+    }
+    apply(event, |e| {
+        e.controls.retain(|c| !unused.contains(&c.code));
+        Ok(())
+    })?;
+    Ok(unused)
+}
+
+/// One code change of [`renumber_controls`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeRename {
+    pub from: ControlCode,
+    pub to: ControlCode,
+}
+
+/// The mapping [`renumber_controls`] would apply, without the controls that keep their code.
+fn renumber_plan(
+    event: &Event,
+    start: u64,
+    keep_invertible: bool,
+) -> Result<Vec<CodeRename>, EditError> {
+    let crossing: std::collections::HashSet<&ControlCode> = event
+        .controls
+        .iter()
+        .filter(|c| c.kind == ControlKind::CrossingPoint)
+        .map(|c| &c.code)
+        .collect();
+    for control in event
+        .controls
+        .iter()
+        .filter(|c| c.kind != ControlKind::CrossingPoint)
+    {
+        let blocked: Vec<String> = event
+            .courses
+            .iter()
+            .filter(|k| {
+                !matches!(k.kind, CourseKind::Individual { .. })
+                    && course_kind_uses(&k.kind, &control.code)
+            })
+            .map(|k| k.name.clone())
+            .collect();
+        if !blocked.is_empty() {
+            return Err(EditError::InUse {
+                id: control.code.0.clone(),
+                courses: blocked,
+            });
+        }
+    }
+    // Order of first visit, then the controls no course visits in their current order.
+    let mut order: Vec<&ControlCode> = Vec::new();
+    let mut seen: std::collections::HashSet<&ControlCode> = std::collections::HashSet::new();
+    let visits = event.courses.iter().filter_map(|k| match &k.kind {
+        CourseKind::Individual { controls } => Some(controls),
+        _ => None,
+    });
+    for controls in visits {
+        for stop in controls {
+            if !crossing.contains(&stop.code) && seen.insert(&stop.code) {
+                order.push(&stop.code);
+            }
+        }
+    }
+    for control in &event.controls {
+        if !crossing.contains(&control.code) && seen.insert(&control.code) {
+            order.push(&control.code);
+        }
+    }
+    let mut next = start;
+    let mut plan = Vec::new();
+    for from in order {
+        let to = loop {
+            let candidate = ControlCode(next.to_string());
+            next += 1;
+            if crossing.contains(&candidate) {
+                continue;
+            }
+            if !keep_invertible
+                && code_warnings(&candidate)
+                    .iter()
+                    .any(|w| w.rule == CodeRule::Invertible)
+            {
+                continue;
+            }
+            break candidate;
+        };
+        if &to != from {
+            plan.push(CodeRename {
+                from: from.clone(),
+                to,
+            });
+        }
+    }
+    Ok(plan)
+}
+
+/// Numbers the controls automatically (ADR 0114): `start`, `start` + 1 and so on in the order
+/// the individual courses first visit them (courses in event order, stops in running order);
+/// controls no individual course visits follow in their current order. A crossing point keeps its
+/// code, and no control gets that code. Codes that read as another number when turned are skipped
+/// unless `keep_invertible`. A score, team or relay course that uses a control refuses the call,
+/// because the code of a score control carries its value. The renames go through temporary codes,
+/// so no step collides with a code that is still in use. With `dry_run` nothing changes. Returns
+/// the changes, left out where a control keeps its code.
+pub fn renumber_controls(
+    event: &mut Event,
+    start: u64,
+    keep_invertible: bool,
+    dry_run: bool,
+) -> Result<Vec<CodeRename>, EditError> {
+    let plan = renumber_plan(event, start, keep_invertible)?;
+    if dry_run || plan.is_empty() {
+        return Ok(plan);
+    }
+    apply(event, |e| {
+        let mut n = 0usize;
+        let prefix = loop {
+            let probe = format!("~renum{n}-");
+            if !e.controls.iter().any(|c| c.code.0.starts_with(&probe)) {
+                break probe;
+            }
+            n += 1;
+        };
+        let temp = |i: usize| ControlCode(format!("{prefix}{i}"));
+        for (i, change) in plan.iter().enumerate() {
+            rename_control(e, &change.from, &temp(i));
+        }
+        for (i, change) in plan.iter().enumerate() {
+            rename_control(e, &temp(i), &change.to);
+        }
+        Ok(())
+    })?;
+    Ok(plan)
 }
 
 /// Replaces the description of a control. Each symbol that differs from the control's current one must
@@ -1890,20 +2203,126 @@ pub fn set_rule_profile(
     Ok(set)
 }
 
+/// The code rule a warning names (ADR 0114).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CodeRule {
+    /// More than 3 characters.
+    TooLong,
+    /// A leading zero on a code other than "0".
+    LeadingZero,
+    /// The code reads as another number when the control flag is turned by 180 degrees.
+    Invertible,
+}
+
+impl CodeRule {
+    /// The rule's name in answers: `too_long`, `leading_zero`, `invertible`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CodeRule::TooLong => "too_long",
+            CodeRule::LeadingZero => "leading_zero",
+            CodeRule::Invertible => "invertible",
+        }
+    }
+}
+
+/// A code that is allowed but breaks a rule of thumb for control codes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeWarning {
+    pub code: ControlCode,
+    pub rule: CodeRule,
+}
+
+/// The warnings a code earns: too long, leading zero, invertible. Refuses nothing.
+pub fn code_warnings(code: &ControlCode) -> Vec<CodeWarning> {
+    let text = code.0.as_str();
+    let mut rules = Vec::new();
+    if text.chars().count() > 3 {
+        rules.push(CodeRule::TooLong);
+    }
+    if text.len() > 1 && text.starts_with('0') {
+        rules.push(CodeRule::LeadingZero);
+    }
+    if crate::check::codes::rotated(text).is_some_and(|r| r != text) {
+        rules.push(CodeRule::Invertible);
+    }
+    rules
+        .into_iter()
+        .map(|rule| CodeWarning {
+            code: code.clone(),
+            rule,
+        })
+        .collect()
+}
+
+/// The code rules for a code the user adds or changes: white space or a control character inside is
+/// refused; everything else is allowed and comes back as warnings. Empty codes and white space at
+/// the ends are left to the model's validation. Codes already in a file are never tested.
+pub fn check_code(code: &ControlCode) -> Result<Vec<CodeWarning>, EditError> {
+    if code
+        .0
+        .trim()
+        .chars()
+        .any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(EditError::BadCode(code.clone()));
+    }
+    Ok(code_warnings(code))
+}
+
+/// What [`change_code`] did besides the rename.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeChange {
+    /// The code `to` had a control, which now carries `from` (only with `swap`).
+    pub swapped_with: Option<ControlCode>,
+    /// The code rules the new code breaks.
+    pub warnings: Vec<CodeWarning>,
+}
+
 /// Changes the code of a control, and with it every place that names the control (see
-/// [`rename_control`]). The new code must be free and valid; the same code is no change.
+/// [`rename_control`]). The new code must be valid; the same code is no change. When another
+/// control has the new code the call is refused, unless `swap` is set: then the two controls
+/// exchange their codes everywhere, through a temporary code that no control uses.
 pub fn change_code(
     event: &mut Event,
     from: &ControlCode,
     to: &ControlCode,
-) -> Result<(), EditError> {
+    swap: bool,
+) -> Result<CodeChange, EditError> {
     apply(event, |e| {
         control_mut(e, from)?;
-        if from != to && e.controls.iter().any(|c| &c.code == to) {
-            return Err(EditError::CodeTaken(to.clone()));
+        if from == to {
+            return Ok(CodeChange {
+                swapped_with: None,
+                warnings: Vec::new(),
+            });
         }
-        rename_control(e, from, to);
-        Ok(())
+        let warnings = check_code(to)?;
+        let taken = e.controls.iter().any(|c| &c.code == to);
+        if !taken {
+            rename_control(e, from, to);
+            return Ok(CodeChange {
+                swapped_with: None,
+                warnings,
+            });
+        }
+        if !swap {
+            return Err(EditError::CodeTakenSwap(to.clone()));
+        }
+        let mut n = 0usize;
+        let temp = loop {
+            let candidate = ControlCode(format!("~swap{n}"));
+            if !e.controls.iter().any(|c| c.code == candidate) {
+                break candidate;
+            }
+            n += 1;
+        };
+        rename_control(e, from, &temp);
+        rename_control(e, to, from);
+        rename_control(e, &temp, to);
+        Ok(CodeChange {
+            swapped_with: Some(to.clone()),
+            warnings,
+        })
     })
 }
 
@@ -1917,6 +2336,34 @@ pub fn change_course_name(event: &mut Event, from: &str, to: &str) -> Result<(),
             return Err(EditError::NameTaken(to.to_owned()));
         }
         rename_course(e, from, to);
+        Ok(())
+    })
+}
+
+/// Copies an individual or score course under a new name: controls, legs, flags, gaps, climb, print
+/// scale, course data and number placements. Classes stay with the source (a class belongs to one
+/// course), accepted findings and the `.ppen` id are not copied. The copy joins the course list of
+/// every special object that lists the source; an empty list (all courses) stays empty. The name
+/// rules are those of [`change_course_name`].
+pub fn duplicate_course(event: &mut Event, from: &str, to: &str) -> Result<(), EditError> {
+    apply(event, |e| {
+        let source = course_mut(e, from)?;
+        individual_or_score(source)?;
+        let mut copy = source.clone();
+        if e.courses.iter().any(|c| c.name == to) {
+            return Err(EditError::NameTaken(to.to_owned()));
+        }
+        to.clone_into(&mut copy.name);
+        copy.classes.clear();
+        copy.ppen_id = None;
+        e.courses.push(copy);
+        for special in &mut e.specials {
+            if let Some(list) = special_courses_mut(special)
+                && list.iter().any(|name| name == from)
+            {
+                list.push(to.to_owned());
+            }
+        }
         Ok(())
     })
 }
