@@ -2187,6 +2187,10 @@ fn remove_unused_controls_and_renumber_tools() {
     );
 
     let before = std::fs::read(&project).unwrap();
+    #[cfg(unix)]
+    let inode = || std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&project).unwrap());
+    #[cfg(unix)]
+    let inode_before = inode();
     let dry = session.ok(
         "renumber_controls",
         json!({ "project": project, "start": 31, "dry_run": true }),
@@ -2211,6 +2215,9 @@ fn remove_unused_controls_and_renumber_tools() {
         std::fs::read_to_string(&project).unwrap().len(),
         before.len()
     );
+    // A dry run writes nothing: an atomic save would replace the file and give it a new inode.
+    #[cfg(unix)]
+    assert_eq!(inode(), inode_before, "a dry run rewrote the project file");
 
     let pruned = session.ok("remove_unused_controls", json!({ "project": project }));
     assert_eq!(pruned["removed"], json!(["50", "70"]), "{pruned}");

@@ -264,18 +264,98 @@ fn literals_after(source: &str, marker: &str) -> Vec<String> {
         .collect()
 }
 
+/// What the page's `runOp(...)` calls name: the literal tool names and the number of calls whose first
+/// argument is not a literal (a variable or a table lookup).
+#[derive(Debug, Default, PartialEq, Eq)]
+struct RunOpCalls {
+    literals: Vec<String>,
+    dynamic: usize,
+}
+
+/// Scans JS source for `runOp(` calls, with or without a receiver (`ctx.runOp(`). Comments are ignored, the
+/// first argument may sit on the next line and may use `"`, `'` or a backtick without `${`.
+fn run_op_calls(source: &str) -> RunOpCalls {
+    let source = strip_js_comments(source);
+    let mut calls = RunOpCalls::default();
+    for (at, _) in source.match_indices("runOp(") {
+        if source[..at].ends_with("function ") {
+            continue;
+        }
+        let rest = source[at + "runOp(".len()..].trim_start();
+        let quote = rest.chars().next();
+        match quote {
+            Some(q @ ('"' | '\'' | '`')) => {
+                let body = &rest[1..];
+                match body.find(q) {
+                    Some(end) if !body[..end].contains("${") => {
+                        calls.literals.push(body[..end].to_owned());
+                    }
+                    _ => calls.dynamic += 1,
+                }
+            }
+            _ => calls.dynamic += 1,
+        }
+    }
+    calls
+}
+
+/// The source without `//` and `/* */` comments. Good enough for the page code, which has no `//` inside a
+/// string that a scan cares about.
+fn strip_js_comments(source: &str) -> String {
+    let mut out = String::with_capacity(source.len());
+    let mut rest = source;
+    while let Some(at) = rest.find(['/']) {
+        out.push_str(&rest[..at]);
+        let tail = &rest[at..];
+        if tail.starts_with("//") {
+            rest = tail.find('\n').map_or("", |n| &tail[n..]);
+        } else if tail.starts_with("/*") {
+            rest = tail.find("*/").map_or("", |n| &tail[n + 2..]);
+        } else {
+            out.push('/');
+            rest = &tail[1..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+#[test]
+fn the_scan_reads_quotes_lines_and_comments() {
+    let js = r#"
+        // runOp("only_in_a_comment", {})
+        /* ctx.runOp("also_a_comment") */
+        await runOp("plain", {});
+        await ctx.runOp('single_quoted', {});
+        await runOp(`template`, {});
+        await runOp(
+          "next_line",
+          {},
+        );
+        await runOp(tool, body);
+        await hooks.runOp(TOOLS[kind], body);
+        async function runOp(tool, body) {}
+    "#;
+    let found = run_op_calls(js);
+    assert_eq!(
+        found.literals,
+        ["plain", "single_quoted", "template", "next_line"]
+    );
+    assert_eq!(found.dynamic, 2);
+}
+
 #[test]
 fn every_run_op_literal_is_an_editor_tool() {
     let known: BTreeSet<&str> = EDITOR_TOOLS.iter().chain(EDITOR_ONLY).copied().collect();
     let mut unknown = BTreeSet::new();
     let mut found = 0;
     for (file, source) in page_sources() {
-        for marker in ["runOp(\"", "api/op/"] {
-            for name in literals_after(&source, marker) {
-                found += 1;
-                if !known.contains(name.as_str()) {
-                    unknown.insert(format!("{file}: {name}"));
-                }
+        let calls = run_op_calls(&source);
+        let by_path = literals_after(&strip_js_comments(&source), "api/op/");
+        for name in calls.literals.into_iter().chain(by_path) {
+            found += 1;
+            if !known.contains(name.as_str()) {
+                unknown.insert(format!("{file}: {name}"));
             }
         }
     }
@@ -288,7 +368,10 @@ fn every_run_op_literal_is_an_editor_tool() {
 
 #[test]
 fn every_editor_tool_is_in_the_page_or_excused() {
-    let sources = page_sources();
+    let sources: Vec<(String, String)> = page_sources()
+        .into_iter()
+        .map(|(f, s)| (f, strip_js_comments(&s)))
+        .collect();
     let in_page = |tool: &str| {
         let quoted = format!("\"{tool}\"");
         let by_path = format!("api/op/{tool}\"");
@@ -374,4 +457,28 @@ fn every_command_help_names_the_exit_codes() {
         }
     }
     assert_empty("commands whose help names no exit codes", missing);
+}
+
+/// Calls whose tool name is a variable or a table lookup cannot be read by the scan; their names appear in
+/// tables in the page (and so in the next test). A new such call needs a look: raise the number here once
+/// its tool names are in the page.
+const DYNAMIC_RUN_OP_CALLS: &[(&str, usize)] =
+    &[("cleanup.js", 2), ("main.js", 3), ("score.js", 1)];
+
+#[test]
+fn calls_with_a_variable_tool_name_are_known() {
+    let mut found: Vec<(String, usize)> = page_sources()
+        .into_iter()
+        .map(|(file, source)| (file, run_op_calls(&source).dynamic))
+        .filter(|(_, n)| *n > 0)
+        .collect();
+    found.sort();
+    let known: Vec<(String, usize)> = DYNAMIC_RUN_OP_CALLS
+        .iter()
+        .map(|(f, n)| ((*f).to_owned(), *n))
+        .collect();
+    assert_eq!(
+        found, known,
+        "runOp calls with a variable tool name changed"
+    );
 }

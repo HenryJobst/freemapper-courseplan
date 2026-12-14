@@ -71,3 +71,6 @@ A project that holds a code longer than 3 characters or with a leading zero keep
 user adds or changes are tested. Renumbering is all or nothing, and a project with a score course that uses
 controls cannot be renumbered; the person changes those codes one at a time. A copied course needs classes
 assigned again.
+
+A split of a shared control leaves stored sync decisions alone that name the old code for the changed course. The new
+control is a new control for a `.ppen` sync, so nothing refers to it yet.

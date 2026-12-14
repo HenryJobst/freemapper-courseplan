@@ -407,9 +407,10 @@ export function panel(host, state, course) {
       const item = node("li", {}, `${where} `);
       item.append(button(`score-unreject-${i}`, "editor-score-unreject", async () => {
         const next = Math.min(i, sites.length - 2);
-        ctx.focusAfter(next >= 0 ? `score-unreject-${next}` : "score-suggest");
         const written = await ctx.runOp("unreject_site", { at: { x: site[0], y: site[1] } });
-        if (written) ctx.say("editor-score-status-unrejected");
+        if (!written) return;
+        ctx.focusAfter(next >= 0 ? `score-unreject-${next}` : "score-suggest");
+        ctx.say("editor-score-status-unrejected");
       }, { label: `${t("editor-score-unreject")} ${where}` }));
       list.append(item);
     }

@@ -6,6 +6,10 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- Ein Probelauf von `remove_unused_controls` oder `renumber_controls` über MCP schreibt die Projektdatei nicht mehr neu. Der Seitentest für `runOp`-Aufrufe im Editor liest jetzt einfache Anführungszeichen, Template-Strings und über mehrere Zeilen verteilte Aufrufe, überspringt Kommentare und nennt die Aufrufe, deren Toolname eine Variable ist. Nach einer abgelehnten Rücknahme im Score-Panel bleibt der Fokus, wo er war.
+
 ## [0.24.0] - 2026-12-14
 
 ### Hinzugefügt
