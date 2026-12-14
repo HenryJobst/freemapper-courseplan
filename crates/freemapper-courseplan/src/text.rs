@@ -685,6 +685,10 @@ impl Localize for ImportNote {
                 "import-ppen-note-special-kind-not-kept",
                 &[("kind", v(word(lang, "word-import-special", kind)))],
             ),
+            ImportNote::SpecialWithoutBox { kind } => t(
+                "import-ppen-note-special-without-box",
+                &[("kind", v(word(lang, "word-import-special", kind)))],
+            ),
             ImportNote::SpecialOffMap { kind } => t(
                 "import-ppen-note-special-off-map",
                 &[("kind", v(word(lang, "word-import-special", kind)))],
@@ -2607,6 +2611,7 @@ mod tests {
             (ImportNote::MapIssueAsStart { id: s("MI12") }, vec!["MI12"]),
             (ImportNote::SpecialWithoutCourse { kind: "water" }, vec![]),
             (ImportNote::SpecialOffMap { kind: "first aid" }, vec![]),
+            (ImportNote::SpecialWithoutBox { kind: "text" }, vec![]),
             (
                 ImportNote::SpecialKindNotKept {
                     kind: "registration-mark",

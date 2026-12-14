@@ -109,6 +109,9 @@ pub enum ImportNote {
     /// A special object of a kind the project does not keep yet (interim, until the model has it), left
     /// out.
     SpecialKindNotKept { kind: &'static str },
+    /// A text, image or descriptions special object with fewer than two corners (core's note
+    /// `special:<kind> without a box`), left out.
+    SpecialWithoutBox { kind: &'static str },
     /// A special object for courses none of which was imported, left out so that it does not apply to
     /// all courses.
     SpecialWithoutCourse { kind: &'static str },
