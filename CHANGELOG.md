@@ -6,6 +6,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+## [0.24.0] - 2026-12-14
+
 ### Hinzugefügt
 
 - `--json` für jeden Befehl, zu dem es ein MCP-Werkzeug gibt (ADR 0115). Es gibt die Antwort des gleichnamigen Werkzeugs aus, mit `"ok": true`. Zuletzt fehlte es bei `info`, `check`, `init`, `export`, `import`, `print`, `update --check` und den Befehlen `control`, `special`, `class`, `course`, `finding` und `event`. Die Textausgabe bleibt, wie sie war. Nur `edit`, `start` und `mcp` kennen kein `--json`, weil sie Server sind.

@@ -6,6 +6,8 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-14
+
 ### Added
 
 - `--json` for every command that has an MCP tool (ADR 0115). It prints the answer of the tool of the same name, `"ok": true` included. The last commands without it were `info`, `check`, `init`, `export`, `import`, `print`, `update --check`, and the `control`, `special`, `class`, `course`, `finding` and `event` commands. The text output stays as it was. Only `edit`, `start` and `mcp` take no `--json`, because they are servers.
