@@ -20,7 +20,7 @@ use freemapper_courseplan_model::{
     CircleGap, ControlKind, Course, CourseKind, Event, FlagKind, MapPoint, SpecialObject,
 };
 use freemapper_printrules::scale::course_symbols;
-use freemapper_render::overprint::{CourseSymbolSizes, WhiteOutClips, overprint};
+use freemapper_render::overprint::{CourseSymbolSizes, WhiteOutClips, overprint, white_out_clips};
 use freemapper_render::page::{Overprint, PaperBox};
 
 use super::map_view::Affine;
@@ -81,7 +81,7 @@ fn special(special: &SpecialObject) -> Option<Special<MapCoord>> {
             path: coords(points),
             courses: filter(courses),
         },
-        // The renderer ignores it until core's M4 (a mask); it is handed over so that it draws once core does.
+        // Core's overprint draws nothing for it; `white_out_masks` makes its mask for the preview.
         SpecialObject::WhiteOut {
             polygon, courses, ..
         } => Special::WhiteOut {
@@ -322,17 +322,32 @@ pub(super) fn course_overprint(
     ))
 }
 
-/// The masks of the white-outs that apply to course `name`, for `RenderedPage::map_clips`.
+/// The masks of the white-outs that apply to course `name`, for `RenderedPage::map_clips`: one clip per ring, so
+/// that overlapping white-outs hide the union (core ADR 0054). Core's `overprint` draws nothing for a white-out,
+/// because freemapper-print masks them by its own assignment; the preview does not, so it adds these.
 ///
 /// # Errors
 /// [`CourseError`] as for [`course_overprint`].
 pub(super) fn white_out_masks(
-    _event: &Event,
-    _name: &str,
-    _mapping: Affine,
-    _frame: PaperBox,
+    event: &Event,
+    name: &str,
+    mapping: Affine,
+    frame: PaperBox,
 ) -> Result<WhiteOutClips, CourseError> {
-    todo!("S3b task 7")
+    let course = event
+        .courses
+        .iter()
+        .find(|c| c.name == name)
+        .ok_or_else(|| CourseError::UnknownCourse(name.to_owned()))?;
+    let legs = course_legs(event, course)?;
+    let fit = fitted(event, course, &legs);
+    let to_page = |c: MapCoord| {
+        mapping.to_page(MapPoint {
+            x: f64::from(c.x) / 1000.0,
+            y: f64::from(c.y) / 1000.0,
+        })
+    };
+    Ok(white_out_clips(name, &fit, to_page, frame))
 }
 
 #[cfg(test)]
@@ -1070,9 +1085,10 @@ mod tests {
         assert_eq!(course_factor(MapKind::Sprint, 5000), 1.0);
     }
 
-    /// Core's renderer does not draw a white-out until its M4 (a mask). The print layer hands it over all the same;
-    /// this pins that the renderer ignores it. When core starts to draw it, this test fails: then the print
-    /// preview and the editor's overlay must agree on how it looks, and the test says where to look.
+    /// Core's `overprint` draws nothing for a white-out (freemapper-print masks it by its own assignment). The
+    /// print layer hands it over all the same; this pins that the overprint ignores it. The preview whitens the
+    /// map by `white_out_masks`. When core starts to draw it in the overprint, this test fails: the mask would
+    /// then be applied twice.
     #[test]
     fn white_out_is_handed_over_and_ignored_by_the_renderer() {
         let white_out = |event: &mut Event| {
@@ -1112,7 +1128,7 @@ mod tests {
         assert_eq!(
             draw(&with),
             draw(&without),
-            "core draws a white-out now (its M4); give the overlay and the print preview the same look"
+            "core's overprint draws a white-out now; the preview masks it by `white_out_masks`, drop one of the two"
         );
     }
 

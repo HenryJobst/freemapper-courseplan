@@ -267,3 +267,20 @@ test("the text is drawn bold and italic", { skip, timeout: 300000 }, async () =>
   assert.match(style.family, /Courier/);
   assert.deepEqual(e.errors, [], "no page errors");
 });
+
+test("every S3b kind and look is drawn without page errors", { skip, timeout: 300000 }, async () => {
+  const s = await session();
+  const png = path.join(s.dir, "logo.png");
+  fs.writeFileSync(png, PNG);
+  s.cli("special", "add", s.project, "--kind", "image", "--id", "IMG1", "--from", "-80,-80", "--to", "-60,-60", "--file", png);
+  s.cli("special", "add", s.project, "--kind", "descriptions", "--id", "D1", "--from", "-40,-80", "--to", "-20,-50");
+  s.cli("special", "add", s.project, "--kind", "optional-crossing", "--id", "OC1", "--at", "-10,-60");
+  s.cli("special", "add", s.project, "--kind", "temporary-construction", "--id", "TC1", "--point", "0,0", "--point", "20,0", "--point", "20,20");
+  s.cli("special", "add", s.project, "--kind", "line", "--id", "L1", "--point", "-60,10", "--point", "-30,10", "--point", "-30,30");
+  s.cli("special", "line-style", s.project, "L1", "--kind", "double", "--width-mm", "0.6");
+  const e = await open(s);
+  for (const id of ["IMG1", "D1", "OC1", "TC1", "L1"]) await e.drawn(id).waitFor({ state: "attached", timeout: 30000 });
+  assert.equal(await e.drawn("IMG1").locator("image").count(), 1, "the image is one <image>");
+  assert.equal(await e.drawn("L1").locator("polyline:not(.hit-line)").count(), 2, "a double line has two lines");
+  assert.deepEqual(e.errors, [], "no page errors");
+});

@@ -309,7 +309,14 @@ const MAX_OP_BODY_BYTES: usize = 9 * 1024 * 1024;
 async fn api_image(State(state): State<Shared>, Path(id): Path<String>) -> Response {
     let loaded = current(&state).await;
     match api::image_of(&loaded, &id) {
-        Some((mime, bytes)) => ([(header::CONTENT_TYPE, mime)], bytes).into_response(),
+        Some((mime, bytes)) => (
+            [
+                (header::CONTENT_TYPE, mime),
+                (header::CACHE_CONTROL, "no-store"),
+            ],
+            bytes,
+        )
+            .into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }
@@ -746,10 +753,16 @@ fn preview_svg(
         Ok(layer) => layer,
         Err(e) => return course_error(&e, lang),
     };
-    svg_response(
-        entry.view.svg_with_course(rect, zoom, layer, Vec::new()),
-        lang,
-    )
+    let masks = match print_layer::white_out_masks(
+        event,
+        course,
+        entry.view.mapping(),
+        entry.view.clip_box(),
+    ) {
+        Ok(masks) => masks.clips,
+        Err(e) => return course_error(&e, lang),
+    };
+    svg_response(entry.view.svg_with_course(rect, zoom, layer, masks), lang)
 }
 
 fn svg_response(svg: Result<String, MapViewError>, lang: &Lang) -> Response {

@@ -162,6 +162,77 @@ function box(points, width, parent) {
   }, parent);
 }
 
+// A colour of a text or a line as the project stores it: null is the course colour of the page.
+function colourOf(c) {
+  if (c == null || c === "purple") return null;
+  if (c === "black") return "#000";
+  if (c === "lower_purple") return "color-mix(in srgb, var(--course) 55%, transparent)";
+  if (Array.isArray(c.cmyk)) {
+    const [cy, m, ye, k] = c.cmyk.map((v) => Math.min(1, Math.max(0, Number(v) || 0)));
+    const rgb = [cy, m, ye].map((v) => Math.round(255 * (1 - v) * (1 - k)));
+    return `rgb(${rgb.join(",")})`;
+  }
+  return null;
+}
+
+// The polyline `distance` to the left of `points` (the normals of the two segments at a corner are averaged).
+function offsetLine(points, distance) {
+  return points.map((p, i) => {
+    const a = points[Math.max(0, i - 1)];
+    const b = points[Math.min(points.length - 1, i + 1)];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [p[0] - ((b[1] - a[1]) / len) * distance, p[1] + ((b[0] - a[0]) / len) * distance];
+  });
+}
+
+let patternCount = 0;
+
+// The hatched fill of a temporary construction: a pattern of slanted lines, in map millimetres.
+function hatch(parent, width) {
+  const id = `construction-hatch-${patternCount++}`;
+  const gap = width * 5;
+  const pattern = el("pattern", {
+    id, width: gap, height: gap, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)",
+  }, parent);
+  el("line", { x1: 0, y1: 0, x2: 0, y2: gap, "stroke-width": width * 0.6 }, pattern);
+  return `url(#${id})`;
+}
+
+// A crossing point: two arcs facing each other, turned by the orientation.
+function crossingSymbol(at, r, width, degrees, parent) {
+  const [x, y] = at;
+  const group = el("g", { transform: `rotate(${degrees ?? 0} ${x} ${y})` }, parent);
+  const a = r * 0.45;
+  el("path", { d: `M${x - a},${y - r}A${r * 1.4},${r * 1.4} 0 0 1 ${x - a},${y + r}`, "stroke-width": width, fill: "none" }, group);
+  el("path", { d: `M${x + a},${y - r}A${r * 1.4},${r * 1.4} 0 0 0 ${x + a},${y + r}`, "stroke-width": width, fill: "none" }, group);
+  return group;
+}
+
+// The look of a line: kind, colour, width, gap and dash, lengths in print millimetres. `unit` is the page's
+// millimetre on the map (the overlay's line width is 0.35 mm of print times it).
+function drawLine(s, w, r, group) {
+  const look = s.appearance ?? {};
+  const unit = w / 0.35;
+  const width = look.width_mm != null ? look.width_mm * unit : w;
+  const colour = colourOf(look.color);
+  const paint = (points, extra = {}) => {
+    const node = el("polyline", { points: pointList(points), fill: "none", "stroke-width": width, ...extra }, group);
+    if (colour) node.style.stroke = colour;
+    return node;
+  };
+  // The wide transparent copy makes a thin line easy to hit.
+  el("polyline", { points: pointList(s.points), class: "hit-line", "stroke-width": Math.max(w * 4, r) }, group);
+  const gap = (look.gap_mm ?? 0.5) * unit;
+  if (look.kind === "double") {
+    paint(offsetLine(s.points, (gap + width) / 2));
+    paint(offsetLine(s.points, -(gap + width) / 2));
+  } else if (look.kind === "dashed") {
+    paint(s.points, { "stroke-dasharray": `${(look.dash_mm ?? 1) * unit} ${gap}` });
+  } else {
+    paint(s.points);
+  }
+}
+
 function drawSpecial(s, o, selection, parent, halos) {
   const group = el("g", { class: `sym special ${s.kind}` }, parent);
   const w = o.sizes.line * 1.5;
@@ -192,18 +263,44 @@ function drawSpecial(s, o, selection, parent, halos) {
     water: () => el("circle", { cx: first[0], cy: first[1], r: r * 0.6, "stroke-width": w, fill: "none" }, group),
     // Solid lines of 0.35 mm on the map, the print's own width; the overlay's line width is that times the factor.
     boundary: () => line({ "stroke-width": w }),
-    line: () => line({ "stroke-width": w }),
-    // The S3b kinds get a plain sign until the drawing of the next task: a cross, a dashed area, a box outline.
+    line: () => drawLine(s, w, r, group),
+    // The S3b kinds: a circle with a cross, the crossing symbol turned, a hatched area, the picture itself and a
+    // dashed box with a D.
     registration_mark: () => {
       el("circle", { cx: first[0], cy: first[1], r: r * 0.6, "stroke-width": w, fill: "none" }, group);
       cross(first, r, w, group);
     },
-    optional_crossing: () => cross(first, r * 0.8, w, group),
-    temporary_construction: () => el("polygon", {
-      points: pointList(s.points), "stroke-width": w, "stroke-dasharray": `${w * 3} ${w * 2}`,
-    }, group),
-    image: () => box(s.points, w, group),
-    descriptions: () => box(s.points, w, group),
+    optional_crossing: () => crossingSymbol(first, r * 0.8, w, s.orientation_deg, group),
+    temporary_construction: () => {
+      const area = el("polygon", { points: pointList(s.points), "stroke-width": w, "stroke-dasharray": `${w * 3} ${w * 2}` }, group);
+      // Inline, so that it beats the sheet's pale fill.
+      area.style.fill = hatch(group, w);
+      area.style.fillOpacity = "1";
+    },
+    image: () => {
+      const [a, b] = s.points;
+      const frame = box(s.points, w, group);
+      frame.setAttribute("class", "image-frame");
+      // The bytes come from api/image/<id>, once per picture: the hash in the address keeps a changed picture fresh.
+      el("image", {
+        href: `api/image/${encodeURIComponent(s.id)}?h=${s.data_hash ?? ""}`,
+        x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]),
+        width: Math.abs(b[0] - a[0]), height: Math.abs(b[1] - a[1]),
+        preserveAspectRatio: "none",
+        opacity: isSelected(selection, "special", s.id) ? 0.6 : 1,
+        class: "special-image",
+      }, group);
+    },
+    descriptions: () => {
+      const [a, b] = s.points;
+      const frame = box(s.points, w, group);
+      frame.setAttribute("stroke-dasharray", `${w * 3} ${w * 2}`);
+      const mark = el("text", {
+        x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, "font-size": o.sizes.number_h * 1.5,
+        "text-anchor": "middle", "dominant-baseline": "central", class: "cue",
+      }, group);
+      mark.textContent = "D";
+    },
     // A white fill that hides the map below at 85 percent; only the outline takes clicks (css), so the fill does
     // not hide other objects from the pointer.
     white_out: () => el("polygon", { points: pointList(s.points), "stroke-width": w * 0.5 }, group),
@@ -216,6 +313,13 @@ function drawSpecial(s, o, selection, parent, halos) {
         "font-size": size,
         class: "special-text",
       }, group);
+      // The look of the text: font, bold, italic and colour; inline, so it beats the sheet's defaults.
+      const look = s.style ?? {};
+      if (look.font) node.style.fontFamily = `"${String(look.font).replaceAll('"', "")}", Arimo, Arial, system-ui, sans-serif`;
+      if (look.bold) node.style.fontWeight = "700";
+      if (look.italic) node.style.fontStyle = "italic";
+      const colour = colourOf(look.color);
+      if (colour) node.style.fill = colour;
       String(s.text ?? "").split("\n").forEach((part, i) => {
         const row = el("tspan", { x: first[0], y: first[1] + (ASCENT + i * LINE_SPACING) * size }, node);
         row.textContent = part;
