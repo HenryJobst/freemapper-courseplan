@@ -127,6 +127,35 @@ pub enum EditError {
     /// The special object is no text, so it has no text or font size to change.
     #[error("special object {id} is not a text")]
     NotAText { id: String },
+    /// The image is no PNG, JPEG, GIF or BMP file (judged by its first bytes).
+    #[error("the file is not a PNG, JPEG, GIF or BMP image")]
+    ImageFormat,
+    /// The image file is larger than [`MAX_IMAGE_BYTES`].
+    #[error(
+        "the image file has {bytes} bytes; the limit is {} bytes",
+        MAX_IMAGE_BYTES
+    )]
+    ImageTooLarge { bytes: usize },
+    /// An axis-aligned box (image, descriptions) cannot be rotated.
+    #[error(
+        "special object {id} ({kind}) is an axis-aligned box and cannot be rotated; move or stretch it instead"
+    )]
+    NotRotatable { id: String, kind: &'static str },
+    /// The object has no extent to stretch (a registration mark).
+    #[error("special object {id} ({kind}) has no extent and cannot be stretched; move it instead")]
+    NotStretchable { id: String, kind: &'static str },
+    /// The change works on another kind of special object.
+    #[error("special object {id} is a {kind}; this change works on {expected} only")]
+    WrongKind {
+        id: String,
+        kind: &'static str,
+        expected: &'static str,
+    },
+    /// A descriptions box on one line has no height, so a vertical factor has nothing to scale.
+    #[error(
+        "descriptions box {id} lies on one line and has no height; stretch it with a vertical factor of 1"
+    )]
+    FlatBox { id: String },
     /// A change that names nothing to change.
     #[error("nothing to change; give at least one value")]
     NothingToChange,
@@ -1113,6 +1142,70 @@ pub fn add_special(
         e.specials.push(special);
         Ok(())
     })
+}
+
+/// Largest image file an edit takes, in bytes (6 MiB; its base64 text stays under the 8 MiB of the model).
+pub const MAX_IMAGE_BYTES: usize = 6 * 1024 * 1024;
+
+/// The format name and the base64 text of the image `bytes`; the format comes from the magic bytes.
+pub fn image_from_bytes(_bytes: &[u8]) -> Result<(&'static str, String), EditError> {
+    todo!()
+}
+
+/// [`image_from_bytes`] for a file on disk. The error text never holds the data.
+pub fn image_from_file(_path: &std::path::Path) -> Result<(&'static str, String), EditError> {
+    todo!()
+}
+
+/// The next free id `<prefix><n>` among the special objects, counting from 1.
+pub fn next_special_id(_event: &Event, _prefix: &str) -> String {
+    todo!()
+}
+
+/// Fields of a text special object that [`set_text_style`] changes; `None` and `false` leave a field.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TextStylePatch {
+    pub font: Option<String>,
+    pub bold: Option<bool>,
+    pub italic: Option<bool>,
+    pub auto_size: Option<bool>,
+    pub box_width_mm: Option<f64>,
+    pub box_height_mm: Option<f64>,
+    /// Removes the box (width and height).
+    pub no_box: bool,
+    pub color: Option<freemapper_courseplan_model::SpecialColor>,
+    /// Back to the colour Purple Pen picks.
+    pub no_color: bool,
+}
+
+/// Fields of a line special object that [`set_line_appearance`] changes.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LineAppearancePatch {
+    pub kind: Option<freemapper_courseplan_model::LineKind>,
+    pub color: Option<freemapper_courseplan_model::SpecialColor>,
+    pub width_mm: Option<f64>,
+    pub gap_mm: Option<f64>,
+    pub dash_mm: Option<f64>,
+    /// Removes the look of its own.
+    pub no_appearance: bool,
+}
+
+/// Changes the look of a text special object; given fields only.
+pub fn set_text_style(
+    _event: &mut Event,
+    _id: &str,
+    _patch: TextStylePatch,
+) -> Result<(), EditError> {
+    todo!()
+}
+
+/// Changes the look of a line special object; given fields only.
+pub fn set_line_appearance(
+    _event: &mut Event,
+    _id: &str,
+    _patch: LineAppearancePatch,
+) -> Result<(), EditError> {
+    todo!()
 }
 
 /// Removes a special object. A start or finish that a course uses stays.
