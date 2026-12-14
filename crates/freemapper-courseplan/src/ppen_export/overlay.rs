@@ -29,9 +29,9 @@
 //!   new course next to a gapped one does not disagree with it. A control that is cleared in one course
 //!   and not in another then shows as the writer's shared-gaps error. They are angles around the circle,
 //!   so they stay when the control moves *(Claude's call)*.
-//! - Special objects: the base file's when unchanged. A text the core writer cannot write is dealt with after
-//!   the overlay (`drop_unwritable_text`); registration marks and other kinds the model lacks are never in the
-//!   event and stay in the base bytes.
+//! - Special objects: the base file's when the geometry and course list are unchanged (the look of a
+//!   text or line is handed to the writer separately, by `styles_to_raw`, and the writer rewrites only the
+//!   parts of it that differ).
 //!
 //! Map exchange controls that a course of the event visits are taken from the base file, since the project
 //! has none.
@@ -454,6 +454,55 @@ fn same_special(a: &SpecialObject, b: &SpecialObject) -> bool {
                 ..
             },
         ) => p == q && t == u && z == y,
+        (S::RegistrationMark { map_mm: p, .. }, S::RegistrationMark { map_mm: q, .. }) => p == q,
+        (
+            S::OptionalCrossing {
+                map_mm: p,
+                orientation_deg: o,
+                stretch: z,
+                ..
+            },
+            S::OptionalCrossing {
+                map_mm: q,
+                orientation_deg: n,
+                stretch: y,
+                ..
+            },
+        ) => p == q && o == n && z == y,
+        (
+            S::TemporaryConstruction { polygon: p, .. },
+            S::TemporaryConstruction { polygon: q, .. },
+        ) => p == q,
+        (
+            S::Image {
+                from: f,
+                to: t,
+                format: a,
+                data_base64: d,
+                ..
+            },
+            S::Image {
+                from: g,
+                to: u,
+                format: b,
+                data_base64: e,
+                ..
+            },
+        ) => f == g && t == u && a == b && d == e,
+        (
+            S::Descriptions {
+                from: f,
+                to: t,
+                columns: a,
+                ..
+            },
+            S::Descriptions {
+                from: g,
+                to: u,
+                columns: b,
+                ..
+            },
+        ) => f == g && t == u && a == b,
         (S::FirstAid { map_mm: p, .. }, S::FirstAid { map_mm: q, .. })
         | (S::Water { map_mm: p, .. }, S::Water { map_mm: q, .. })
         | (S::Start { map_mm: p, .. }, S::Start { map_mm: q, .. })
@@ -662,6 +711,7 @@ pub(super) fn overlay(
         let one_ring = match b {
             Special::OutOfBounds { rings, .. }
             | Special::Dangerous { rings, .. }
+            | Special::TemporaryConstruction { rings, .. }
             | Special::WhiteOut { rings, .. } => rings.len() == 1,
             _ => true,
         };

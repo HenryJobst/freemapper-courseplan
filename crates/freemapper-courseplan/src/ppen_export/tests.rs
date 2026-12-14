@@ -1262,6 +1262,13 @@ fn round_trip(name: &str) {
             | (Special::Water { pt: a, .. }, Special::Water { pt: b, .. }) => {
                 near(*a, *b, POINT_TOLERANCE_MM, &what)
             }
+            (
+                Special::Descriptions { from: a, to: b, .. },
+                Special::Descriptions { from: c, to: d, .. },
+            ) => {
+                near(*a, *c, POINT_TOLERANCE_MM, &what);
+                near(*b, *d, POINT_TOLERANCE_MM, &what);
+            }
             other => panic!("{what}: {other:?}"),
         }
     }
@@ -1554,7 +1561,7 @@ fn white_out_is_written_as_one_ring() {
 }
 
 #[test]
-fn text_without_a_base_file_is_skipped_with_a_note() {
+fn text_without_a_base_file_is_written_with_an_estimated_box() {
     let mut ev = event(&[("31", 10.0, 10.0)], vec![course("A", &["31"])]);
     ev.specials.push(SpecialObject::Text {
         id: "TEXT1".to_owned(),
@@ -1578,10 +1585,9 @@ fn text_without_a_base_file_is_skipped_with_a_note() {
         },
     )
     .unwrap();
-    assert!(out.notes.contains(&ExportNote::SpecialSkipped {
+    assert!(out.notes.contains(&ExportNote::TextBoxEstimated {
         id: "TEXT1".to_owned(),
-        why: "text not writable",
     }));
-    assert!(!out.text.contains("kind=\"text\""), "{}", out.text);
-    assert!(out.ids.specials.iter().all(|(id, _)| id != "TEXT1"));
+    assert!(out.text.contains("kind=\"text\""), "{}", out.text);
+    assert!(out.ids.specials.iter().any(|(id, _)| id == "TEXT1"));
 }

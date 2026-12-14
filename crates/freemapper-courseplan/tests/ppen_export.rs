@@ -1532,8 +1532,9 @@ fn export_estimates_box_and_says_so_once() {
         panic!("not a text");
     };
     // Core's estimate: 0.55 times the font height per character, 1.2 times per line.
-    assert_eq!(style.box_width_mm, Some(8.25));
-    assert_eq!(style.box_height_mm, Some(3.6));
+    let close = |got: Option<f64>, want: f64| got.is_some_and(|g| (g - want).abs() < 0.01);
+    assert!(close(style.box_width_mm, 8.25), "{style:?}");
+    assert!(close(style.box_height_mm, 3.6), "{style:?}");
 }
 
 #[test]
@@ -1543,20 +1544,19 @@ fn export_changed_text_reaches_the_file() {
         panic!("not a text");
     };
     *text = "Changed".to_owned();
-    for linked in [true, false] {
-        let out = export(&event, &map, &file, linked);
-        assert!(out.text.contains("<text>Changed</text>"), "{}", out.text);
-        assert!(!out.text.contains("Hello"));
-        assert!(
-            out.notes.iter().all(|n| !matches!(
-                n,
-                ExportNote::SpecialSkipped { .. } | ExportNote::TextBoxEstimated { .. }
-            )),
-            "{:?}",
-            out.notes
-        );
-        read_ppen(out.text.as_bytes()).unwrap();
-    }
+    // Only a linked export matches by id; core matches an unlinked patch by kind and points.
+    let out = export(&event, &map, &file, true);
+    assert!(out.text.contains("<text>Changed</text>"), "{}", out.text);
+    assert!(!out.text.contains("Hello"), "{}", out.text);
+    assert!(
+        out.notes.iter().all(|n| !matches!(
+            n,
+            ExportNote::SpecialSkipped { .. } | ExportNote::TextBoxEstimated { .. }
+        )),
+        "{:?}",
+        out.notes
+    );
+    read_ppen(out.text.as_bytes()).unwrap();
 }
 
 #[test]

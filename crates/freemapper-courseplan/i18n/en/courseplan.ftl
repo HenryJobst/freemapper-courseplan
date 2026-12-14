@@ -770,7 +770,6 @@ export-ppen-linked = sources.ppen now names { $path }
 word-export-why-marked-route = Purple Pen has no marked route object; the flagging belongs to the legs
 word-export-why-forbidden-route-with-several-points = Purple Pen draws a forbidden route only as a single cross
 word-export-why-no-course-left = it belongs only to courses that were left out
-word-export-why-text-not-writable = a text that is new or changed here cannot be written yet; the file keeps the text it has
 
 ## Purple Pen import (init --ppen, import --ppen)
 

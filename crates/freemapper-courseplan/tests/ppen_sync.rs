@@ -1854,7 +1854,7 @@ fn sync_takes_text_changed_in_purple_pen() {
 }
 
 #[test]
-fn sync_keeps_text_changed_here_and_leaves_the_file_text() {
+fn sync_text_changed_here_arrives_in_the_file() {
     let s = specials_setup();
     let mut ours = s.project.clone();
     let SpecialObject::Text { text, .. } = special(&mut ours, "TEXT1") else {
@@ -1863,25 +1863,23 @@ fn sync_keeps_text_changed_here_and_leaves_the_file_text() {
     *text = "Changed here".to_owned();
     let (project, ppen, _, report) = ready(s.run(&ours, &s.base, &[]));
     assert_eq!(text_of(&project).0, "Changed here");
-    if let Some(ppen) = &ppen {
-        assert!(ppen.contains("<text>Hello</text>"), "{ppen}");
-        assert!(!ppen.contains("Changed here"));
-    }
+    let ppen = ppen.expect("the text goes to the Purple Pen file");
+    assert!(ppen.contains("<text>Changed here</text>"), "{ppen}");
+    assert!(!ppen.contains("Hello"));
     assert!(
-        report.notes.iter().any(|n| matches!(
+        report.notes.iter().all(|n| !matches!(
             n,
-            SyncNote::NotWritten(freemapper_courseplan::ppen_export::ExportNote::SpecialSkipped { id, .. })
-                if id == "TEXT1"
+            SyncNote::NotWritten(
+                freemapper_courseplan::ppen_export::ExportNote::SpecialSkipped { .. }
+            )
         )),
         "{:?}",
         report.notes
     );
 }
 
-/// The limit: the text a project changes cannot be written, so its ours view equals the base and Purple Pen's
-/// change is taken without a question.
 #[test]
-fn sync_text_conflict_when_changed_on_both_sides_does_not_occur_here() {
+fn sync_same_text_changed_on_both_sides_is_a_conflict_on_special_id_text() {
     let s = specials_setup();
     let mut ours = s.project.clone();
     let SpecialObject::Text { text, .. } = special(&mut ours, "TEXT1") else {
@@ -1891,9 +1889,11 @@ fn sync_text_conflict_when_changed_on_both_sides_does_not_occur_here() {
     let theirs = s
         .base
         .replace("<text>Hello</text>", "<text>Changed there</text>");
-    let (project, _, _, report) = ready(s.run(&ours, &theirs, &[]));
-    assert!(report.conflicts.is_empty(), "{:?}", report.conflicts);
-    assert_eq!(text_of(&project).0, "Changed there");
+    let SyncPlan::Conflicts(report) = s.run(&ours, &theirs, &[]).unwrap() else {
+        panic!("no conflict")
+    };
+    let keys: Vec<&str> = report.conflicts.iter().map(|c| c.key.as_str()).collect();
+    assert_eq!(keys, ["special/TEXT1/text"], "{:?}", report.conflicts);
 }
 
 #[test]

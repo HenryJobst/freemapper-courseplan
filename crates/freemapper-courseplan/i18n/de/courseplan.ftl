@@ -761,7 +761,6 @@ export-ppen-linked = sources.ppen nennt jetzt { $path }
 word-export-why-marked-route = Purple Pen hat kein Objekt für die abgeflaggte Strecke, die Flaggung gehört dort zu den Strecken
 word-export-why-forbidden-route-with-several-points = Purple Pen zeichnet eine verbotene Route nur als einzelnes Kreuz
 word-export-why-no-course-left = es gehört nur zu Bahnen, die ausgelassen wurden
-word-export-why-text-not-writable = ein hier neuer oder geänderter Text kann noch nicht geschrieben werden; die Datei behält ihren Text
 
 ## Purple-Pen-Import (init --ppen, import --ppen)
 

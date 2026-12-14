@@ -1902,7 +1902,6 @@ mod tests {
             "marked-route",
             "forbidden-route-with-several-points",
             "no-course-left",
-            "text-not-writable",
         ] {
             ids.insert(format!("word-export-why-{why}"));
         }
@@ -2700,13 +2699,6 @@ mod tests {
                     why: "marked route",
                 },
                 vec!["SP5"],
-            ),
-            (
-                ExportNote::SpecialSkipped {
-                    id: s("TEXT5"),
-                    why: "text not writable",
-                },
-                vec!["TEXT5"],
             ),
             (
                 ExportNote::TextBoxEstimated { id: s("TEXT5") },
