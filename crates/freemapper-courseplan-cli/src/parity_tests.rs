@@ -134,20 +134,10 @@ const NO_EXIT_CODES_IN_HELP: &[(&str, &str)] = &[
 ];
 
 /// Tools in `EDITOR_TOOLS` that the page has no control for, each with the reason.
-const EDITOR_NOT_IN_PAGE: &[(&str, &str)] = &[
-    (
-        "set_control_value",
-        "a repair tool: the value of a score control follows its code, so the page changes the code",
-    ),
-    (
-        "set_text_style",
-        "the page gets its controls in the editor task of the S3b plan; remove this row then",
-    ),
-    (
-        "set_line_appearance",
-        "the page gets its controls in the editor task of the S3b plan; remove this row then",
-    ),
-];
+const EDITOR_NOT_IN_PAGE: &[(&str, &str)] = &[(
+    "set_control_value",
+    "a repair tool: the value of a score control follows its code, so the page changes the code",
+)];
 
 fn command() -> clap::Command {
     let lang = available()

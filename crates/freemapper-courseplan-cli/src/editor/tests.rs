@@ -3831,6 +3831,220 @@ mod ops {
             first["summary"]["errors"].as_u64().unwrap()
         );
     }
+
+    // --- The S3b kinds and looks in the page ---------------------------------------------------------------------
+
+    /// The bytes of a minimal file that passes as a PNG (magic bytes only; the editor never decodes pixels).
+    fn png_bytes() -> Vec<u8> {
+        let mut bytes = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        bytes.extend((0u8..40).map(|n| n.wrapping_mul(7)));
+        bytes
+    }
+
+    /// A project with the five S3b kinds, a styled text and a dashed line, written through the MCP tools.
+    fn s3b_project(dir: &std::path::Path) -> std::path::PathBuf {
+        let path = project(dir);
+        let png = dir.join("logo.png");
+        std::fs::write(&png, png_bytes()).unwrap();
+        let server = crate::mcp::CoursePlanServer::new(Lang::english());
+        let mut add = |args: Value| {
+            server.call_json(&path, "add_special", args).unwrap();
+        };
+        add(json!({"kind": "registration_mark", "id": "RM1", "at": {"x": 60.0, "y": 60.0}}));
+        add(
+            json!({"kind": "optional_crossing", "id": "OC1", "at": {"x": 70.0, "y": 60.0},
+            "orientation_deg": 30.0, "stretch": 1.5}),
+        );
+        add(json!({"kind": "temporary_construction", "id": "TC1",
+            "points": [{"x": 80.0, "y": 60.0}, {"x": 90.0, "y": 60.0}, {"x": 90.0, "y": 70.0}]}));
+        add(
+            json!({"kind": "image", "id": "IMG1", "from": {"x": 100.0, "y": 60.0},
+            "to": {"x": 120.0, "y": 80.0}, "file": png.to_str().unwrap()}),
+        );
+        add(
+            json!({"kind": "descriptions", "id": "D1", "from": {"x": 60.0, "y": 100.0},
+            "to": {"x": 80.0, "y": 130.0}, "columns": 2}),
+        );
+        add(
+            json!({"kind": "text", "id": "T1", "at": {"x": 60.0, "y": 80.0}, "text": "Hallo", "size_mm": 3.0}),
+        );
+        add(json!({"kind": "line", "id": "L1",
+            "points": [{"x": 60.0, "y": 90.0}, {"x": 90.0, "y": 90.0}]}));
+        server
+            .call_json(
+                &path,
+                "set_text_style",
+                json!({"id": "T1", "font": "Arial", "bold": true, "box_width_mm": 20.0}),
+            )
+            .unwrap();
+        server
+            .call_json(
+                &path,
+                "set_line_appearance",
+                json!({"id": "L1", "kind": "dashed", "color": "black",
+                "width_mm": 0.5, "gap_mm": 1.0, "dash_mm": 2.0}),
+            )
+            .unwrap();
+        path
+    }
+
+    fn overlay_entry<'a>(overlay: &'a Value, id: &str) -> &'a Value {
+        overlay["specials"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == id)
+            .unwrap_or_else(|| panic!("{id} missing in {overlay}"))
+    }
+
+    #[tokio::test]
+    async fn editor_overlay_json_lists_the_five_kinds_with_points() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = router_for(&s3b_project(dir.path()));
+        let (_, overlay) = send(&app, "GET", "/tok/api/overlay", None, json!({})).await;
+        for (id, kind, points) in [
+            ("RM1", "registration_mark", 1),
+            ("OC1", "optional_crossing", 1),
+            ("TC1", "temporary_construction", 3),
+            ("IMG1", "image", 2),
+            ("D1", "descriptions", 2),
+        ] {
+            let entry = overlay_entry(&overlay, id);
+            assert_eq!(entry["kind"], kind, "{entry}");
+            assert_eq!(entry["points"].as_array().unwrap().len(), points, "{entry}");
+        }
+        let crossing = overlay_entry(&overlay, "OC1");
+        assert_eq!(crossing["orientation_deg"], 30.0, "{crossing}");
+        assert_eq!(crossing["stretch"], 1.5, "{crossing}");
+        assert_eq!(overlay_entry(&overlay, "IMG1")["format"], "png");
+        assert_eq!(overlay_entry(&overlay, "D1")["columns"], 2);
+    }
+
+    #[tokio::test]
+    async fn editor_overlay_json_carries_text_style_and_line_appearance() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = router_for(&s3b_project(dir.path()));
+        let (_, overlay) = send(&app, "GET", "/tok/api/overlay", None, json!({})).await;
+        let text = overlay_entry(&overlay, "T1");
+        assert_eq!(text["style"]["font"], "Arial", "{text}");
+        assert_eq!(text["style"]["bold"], true);
+        assert_eq!(text["style"]["box_width_mm"], 20.0);
+        let line = overlay_entry(&overlay, "L1");
+        assert_eq!(line["appearance"]["kind"], "dashed", "{line}");
+        assert_eq!(line["appearance"]["dash_mm"], 2.0);
+        // The state of the page holds the same look next to the object.
+        let shown = state(&app).await;
+        let specials = shown["event"]["specials"].as_array().unwrap();
+        let line = specials.iter().find(|s| s["id"] == "L1").unwrap();
+        assert_eq!(line["appearance"]["kind"], "dashed", "{line}");
+    }
+
+    #[tokio::test]
+    async fn editor_api_op_add_special_image_takes_data_base64_and_refuses_bad_magic_bytes() {
+        let (_dir, path, app, first) = setup().await;
+        let coded = freemapper_courseplan_model::base64::encode(&png_bytes());
+        let body = |data: &str| {
+            json!({"kind": "image", "id": "IMG1", "from": {"x": 100.0, "y": 100.0},
+                "to": {"x": 120.0, "y": 120.0}, "data_base64": data})
+        };
+        let before = std::fs::read(&path).unwrap();
+        let bad = freemapper_courseplan_model::base64::encode(b"not an image at all");
+        let (status, refused) = op(
+            &app,
+            "add_special",
+            first["revision"].as_str().unwrap(),
+            body(&bad),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+        assert!(
+            !refused.to_string().contains(&bad),
+            "the data must not come back: {refused}"
+        );
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            before,
+            "a refusal writes nothing"
+        );
+        let (status, added) = op(
+            &app,
+            "add_special",
+            first["revision"].as_str().unwrap(),
+            body(&coded),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{added}");
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            text.contains("kind = \"image\"") && text.contains(&coded),
+            "{text}"
+        );
+        // One undo step takes it back.
+        let (status, undone) = history(&app, "undo", added["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK, "{undone}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        // Another tool refuses the field.
+        let (status, _) = op(
+            &app,
+            "add_control",
+            undone["revision"].as_str().unwrap(),
+            json!({"at": centre(&first), "data_base64": coded}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn editor_does_not_send_image_data_in_the_overlay_json() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = router_for(&s3b_project(dir.path()));
+        let coded = freemapper_courseplan_model::base64::encode(&png_bytes());
+        let (_, overlay) = send(&app, "GET", "/tok/api/overlay", None, json!({})).await;
+        let entry = overlay_entry(&overlay, "IMG1");
+        assert_eq!(entry["data_bytes"], png_bytes().len(), "{entry}");
+        assert_eq!(entry["data_hash"].as_str().unwrap().len(), 16, "{entry}");
+        assert!(
+            !overlay.to_string().contains(&coded),
+            "overlay carries the image data"
+        );
+        let shown = state(&app).await;
+        assert!(
+            !shown.to_string().contains(&coded),
+            "state carries the image data"
+        );
+        let image = shown["event"]["specials"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == "IMG1")
+            .unwrap();
+        assert_eq!(image["data_bytes"], png_bytes().len(), "{image}");
+        // The page fetches the bytes from api/image/<id>.
+        let response = app
+            .clone()
+            .oneshot(
+                Request::get("/tok/api/image/IMG1")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["content-type"], "image/png");
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(bytes.as_ref(), png_bytes().as_slice());
+        let missing = app
+            .oneshot(
+                Request::get("/tok/api/image/T1")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    }
 }
 
 mod exchange {

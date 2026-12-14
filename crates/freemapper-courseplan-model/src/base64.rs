@@ -41,6 +41,11 @@ pub fn decode_len_ok(text: &str) -> Option<usize> {
     Some(bytes.len() / 4 * 3 - padding)
 }
 
+/// The bytes of padded standard base64 `text`, or `None` when it is not that.
+pub fn decode(_text: &str) -> Option<Vec<u8>> {
+    todo!()
+}
+
 /// The image format (`png`, `jpg`, `gif`, `bmp`) the magic bytes of `bytes` name.
 pub fn looks_like_image(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
@@ -59,6 +64,23 @@ pub fn looks_like_image(bytes: &[u8]) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn base64_decode_inverts_encode_and_refuses_what_is_not_base64() {
+        for plain in [
+            &b""[..],
+            b"f",
+            b"fo",
+            b"foo",
+            b"foob",
+            &[0, 255, 128, 7, 9][..],
+        ] {
+            assert_eq!(decode(&encode(plain)).as_deref(), Some(plain));
+        }
+        for bad in ["Zg=", "Zg==Zg==", "Z!==", "Zm9v\n", "Zh=="] {
+            assert_eq!(decode(bad), None, "{bad:?}");
+        }
+    }
 
     #[test]
     fn base64_encode_matches_rfc4648_vectors() {
