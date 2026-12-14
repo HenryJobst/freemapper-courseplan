@@ -544,6 +544,64 @@ fn new_special_kinds_do_not_change_findings() {
     assert_eq!(format!("{:?}", a.skipped), format!("{:?}", b.skipped));
 }
 
+/// One of each of the five S3b kinds, away from every control and leg.
+fn s3b_kinds() -> Vec<SpecialObject> {
+    let p = |x: f64, y: f64| MapPoint { x, y };
+    vec![
+        SpecialObject::RegistrationMark {
+            id: "REGISTRATION1".to_owned(),
+            ppen_id: None,
+            map_mm: p(6.0, 6.0),
+            courses: vec![],
+        },
+        SpecialObject::OptionalCrossing {
+            id: "OPTIONAL1".to_owned(),
+            ppen_id: None,
+            map_mm: p(7.0, 7.0),
+            orientation_deg: 30.0,
+            stretch: None,
+            courses: vec![],
+        },
+        SpecialObject::TemporaryConstruction {
+            id: "CONSTRUCTION1".to_owned(),
+            ppen_id: None,
+            polygon: vec![p(9.0, 9.0), p(12.0, 9.0), p(12.0, 12.0)],
+            courses: vec![],
+        },
+        SpecialObject::Image {
+            id: "IMAGE1".to_owned(),
+            ppen_id: None,
+            from: p(14.0, 14.0),
+            to: p(18.0, 18.0),
+            format: "png".to_owned(),
+            data_base64: "iVBORw0KGgo=".to_owned(),
+            courses: vec![],
+        },
+        SpecialObject::Descriptions {
+            id: "DESCRIPTIONS1".to_owned(),
+            ppen_id: None,
+            from: p(20.0, 20.0),
+            to: p(26.0, 30.0),
+            columns: None,
+            courses: vec![],
+        },
+    ]
+}
+
+#[test]
+fn check_findings_are_identical_with_and_without_the_s3b_kinds() {
+    use crate::rules::load_rule_set;
+    let plain = sample_event();
+    let mut with = plain.clone();
+    with.specials.extend(s3b_kinds());
+    let rules = load_rule_set("wkb-2026", &[]).unwrap();
+    let map = map(4000, vec![]);
+    let a = check_event_as(&plain, &map, MapKind::Sprint, &rules);
+    let b = check_event_as(&with, &map, MapKind::Sprint, &rules);
+    assert_eq!(format!("{:?}", a.findings), format!("{:?}", b.findings));
+    assert_eq!(format!("{:?}", a.skipped), format!("{:?}", b.skipped));
+}
+
 #[test]
 fn check_findings_are_the_same_with_all_course_data_set() {
     use crate::rules::load_rule_set;

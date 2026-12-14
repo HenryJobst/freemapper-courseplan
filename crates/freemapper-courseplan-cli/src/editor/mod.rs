@@ -746,7 +746,10 @@ fn preview_svg(
         Ok(layer) => layer,
         Err(e) => return course_error(&e, lang),
     };
-    svg_response(entry.view.svg_with_course(rect, zoom, layer), lang)
+    svg_response(
+        entry.view.svg_with_course(rect, zoom, layer, Vec::new()),
+        lang,
+    )
 }
 
 fn svg_response(svg: Result<String, MapViewError>, lang: &Lang) -> Response {

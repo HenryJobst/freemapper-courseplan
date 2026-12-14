@@ -228,3 +228,42 @@ test("rotate field is disabled for image and descriptions", { skip, timeout: 300
   assert.ok(await e.page.locator("#prop-rotate-degrees").isEnabled(), "an optional crossing turns");
   assert.deepEqual(e.errors, [], "no page errors");
 });
+
+// The map section the editor would request for the print preview of course A, as text.
+async function previewSvg(page) {
+  return page.evaluate(async () => {
+    const view = await (await fetch("api/map/view")).json();
+    const [x0, y0, x1, y1] = view.page_box;
+    const answer = await fetch(`api/map.svg?x0=${x0}&y0=${y0}&x1=${x1}&y1=${y1}&zoom=1&course=A`);
+    return answer.text();
+  });
+}
+
+test("the white-out whitens the preview and the overlay keeps its fill", { skip, timeout: 300000 }, async () => {
+  const s = await session();
+  const plain = await open(s);
+  const before = (await previewSvg(plain.page)).match(/<clipPath/g)?.length ?? 0;
+  s.cli("special", "add", s.project, "--kind", "white-out", "--id", "WO1",
+    "--point", "-60,-60", "--point", "-20,-60", "--point", "-20,-20");
+  const e = await open(s);
+  const after = (await previewSvg(e.page)).match(/<clipPath/g)?.length ?? 0;
+  assert.equal(after, before + 1, "the preview has one more clip: the mask of the white-out");
+  const fill = await e.drawn("WO1").locator("polygon").first().evaluate((n) => getComputedStyle(n).fillOpacity);
+  assert.equal(fill, "0.85", "the overlay keeps its white fill");
+  assert.deepEqual(e.errors, [], "no page errors");
+});
+
+test("the text is drawn bold and italic", { skip, timeout: 300000 }, async () => {
+  const s = await session();
+  s.cli("special", "add", s.project, "--kind", "text", "--id", "T1", "--at", "-60,-60", "--text", "Hallo");
+  s.cli("special", "text-style", s.project, "T1", "--font", "Courier", "--bold", "true", "--italic", "true");
+  const e = await open(s);
+  const style = await e.drawn("T1").locator("text").first().evaluate((n) => {
+    const c = getComputedStyle(n);
+    return { weight: c.fontWeight, style: c.fontStyle, family: c.fontFamily };
+  });
+  assert.ok(Number(style.weight) >= 600 || style.weight === "bold", JSON.stringify(style));
+  assert.equal(style.style, "italic");
+  assert.match(style.family, /Courier/);
+  assert.deepEqual(e.errors, [], "no page errors");
+});

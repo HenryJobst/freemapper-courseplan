@@ -1100,3 +1100,57 @@ fn sites_too_close_to_the_edge_of_the_mapped_area_are_left_out() {
     let looser = suggest(&index, &travel, &c).unwrap();
     assert!(looser.iter().any(|c| c.at == p(-5.0, 150.0)));
 }
+
+/// The five kinds of S3b (a temporary construction among them) block no site and move none: Purple Pen draws a
+/// construction as a map change, not as a no-go area.
+#[test]
+fn score_sites_ignore_the_s3b_kinds() {
+    let index = MapIndex::from_features(vec![
+        boulder(20.0, 20.0),
+        boulder(40.0, 20.0),
+        boulder(60.0, 20.0),
+    ]);
+    let specials = [
+        SpecialObject::RegistrationMark {
+            id: "R1".into(),
+            ppen_id: None,
+            map_mm: p(20.0, 20.0),
+            courses: vec![],
+        },
+        SpecialObject::OptionalCrossing {
+            id: "O1".into(),
+            ppen_id: None,
+            map_mm: p(40.0, 20.0),
+            orientation_deg: 0.0,
+            stretch: None,
+            courses: vec![],
+        },
+        SpecialObject::TemporaryConstruction {
+            id: "C1".into(),
+            ppen_id: None,
+            polygon: vec![p(15.0, 15.0), p(65.0, 15.0), p(65.0, 25.0), p(15.0, 25.0)],
+            courses: vec![],
+        },
+        SpecialObject::Image {
+            id: "I1".into(),
+            ppen_id: None,
+            from: p(10.0, 10.0),
+            to: p(70.0, 30.0),
+            format: "png".into(),
+            data_base64: "iVBORw0KGgo=".into(),
+            courses: vec![],
+        },
+        SpecialObject::Descriptions {
+            id: "D1".into(),
+            ppen_id: None,
+            from: p(10.0, 10.0),
+            to: p(70.0, 30.0),
+            columns: None,
+            courses: vec![],
+        },
+    ];
+    let with = suggest(&index, &Fake::plain(), &ctx(&specials, &[])).unwrap();
+    let without = suggest(&index, &Fake::plain(), &ctx(&[], &[])).unwrap();
+    assert_eq!(positions(&with), positions(&without));
+    assert_eq!(positions(&with).len(), 3);
+}

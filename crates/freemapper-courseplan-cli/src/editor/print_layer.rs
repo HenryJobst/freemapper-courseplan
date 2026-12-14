@@ -20,8 +20,8 @@ use freemapper_courseplan_model::{
     CircleGap, ControlKind, Course, CourseKind, Event, FlagKind, MapPoint, SpecialObject,
 };
 use freemapper_printrules::scale::course_symbols;
-use freemapper_render::overprint::{CourseSymbolSizes, overprint};
-use freemapper_render::page::Overprint;
+use freemapper_render::overprint::{CourseSymbolSizes, WhiteOutClips, overprint};
+use freemapper_render::page::{Overprint, PaperBox};
 
 use super::map_view::Affine;
 use super::overlay::overlay;
@@ -320,6 +320,19 @@ pub(super) fn course_overprint(
         &course_symbol_sizes(kind),
         course_factor(kind, map_scale),
     ))
+}
+
+/// The masks of the white-outs that apply to course `name`, for `RenderedPage::map_clips`.
+///
+/// # Errors
+/// [`CourseError`] as for [`course_overprint`].
+pub(super) fn white_out_masks(
+    _event: &Event,
+    _name: &str,
+    _mapping: Affine,
+    _frame: PaperBox,
+) -> Result<WhiteOutClips, CourseError> {
+    todo!("S3b task 7")
 }
 
 #[cfg(test)]
@@ -1100,6 +1113,148 @@ mod tests {
             draw(&with),
             draw(&without),
             "core draws a white-out now (its M4); give the overlay and the print preview the same look"
+        );
+    }
+
+    fn white_out(id: &str, courses: &[&str], at: f64) -> SpecialObject {
+        SpecialObject::WhiteOut {
+            id: id.into(),
+            ppen_id: None,
+            polygon: vec![
+                MapPoint { x: at, y: at },
+                MapPoint {
+                    x: at + 40.0,
+                    y: at,
+                },
+                MapPoint {
+                    x: at + 40.0,
+                    y: at + 40.0,
+                },
+            ],
+            courses: courses.iter().map(|c| (*c).to_owned()).collect(),
+        }
+    }
+
+    fn masks(s: &Setup, course: &str) -> WhiteOutClips {
+        white_out_masks(&s.event, course, s.map.mapping(), s.map.clip_box()).unwrap()
+    }
+
+    fn whole(s: &Setup) -> crate::editor::map_view::PageRect {
+        s.map.page_box()
+    }
+
+    #[test]
+    fn white_out_clips_are_appended_to_map_clips_for_the_course() {
+        let s = setup(|e| e.specials.push(white_out("WO1", &[], -60.0)));
+        let name = s.event.courses[0].name.clone();
+        let m = masks(&s, &name);
+        assert_eq!(m.clips.len(), 1);
+        assert!(!m.cut);
+    }
+
+    #[test]
+    fn white_out_for_another_course_adds_no_clip() {
+        let s = setup(|e| e.specials.push(white_out("WO1", &["nope"], -60.0)));
+        let name = s.event.courses[0].name.clone();
+        assert!(masks(&s, &name).clips.is_empty());
+    }
+
+    #[test]
+    fn two_overlapping_white_outs_give_one_clip_each() {
+        let s = setup(|e| {
+            e.specials.push(white_out("WO1", &[], -60.0));
+            e.specials.push(white_out("WO2", &[], -50.0));
+        });
+        let name = s.event.courses[0].name.clone();
+        assert_eq!(masks(&s, &name).clips.len(), 2);
+    }
+
+    #[test]
+    fn more_than_256_white_outs_are_cut_by_core_and_the_preview_says_nothing_new() {
+        let s = setup(|e| {
+            for i in 0..300 {
+                e.specials.push(white_out(&format!("WO{i}"), &[], -60.0));
+            }
+        });
+        let name = s.event.courses[0].name.clone();
+        let m = masks(&s, &name);
+        assert_eq!(m.clips.len(), 256);
+        assert!(m.cut);
+        // The preview renders all the same, without a limit message of its own.
+        let o = course_overprint(
+            &s.event,
+            &name,
+            &s.index,
+            s.scale,
+            s.kind,
+            GapRange::DEFAULT,
+            s.map.mapping(),
+        )
+        .unwrap();
+        assert!(s.map.svg_with_course(whole(&s), 1.0, o, m.clips).is_ok());
+    }
+
+    #[test]
+    fn preview_with_a_white_out_has_no_map_primitive_inside_it() {
+        let s = setup(|e| e.specials.push(white_out("WO1", &[], -60.0)));
+        let name = s.event.courses[0].name.clone();
+        let draw = |with_masks: bool| {
+            let o = course_overprint(
+                &s.event,
+                &name,
+                &s.index,
+                s.scale,
+                s.kind,
+                GapRange::DEFAULT,
+                s.map.mapping(),
+            )
+            .unwrap();
+            let clips = if with_masks {
+                masks(&s, &name).clips
+            } else {
+                Vec::new()
+            };
+            s.map.svg_with_course(whole(&s), 1.0, o, clips).unwrap()
+        };
+        let (plain, masked) = (draw(false), draw(true));
+        let count = |svg: &str| svg.matches("<clipPath").count();
+        assert_eq!(count(&masked), count(&plain) + 1, "one clip path more");
+        assert_ne!(plain, masked);
+    }
+
+    #[test]
+    fn layer_order_and_clip_depth_are_those_of_a_page_without_white_outs() {
+        let s = setup(|e| e.specials.push(white_out("WO1", &[], -60.0)));
+        let name = s.event.courses[0].name.clone();
+        let layer = || {
+            course_overprint(
+                &s.event,
+                &name,
+                &s.index,
+                s.scale,
+                s.kind,
+                GapRange::DEFAULT,
+                s.map.mapping(),
+            )
+            .unwrap()
+        };
+        let before = s
+            .map
+            .svg_with_course(whole(&s), 1.0, layer(), Vec::new())
+            .unwrap();
+        let m = masks(&s, &name).clips;
+        let masked = s.map.svg_with_course(whole(&s), 1.0, layer(), m).unwrap();
+        // The masks leave the course layer alone and are taken off the page again.
+        let after = s
+            .map
+            .svg_with_course(whole(&s), 1.0, layer(), Vec::new())
+            .unwrap();
+        assert_eq!(before, after, "no stale mask stays on the page");
+        let tail = |svg: &str| svg[svg.rfind("</g>").unwrap_or(0)..].to_owned();
+        assert_eq!(
+            tail(&before),
+            tail(&masked),
+            "the end of the page is the same"
         );
     }
 

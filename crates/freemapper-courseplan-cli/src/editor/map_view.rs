@@ -87,8 +87,16 @@ pub(crate) trait MapView: Send + Sync {
         rect: PageRect,
         zoom: f64,
         _overprint: freemapper_render::page::Overprint,
+        _masks: Vec<freemapper_render::page::MapClip>,
     ) -> Result<String, MapViewError> {
         self.svg_for(rect, zoom)
+    }
+    /// The frame of the renderer's page (its `clip`), which the white-out masks are made in.
+    fn clip_box(&self) -> freemapper_render::page::PaperBox {
+        freemapper_render::page::PaperBox {
+            min: (0.0, 0.0),
+            max: (0.0, 0.0),
+        }
     }
     /// The map is larger than the page the renderer builds, so it is cut off.
     fn is_clipped(&self) -> bool {

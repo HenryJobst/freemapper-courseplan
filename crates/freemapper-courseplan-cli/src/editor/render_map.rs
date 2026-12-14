@@ -239,6 +239,7 @@ impl MapView for RenderMap {
         rect: PageRect,
         zoom: f64,
         overprint: Overprint,
+        _masks: Vec<freemapper_render::page::MapClip>,
     ) -> Result<String, MapViewError> {
         check_view(rect, zoom)?;
         let view = SvgView {
