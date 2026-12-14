@@ -101,6 +101,9 @@ pub enum ExportNote {
     /// A special object left out, and why: "marked route", "forbidden route with several points", "no
     /// course left" (it belongs only to courses that were not written).
     SpecialSkipped { id: String, why: &'static str },
+    /// A text that is new in the project has no box; the box is estimated from its text and size, and Purple
+    /// Pen may fit it again.
+    TextBoxEstimated { id: String },
     /// A description symbol left out: a 2024 id without a Purple Pen id, or a symbol in columns D to H of
     /// a crossing point, which has one symbol (column C) in Purple Pen.
     SymbolWithoutPpenId {

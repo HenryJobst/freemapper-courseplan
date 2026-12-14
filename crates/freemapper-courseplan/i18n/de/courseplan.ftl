@@ -734,6 +734,7 @@ export-ppen-ids-stored = { $count ->
    *[other] { $count } Objekte des Projekts, die keine hatten, haben eine Purple-Pen-Kennung bekommen
 }
 export-ppen-note-course-skipped = { $course } ausgelassen: Bahnart { $kind } wird nicht nach Purple Pen exportiert
+export-ppen-note-text-box-estimated = Text { $id } ist neu und hat noch keinen Rahmen; der Rahmen wird aus Text und Größe geschätzt, und Purple Pen kann ihn neu anpassen
 export-ppen-note-special-skipped = Sonderobjekt { $id } ausgelassen: { $why }
 export-ppen-note-symbol-without-id = Posten { $control }, Spalte { $column }: Symbol { $id } hat in Purple Pen keine Entsprechung und wird ausgelassen
 export-ppen-note-symbol-not-in-standard = Posten { $control }, Spalte { $column }: Symbol { $id } gehört nicht zum Beschreibungsstandard { $standard } der Datei, es wird ausgelassen

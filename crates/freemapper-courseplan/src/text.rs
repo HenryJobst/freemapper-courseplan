@@ -736,6 +736,9 @@ impl Localize for ExportNote {
                     ("why", v(word(lang, "word-export-why", why))),
                 ],
             ),
+            ExportNote::TextBoxEstimated { id } => {
+                t("export-ppen-note-text-box-estimated", &[("id", v(id))])
+            }
             ExportNote::SymbolWithoutPpenId {
                 control,
                 column,
@@ -2703,6 +2706,10 @@ mod tests {
                     id: s("TEXT5"),
                     why: "text not writable",
                 },
+                vec!["TEXT5"],
+            ),
+            (
+                ExportNote::TextBoxEstimated { id: s("TEXT5") },
                 vec!["TEXT5"],
             ),
             (
