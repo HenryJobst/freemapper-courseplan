@@ -5,11 +5,14 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::base64;
+
 use crate::{
     ControlCode, Course, CourseKind, Event, FORMAT_VERSION, FlagPart, FlagPartError, GapError,
-    ModelError, RelayPart, ScoreControl, ScoreLink, ScoreSettings, SpecialObject,
-    check_first_control_number, check_length_override, check_load, check_special_text,
-    normalise_circle_gaps, normalise_leg_gaps, normalise_secondary_title,
+    LineAppearance, LineKind, MAX_COORD_MM, MapPoint, ModelError, RelayPart, ScoreControl,
+    ScoreLink, ScoreSettings, SpecialColor, SpecialObject, TextStyle, check_first_control_number,
+    check_length_override, check_load, check_special_text, normalise_circle_gaps,
+    normalise_leg_gaps, normalise_secondary_title,
 };
 
 /// Longest control code or special object id, in characters (the limit of freemapper-course).
@@ -351,8 +354,136 @@ fn check_name(errors: &mut Vec<ModelError>, what: &'static str, value: &str) {
 pub const MAX_IMAGE_BASE64: usize = 8 * 1024 * 1024;
 
 /// The rules of the five newer kinds, of the look of a text and of the look of a line (ADR 0116); the
-/// reason is one English sentence.
-fn check_special_look(_special: &SpecialObject) -> Result<(), String> {
+/// reason is one English sentence. The data of an image never goes into it.
+fn check_special_look(special: &SpecialObject) -> Result<(), String> {
+    match special {
+        SpecialObject::RegistrationMark { .. }
+        | SpecialObject::OptionalCrossing { .. }
+        | SpecialObject::TemporaryConstruction { .. }
+        | SpecialObject::Image { .. }
+        | SpecialObject::Descriptions { .. } => check_points_on_sheet(special)?,
+        _ => {}
+    }
+    match special {
+        SpecialObject::OptionalCrossing {
+            orientation_deg,
+            stretch,
+            ..
+        } => {
+            if !orientation_deg.is_finite() {
+                return Err("the orientation of the crossing point is not a number".to_owned());
+            }
+            if let Some(stretch) = stretch
+                && !(stretch.is_finite() && *stretch > 0.0)
+            {
+                return Err("the stretch of the crossing point must be above 0".to_owned());
+            }
+            Ok(())
+        }
+        SpecialObject::Image {
+            from,
+            to,
+            format,
+            data_base64,
+            ..
+        } => {
+            check_corners(from, to)?;
+            if !["png", "jpg", "jpeg", "gif", "bmp"].contains(&format.as_str()) {
+                return Err("the image format is not png, jpg, jpeg, gif or bmp".to_owned());
+            }
+            if data_base64.len() > MAX_IMAGE_BASE64 {
+                return Err("the image data is larger than 8 MiB of base64".to_owned());
+            }
+            if base64::decode_len_ok(data_base64).is_none() {
+                return Err("the image data is not padded standard base64".to_owned());
+            }
+            Ok(())
+        }
+        SpecialObject::Descriptions { from, to, .. } => check_corners(from, to),
+        SpecialObject::Text { style, .. } => check_text_style(style),
+        SpecialObject::Line {
+            appearance: Some(a),
+            ..
+        } => check_line_appearance(a),
+        _ => Ok(()),
+    }
+}
+
+fn check_points_on_sheet(special: &SpecialObject) -> Result<(), String> {
+    let on_sheet = |v: f64| v.is_finite() && v.abs() <= MAX_COORD_MM;
+    if special
+        .points()
+        .iter()
+        .all(|p| on_sheet(p.x) && on_sheet(p.y))
+    {
+        Ok(())
+    } else {
+        Err(format!(
+            "a point is not a finite position within {MAX_COORD_MM} mm of the map origin"
+        ))
+    }
+}
+
+fn check_corners(from: &MapPoint, to: &MapPoint) -> Result<(), String> {
+    if from.x == to.x || from.y == to.y {
+        Err("the two corners must differ in both directions".to_owned())
+    } else {
+        Ok(())
+    }
+}
+
+fn check_color(color: &SpecialColor) -> Result<(), String> {
+    if let SpecialColor::Cmyk(parts) = color
+        && !parts.iter().all(|v| (0.0..=1.0).contains(v))
+    {
+        return Err("each CMYK component must be from 0 to 1".to_owned());
+    }
+    Ok(())
+}
+
+fn check_text_style(style: &TextStyle) -> Result<(), String> {
+    if let Some(font) = &style.font {
+        let chars = font.chars().count();
+        if !(1..=100).contains(&chars) || font.chars().any(char::is_control) {
+            return Err(
+                "the font name must be 1 to 100 characters without control characters".to_owned(),
+            );
+        }
+    }
+    let in_range = |v: f64| (1.0..=1000.0).contains(&v);
+    match (style.box_width_mm, style.box_height_mm) {
+        (None, None) => {}
+        (Some(w), Some(h)) if in_range(w) && in_range(h) => {}
+        (Some(_), Some(_)) => {
+            return Err("the text box width and height must be from 1 to 1000 mm".to_owned());
+        }
+        _ => return Err("the text box needs both a width and a height, or neither".to_owned()),
+    }
+    style.color.as_ref().map_or(Ok(()), check_color)
+}
+
+fn check_line_appearance(a: &LineAppearance) -> Result<(), String> {
+    if !(0.0..=10.0).contains(&a.width_mm) {
+        return Err("the line width must be from 0 to 10 mm".to_owned());
+    }
+    check_color(&a.color)?;
+    let (gap_ok, dash_ok, name) = match a.kind {
+        LineKind::Single => (false, false, "single"),
+        LineKind::Double => (true, false, "double"),
+        LineKind::Dashed => (true, true, "dashed"),
+    };
+    for (value, allowed, what) in [
+        (a.gap_mm, gap_ok, "gap"),
+        (a.dash_mm, dash_ok, "dash length"),
+    ] {
+        let Some(v) = value else { continue };
+        if !allowed {
+            return Err(format!("a {name} line has no {what}"));
+        }
+        if !(0.05..=20.0).contains(&v) {
+            return Err(format!("the {what} must be from 0.05 to 20 mm"));
+        }
+    }
     Ok(())
 }
 

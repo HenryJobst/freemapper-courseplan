@@ -3,19 +3,57 @@
 //! Base64 (RFC 4648, standard alphabet, padded) for the data of an image special object, without a
 //! dependency (ADR 0006).
 
+const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
 /// The base64 text of `bytes`.
-pub fn encode(_bytes: &[u8]) -> String {
-    todo!()
+pub fn encode(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |n, (i, b)| n | u32::from(*b) << (16 - 8 * i));
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(char::from(ALPHABET[(n >> (18 - 6 * i) & 63) as usize]));
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
 }
 
 /// The number of bytes `text` decodes to, or `None` when it is not padded standard base64.
-pub fn decode_len_ok(_text: &str) -> Option<usize> {
-    todo!()
+pub fn decode_len_ok(text: &str) -> Option<usize> {
+    let bytes = text.as_bytes();
+    if bytes.len() & 3 != 0 {
+        return None;
+    }
+    let padding = bytes.iter().rev().take_while(|b| **b == b'=').count();
+    if padding > 2 {
+        return None;
+    }
+    let (data, _) = bytes.split_at(bytes.len() - padding);
+    if !data.iter().all(|b| ALPHABET.contains(b)) {
+        return None;
+    }
+    Some(bytes.len() / 4 * 3 - padding)
 }
 
 /// The image format (`png`, `jpg`, `gif`, `bmp`) the magic bytes of `bytes` name.
-pub fn looks_like_image(_bytes: &[u8]) -> Option<&'static str> {
-    todo!()
+pub fn looks_like_image(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        Some("png")
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("jpg")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("gif")
+    } else if bytes.starts_with(b"BM") {
+        Some("bmp")
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]

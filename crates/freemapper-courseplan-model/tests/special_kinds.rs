@@ -402,12 +402,12 @@ fn cmyk_outside_zero_to_one_is_refused() {
     refused(
         &text_with("color = { cmyk = [0.1, 0.2, 1.5, 0.0] }"),
         "T",
-        "cmyk",
+        "CMYK",
     );
     refused(
         &line_with("kind = \"single\"\ncolor = { cmyk = [-0.1, 0.0, 0.0, 0.0] }\nwidth_mm = 0.35"),
         "L",
-        "cmyk",
+        "CMYK",
     );
 }
 

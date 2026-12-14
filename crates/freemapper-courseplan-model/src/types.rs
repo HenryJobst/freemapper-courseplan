@@ -258,7 +258,7 @@ pub enum SpecialObject {
         ppen_id: Option<u32>,
         points: Vec<MapPoint>,
         /// Kind, colour and width; `None` is no look of its own (ADR 0116).
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         appearance: Option<LineAppearance>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         courses: Vec<String>,
@@ -283,7 +283,7 @@ pub enum SpecialObject {
         text: String,
         size_mm: f64,
         /// Font, box and colour; the default means no look of its own (ADR 0116).
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "TextStyle::is_default")]
         style: TextStyle,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         courses: Vec<String>,
@@ -305,7 +305,7 @@ pub enum SpecialObject {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ppen_id: Option<u32>,
         map_mm: MapPoint,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "is_zero")]
         orientation_deg: f64,
         /// The stretch attribute as the `.ppen` gives it; `None` is 1.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -396,21 +396,28 @@ pub struct LineAppearance {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TextStyle {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_false")]
     pub bold: bool,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_false")]
     pub italic: bool,
     /// The size is the height of the box, not of the font.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_false")]
     pub auto_size: bool,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub box_width_mm: Option<f64>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub box_height_mm: Option<f64>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<SpecialColor>,
+}
+
+impl TextStyle {
+    /// No look of its own; such a style is not written to the project file.
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// Longest text of a text special object, in characters.
@@ -736,6 +743,10 @@ pub enum FlagPartError {
 
 fn is_false(value: &bool) -> bool {
     !*value
+}
+
+fn is_zero(value: &f64) -> bool {
+    *value == 0.0
 }
 
 /// A control of a score course with its value.
