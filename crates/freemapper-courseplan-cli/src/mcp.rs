@@ -28,7 +28,8 @@ use freemapper_courseplan::text::{FluentValue, Lang, Localize, text};
 use freemapper_courseplan_model::{
     AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
     Course, CourseControl, CourseKind, Event, FlagKind, FlagPart, Flagging, LegGap, LegRef,
-    MapPoint, NumberPlacement, ProjectError, ProjectFile, SpecialObject, TextStyle,
+    LineAppearance, LineKind, MapPoint, NumberPlacement, ProjectError, ProjectFile, SpecialColor,
+    SpecialObject, TextStyle,
 };
 use rmcp::handler::server::tool::ToolCallContext;
 use rmcp::handler::server::{router::tool::ToolRouter, wrapper::Parameters};
@@ -246,6 +247,49 @@ fn special_json(s: &SpecialObject) -> Value {
         out.insert("text".to_owned(), json!(text));
         out.insert("size_mm".to_owned(), json!(size_mm));
     }
+    match s {
+        SpecialObject::Text { style, .. } if !style.is_default() => {
+            out.insert("style".to_owned(), style_json(style));
+        }
+        SpecialObject::Line {
+            appearance: Some(a),
+            ..
+        } => {
+            out.insert("appearance".to_owned(), appearance_json(a));
+        }
+        SpecialObject::OptionalCrossing {
+            orientation_deg,
+            stretch,
+            ..
+        } => {
+            out.insert("orientation_deg".to_owned(), json!(orientation_deg));
+            if let Some(stretch) = stretch {
+                out.insert("stretch".to_owned(), json!(stretch));
+            }
+        }
+        SpecialObject::Image {
+            format,
+            data_base64,
+            ..
+        } => {
+            // The data stays in the file: a list answer carries its size and a hash only.
+            out.insert("format".to_owned(), json!(format));
+            out.insert(
+                "bytes".to_owned(),
+                json!(freemapper_courseplan_model::base64::decode_len_ok(
+                    data_base64
+                )),
+            );
+            out.insert("hash".to_owned(), json!(fnv_hex(data_base64.as_bytes())));
+        }
+        SpecialObject::Descriptions {
+            columns: Some(columns),
+            ..
+        } => {
+            out.insert("columns".to_owned(), json!(columns));
+        }
+        _ => {}
+    }
     if let Some(d) = s.description().filter(|d| !d.is_empty()) {
         out.insert(
             "description".to_owned(),
@@ -253,6 +297,43 @@ fn special_json(s: &SpecialObject) -> Value {
         );
     }
     Value::Object(out)
+}
+
+/// The look of a text for the answers; only the fields that are set.
+fn style_json(style: &TextStyle) -> Value {
+    let mut out = Map::new();
+    if let Some(font) = &style.font {
+        out.insert("font".to_owned(), json!(font));
+    }
+    out.insert("bold".to_owned(), json!(style.bold));
+    out.insert("italic".to_owned(), json!(style.italic));
+    out.insert("auto_size".to_owned(), json!(style.auto_size));
+    if let Some(w) = style.box_width_mm {
+        out.insert("box_width_mm".to_owned(), json!(w));
+    }
+    if let Some(h) = style.box_height_mm {
+        out.insert("box_height_mm".to_owned(), json!(h));
+    }
+    if let Some(color) = &style.color {
+        out.insert(
+            "color".to_owned(),
+            serde_json::to_value(color).unwrap_or(Value::Null),
+        );
+    }
+    Value::Object(out)
+}
+
+/// The look of a line for the answers.
+fn appearance_json(a: &LineAppearance) -> Value {
+    serde_json::to_value(a).unwrap_or(Value::Null)
+}
+
+/// A 64-bit FNV-1a hash as 16 hex digits: enough to tell two images apart in a list, no more.
+fn fnv_hex(bytes: &[u8]) -> String {
+    let hash = bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("{hash:016x}")
 }
 
 /// One course for `event_info` and `list_courses`. Only individual courses are measured.
@@ -1306,6 +1387,22 @@ impl CoursePlanServer {
         reply(self.set_special_text_op(req))
     }
 
+    #[tool(description = "Change the look of a text special object")]
+    async fn set_text_style(
+        &self,
+        Parameters(req): Parameters<SetTextStyle>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.set_text_style_op(req))
+    }
+
+    #[tool(description = "Change the look of a line special object")]
+    async fn set_line_appearance(
+        &self,
+        Parameters(req): Parameters<SetLineAppearance>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.set_line_appearance_op(req))
+    }
+
     #[tool(description = "Move a special object")]
     async fn move_special(
         &self,
@@ -2044,11 +2141,23 @@ impl CoursePlanServer {
             };
             let points = req.points.unwrap_or_default();
             let courses = name_list(req.courses.unwrap_or_default());
+            let is_box = kind.is_box();
             if kind.is_point() && (req.at.is_none() || !points.is_empty()) {
                 return Err(wrong("mcp-error-kind-needs-at"));
             }
-            if !kind.is_point() && (req.at.is_some() || points.is_empty()) {
+            if is_box
+                && (req.from.is_none()
+                    || req.to.is_none()
+                    || req.at.is_some()
+                    || !points.is_empty())
+            {
+                return Err(wrong("mcp-error-kind-needs-corners"));
+            }
+            if !kind.is_point() && !is_box && (req.at.is_some() || points.is_empty()) {
                 return Err(wrong("mcp-error-kind-needs-points"));
+            }
+            if !is_box && (req.from.is_some() || req.to.is_some()) {
+                return Err(wrong("mcp-error-corners-only-for-boxes"));
             }
             if matches!(kind, SpecialKindArg::Start | SpecialKindArg::Finish) && !courses.is_empty()
             {
@@ -2061,12 +2170,34 @@ impl CoursePlanServer {
             if !is_text && (req.text.is_some() || req.size_mm.is_some()) {
                 return Err(wrong("mcp-error-text-only-for-text"));
             }
-            let id = req.id.0.clone();
+            let is_image = matches!(kind, SpecialKindArg::Image);
+            if is_image && req.file.is_none() {
+                return Err(wrong("mcp-error-image-needs-file"));
+            }
+            if !is_image && req.file.is_some() {
+                return Err(wrong("mcp-error-file-only-for-image"));
+            }
+            let is_crossing = matches!(kind, SpecialKindArg::OptionalCrossing);
+            if !is_crossing && (req.orientation_deg.is_some() || req.stretch.is_some()) {
+                return Err(wrong("mcp-error-turn-only-for-optional-crossing"));
+            }
+            if !matches!(kind, SpecialKindArg::Descriptions) && req.columns.is_some() {
+                return Err(wrong("mcp-error-columns-only-for-descriptions"));
+            }
+            let image = match (&req.file, is_image) {
+                (Some(path), true) => Some(self.read_image(path)?),
+                _ => None,
+            };
+            let id = match &req.id {
+                Some(id) => id.0.clone(),
+                None => edit::next_special_id(&file.event, kind.id_prefix()),
+            };
             let at = || {
                 req.at
                     .map(Point::map_point)
                     .unwrap_or(MapPoint { x: 0.0, y: 0.0 })
             };
+            let corner = |p: Option<Point>| p.map_or(MapPoint { x: 0.0, y: 0.0 }, Point::map_point);
             let points = map_points(points);
             let special = match kind {
                 SpecialKindArg::Start => SpecialObject::Start {
@@ -2145,10 +2276,51 @@ impl CoursePlanServer {
                     style: TextStyle::default(),
                     courses,
                 },
+                SpecialKindArg::RegistrationMark => SpecialObject::RegistrationMark {
+                    id,
+                    ppen_id: None,
+                    map_mm: at(),
+                    courses,
+                },
+                SpecialKindArg::OptionalCrossing => SpecialObject::OptionalCrossing {
+                    id,
+                    ppen_id: None,
+                    map_mm: at(),
+                    orientation_deg: req.orientation_deg.unwrap_or(0.0),
+                    stretch: req.stretch,
+                    courses,
+                },
+                SpecialKindArg::TemporaryConstruction => SpecialObject::TemporaryConstruction {
+                    id,
+                    ppen_id: None,
+                    polygon: points,
+                    courses,
+                },
+                SpecialKindArg::Image => {
+                    let (format, data_base64) = image.unwrap_or_default();
+                    SpecialObject::Image {
+                        id,
+                        ppen_id: None,
+                        from: corner(req.from),
+                        to: corner(req.to),
+                        format: format.to_owned(),
+                        data_base64,
+                        courses,
+                    }
+                }
+                SpecialKindArg::Descriptions => SpecialObject::Descriptions {
+                    id,
+                    ppen_id: None,
+                    from: corner(req.from),
+                    to: corner(req.to),
+                    columns: req.columns,
+                    courses,
+                },
             };
+            let new_id = special.id().to_owned();
             let extent = self.extent(file)?;
             edit::add_special(&mut file.event, extent, special).map_err(|e| self.refused(e))?;
-            Ok(json!({ "id": req.id.0 }))
+            Ok(json!({ "id": new_id }))
         })
     }
 
@@ -2164,6 +2336,129 @@ impl CoursePlanServer {
                 _ => json!({ "id": req.id.0 }),
             })
         })
+    }
+
+    /// The format and the base64 text of the image file `path`. The path must be absolute and end
+    /// in an image extension, so a misled assistant cannot make the server read other files into
+    /// the project (ruling R9); an unreadable file is named by its path.
+    fn read_image(&self, path: &str) -> Result<(&'static str, String), String> {
+        let resolved = resolve_kind(
+            &self.lang,
+            path,
+            &["png", "jpg", "jpeg", "gif", "bmp"],
+            "mcp-error-not-image",
+        )?;
+        if !resolved.is_file() || std::fs::File::open(&resolved).is_err() {
+            return Err(text(
+                &self.lang,
+                "mcp-error-image-unreadable",
+                &[("path", FluentValue::from(path.trim().to_owned()))],
+            ));
+        }
+        edit::image_from_file(&resolved).map_err(|e| self.refused(e))
+    }
+
+    fn set_text_style_op(&self, req: SetTextStyle) -> Answer {
+        self.edit(&req.project, |file| {
+            let color = req
+                .color
+                .as_deref()
+                .map(|c| self.color_arg(c))
+                .transpose()?;
+            if color.is_some() && flag(req.no_color) {
+                return Err(text(&self.lang, "mcp-error-color-and-no-color", &[]));
+            }
+            let patch = edit::TextStylePatch {
+                font: req.font,
+                bold: req.bold,
+                italic: req.italic,
+                auto_size: req.auto_size,
+                box_width_mm: req.box_width_mm,
+                box_height_mm: req.box_height_mm,
+                no_box: flag(req.no_box),
+                color,
+                no_color: flag(req.no_color),
+            };
+            edit::set_text_style(&mut file.event, &req.id.0, patch).map_err(|e| self.refused(e))?;
+            let style = file.event.specials.iter().find_map(|s| match s {
+                SpecialObject::Text { id, style, .. } if *id == req.id.0 => Some(style),
+                _ => None,
+            });
+            Ok(json!({ "id": req.id.0, "style": style.map(style_json) }))
+        })
+    }
+
+    fn set_line_appearance_op(&self, req: SetLineAppearance) -> Answer {
+        self.edit(&req.project, |file| {
+            let color = req
+                .color
+                .as_deref()
+                .map(|c| self.color_arg(c))
+                .transpose()?;
+            let kind = req
+                .kind
+                .as_deref()
+                .map(|k| match k.trim() {
+                    "single" => Ok(LineKind::Single),
+                    "double" => Ok(LineKind::Double),
+                    "dashed" => Ok(LineKind::Dashed),
+                    other => Err(text(
+                        &self.lang,
+                        "mcp-error-bad-line-kind",
+                        &[("value", FluentValue::from(other.to_owned()))],
+                    )),
+                })
+                .transpose()?;
+            let patch = edit::LineAppearancePatch {
+                kind,
+                color,
+                width_mm: req.width_mm,
+                gap_mm: req.gap_mm,
+                dash_mm: req.dash_mm,
+                no_appearance: flag(req.no_appearance),
+            };
+            edit::set_line_appearance(&mut file.event, &req.id.0, patch)
+                .map_err(|e| self.refused(e))?;
+            let appearance = file.event.specials.iter().find_map(|s| match s {
+                SpecialObject::Line { id, appearance, .. } if *id == req.id.0 => Some(*appearance),
+                _ => None,
+            });
+            Ok(json!({
+                "id": req.id.0,
+                "appearance": appearance.flatten().map(|a| appearance_json(&a)),
+            }))
+        })
+    }
+
+    /// A colour as the assistant writes it: `black`, `purple`, `lower_purple` or
+    /// `cmyk:C,M,Y,K` with four numbers from 0 to 1.
+    fn color_arg(&self, value: &str) -> Result<SpecialColor, String> {
+        let bad = || {
+            text(
+                &self.lang,
+                "mcp-error-bad-color",
+                &[("value", FluentValue::from(value.trim().to_owned()))],
+            )
+        };
+        match value.trim() {
+            "black" => Ok(SpecialColor::Black),
+            "purple" => Ok(SpecialColor::Purple),
+            "lower_purple" => Ok(SpecialColor::LowerPurple),
+            other => {
+                let parts: Vec<f64> = other
+                    .strip_prefix("cmyk:")
+                    .ok_or_else(bad)?
+                    .split(',')
+                    .map(|p| p.trim().parse::<f64>().map_err(|_| bad()))
+                    .collect::<Result<_, _>>()?;
+                let cmyk: [f64; 4] = parts.try_into().map_err(|_| bad())?;
+                if cmyk.iter().all(|c| (0.0..=1.0).contains(c)) {
+                    Ok(SpecialColor::Cmyk(cmyk))
+                } else {
+                    Err(bad())
+                }
+            }
+        }
     }
 
     /// The answer of the three transforms: the id, the points now stored and, for a text, its
@@ -3130,6 +3425,8 @@ pub(crate) const EDITOR_TOOLS: &[&str] = &[
     "remove_special",
     "set_special_courses",
     "set_special_text",
+    "set_text_style",
+    "set_line_appearance",
     "add_class",
     "set_class",
     "remove_class",
@@ -3292,6 +3589,8 @@ impl CoursePlanServer {
             "remove_special" => run!(RemoveSpecial, remove_special_op),
             "set_special_courses" => run!(SetSpecialCourses, set_special_courses_op),
             "set_special_text" => run!(SetSpecialText, set_special_text_op),
+            "set_text_style" => run!(SetTextStyle, set_text_style_op),
+            "set_line_appearance" => run!(SetLineAppearance, set_line_appearance_op),
             "move_special" => run!(MoveSpecial, move_special_op),
             "rotate_special" => run!(RotateSpecial, rotate_special_op),
             "stretch_special" => run!(StretchSpecial, stretch_special_op),

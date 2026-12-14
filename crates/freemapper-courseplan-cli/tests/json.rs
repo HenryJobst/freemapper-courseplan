@@ -1931,7 +1931,7 @@ fn cli_special_add_image_reads_file_and_never_prints_data() {
     ];
     let o = run(&args);
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
-    assert!(!out(&o).contains("iVBORw0KGgo"), "{}", out(&o));
+    assert!(!out(&o).contains("iVBORw0KGg"), "{}", out(&o));
     assert!(out(&o).len() < 400, "{}", out(&o));
     let mut json_args = args.to_vec();
     json_args.push("--json");
@@ -1939,9 +1939,9 @@ fn cli_special_add_image_reads_file_and_never_prints_data() {
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     let o = run(&json_args);
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
-    assert!(!out(&o).contains("iVBORw0KGgo"), "{}", out(&o));
+    assert!(!out(&o).contains("iVBORw0KGg"), "{}", out(&o));
     // The data is in the project file, and a relative path works from the current folder.
-    assert!(read(&e.project).contains("iVBORw0KGgo"));
+    assert!(read(&e.project).contains("iVBORw0KGg"));
     let o = run_in_dir(
         &e.dir,
         &[

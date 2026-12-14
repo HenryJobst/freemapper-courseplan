@@ -1452,7 +1452,7 @@ fn mcp_list_specials_hides_image_data() {
     assert!(!id.is_empty(), "{added}");
     let (error, raw) = session.call("list_specials", json!({ "project": project }));
     assert!(!error, "{raw}");
-    assert!(!raw.contains("iVBORw0KGgo"), "image data in {raw}");
+    assert!(!raw.contains("iVBORw0KGg"), "image data in {raw}");
     let listed: Value = serde_json::from_str(&raw).unwrap();
     let image = &listed["specials"][0];
     assert_eq!(image["kind"], "image", "{listed}");
