@@ -2288,3 +2288,31 @@ cli-arg-special-courses-json = Print the answer of the MCP tool as JSON
 cli-arg-class-add-json = Print the answer of the MCP tool as JSON
 cli-arg-class-set-json = Print the answer of the MCP tool as JSON
 cli-arg-class-remove-json = Print the answer of the MCP tool as JSON
+cli-help-exit-codes-edit =
+    Exit code 0: the change was made.
+    Exit code 1: the change was refused, for example because a name is unknown or the project file cannot be read. The project file stays as it was.
+    Exit code 2: wrong call, for example a missing option or a value that is not a point.
+cli-help-exit-codes-read =
+    Exit code 0: the answer was printed.
+    Exit code 1: the command was refused, for example because the project file or the map cannot be read.
+    Exit code 2: wrong call, for example an unknown option.
+cli-help-init-exit-codes =
+    Exit code 0: the project file was written.
+    Exit code 1: refused, for example because the map cannot be read, its symbol set is not supported, or the project file already exists.
+    Exit code 2: wrong call, for example an unknown option.
+cli-help-import-exit-codes =
+    Exit code 0: the controls and courses were taken over.
+    Exit code 1: refused, for example because the Purple Pen file cannot be read or belongs to another map. Nothing is written then.
+    Exit code 2: wrong call, for example an unknown option.
+cli-help-export-exit-codes =
+    Exit code 0: the file was written. Courses the format cannot carry are skipped and named.
+    Exit code 1: refused, for example because the project file cannot be read or the target cannot be written.
+    Exit code 2: wrong call, for example no target given or --course missing for --csv.
+cli-help-print-exit-codes =
+    Exit code 0: freemapper-print ran and exited with 0.
+    Exit code 1: freemapper-print was not found, or it exited with an error. The PDFs written before are named.
+    Exit code 2: wrong call, for example --reset-layout without --yes.
+cli-help-score-draft-exit-codes =
+    Exit code 0: the draft is in the bands, or near them within the tolerance. The deviation is named.
+    Exit code 1: the draft misses a band beyond the tolerance, or the draft was refused, for example because the start cannot be reached. Each miss is named.
+    Exit code 2: wrong call, for example an unknown option.

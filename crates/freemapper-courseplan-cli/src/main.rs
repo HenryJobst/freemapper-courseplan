@@ -10,7 +10,7 @@ mod export_cmd;
 mod import_cmd;
 mod mcp;
 #[cfg(test)]
-mod parity;
+mod parity_tests;
 mod print;
 mod print_cmd;
 mod query_cmd;
@@ -369,6 +369,7 @@ fn localized_command(lang: &Lang) -> clap::Command {
         .mut_arg("lang", |a| with_help(a, "cli-arg-lang"))
         .mut_subcommand("init", |s| {
             s.about(t("cli-help-init"))
+                .after_help(t("cli-help-init-exit-codes"))
                 .mut_arg("map", |a| with_help(a, "cli-arg-init-map"))
                 .mut_arg("project", |a| with_help(a, "cli-arg-init-project"))
                 .mut_arg("title", |a| with_help(a, "cli-arg-init-title"))
@@ -377,6 +378,7 @@ fn localized_command(lang: &Lang) -> clap::Command {
         })
         .mut_subcommand("import", |s| {
             s.about(t("cli-help-import"))
+                .after_help(t("cli-help-import-exit-codes"))
                 .mut_arg("project", |a| with_help(a, "cli-arg-import-project"))
                 .mut_arg("ppen", |a| with_help(a, "cli-arg-import-ppen"))
                 .mut_arg("replace", |a| with_help(a, "cli-arg-import-replace"))
@@ -384,11 +386,13 @@ fn localized_command(lang: &Lang) -> clap::Command {
         })
         .mut_subcommand("info", |s| {
             s.about(t("cli-help-info"))
+                .after_help(t("cli-help-exit-codes-read"))
                 .mut_arg("project", |a| with_help(a, "cli-arg-info-project"))
                 .mut_arg("json", |a| with_help(a, "cli-arg-info-json"))
         })
         .mut_subcommand("print", |s| {
             s.about(t("cli-help-print"))
+                .after_help(t("cli-help-print-exit-codes"))
                 .mut_arg("project", |a| with_help(a, "cli-arg-print-project"))
                 .mut_arg("course", |a| with_help(a, "cli-arg-print-course"))
                 .mut_arg("print_bin", |a| with_help(a, "cli-arg-print-print-bin"))
@@ -406,6 +410,7 @@ fn localized_command(lang: &Lang) -> clap::Command {
         })
         .mut_subcommand("export", |s| {
             s.about(t("cli-help-export"))
+                .after_help(t("cli-help-export-exit-codes"))
                 .mut_arg("project", |a| with_help(a, "cli-arg-export-project"))
                 .mut_arg("iof_xml", |a| with_help(a, "cli-arg-export-iof-xml"))
                 .mut_arg("ppen", |a| with_help(a, "cli-arg-export-ppen"))
@@ -461,7 +466,27 @@ fn localized_command(lang: &Lang) -> clap::Command {
                 .action(clap::ArgAction::Version)
                 .help(t("cli-arg-version")),
         );
-    let root = edit_cmd::localize_groups(root, lang);
+    let mut root = edit_cmd::localize_groups(root, lang);
+    // Exit codes of the command groups; a command of its own text wins (`score draft`).
+    for (group, id) in [
+        ("control", "cli-help-exit-codes-edit"),
+        ("special", "cli-help-exit-codes-edit"),
+        ("class", "cli-help-exit-codes-edit"),
+        ("course", "cli-help-exit-codes-edit"),
+        ("score", "cli-help-exit-codes-edit"),
+        ("finding", "cli-help-exit-codes-edit"),
+        ("event", "cli-help-exit-codes-edit"),
+        ("list", "cli-help-exit-codes-read"),
+        ("map", "cli-help-exit-codes-read"),
+        ("report", "cli-help-exit-codes-read"),
+    ] {
+        root = root.mut_subcommand(group, |s| s.after_help(t(id)));
+    }
+    root = root.mut_subcommand("score", |s| {
+        s.mut_subcommand("draft", |d| {
+            d.after_help(t("cli-help-score-draft-exit-codes"))
+        })
+    });
     style_tree(root, &style)
 }
 

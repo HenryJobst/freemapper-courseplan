@@ -2280,3 +2280,31 @@ cli-arg-special-courses-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
 cli-arg-class-add-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
 cli-arg-class-set-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
 cli-arg-class-remove-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-help-exit-codes-edit =
+    Exit-Code 0: die Änderung wurde gemacht.
+    Exit-Code 1: die Änderung wurde abgelehnt, etwa weil ein Name unbekannt oder die Projektdatei nicht lesbar ist. Die Projektdatei bleibt, wie sie war.
+    Exit-Code 2: falscher Aufruf, etwa eine fehlende Option oder ein Wert, der kein Punkt ist.
+cli-help-exit-codes-read =
+    Exit-Code 0: die Antwort wurde ausgegeben.
+    Exit-Code 1: der Befehl wurde abgelehnt, etwa weil Projektdatei oder Karte nicht lesbar sind.
+    Exit-Code 2: falscher Aufruf, etwa eine unbekannte Option.
+cli-help-init-exit-codes =
+    Exit-Code 0: die Projektdatei wurde geschrieben.
+    Exit-Code 1: abgelehnt, etwa weil die Karte nicht lesbar ist, ihr Zeichenvorrat nicht unterstützt wird oder die Projektdatei schon existiert.
+    Exit-Code 2: falscher Aufruf, etwa eine unbekannte Option.
+cli-help-import-exit-codes =
+    Exit-Code 0: Posten und Bahnen wurden übernommen.
+    Exit-Code 1: abgelehnt, etwa weil die Purple-Pen-Datei nicht lesbar ist oder zu einer anderen Karte gehört. Dann wird nichts geschrieben.
+    Exit-Code 2: falscher Aufruf, etwa eine unbekannte Option.
+cli-help-export-exit-codes =
+    Exit-Code 0: die Datei wurde geschrieben. Bahnen, die das Format nicht tragen kann, werden übersprungen und genannt.
+    Exit-Code 1: abgelehnt, etwa weil die Projektdatei nicht lesbar ist oder das Ziel nicht geschrieben werden kann.
+    Exit-Code 2: falscher Aufruf, etwa kein Ziel angegeben oder --course fehlt bei --csv.
+cli-help-print-exit-codes =
+    Exit-Code 0: freemapper-print lief und endete mit 0.
+    Exit-Code 1: freemapper-print wurde nicht gefunden oder endete mit einem Fehler. Die zuvor geschriebenen PDFs werden genannt.
+    Exit-Code 2: falscher Aufruf, etwa --reset-layout ohne --yes.
+cli-help-score-draft-exit-codes =
+    Exit-Code 0: der Entwurf liegt in den Bändern oder innerhalb der Toleranz nahe daran. Die Abweichung wird genannt.
+    Exit-Code 1: der Entwurf verfehlt ein Band über die Toleranz hinaus, oder er wurde abgelehnt, etwa weil der Start nicht erreichbar ist. Jedes Verfehlen wird genannt.
+    Exit-Code 2: falscher Aufruf, etwa eine unbekannte Option.

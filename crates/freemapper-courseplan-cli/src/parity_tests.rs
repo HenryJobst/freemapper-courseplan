@@ -11,22 +11,129 @@ use freemapper_courseplan::text::available;
 use crate::mcp::{EDITOR_EXCLUDED, EDITOR_ONLY, EDITOR_TOOLS, tool_names};
 
 /// MCP tool to the CLI command path that returns the same answer.
-const CLI_FOR_TOOL: &[(&str, &str)] = &[];
+const CLI_FOR_TOOL: &[(&str, &str)] = &[
+    ("init_event", "init"),
+    ("event_info", "info"),
+    ("check", "check"),
+    ("print_courses", "print"),
+    ("export_iof_xml", "export"),
+    ("export_ppen", "export"),
+    ("export_score_csv", "export"),
+    ("export_score_sheet", "export"),
+    ("import_ppen", "import"),
+    ("sync_ppen", "sync"),
+    ("resolve_sync_conflict", "sync"),
+    ("check_update", "update"),
+    ("install_update", "update"),
+    ("list_controls", "list controls"),
+    ("list_courses", "list courses"),
+    ("list_specials", "list specials"),
+    ("list_classes", "list classes"),
+    ("report_courses", "report courses"),
+    ("report_cross_reference", "report cross-reference"),
+    ("report_leg_lengths", "report leg-lengths"),
+    ("report_load", "report load"),
+    ("map_extent", "map extent"),
+    ("map_features_near", "map near"),
+    ("add_control", "control add"),
+    ("move_control", "control move"),
+    ("set_control_code", "control code"),
+    ("remove_control", "control remove"),
+    ("remove_unused_controls", "control prune"),
+    ("renumber_controls", "control renumber"),
+    ("describe_control", "control describe"),
+    ("set_control_number", "control number"),
+    ("add_special", "special add"),
+    ("set_special_text", "special text"),
+    ("move_special", "special move"),
+    ("rotate_special", "special rotate"),
+    ("stretch_special", "special stretch"),
+    ("remove_special", "special remove"),
+    ("describe_special", "special describe"),
+    ("set_special_courses", "special courses"),
+    ("add_class", "class add"),
+    ("set_class", "class set"),
+    ("remove_class", "class remove"),
+    ("add_course", "course add"),
+    ("add_score_course", "course add"),
+    ("set_course_controls", "course controls"),
+    ("rename_course", "course rename"),
+    ("duplicate_course", "course duplicate"),
+    ("remove_course", "course remove"),
+    ("set_leg", "course leg"),
+    ("set_circle_gaps", "course gap"),
+    ("set_leg_gaps", "course gap"),
+    ("set_course_details", "course set"),
+    ("set_course_number", "course number"),
+    ("place_numbers", "course numbers"),
+    ("set_score_controls", "score controls"),
+    ("set_control_value", "score value"),
+    ("add_score_link", "score link add"),
+    ("remove_score_link", "score link remove"),
+    ("set_score_settings", "score settings"),
+    ("set_score_course_details", "score course set"),
+    ("reject_site", "score reject"),
+    ("unreject_site", "score unreject"),
+    ("score_suggest", "score suggest"),
+    ("score_draft", "score draft"),
+    ("score_length", "score length"),
+    ("accept_finding", "finding accept"),
+    ("remove_accepted_finding", "finding remove"),
+    ("set_rule_profile", "event profile"),
+    ("set_start_window", "event start-window"),
+    ("set_event_details", "event set"),
+];
 
 /// MCP tools without a CLI command, each with the reason.
 const TOOL_WITHOUT_CLI: &[(&str, &str)] = &[];
 
 /// CLI commands without an MCP twin, each with the reason.
-const CLI_WITHOUT_TOOL: &[(&str, &str)] = &[];
+const CLI_WITHOUT_TOOL: &[(&str, &str)] = &[
+    (
+        "edit",
+        "starts the browser editor; the editor itself runs the MCP tools",
+    ),
+    (
+        "start",
+        "starts the start page for a person, a server like edit",
+    ),
+    ("mcp", "is the MCP server"),
+];
 
 /// CLI leaf commands that take no `--json`, each with the reason.
-const NO_JSON: &[(&str, &str)] = &[];
+const NO_JSON: &[(&str, &str)] = &[
+    (
+        "edit",
+        "a server that blocks until the person closes the page",
+    ),
+    (
+        "start",
+        "a server that blocks until the person closes the page",
+    ),
+    ("mcp", "a server; its stdout is the protocol"),
+];
 
 /// CLI leaf commands whose help (or whose group's help) says nothing about exit codes, each with the reason.
-const NO_EXIT_CODES_IN_HELP: &[(&str, &str)] = &[];
+const NO_EXIT_CODES_IN_HELP: &[(&str, &str)] = &[
+    (
+        "edit",
+        "a server: it runs until the person closes it, and starting it can only fail with exit 1",
+    ),
+    (
+        "start",
+        "a server: it runs until the person closes it, and starting it can only fail with exit 1",
+    ),
+    (
+        "mcp",
+        "a server: stdout is the protocol, and it ends with 0 when the client closes it",
+    ),
+];
 
 /// Tools in `EDITOR_TOOLS` that the page has no control for, each with the reason.
-const EDITOR_NOT_IN_PAGE: &[(&str, &str)] = &[];
+const EDITOR_NOT_IN_PAGE: &[(&str, &str)] = &[(
+    "set_control_value",
+    "a repair tool: the value of a score control follows its code, so the page changes the code",
+)];
 
 fn command() -> clap::Command {
     let lang = available()
