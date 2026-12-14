@@ -3145,6 +3145,9 @@ pub(crate) const EDITOR_REPORTS: [(&str, &str); 4] = [
 /// Tools the editor does not run as operations: they take file paths, or they are reads served
 /// by dedicated routes. A new MCP tool must join one of the two lists, or [`EDITOR_REPORTS`] (a test
 /// enforces it).
+///
+/// `set_control_value` is in [`EDITOR_TOOLS`] for the dispatch but has no control in the page on purpose: it is a
+/// repair tool, because the value of a score control follows its code; to change a value, the page changes the code.
 #[cfg(test)]
 pub(crate) const EDITOR_EXCLUDED: &[&str] = &[
     "check_update",

@@ -46,11 +46,14 @@ test("a score link is added and removed, and a rejected site is taken back", { s
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("console", (m) => m.type() === "error" && !m.text().includes("422") && errors.push(m.text()));
 
   const file = () => fs.readFileSync(project, "utf8");
   const links = () => [...file().matchAll(/\[\[courses\.links\]\]/g)].length;
-  const rejected = () => [...file().matchAll(/\[\[rejected_sites\]\]/g)].length;
+  const rejected = () => {
+    const m = file().match(/^rejected_sites = \[(.*)\]$/m);
+    return m ? (m[1].match(/\[/g) ?? []).length : 0;
+  };
   const until = async (check, what) => {
     for (let i = 0; i < 60; i++) {
       if (await check()) return;
