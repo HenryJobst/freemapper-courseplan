@@ -205,7 +205,7 @@ there.
 - Individual and score courses can be edited (see Score courses below). `info` gives the length of individual
   courses; for a score course it gives controls, points and time limit, and `score length` measures it. Team and
   relay courses cannot be edited yet; the program says so.
-- The project file is plain TOML. `freemapper-courseplan info <project>` shows what the assistant did, and `list controls|courses|specials|classes <project>` lists the details; `map extent <project>` and `map near <project> --at X,Y --radius MM` report the map. All of them take `--json`.
+- The project file is plain TOML. `freemapper-courseplan info <project>` shows what the assistant did, and `list controls|courses|specials|classes <project>` lists the details; `map extent <project>` and `map near <project> --at X,Y --radius MM` report the map. All of them take `--json`. So does every other command that has an MCP tool: `--json` prints the answer of the tool of the same name, `"ok": true` included, and the exit code stays as it is. Only `edit`, `start` and `mcp` have no `--json`, because they are servers. `--help` of each command lists its exit codes (ADR 0115).
 
 ### Score courses
 
@@ -606,6 +606,10 @@ dashed line between its two controls. Select the course in the tree to open the 
 - **While it runs.** A suggestion or draft takes seconds. The buttons stay disabled, the panel says that it is
   working, and the editor still notices changes to the file. Candidates and drafts are not saved. If another program
   changes the project meanwhile, they are discarded and the panel says so.
+- **Links and rejected sites.** Two lists of the course's controls and "Add link" add a mandatory link; the
+  program refuses the same control twice, a third link at one control and a ring, and the banner says why. Below the
+  links, "Rejected sites" lists every site rejected by `reject_site`; "Take back" next to a site undoes it, like
+  `score unreject`.
 - Course mode and the print preview are for individual courses only.
 
 ### Control numbers
@@ -865,12 +869,11 @@ it saves, whether the file is still the one it read. If it is not, for example b
 while the command ran, the command writes nothing, prints
 
 ```
-rummelsburg-sprint.courseplan.toml changed since it was read; nothing was written
+rummelsburg-sprint.courseplan.toml changed on disk after it was read, so nothing was written. Read the project again and repeat the change
 ```
 
 and exits with code 1. Run the command again; it then reads the new state. The check counts any change in the file,
-also a save from a text editor that changed nothing in the event. The AI assistant gets the same refusal in words
-of its own (chapter 3). `sync` writes the `.ppen` before the project file. If the project file changes in between,
+also a save from a text editor that changed nothing in the event. The AI assistant gets the same refusal (chapter 3). `sync` writes the `.ppen` before the project file. If the project file changes in between,
 `sync` reports a partial write, and running it again finishes the job (chapter 9).
 
 ### Privacy and security
@@ -1153,8 +1156,8 @@ touch them. The decision is ADR 0090.
 
 ### With the AI assistant
 
-The assistant has seven tools for this. `check` returns findings, accepted and unmatched exceptions and skipped
-rules. `accept_finding` and `remove_accepted_finding` match `finding accept` and `finding remove`,
+The assistant has seven tools for this. `check` returns the findings and the counts; with `all: true` it also returns accepted and unmatched exceptions and skipped
+rules, as `check --all` does. `accept_finding` and `remove_accepted_finding` match `finding accept` and `finding remove`,
 `set_rule_profile` matches `event profile`, `set_start_window` and `set_class` match `event start-window` and
 `class set`, and `set_event_details` matches `event set`. Ask it, for example, to check the courses, explain each finding in one sentence and ask you before it
 accepts one. You write the note or dictate it. The assistant should not invent one.

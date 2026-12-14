@@ -6,6 +6,19 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- `--json` für jeden Befehl, zu dem es ein MCP-Werkzeug gibt (ADR 0115). Es gibt die Antwort des gleichnamigen Werkzeugs aus, mit `"ok": true`. Zuletzt fehlte es bei `info`, `check`, `init`, `export`, `import`, `print`, `update --check` und den Befehlen `control`, `special`, `class`, `course`, `finding` und `event`. Die Textausgabe bleibt, wie sie war. Nur `edit`, `start` und `mcp` kennen kein `--json`, weil sie Server sind.
+- Jeder Befehl nennt seine Exit-Codes in `--help`, zum Beispiel 1 für eine abgelehnte Änderung und 10 bei `update --check`, wenn eine neuere Version da ist.
+- Das Score-Fenster des Editors legt eine Pflichtverbindung zwischen zwei Posten der Bahn an und listet die abgelehnten Stellen, jede mit einer Schaltfläche „Zurücknehmen“ (`add_score_link`, `unreject_site`).
+- Paritätstests vergleichen die MCP-Werkzeuge, die CLI-Befehle und die Operationen der Editor-Seite. Ein Werkzeug, ein Befehl oder eine Operation, die es nur auf einer Seite gibt, lässt den Test scheitern, bis eine Tabelle den Grund nennt.
+
+### Geändert
+
+- Das MCP-Werkzeug `check` hat den Parameter `all`. Ohne `all: true` lässt es `accepted`, `unmatched` und die übersprungenen Regeln weg, wie `check` ohne `--all`; die Zahlen bleiben. Mit `all: true` kommt die volle Antwort wie bisher.
+- Die Änderungsbefehle lehnen eine Projektdatei, die sich seit dem Lesen geändert hat, mit dem Wortlaut des MCP-Werkzeugs ab: „hat sich auf der Platte geändert, nachdem es gelesen wurde. Es wurde nichts geschrieben. Lies das Projekt neu und wiederhole die Änderung“.
+- `course gap --no-same-scale` liest die Karte, wie es das MCP-Werkzeug tut. Eine Karte, die sich nicht lesen lässt, lehnt den Befehl ab.
+
 ## [0.23.0] - 2026-12-14
 
 ### Hinzugefügt
