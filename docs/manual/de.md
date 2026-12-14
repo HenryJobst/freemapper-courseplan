@@ -216,7 +216,7 @@ dort an.
 - Einzel- und Score-Bahnen lassen sich bearbeiten (siehe Score-Bahnen unten). `info` nennt die Länge von
   Einzelbahnen; bei einer Score-Bahn nennt es Posten, Punkte und Zeitlimit, und `score length` misst sie.
   Mannschafts- und Staffelbahnen lassen sich noch nicht bearbeiten; das Programm sagt das.
-- Die Projektdatei ist einfaches TOML. `freemapper-courseplan info <Projekt>` zeigt, was der Assistent getan hat, und `list controls|courses|specials|classes <Projekt>` führt die Einzelheiten auf; `map extent <Projekt>` und `map near <Projekt> --at X,Y --radius MM` berichten über die Karte. Alle nehmen `--json`.
+- Die Projektdatei ist einfaches TOML. `freemapper-courseplan info <Projekt>` zeigt, was der Assistent getan hat, und `list controls|courses|specials|classes <Projekt>` führt die Einzelheiten auf; `map extent <Projekt>` und `map near <Projekt> --at X,Y --radius MM` berichten über die Karte. Alle nehmen `--json`. Das tut jeder andere Befehl, zu dem es ein MCP-Werkzeug gibt: `--json` gibt die Antwort des gleichnamigen Werkzeugs aus, mit `"ok": true`, und der Exit-Code bleibt, wie er ist. Nur `edit`, `start` und `mcp` kennen kein `--json`, weil sie Server sind. `--help` jedes Befehls nennt seine Exit-Codes (ADR 0115).
 
 ### Score-Bahnen
 
@@ -706,6 +706,7 @@ Eigenschaften das Score-Fenster.
 - **Während es läuft.** Ein Vorschlag oder Entwurf braucht Sekunden. Die Schaltflächen bleiben gesperrt, das Fenster
   sagt, dass es arbeitet, und der Editor bemerkt Änderungen an der Datei weiter. Kandidaten und Entwürfe werden nicht
   gespeichert. Ändert ein anderes Programm das Projekt in der Zwischenzeit, sind sie verworfen und das Fenster sagt es.
+- **Verbindungen und abgelehnte Standorte.** Zwei Listen mit den Posten der Bahn und „Verbindung hinzufügen“ legen eine Pflichtverbindung an; das Programm lehnt denselben Posten zweimal, eine dritte Verbindung an einem Posten und einen Ring ab, und das Banner nennt den Grund. Unter den Verbindungen listet „Abgelehnte Standorte“ jeden mit `reject_site` abgelehnten Standort; „Zurücknehmen“ neben einem Standort macht das rückgängig, wie `score unreject`.
 - Bahnmodus und Druckvorschau gibt es nur für Einzelbahnen.
 
 ### Sonderobjekte
@@ -910,7 +911,7 @@ unmittelbar vor dem Speichern, ob die Datei noch die ist, die er gelesen hat. Is
 eine Verschiebung gespeichert hat, während der Befehl lief, schreibt der Befehl nichts, gibt
 
 ```
-rummelsburg-sprint.courseplan.toml hat sich geändert, seit es gelesen wurde. Es wurde nichts geschrieben
+rummelsburg-sprint.courseplan.toml hat sich auf der Platte geändert, nachdem es gelesen wurde. Es wurde nichts geschrieben. Lies das Projekt neu und wiederhole die Änderung
 ```
 
 aus und endet mit Exit-Code 1. Führe den Befehl noch einmal aus; er liest dann den neuen Stand. Die Prüfung zählt jede
@@ -1210,8 +1211,8 @@ darum fassen Purple-Pen-Export, -Import und `sync` sie nicht an. Die Entscheidun
 
 ### Mit dem KI-Assistenten
 
-Der Assistent hat sieben Werkzeuge dafür: `check` liefert Befunde, akzeptierte und nicht zugeordnete Ausnahmen und
-übersprungene Prüfregeln. `accept_finding` und `remove_accepted_finding` entsprechen `finding accept` und `finding
+Der Assistent hat sieben Werkzeuge dafür: `check` liefert die Befunde und die Zahlen; mit `all: true` auch akzeptierte und nicht zugeordnete Ausnahmen und
+übersprungene Prüfregeln, wie `check --all`. `accept_finding` und `remove_accepted_finding` entsprechen `finding accept` und `finding
 remove`, `set_rule_profile` entspricht `event profile`, `set_start_window` und `set_class` entsprechen `event
 start-window` und `class set`, `set_event_details` entspricht `event set`. Bitte ihn zum Beispiel, die Bahnen zu prüfen, jeden Befund in einem Satz zu
 erklären und dich zu fragen, bevor er einen akzeptiert. Die Begründung schreibst du oder diktierst sie ihm. Er soll

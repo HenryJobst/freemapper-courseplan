@@ -205,6 +205,14 @@ pub(crate) fn run_tool(
     }
 }
 
+/// Prints `value` as the answer of a tool: with `"ok": true`, as the MCP result has it.
+pub(crate) fn print_answer(mut value: Value) -> Outcome {
+    if let Value::Object(map) = &mut value {
+        map.insert("ok".to_owned(), Value::Bool(true));
+    }
+    print_json(&value)
+}
+
 pub(crate) fn print_json(value: &Value) -> Outcome {
     println!(
         "{}",

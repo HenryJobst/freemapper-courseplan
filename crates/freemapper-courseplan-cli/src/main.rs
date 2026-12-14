@@ -9,6 +9,8 @@ mod editor;
 mod export_cmd;
 mod import_cmd;
 mod mcp;
+#[cfg(test)]
+mod parity_tests;
 mod print;
 mod print_cmd;
 mod query_cmd;
@@ -65,11 +67,17 @@ enum Command {
         /// Start from a Purple Pen event
         #[arg(long, value_name = "FILE")]
         ppen: Option<PathBuf>,
+        /// Print the answer as JSON
+        #[arg(long)]
+        json: bool,
     },
     /// Print the title, map, controls, courses and classes of a project file
     Info {
         /// The project file
         project: PathBuf,
+        /// Print the answer as JSON
+        #[arg(long)]
+        json: bool,
     },
     /// Take over a Purple Pen event
     Import {
@@ -81,6 +89,9 @@ enum Command {
         /// Replace what the project has
         #[arg(long)]
         replace: bool,
+        /// Print the answer as JSON
+        #[arg(long)]
+        json: bool,
     },
     /// Write the courses to a file for other programs
     Export {
@@ -104,6 +115,9 @@ enum Command {
         /// With --ppen, write the file from scratch and replace an existing one
         #[arg(long, requires = "ppen")]
         new: bool,
+        /// Print the answer as JSON
+        #[arg(long)]
+        json: bool,
     },
     /// Print the courses as PDF through freemapper-print
     Print {
@@ -124,6 +138,9 @@ enum Command {
         /// Confirm --reset-layout
         #[arg(long)]
         yes: bool,
+        /// Print the answer as JSON
+        #[arg(long)]
+        json: bool,
     },
     /// Merge the project with its linked Purple Pen file
     Sync {
@@ -171,6 +188,9 @@ enum Command {
         /// Also list accepted findings and skipped rules
         #[arg(long)]
         all: bool,
+        /// Print the answer as JSON
+        #[arg(long)]
+        json: bool,
     },
     /// Accept findings as intended exceptions, or remove such an acceptance
     Finding {
@@ -236,6 +256,9 @@ enum Command {
         /// Store what the daily check does when it finds a newer version
         #[arg(long, value_enum, conflicts_with_all = ["check", "yes", "version", "rollback"])]
         mode: Option<UpdateMode>,
+        /// Print the result of --check as JSON
+        #[arg(long, requires = "check")]
+        json: bool,
     },
     /// Show the help of a command
     Help {
@@ -346,23 +369,30 @@ fn localized_command(lang: &Lang) -> clap::Command {
         .mut_arg("lang", |a| with_help(a, "cli-arg-lang"))
         .mut_subcommand("init", |s| {
             s.about(t("cli-help-init"))
+                .after_help(t("cli-help-init-exit-codes"))
                 .mut_arg("map", |a| with_help(a, "cli-arg-init-map"))
                 .mut_arg("project", |a| with_help(a, "cli-arg-init-project"))
                 .mut_arg("title", |a| with_help(a, "cli-arg-init-title"))
                 .mut_arg("ppen", |a| with_help(a, "cli-arg-init-ppen"))
+                .mut_arg("json", |a| with_help(a, "cli-arg-init-json"))
         })
         .mut_subcommand("import", |s| {
             s.about(t("cli-help-import"))
+                .after_help(t("cli-help-import-exit-codes"))
                 .mut_arg("project", |a| with_help(a, "cli-arg-import-project"))
                 .mut_arg("ppen", |a| with_help(a, "cli-arg-import-ppen"))
                 .mut_arg("replace", |a| with_help(a, "cli-arg-import-replace"))
+                .mut_arg("json", |a| with_help(a, "cli-arg-import-json"))
         })
         .mut_subcommand("info", |s| {
             s.about(t("cli-help-info"))
+                .after_help(t("cli-help-exit-codes-read"))
                 .mut_arg("project", |a| with_help(a, "cli-arg-info-project"))
+                .mut_arg("json", |a| with_help(a, "cli-arg-info-json"))
         })
         .mut_subcommand("print", |s| {
             s.about(t("cli-help-print"))
+                .after_help(t("cli-help-print-exit-codes"))
                 .mut_arg("project", |a| with_help(a, "cli-arg-print-project"))
                 .mut_arg("course", |a| with_help(a, "cli-arg-print-course"))
                 .mut_arg("print_bin", |a| with_help(a, "cli-arg-print-print-bin"))
@@ -371,6 +401,7 @@ fn localized_command(lang: &Lang) -> clap::Command {
                     with_help(a, "cli-arg-print-reset-layout")
                 })
                 .mut_arg("yes", |a| with_help(a, "cli-arg-print-yes"))
+                .mut_arg("json", |a| with_help(a, "cli-arg-print-json"))
         })
         .mut_subcommand("start", |s| {
             s.about(t("cli-help-start"))
@@ -379,6 +410,7 @@ fn localized_command(lang: &Lang) -> clap::Command {
         })
         .mut_subcommand("export", |s| {
             s.about(t("cli-help-export"))
+                .after_help(t("cli-help-export-exit-codes"))
                 .mut_arg("project", |a| with_help(a, "cli-arg-export-project"))
                 .mut_arg("iof_xml", |a| with_help(a, "cli-arg-export-iof-xml"))
                 .mut_arg("ppen", |a| with_help(a, "cli-arg-export-ppen"))
@@ -386,6 +418,7 @@ fn localized_command(lang: &Lang) -> clap::Command {
                 .mut_arg("csv", |a| with_help(a, "cli-arg-export-csv"))
                 .mut_arg("sheet", |a| with_help(a, "cli-arg-export-sheet"))
                 .mut_arg("course", |a| with_help(a, "cli-arg-export-course"))
+                .mut_arg("json", |a| with_help(a, "cli-arg-export-json"))
         })
         .mut_subcommand("sync", |s| {
             s.about(t("cli-cmd-sync"))
@@ -400,6 +433,7 @@ fn localized_command(lang: &Lang) -> clap::Command {
                 .after_help(t("cli-help-check-exit-codes"))
                 .mut_arg("project", |a| with_help(a, "cli-arg-info-project"))
                 .mut_arg("all", |a| with_help(a, "cli-arg-check-all"))
+                .mut_arg("json", |a| with_help(a, "cli-arg-check-json"))
         })
         .mut_subcommand("edit", |s| {
             s.about(t("cli-help-edit"))
@@ -416,6 +450,7 @@ fn localized_command(lang: &Lang) -> clap::Command {
                 .mut_arg("version", |a| with_help(a, "cli-arg-update-version"))
                 .mut_arg("rollback", |a| with_help(a, "cli-arg-update-rollback"))
                 .mut_arg("mode", |a| with_help(a, "cli-arg-update-mode"))
+                .mut_arg("json", |a| with_help(a, "cli-arg-update-json"))
         })
         .mut_subcommand("help", |s| {
             s.about(t("cli-help-help"))
@@ -431,7 +466,27 @@ fn localized_command(lang: &Lang) -> clap::Command {
                 .action(clap::ArgAction::Version)
                 .help(t("cli-arg-version")),
         );
-    let root = edit_cmd::localize_groups(root, lang);
+    let mut root = edit_cmd::localize_groups(root, lang);
+    // Exit codes of the command groups; a command of its own text wins (`score draft`).
+    for (group, id) in [
+        ("control", "cli-help-exit-codes-edit"),
+        ("special", "cli-help-exit-codes-edit"),
+        ("class", "cli-help-exit-codes-edit"),
+        ("course", "cli-help-exit-codes-edit"),
+        ("score", "cli-help-exit-codes-edit"),
+        ("finding", "cli-help-exit-codes-edit"),
+        ("event", "cli-help-exit-codes-edit"),
+        ("list", "cli-help-exit-codes-read"),
+        ("map", "cli-help-exit-codes-read"),
+        ("report", "cli-help-exit-codes-read"),
+    ] {
+        root = root.mut_subcommand(group, |s| s.after_help(t(id)));
+    }
+    root = root.mut_subcommand("score", |s| {
+        s.mut_subcommand("draft", |d| {
+            d.after_help(t("cli-help-score-draft-exit-codes"))
+        })
+    });
     style_tree(root, &style)
 }
 
@@ -599,6 +654,7 @@ fn main() -> ExitCode {
         version,
         rollback,
         mode,
+        json,
     } = cli.command
     {
         return match update::command::run(update::command::Request {
@@ -607,6 +663,7 @@ fn main() -> ExitCode {
             version,
             rollback,
             mode: mode.map(Into::into),
+            json,
         }) {
             Ok(code) => code,
             Err(message) => {
@@ -638,13 +695,23 @@ fn main() -> ExitCode {
             project,
             title,
             ppen,
-        } => init(&lang, &map, project, title, ppen),
+            json,
+        } => init(&lang, &map, project, title, ppen, json),
         Command::Import {
             project,
             ppen,
             replace,
-        } => import_cmd::import(&lang, &project, &ppen, replace),
-        Command::Info { project } => info(&lang, &project).map_err(Failure::Error),
+            json,
+        } => import_cmd::import(&lang, &project, &ppen, replace, json),
+        Command::Info {
+            project,
+            json: true,
+        } => query_cmd::run_tool(&lang, &project, "event_info", serde_json::json!({}))
+            .and_then(|answer| query_cmd::print_json(&answer)),
+        Command::Info {
+            project,
+            json: false,
+        } => info(&lang, &project).map_err(Failure::Error),
         Command::Control { action } => edit_cmd::control(&lang, action),
         Command::Special { action } => edit_cmd::special(&lang, action),
         Command::Class { action } => edit_cmd::class(&lang, action),
@@ -658,6 +725,7 @@ fn main() -> ExitCode {
             csv,
             sheet,
             course,
+            json,
         } => export_cmd::export(
             &lang,
             &project,
@@ -665,6 +733,7 @@ fn main() -> ExitCode {
             ppen,
             new,
             export_cmd::ScoreTargets { csv, sheet, course },
+            json,
         ),
         Command::Print {
             project,
@@ -673,14 +742,18 @@ fn main() -> ExitCode {
             open,
             reset_layout,
             yes,
+            json,
         } => print_cmd::print(
             &lang,
             &project,
             course.as_deref(),
             print_bin.as_deref(),
-            open,
-            reset_layout,
-            yes,
+            print_cmd::Switches {
+                open,
+                reset_layout,
+                yes,
+                json,
+            },
         ),
         Command::Sync {
             project,
@@ -688,7 +761,7 @@ fn main() -> ExitCode {
             take,
             json,
         } => sync_cmd::sync(&lang, &project, dry_run, &take, json),
-        Command::Check { project, all } => check_cmd::check(&lang, project, all),
+        Command::Check { project, all, json } => check_cmd::check(&lang, project, all, json),
         Command::Finding { action } => check_cmd::finding(&lang, action),
         Command::Event { action } => check_cmd::event(&lang, action),
         Command::List { action } => query_cmd::list(&lang, action),
@@ -762,16 +835,27 @@ fn init(
     project: Option<PathBuf>,
     title: Option<String>,
     ppen: Option<PathBuf>,
+    json: bool,
 ) -> Result<(), Failure> {
     let project = project.unwrap_or_else(|| default_project_path(map));
     let Some(ppen) = ppen else {
         let created =
             init_project(map, &project, title).map_err(|e| Failure::Error(e.localize(lang)))?;
+        if json {
+            let answer = serde_json::json!({ "project": created.path.display().to_string() });
+            return query_cmd::print_answer(answer);
+        }
         println!("{}", created.path.display());
         return Ok(());
     };
     let (created, report) = import_cmd::init_from_ppen(map, &project, title, &ppen)
         .map_err(|e| import_cmd::failure(lang, e))?;
+    if json {
+        // `init_event` has no Purple Pen twin: the project as it names it, and what the import brought in.
+        let mut answer = mcp::import_json(&report, lang);
+        answer["project"] = serde_json::json!(created.path.display().to_string());
+        return query_cmd::print_answer(answer);
+    }
     println!("{}", created.path.display());
     import_cmd::print_report(lang, &report, &ppen);
     Ok(())

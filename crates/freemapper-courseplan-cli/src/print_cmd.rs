@@ -11,6 +11,14 @@ use crate::edit_cmd::Failure;
 use crate::print::locate::find_program;
 use crate::print::{PrintError, PrintOptions, run};
 
+/// The switches of the `print` command.
+pub(crate) struct Switches {
+    pub(crate) open: bool,
+    pub(crate) reset_layout: bool,
+    pub(crate) yes: bool,
+    pub(crate) json: bool,
+}
+
 /// Prints `project`: print's own text first, unchanged, then the PDFs, the courses that were left
 /// out and the warnings. Exit 1 when print cannot be used or exits with 1 or 2.
 pub(crate) fn print(
@@ -18,10 +26,14 @@ pub(crate) fn print(
     project: &Path,
     course: Option<&str>,
     print_bin: Option<&Path>,
-    open: bool,
-    reset_layout: bool,
-    yes: bool,
+    switches: Switches,
 ) -> Result<(), Failure> {
+    let Switches {
+        open,
+        reset_layout,
+        yes,
+        json,
+    } = switches;
     let failed = |e: PrintError| {
         if e == PrintError::ResetNeedsYes {
             Failure::Usage(e.message(lang))
@@ -43,6 +55,14 @@ pub(crate) fn print(
     })
     .map_err(failed)?;
 
+    if json {
+        // The text of freemapper-print is in the answer (`notes`); stdout holds the JSON only.
+        if open && !report.pdfs.is_empty() {
+            open_folder(&report.print_dir.join("out"));
+        }
+        let answer = crate::mcp::print_answer(lang, &report).map_err(Failure::Error)?;
+        return crate::query_cmd::print_answer(answer);
+    }
     print!("{}", report.stdout);
     eprint!("{}", report.stderr);
     let count = i64::try_from(report.pdfs.len()).unwrap_or(i64::MAX);

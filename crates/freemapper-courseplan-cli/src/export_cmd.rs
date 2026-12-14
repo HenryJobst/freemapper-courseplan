@@ -416,6 +416,54 @@ pub(crate) struct ScoreTargets {
     pub(crate) course: Option<String>,
 }
 
+/// The error of an export as the CLI words it.
+fn failure(lang: &Lang, e: ExportError) -> Failure {
+    Failure::Error(e.message(
+        lang,
+        |e| e.localize(lang),
+        |p, e| map_load_error(lang, p, e),
+    ))
+}
+
+/// `export --json`: the answer of the MCP tool of the one target, with the path made absolute as the
+/// tool has it. One target at a time; several are a usage error and write nothing.
+fn export_json(
+    lang: &Lang,
+    project: &Path,
+    iof_xml: Option<PathBuf>,
+    ppen: Option<PathBuf>,
+    new: bool,
+    score: ScoreTargets,
+) -> Result<(), Failure> {
+    let targets = [&iof_xml, &ppen, &score.csv, &score.sheet];
+    if targets.iter().filter(|t| t.is_some()).count() > 1 {
+        return Err(Failure::Usage(text(lang, "export-json-one-target", &[])));
+    }
+    let absolute = |p: &Path| {
+        std::path::absolute(p).map_err(|e| Failure::Error(format!("{}: {e}", p.display())))
+    };
+    let failed = |e: ExportError| failure(lang, e);
+    let answer = if let Some(target) = iof_xml {
+        let target = absolute(&target)?;
+        let report = export_iof_xml_file(project, &target, &now_iso()).map_err(failed)?;
+        crate::mcp::export_iof_xml_json(&target, &report)
+    } else if let Some(target) = ppen {
+        let target = absolute(&target)?;
+        let report = export_ppen_file(project, &target, new, lang).map_err(failed)?;
+        crate::mcp::export_ppen_json(&target, &report, lang)
+    } else {
+        let course = score.course.unwrap_or_default();
+        let (target, kind) = match (score.csv, score.sheet) {
+            (Some(csv), _) => (absolute(&csv)?, ScoreFile::Csv),
+            (None, Some(sheet)) => (absolute(&sheet)?, ScoreFile::Sheet),
+            (None, None) => return Err(Failure::Usage(text(lang, "export-nothing-to-do", &[]))),
+        };
+        let controls = export_score_file(project, &target, &course, kind, lang).map_err(failed)?;
+        crate::mcp::export_score_json(&target, &course, controls)
+    };
+    crate::query_cmd::print_answer(answer)
+}
+
 /// The `export` command. The files come in this order: CSV, sheet, IOF XML, Purple Pen. A later failure
 /// leaves the files written before it.
 pub(crate) fn export(
@@ -425,6 +473,7 @@ pub(crate) fn export(
     ppen: Option<PathBuf>,
     new: bool,
     score: ScoreTargets,
+    json: bool,
 ) -> Result<(), Failure> {
     if iof_xml.is_none() && ppen.is_none() && score.csv.is_none() && score.sheet.is_none() {
         return Err(Failure::Usage(text(lang, "export-nothing-to-do", &[])));
@@ -436,13 +485,10 @@ pub(crate) fn export(
     if !wants_score && score.course.is_some() {
         return Err(Failure::Usage(text(lang, "export-course-unused", &[])));
     }
-    let failed = |e: ExportError| {
-        Failure::Error(e.message(
-            lang,
-            |e| e.localize(lang),
-            |p, e| map_load_error(lang, p, e),
-        ))
-    };
+    if json {
+        return export_json(lang, project, iof_xml, ppen, new, score);
+    }
+    let failed = |e: ExportError| failure(lang, e);
     let path_arg = |p: &Path| FluentValue::from(p.display().to_string());
     // The IOF XML is written first and would replace the Purple Pen file the second step reads.
     if let (Some(xml), Some(ppen)) = (&iof_xml, &ppen)

@@ -6,6 +6,19 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+### Added
+
+- `--json` for every command that has an MCP tool (ADR 0115). It prints the answer of the tool of the same name, `"ok": true` included. The last commands without it were `info`, `check`, `init`, `export`, `import`, `print`, `update --check`, and the `control`, `special`, `class`, `course`, `finding` and `event` commands. The text output stays as it was. Only `edit`, `start` and `mcp` take no `--json`, because they are servers.
+- Every command lists its exit codes in `--help`, for example 1 for a refused change and 10 for `update --check` when a newer version exists.
+- The Score panel of the editor adds a mandatory link between two controls of the course and lists the rejected sites, each with a "Take back" button (`add_score_link`, `unreject_site`).
+- Parity tests compare the MCP tools, the CLI commands and the operations of the editor page. A tool, command or operation that exists on one surface only fails the test until a table says why.
+
+### Changed
+
+- The MCP tool `check` takes `all`. Without `all: true` it leaves out `accepted`, `unmatched` and the skipped rules, as `check` does without `--all`; the counts stay. Pass `all: true` to get the full answer as before.
+- The edit commands refuse a project file that changed since it was read with the MCP wording: "changed on disk after it was read, so nothing was written. Read the project again and repeat the change".
+- `course gap --no-same-scale` reads the map, as the MCP tool does, so a map that cannot be read refuses it.
+
 ## [0.23.0] - 2026-12-14
 
 ### Added

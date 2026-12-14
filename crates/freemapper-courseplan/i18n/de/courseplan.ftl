@@ -350,6 +350,13 @@ cli-arg-init-map = Die OOM-Karte (Sprint- oder Schulhofkarte)
 cli-arg-init-project = Wohin die Projektdatei kommt [Standard: <Kartenordner>/<Kartenname>.courseplan.toml]
 cli-arg-init-title = Titel der Veranstaltung [Standard: `title` in freemapper.toml neben der Karte, sonst der Kartenname]
 cli-arg-info-project = Die Projektdatei
+cli-arg-info-json = Die Antwort als JSON ausgeben, dieselbe wie beim MCP-Werkzeug event_info
+cli-arg-check-json = Die Antwort als JSON ausgeben, dieselbe wie beim MCP-Werkzeug check; der Exit-Code bleibt 1, wenn ein Befund ein Fehler ist
+cli-arg-init-json = Die Antwort als JSON ausgeben, dieselbe wie beim MCP-Werkzeug init_event; mit --ppen stehen auch Posten, Bahnen und Hinweise des Imports darin
+cli-arg-import-json = Die Antwort als JSON ausgeben, dieselbe wie beim MCP-Werkzeug import_ppen
+cli-arg-export-json = Die Antwort als JSON ausgeben, dieselbe wie beim MCP-Werkzeug des Formats; nimmt ein Format auf einmal
+cli-arg-print-json = Die Antwort als JSON ausgeben, dieselbe wie beim MCP-Werkzeug print_courses
+cli-arg-update-json = Mit --check das Ergebnis als JSON ausgeben: message mit dem Text des MCP-Werkzeugs check_update und update_available
 cli-arg-lang = Sprache der Meldungen und der Hilfe, zum Beispiel de oder en [Standard: FREEMAPPER_LANG, sonst die Systemsprache, sonst en]
 cli-arg-help = Hilfe anzeigen
 cli-arg-version = Version anzeigen
@@ -475,6 +482,18 @@ cli-arg-course-rename-to = Der neue Name, den keine andere Bahn hat
 cli-arg-course-duplicate-from = Die Bahn, die kopiert wird
 cli-arg-course-duplicate-to = Der Name der Kopie, den keine andere Bahn hat
 cli-arg-course-duplicate-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-course-controls-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-course-rename-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-course-remove-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-course-leg-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-course-gap-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-course-number-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-course-numbers-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-finding-accept-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-finding-remove-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-event-profile-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-event-start-window-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-event-set-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
 cli-arg-control-describe-c = Symbol für Spalte C (IOF-Symbol-ID)
 cli-arg-control-describe-d = Symbol für Spalte D (IOF-Symbol-ID)
 cli-arg-control-describe-e = Symbol für Spalte E (IOF-Symbol-ID)
@@ -695,6 +714,7 @@ export-iof-xml-written = { $count ->
 export-iof-xml-skipped = { $course } ausgelassen: Bahnart { $kind } wird nicht nach IOF XML exportiert
 export-iof-xml-no-geo = die Karte hat keine nutzbare Georeferenzierung, die Posten tragen daher keine Breite und Länge, nur Kartenpositionen
 export-nothing-to-do = nichts zu exportieren; nenne ein Format, zum Beispiel --iof-xml DATEI, --ppen DATEI oder --csv DATEI mit --course NAME
+export-json-one-target = --json nimmt ein Format auf einmal; rufe export für jede Datei einzeln auf
 error-export-iof-xml-character = Export nicht möglich: Ein Text des Ereignisses enthält das Zeichen { $point }, das XML nicht erlaubt
 error-export-iof-xml-course = Bahn { $course } kann nicht exportiert werden: { $source }
 error-export-overwrites-input = { $path } ist die Projektdatei oder ihre Karte, der Export würde sie überschreiben; nenne eine andere Datei
@@ -998,7 +1018,7 @@ mcp-tool-set-course-number = Die Nummernlage eines Postens in einer Einzelbahn s
 mcp-tool-map-features-near = Kartenobjekte im Umkreis radius_mm um eine Position, das nächste zuerst: Symbolnummer, Geometrieart (point, line, area), Abstand in mm und der Teil der Karte.
 mcp-tool-map-extent = Kleinste und größte Ecke der Kartenobjekte in Kartenmillimetern, der Kartenmaßstab und die Kartenart.
 mcp-tool-init-event = Eine Veranstaltung aus einer OOM-Karte (Sprint oder Schulhof) anlegen und ihre Projektdatei schreiben. Gibt den Pfad der Projektdatei zurück.
-mcp-tool-check = Die Einzel- und Score-Bahnen gegen das Regelprofil und die Aufsätze der Veranstaltung prüfen. Gibt in summary die Anzahlen zurück; die Befunde mit rule, profile, severity (error, warning oder hint), location als Objekt mit kind, message_id, args, source mit doc, section und title, rule_note und text; die akzeptierten Befunde mit der Begründung des Bahnlegers; in unmatched die akzeptierten Befunde, zu denen kein Befund mehr passt, etwa weil ein Posten oder eine Bahn fehlt (remove_accepted_finding entfernt sie, wenn sie nicht mehr gebraucht werden; sie zählen nie als Fehler); und die übersprungenen Prüfregeln mit dem Grund, auch die von einem Aufsatz abgeschalteten. Eine Strecke in location hat course, after und die Kennungen ihrer Enden in from und to. Mannschafts- und Staffelbahnen werden noch nicht geprüft.
+mcp-tool-check = Die Einzel- und Score-Bahnen gegen das Regelprofil und die Aufsätze der Veranstaltung prüfen. Nimmt project und optional all. Gibt in summary die Anzahlen zurück; die Befunde mit rule, profile, severity (error, warning oder hint), location als Objekt mit kind, message_id, args, source mit doc, section und title, rule_note und text. Mit all true kommen dazu accepted, die akzeptierten Befunde mit der Begründung des Bahnlegers; unmatched, die akzeptierten Befunde, zu denen kein Befund mehr passt, etwa weil ein Posten oder eine Bahn fehlt (remove_accepted_finding entfernt sie, wenn sie nicht mehr gebraucht werden; sie zählen nie als Fehler); und skipped mit dem Grund jeder übersprungenen Prüfregel, auch der von einem Aufsatz abgeschalteten. Ohne all enthalten diese drei Listen nur, was der Befehl check ohne --all zeigt: keine akzeptierten Befunde, keine nicht zugeordneten und nur die Bahnen, die gar nicht geprüft werden; ihre Anzahlen bleiben in summary. Eine Strecke in location hat course, after und die Kennungen ihrer Enden in from und to. Mannschafts- und Staffelbahnen werden noch nicht geprüft.
 mcp-tool-accept-finding = Einen Befund mit Begründung als gewollte Ausnahme akzeptieren. Nenne ihn so, wie check ihn meldet: die Prüfregel und ihren Ort, als controls, Strecken in legs oder course. Auch die id eines Starts oder Ziels kann in controls stehen, so wie check sie meldet. Eine Strecke wird mit course und after angegeben; der Server speichert die Kennungen ihrer Enden aus der Bahn, wie sie jetzt ist, sodass der Befund wiederkommt, wenn die Strecke später zwischen anderen Punkten verläuft. Lass alle drei weg für einen Befund der ganzen Veranstaltung. Wer denselben Befund noch einmal akzeptiert, ersetzt die Begründung. check führt ihn dann unter accepted.
 mcp-tool-remove-accepted-finding = Einen akzeptierten Befund entfernen, damit check ihn wieder meldet. Nenne ihn mit der Prüfregel und demselben Ort wie beim Akzeptieren. Eine Strecke wird mit course und after angegeben. Entfernt wird zuerst der Eintrag für die Strecke, wie sie jetzt verläuft; gibt es keinen, alle Einträge an dieser Position, sodass sich ein Eintrag aus unmatched auch dann entfernen lässt, wenn sich seine Strecke oder Bahn geändert hat. Gibt die entfernten Einträge zurück.
 mcp-tool-set-rule-profile = Das Basis-Regelprofil der Veranstaltung und seine Aufsätze setzen. Beide werden vorher geladen; ein unbekanntes Profil oder ein Aufsatz als Basis wird mit der Liste der verfügbaren Profile abgelehnt. Ohne overlays hat die Veranstaltung keine Aufsätze.
@@ -1790,7 +1810,7 @@ cli-arg-score-course-set-penalty = Abzug in Punkten je angefangene Minute über 
 cli-arg-score-course-set-no-penalty = Zum Standardabzug zurückkehren, dem höchsten Postenwert der Bahn, mindestens dem höchsten Wert der Veranstaltung
 cli-arg-course-add-kind = Art der Bahn, individual oder score
 cli-arg-course-add-time-limit = Zeitlimit in Minuten; für eine Score-Bahn nötig
-cli-arg-course-add-json = Die Antwort als JSON ausgeben, dieselbe wie das MCP-Werkzeug; nur mit --kind score
+cli-arg-course-add-json = Die Antwort als JSON ausgeben, dieselbe wie das MCP-Werkzeug
 cli-arg-course-add-penalty = Abzug in Punkten je angefangene Minute über dem Limit [Standard: der höchste Postenwert der Bahn, mindestens der höchste Wert der Veranstaltung]
 cli-score-course-added = Score-Bahn { $name } angelegt: { $limit } Minuten, { $penalty } Punkte Abzug je Minute über dem Limit{ $default ->
     [yes] { " " }(der Standard)
@@ -1808,7 +1828,7 @@ cli-score-course-set = { $name }: { $limit } Minuten, { $penalty } Punkte Abzug 
 cli-score-bad-band = { $value } ist kein Band; schreibe zwei ganze Prozentzahlen, die kleinere zuerst, etwa 87-93
 cli-score-bad-pace = { $value } ist keine Pace; gib Sekunden je Kilometer an, etwa 250, oder Minuten und Sekunden, etwa 4:10
 cli-score-bad-control = { $value } ist kein Posten mit Wert; schreibe den Code oder den Code, = und den Wert, etwa 31 oder 31=1
-cli-course-add-score-only = --time-limit, --penalty und --json gehören zu --kind score
+cli-course-add-score-only = --time-limit und --penalty gehören zu --kind score
 cli-course-add-needs-time-limit = eine Score-Bahn braucht --time-limit
 cli-course-add-individual-only = --controls, --classes, --climb und --print-scale gelten nicht für --kind score; die Posten kommen mit score controls, die Klassen mit course set
 editor-op-add-score-course = Score-Bahn hinzufügen
@@ -1869,6 +1889,13 @@ editor-score-links = Pflichtverbindungen
 editor-score-links-none = Keine Verbindungen.
 editor-score-link-hint = Eine Verbindung ist als gestrichelte Linie zwischen ihren beiden Posten gezeichnet.
 editor-score-link-remove = Verbindung entfernen
+editor-score-link-add = Verbindung hinzufügen
+editor-score-link-a = Erster Posten
+editor-score-link-b = Zweiter Posten
+editor-score-rejected = Abgelehnte Standorte
+editor-score-rejected-none = Keine abgelehnten Standorte.
+editor-score-unreject = Zurücknehmen
+editor-score-status-unrejected = Ablehnung zurückgenommen. Der Standort kann wieder vorgeschlagen werden.
 editor-score-settings = Läufer und Mischung (alle Score-Bahnen)
 editor-score-value-max = Höchster Wert
 editor-score-good-pace = Tempo guter Läufer (s je km)
@@ -2130,6 +2157,7 @@ editor-key-print = Die Bahnen als PDF drucken
 mcp-param-print-courses-open = true öffnet den Ordner mit den PDFs, wenn welche geschrieben wurden
 mcp-param-print-courses-reset-layout = true legt freemapper-print.toml als freemapper-print.toml.old beiseite und baut das Layout neu auf; braucht yes und nur auf Wunsch der Person
 mcp-param-print-courses-yes = true bestätigt reset_layout
+mcp-param-check-all = true listet auch die akzeptierten Befunde, die nicht zugeordneten Ausnahmen und die übersprungenen Prüfregeln mit dem Grund; ohne bleiben davon nur die Anzahlen in summary
 editor-start-page-title = freemapper-courseplan
 editor-start-title = freemapper-courseplan
 editor-start-intro = Wähle ein Projekt oder eine Karte. Eine Karte bekommt ihre Projektdatei daneben, und der Bahnen-Editor öffnet sich.
@@ -2241,3 +2269,42 @@ mcp-param-stretch-special-factor = Ein Faktor für beide Achsen, 0,01 bis 100; d
 mcp-param-stretch-special-factor-x = Faktor in x-Richtung, 0,01 bis 100 [Standard: 1]
 mcp-param-stretch-special-factor-y = Faktor in y-Richtung, 0,01 bis 100 [Standard: 1]
 mcp-param-stretch-special-pivot = Fixpunkt in Kartenmillimetern, auf der Karte [Standard: Mitte des umschließenden Rechtecks; bei einem Objekt aus einem Punkt nötig]
+cli-arg-control-remove-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-control-describe-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-control-number-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-special-add-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-special-text-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-special-remove-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-special-describe-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-special-courses-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-class-add-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-class-set-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-class-remove-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-help-exit-codes-edit =
+    Exit-Code 0: die Änderung wurde gemacht.
+    Exit-Code 1: die Änderung wurde abgelehnt, etwa weil ein Name unbekannt oder die Projektdatei nicht lesbar ist. Die Projektdatei bleibt, wie sie war.
+    Exit-Code 2: falscher Aufruf, etwa eine fehlende Option oder ein Wert, der kein Punkt ist.
+cli-help-exit-codes-read =
+    Exit-Code 0: die Antwort wurde ausgegeben.
+    Exit-Code 1: der Befehl wurde abgelehnt, etwa weil Projektdatei oder Karte nicht lesbar sind.
+    Exit-Code 2: falscher Aufruf, etwa eine unbekannte Option.
+cli-help-init-exit-codes =
+    Exit-Code 0: die Projektdatei wurde geschrieben.
+    Exit-Code 1: abgelehnt, etwa weil die Karte nicht lesbar ist, ihr Zeichenvorrat nicht unterstützt wird oder die Projektdatei schon existiert.
+    Exit-Code 2: falscher Aufruf, etwa eine unbekannte Option.
+cli-help-import-exit-codes =
+    Exit-Code 0: Posten und Bahnen wurden übernommen.
+    Exit-Code 1: abgelehnt, etwa weil die Purple-Pen-Datei nicht lesbar ist oder zu einer anderen Karte gehört. Dann wird nichts geschrieben.
+    Exit-Code 2: falscher Aufruf, etwa eine unbekannte Option.
+cli-help-export-exit-codes =
+    Exit-Code 0: die Datei wurde geschrieben. Bahnen, die das Format nicht tragen kann, werden übersprungen und genannt.
+    Exit-Code 1: abgelehnt, etwa weil die Projektdatei nicht lesbar ist oder das Ziel nicht geschrieben werden kann.
+    Exit-Code 2: falscher Aufruf, etwa kein Ziel angegeben oder --course fehlt bei --csv.
+cli-help-print-exit-codes =
+    Exit-Code 0: freemapper-print lief und endete mit 0.
+    Exit-Code 1: freemapper-print wurde nicht gefunden oder endete mit einem Fehler. Die zuvor geschriebenen PDFs werden genannt.
+    Exit-Code 2: falscher Aufruf, etwa --reset-layout ohne --yes.
+cli-help-score-draft-exit-codes =
+    Exit-Code 0: der Entwurf liegt in den Bändern oder innerhalb der Toleranz nahe daran. Die Abweichung wird genannt.
+    Exit-Code 1: der Entwurf verfehlt ein Band über die Toleranz hinaus, oder er wurde abgelehnt, etwa weil der Start nicht erreichbar ist. Jedes Verfehlen wird genannt.
+    Exit-Code 2: falscher Aufruf, etwa eine unbekannte Option.

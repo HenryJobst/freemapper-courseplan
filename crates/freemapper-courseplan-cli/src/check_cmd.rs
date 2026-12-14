@@ -4,21 +4,21 @@
 //! the findings grouped by course and a summary; it exits with 1 when a finding that is not
 //! accepted is an error.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::{ArgGroup, Subcommand};
 use freemapper_courseplan::check::{
     CheckReport, Finding, Location, Skipped, check_event_as, source_text,
 };
-use freemapper_courseplan::edit::{self, Accepted};
 use freemapper_courseplan::map::map_kind_for_file;
 use freemapper_courseplan::rules::{RuleSet, Severity, load_rule_set};
 use freemapper_courseplan::text::{FluentValue, Lang, Localize, text};
-use freemapper_courseplan_model::{AcceptedFinding, ControlCode, Event, LegRef, ProjectFile};
+use freemapper_courseplan_model::{AcceptedFinding, ControlCode, Event, LegRef};
 
 use crate::edit_cmd::parse_count;
 
-use crate::edit_cmd::{Failure, codes, load, read_map, save};
+use crate::edit_cmd::{Failure, codes, load, read_map};
+use crate::query_cmd::{print_json, run_tool};
 
 type Outcome = Result<(), Failure>;
 
@@ -42,6 +42,8 @@ pub enum FindingCmd {
         course: Option<String>,
         #[arg(long)]
         note: String,
+        #[arg(long)]
+        json: bool,
     },
     /// Remove an accepted finding
     Remove {
@@ -58,6 +60,8 @@ pub enum FindingCmd {
         leg: Vec<String>,
         #[arg(long, value_name = "NAME")]
         course: Option<String>,
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -74,6 +78,8 @@ pub enum EventCmd {
             action = clap::ArgAction::Append
         )]
         overlay: Vec<String>,
+        #[arg(long)]
+        json: bool,
     },
     /// Set or remove the start window
     #[command(group(
@@ -84,6 +90,8 @@ pub enum EventCmd {
         minutes: Option<String>,
         #[arg(long)]
         none: bool,
+        #[arg(long)]
+        json: bool,
     },
     /// Set or remove the date and the organizer
     #[command(group(
@@ -100,6 +108,8 @@ pub enum EventCmd {
         no_date: bool,
         #[arg(long)]
         no_organizer: bool,
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -114,7 +124,10 @@ pub fn rule_set(lang: &Lang, event: &Event) -> Result<RuleSet, Failure> {
 }
 
 /// `check <PROJECT> [--all]`.
-pub fn check(lang: &Lang, project: PathBuf, all: bool) -> Outcome {
+pub fn check(lang: &Lang, project: PathBuf, all: bool, json: bool) -> Outcome {
+    if json {
+        return check_json(lang, &project, all);
+    }
     let file = load(lang, &project)?;
     let rules = rule_set(lang, &file.event)?;
     let map = read_map(lang, &file)?;
@@ -128,6 +141,19 @@ pub fn check(lang: &Lang, project: PathBuf, all: bool) -> Outcome {
         println!("{line}");
     }
     exit_status(&report)
+}
+
+/// `check --json`: the answer of the MCP tool `check`. Exit code 1 when it counts an error, as without
+/// `--json`.
+fn check_json(lang: &Lang, project: &Path, all: bool) -> Outcome {
+    let answer =
+        crate::query_cmd::run_tool(lang, project, "check", serde_json::json!({ "all": all }))?;
+    crate::query_cmd::print_json(&answer)?;
+    if answer["summary"]["errors"].as_u64().unwrap_or(0) > 0 {
+        Err(Failure::Findings)
+    } else {
+        Ok(())
+    }
 }
 
 /// Exit code 1 (without a further message) when a finding that is not accepted is an error.
@@ -357,8 +383,52 @@ fn place_text(lang: &Lang, event: &Event, finding: &AcceptedFinding) -> String {
     }
 }
 
-fn refused(lang: &Lang, e: edit::EditError) -> Failure {
-    Failure::Error(e.localize(lang))
+/// The arguments of `accept_finding` and `remove_accepted_finding` for the finding a command
+/// names: the controls and legs only when given.
+fn finding_args(finding: &AcceptedFinding) -> serde_json::Value {
+    let mut args = serde_json::json!({ "rule": finding.rule });
+    if !finding.controls.is_empty() {
+        let controls: Vec<&str> = finding.controls.iter().map(|c| c.0.as_str()).collect();
+        args["controls"] = serde_json::json!(controls);
+    }
+    if !finding.legs.is_empty() {
+        args["legs"] = finding
+            .legs
+            .iter()
+            .map(|l| serde_json::json!({ "course": l.course, "after": l.after }))
+            .collect();
+    }
+    if let Some(course) = &finding.course {
+        args["course"] = serde_json::json!(course);
+    }
+    args
+}
+
+/// The accepted finding of a tool answer (`rule`, `course`, `controls`, `legs`, `note`).
+fn accepted_of(value: &serde_json::Value) -> AcceptedFinding {
+    let text_of = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_owned();
+    AcceptedFinding {
+        rule: text_of(&value["rule"]),
+        controls: value["controls"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|c| ControlCode(text_of(c)))
+            .collect(),
+        course: value["course"].as_str().map(str::to_owned),
+        legs: value["legs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|l| LegRef {
+                course: text_of(&l["course"]),
+                after: l["after"].as_u64().unwrap_or_default() as u32,
+                from: text_of(&l["from"]),
+                to: text_of(&l["to"]),
+            })
+            .collect(),
+        note: text_of(&value["note"]),
+    }
 }
 
 pub fn finding(lang: &Lang, cmd: FindingCmd) -> Outcome {
@@ -370,18 +440,23 @@ pub fn finding(lang: &Lang, cmd: FindingCmd) -> Outcome {
             leg,
             course,
             note,
+            json,
         } => {
-            let finding = named(lang, rule, controls, leg, course, note)?;
-            let mut file: ProjectFile = load(lang, &project)?;
-            let rules = rule_set(lang, &file.event)?;
+            let finding = named(lang, rule, controls, leg, course, note.clone())?;
+            let mut args = finding_args(&finding);
+            args["note"] = serde_json::json!(note);
+            let value = run_tool(lang, &project, "accept_finding", args)?;
+            if json {
+                return print_json(&value);
+            }
             // The stored entry has the leg ends `accept_finding` filled in.
-            let (done, stored) = edit::accept_finding(&mut file.event, &rules, finding)
-                .map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
-            let id = match done {
-                Accepted::Added => "cli-finding-accepted",
-                Accepted::NoteReplaced => "cli-finding-note-replaced",
+            let stored = accepted_of(&value);
+            let id = if value["replaced"] == true {
+                "cli-finding-note-replaced"
+            } else {
+                "cli-finding-accepted"
             };
+            let file = load(lang, &project)?;
             say(
                 lang,
                 id,
@@ -397,19 +472,27 @@ pub fn finding(lang: &Lang, cmd: FindingCmd) -> Outcome {
             controls,
             leg,
             course,
+            json,
         } => {
             let finding = named(lang, rule, controls, leg, course, String::new())?;
-            let mut file = load(lang, &project)?;
-            let removed = edit::remove_accepted_finding(&mut file.event, &finding.key())
-                .map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
-            for gone in &removed {
+            let value = run_tool(
+                lang,
+                &project,
+                "remove_accepted_finding",
+                finding_args(&finding),
+            )?;
+            if json {
+                return print_json(&value);
+            }
+            let file = load(lang, &project)?;
+            for gone in value["removed"].as_array().into_iter().flatten() {
+                let gone = accepted_of(gone);
                 say(
                     lang,
                     "cli-finding-removed",
                     &[
                         ("rule", v(gone.rule.as_str())),
-                        ("location", v(place_text(lang, &file.event, gone))),
+                        ("location", v(place_text(lang, &file.event, &gone))),
                     ],
                 );
             }
@@ -424,22 +507,37 @@ pub fn event(lang: &Lang, cmd: EventCmd) -> Outcome {
             project,
             base,
             overlay,
+            json,
         } => {
+            let mut args = serde_json::json!({ "base": base });
             let overlays = codes(overlay);
-            let mut file = load(lang, &project)?;
-            let set = edit::set_rule_profile(&mut file.event, &base, &overlays)
-                .map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
-            if set.overlays.is_empty() {
-                say(lang, "cli-event-profile-set", &[("value", v(set.base))]);
+            if !overlays.is_empty() {
+                args["overlays"] = serde_json::json!(overlays);
+            }
+            let value = run_tool(lang, &project, "set_rule_profile", args)?;
+            if json {
+                return print_json(&value);
+            }
+            let base = value["rule_profile"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
+            let overlays: Vec<&str> = value["rule_overlays"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|o| o.as_str())
+                .collect();
+            if overlays.is_empty() {
+                say(lang, "cli-event-profile-set", &[("value", v(base))]);
             } else {
                 say(
                     lang,
                     "cli-event-profile-set-overlays",
                     &[
-                        ("value", v(set.base)),
-                        ("list", v(set.overlays.join(", "))),
-                        ("count", FluentValue::from(set.overlays.len())),
+                        ("value", v(base)),
+                        ("list", v(overlays.join(", "))),
+                        ("count", FluentValue::from(overlays.len())),
                     ],
                 );
             }
@@ -448,29 +546,28 @@ pub fn event(lang: &Lang, cmd: EventCmd) -> Outcome {
             project,
             minutes,
             none,
+            json,
         } => {
             let minutes = match minutes {
                 Some(minutes) if !none => Some(parse_count(lang, &minutes)?),
                 None if none => None,
                 _ => unreachable!("clap's argument group allows exactly one of them"),
             };
-            let mut file = load(lang, &project)?;
+            let args = match minutes {
+                Some(minutes) => serde_json::json!({ "minutes": minutes }),
+                None => serde_json::json!({ "no_start_window": true }),
+            };
+            let value = run_tool(lang, &project, "set_start_window", args)?;
+            if json {
+                return print_json(&value);
+            }
             match minutes {
-                Some(minutes) => {
-                    edit::set_start_window(&mut file.event, minutes)
-                        .map_err(|e| refused(lang, e))?;
-                    save(lang, &mut file)?;
-                    say(
-                        lang,
-                        "cli-event-start-window-set",
-                        &[("minutes", FluentValue::from(minutes))],
-                    );
-                }
-                None => {
-                    edit::clear_start_window(&mut file.event).map_err(|e| refused(lang, e))?;
-                    save(lang, &mut file)?;
-                    say(lang, "cli-event-start-window-removed", &[]);
-                }
+                Some(minutes) => say(
+                    lang,
+                    "cli-event-start-window-set",
+                    &[("minutes", FluentValue::from(minutes))],
+                ),
+                None => say(lang, "cli-event-start-window-removed", &[]),
             }
         }
         EventCmd::Set {
@@ -479,32 +576,36 @@ pub fn event(lang: &Lang, cmd: EventCmd) -> Outcome {
             organizer,
             no_date,
             no_organizer,
+            json,
         } => {
-            let mut file = load(lang, &project)?;
-            if date.is_some() || no_date {
-                edit::set_event_date(&mut file.event, date.as_deref())
-                    .map_err(|e| refused(lang, e))?;
+            let mut args = serde_json::Map::new();
+            if let Some(date) = &date {
+                args.insert("date".to_owned(), date.clone().into());
             }
-            if organizer.is_some() || no_organizer {
-                edit::set_organizer(&mut file.event, organizer.as_deref())
-                    .map_err(|e| refused(lang, e))?;
+            if let Some(organizer) = &organizer {
+                args.insert("organizer".to_owned(), organizer.clone().into());
             }
-            save(lang, &mut file)?;
+            if no_date {
+                args.insert("no_date".to_owned(), true.into());
+            }
+            if no_organizer {
+                args.insert("no_organizer".to_owned(), true.into());
+            }
+            let value = run_tool(lang, &project, "set_event_details", args.into())?;
+            if json {
+                return print_json(&value);
+            }
             match (&date, no_date) {
                 (Some(_), _) => {
-                    let value = file.event.event.date.as_ref().map(ToString::to_string);
-                    say(
-                        lang,
-                        "cli-event-date-set",
-                        &[("value", v(value.unwrap_or_default()))],
-                    );
+                    let date = value["date"].as_str().unwrap_or_default().to_owned();
+                    say(lang, "cli-event-date-set", &[("value", v(date))]);
                 }
                 (None, true) => say(lang, "cli-event-date-removed", &[]),
                 (None, false) => {}
             }
             match (&organizer, no_organizer) {
                 (Some(_), _) => {
-                    let value = file.event.event.organizer.clone().unwrap_or_default();
+                    let value = value["organizer"].as_str().unwrap_or_default().to_owned();
                     say(lang, "cli-event-organizer-set", &[("value", v(value))]);
                 }
                 (None, true) => say(lang, "cli-event-organizer-removed", &[]),

@@ -350,6 +350,13 @@ cli-arg-init-map = The OOM map (sprint or schoolyard)
 cli-arg-init-project = Where to write the project file [default: <map folder>/<map name>.courseplan.toml]
 cli-arg-init-title = Event title [default: `title` in freemapper.toml next to the map, else the map name]
 cli-arg-info-project = The project file
+cli-arg-info-json = Print the answer as JSON, the same as the MCP tool event_info gives
+cli-arg-check-json = Print the answer as JSON, the same as the MCP tool check gives; the exit code stays 1 when a finding is an error
+cli-arg-init-json = Print the answer as JSON, the same as the MCP tool init_event gives; with --ppen it also has the controls, courses and notes of the import
+cli-arg-import-json = Print the answer as JSON, the same as the MCP tool import_ppen gives
+cli-arg-export-json = Print the answer as JSON, the same as the MCP tool of the format gives; takes one format at a time
+cli-arg-print-json = Print the answer as JSON, the same as the MCP tool print_courses gives
+cli-arg-update-json = With --check, print the result as JSON: message with the text of the MCP tool check_update, and update_available
 cli-arg-lang = Language of messages and help, for example de or en [default: FREEMAPPER_LANG, else the system locale, else en]
 cli-arg-help = Print help
 cli-arg-version = Print version
@@ -475,6 +482,18 @@ cli-arg-course-rename-to = The new name, which no other course has
 cli-arg-course-duplicate-from = The course to copy
 cli-arg-course-duplicate-to = The name of the copy, which no other course has
 cli-arg-course-duplicate-json = Print the answer of the MCP tool as JSON
+cli-arg-course-controls-json = Print the answer of the MCP tool as JSON
+cli-arg-course-rename-json = Print the answer of the MCP tool as JSON
+cli-arg-course-remove-json = Print the answer of the MCP tool as JSON
+cli-arg-course-leg-json = Print the answer of the MCP tool as JSON
+cli-arg-course-gap-json = Print the answer of the MCP tool as JSON
+cli-arg-course-number-json = Print the answer of the MCP tool as JSON
+cli-arg-course-numbers-json = Print the answer of the MCP tool as JSON
+cli-arg-finding-accept-json = Print the answer of the MCP tool as JSON
+cli-arg-finding-remove-json = Print the answer of the MCP tool as JSON
+cli-arg-event-profile-json = Print the answer of the MCP tool as JSON
+cli-arg-event-start-window-json = Print the answer of the MCP tool as JSON
+cli-arg-event-set-json = Print the answer of the MCP tool as JSON
 cli-arg-control-describe-c = Column C symbol (IOF symbol id)
 cli-arg-control-describe-d = Column D symbol (IOF symbol id)
 cli-arg-control-describe-e = Column E symbol (IOF symbol id)
@@ -704,6 +723,7 @@ export-iof-xml-written = { $count ->
 export-iof-xml-skipped = left out { $course }: { $kind } courses are not exported to IOF XML
 export-iof-xml-no-geo = the map has no usable georeferencing, so the controls carry no latitude and longitude, only map positions
 export-nothing-to-do = nothing to export; name a format, for example --iof-xml FILE, --ppen FILE or --csv FILE with --course NAME
+export-json-one-target = --json takes one format at a time; run export once for each file
 error-export-iof-xml-character = cannot export: a text of the event holds the character { $point }, which XML does not allow
 error-export-iof-xml-course = cannot export course { $course }: { $source }
 error-export-overwrites-input = { $path } is the project file or its map, and the export would overwrite it; name another file
@@ -1006,7 +1026,7 @@ mcp-tool-set-course-number = Set or clear the number placement of one control in
 mcp-tool-map-features-near = Map objects within radius_mm of a position, nearest first: symbol code, geometry kind (point, line, area), distance in mm and the part of the map.
 mcp-tool-map-extent = Smallest and largest corner of the map objects in map mm, the map scale and the map kind.
 mcp-tool-init-event = Start an event from an OOM map (sprint or schoolyard) and write its project file. Returns the path of the project file.
-mcp-tool-check = Check the individual and score courses against the rule profile and overlays of the event. Returns counts in summary; findings with rule, profile, severity (error, warning or hint), location as an object with kind, message_id, args, source with doc, section and title, rule_note, and text; accepted findings with the note of the course setter; unmatched, the accepted findings that match no finding any more, for example because a control or course is gone (remove them with remove_accepted_finding if they are no longer needed; they never count as errors); and skipped rules with the reason, including rules an overlay switched off. A leg location carries course, after and the ids of its ends in from and to. Team and relay courses are not checked yet.
+mcp-tool-check = Check the individual and score courses against the rule profile and overlays of the event. Takes project and, optionally, all. Returns counts in summary; findings with rule, profile, severity (error, warning or hint), location as an object with kind, message_id, args, source with doc, section and title, rule_note, and text. With all true it also returns accepted, the accepted findings with the note of the course setter; unmatched, the accepted findings that match no finding any more, for example because a control or course is gone (remove them with remove_accepted_finding if they are no longer needed; they never count as errors); and skipped with the reason of every skipped rule, including rules an overlay switched off. Without all, those three lists hold only what the command check shows without --all: no accepted findings, no unmatched ones, and only the courses that are not checked at all; their counts stay in summary. A leg location carries course, after and the ids of its ends in from and to. Team and relay courses are not checked yet.
 mcp-tool-accept-finding = Accept a finding as an intended exception, with a note. Name it as check reports it: the rule and its place, given as controls, legs or the course. A start or finish id may stand in controls, as check reports it. A leg is given by course and after; the server stores the ids of its ends from the course as it is now, so the finding comes back when the leg later runs between other stops. Leave out all three for a finding of the whole event. Accepting the same finding again replaces the note. check then lists it under accepted.
 mcp-tool-remove-accepted-finding = Remove an accepted finding, so check reports it again. Name it with the rule and the same place as when it was accepted. A leg is given by course and after. The entry for the leg as it runs now is removed first; if there is none, every entry at that position goes, so an entry from unmatched can be removed after its leg or course changed. Returns the removed entries.
 mcp-tool-set-rule-profile = Set the base rule profile of the event and its overlays. Both are loaded first; an unknown profile, or an overlay given as base, is refused with the list of available profiles. Without overlays the event has none.
@@ -1798,7 +1818,7 @@ cli-arg-score-course-set-penalty = Points deducted per started minute over the l
 cli-arg-score-course-set-no-penalty = Go back to the default penalty, the highest control value of the course, at least the highest value of the event
 cli-arg-course-add-kind = Kind of course, individual or score
 cli-arg-course-add-time-limit = Time limit in minutes; required for a score course
-cli-arg-course-add-json = Print the answer as JSON, the same as the MCP tool gives; only with --kind score
+cli-arg-course-add-json = Print the answer as JSON, the same as the MCP tool gives
 cli-arg-course-add-penalty = Points deducted per started minute over the limit [default: the highest control value of the course, at least the highest value of the event]
 cli-score-course-added = added score course { $name }: { $limit } minutes, { $penalty } points per minute over the limit{ $default ->
     [yes] { " " }(the default)
@@ -1816,7 +1836,7 @@ cli-score-course-set = { $name }: { $limit } minutes, { $penalty } points per mi
 cli-score-bad-band = { $value } is not a band; write two whole percentages, the low one first, such as 87-93
 cli-score-bad-pace = { $value } is not a pace; give seconds per kilometre, such as 250, or minutes and seconds, such as 4:10
 cli-score-bad-control = { $value } is not a control with a value; write the code, or the code, = and the value, such as 31 or 31=1
-cli-course-add-score-only = --time-limit, --penalty and --json belong to --kind score
+cli-course-add-score-only = --time-limit and --penalty belong to --kind score
 cli-course-add-needs-time-limit = a score course needs --time-limit
 cli-course-add-individual-only = --controls, --classes, --climb and --print-scale do not apply to --kind score; set the controls with score controls and the classes with course set
 editor-op-add-score-course = Add score course
@@ -1877,6 +1897,13 @@ editor-score-links = Mandatory links
 editor-score-links-none = No links.
 editor-score-link-hint = A link is drawn as a dashed line between its two controls.
 editor-score-link-remove = Remove link
+editor-score-link-add = Add link
+editor-score-link-a = First control
+editor-score-link-b = Second control
+editor-score-rejected = Rejected sites
+editor-score-rejected-none = No rejected sites.
+editor-score-unreject = Take back
+editor-score-status-unrejected = Rejection taken back. The site may come up again.
 editor-score-settings = Runners and mix (all score courses)
 editor-score-value-max = Highest value
 editor-score-good-pace = Good runner pace (s per km)
@@ -2138,6 +2165,7 @@ editor-key-print = Print the courses as PDF
 mcp-param-print-courses-open = true opens the folder with the PDFs when some were written
 mcp-param-print-courses-reset-layout = true moves freemapper-print.toml aside as freemapper-print.toml.old and builds the layout anew; needs yes, and only when the person asked for it
 mcp-param-print-courses-yes = true confirms reset_layout
+mcp-param-check-all = true also lists the accepted findings, the acceptances that match no finding and the skipped rules with their reason; without it only the counts of these stay in summary
 editor-start-page-title = freemapper-courseplan
 editor-start-title = freemapper-courseplan
 editor-start-intro = Pick a project or a map. A map gets its project file next to it, and the course editor opens.
@@ -2249,3 +2277,42 @@ mcp-param-stretch-special-factor = One factor for both axes, 0.01 to 100; leave 
 mcp-param-stretch-special-factor-x = Factor along x, 0.01 to 100 [default: 1]
 mcp-param-stretch-special-factor-y = Factor along y, 0.01 to 100 [default: 1]
 mcp-param-stretch-special-pivot = Pivot in map millimetres, on the map [default: centre of the bounding box; required for an object of one point]
+cli-arg-control-remove-json = Print the answer of the MCP tool as JSON
+cli-arg-control-describe-json = Print the answer of the MCP tool as JSON
+cli-arg-control-number-json = Print the answer of the MCP tool as JSON
+cli-arg-special-add-json = Print the answer of the MCP tool as JSON
+cli-arg-special-text-json = Print the answer of the MCP tool as JSON
+cli-arg-special-remove-json = Print the answer of the MCP tool as JSON
+cli-arg-special-describe-json = Print the answer of the MCP tool as JSON
+cli-arg-special-courses-json = Print the answer of the MCP tool as JSON
+cli-arg-class-add-json = Print the answer of the MCP tool as JSON
+cli-arg-class-set-json = Print the answer of the MCP tool as JSON
+cli-arg-class-remove-json = Print the answer of the MCP tool as JSON
+cli-help-exit-codes-edit =
+    Exit code 0: the change was made.
+    Exit code 1: the change was refused, for example because a name is unknown or the project file cannot be read. The project file stays as it was.
+    Exit code 2: wrong call, for example a missing option or a value that is not a point.
+cli-help-exit-codes-read =
+    Exit code 0: the answer was printed.
+    Exit code 1: the command was refused, for example because the project file or the map cannot be read.
+    Exit code 2: wrong call, for example an unknown option.
+cli-help-init-exit-codes =
+    Exit code 0: the project file was written.
+    Exit code 1: refused, for example because the map cannot be read, its symbol set is not supported, or the project file already exists.
+    Exit code 2: wrong call, for example an unknown option.
+cli-help-import-exit-codes =
+    Exit code 0: the controls and courses were taken over.
+    Exit code 1: refused, for example because the Purple Pen file cannot be read or belongs to another map. Nothing is written then.
+    Exit code 2: wrong call, for example an unknown option.
+cli-help-export-exit-codes =
+    Exit code 0: the file was written. Courses the format cannot carry are skipped and named.
+    Exit code 1: refused, for example because the project file cannot be read or the target cannot be written.
+    Exit code 2: wrong call, for example no target given or --course missing for --csv.
+cli-help-print-exit-codes =
+    Exit code 0: freemapper-print ran and exited with 0.
+    Exit code 1: freemapper-print was not found, or it exited with an error. The PDFs written before are named.
+    Exit code 2: wrong call, for example --reset-layout without --yes.
+cli-help-score-draft-exit-codes =
+    Exit code 0: the draft is in the bands, or near them within the tolerance. The deviation is named.
+    Exit code 1: the draft misses a band beyond the tolerance, or the draft was refused, for example because the start cannot be reached. Each miss is named.
+    Exit code 2: wrong call, for example an unknown option.

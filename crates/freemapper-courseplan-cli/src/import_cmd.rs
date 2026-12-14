@@ -293,8 +293,12 @@ pub(crate) fn import(
     project: &Path,
     ppen: &Path,
     replace: bool,
+    json: bool,
 ) -> Result<(), Failure> {
     let report = import_ppen_file(project, ppen, replace).map_err(|e| failure(lang, e))?;
+    if json {
+        return crate::query_cmd::print_answer(crate::mcp::import_json(&report, lang));
+    }
     print_report(lang, &report, ppen);
     Ok(())
 }

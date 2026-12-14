@@ -312,6 +312,26 @@ function draftBlock(result) {
   return block;
 }
 
+// A row with two lists of the course's controls and a button: one mandatory link, one undo step. The tool refuses
+// a link that is not allowed (the same control twice, a third link at a control, a ring); the banner shows why.
+function linkRow(name, controls) {
+  const bar = node("p", { class: "score-actions" });
+  const pick = (id, labelId) => {
+    const label = node("label", { for: id }, t(labelId));
+    const select = node("select", { id });
+    for (const c of controls) select.append(node("option", { value: String(c.code) }, String(c.code)));
+    select.disabled = working;
+    bar.append(label, " ", select, " ");
+    return select;
+  };
+  const a = pick("score-link-a", "editor-score-link-a");
+  const b = pick("score-link-b", "editor-score-link-b");
+  b.selectedIndex = 1;
+  bar.append(button("score-link-add", "editor-score-link-add", () =>
+    ctx.runOp("add_score_link", { name, a: a.value, b: b.value })));
+  return bar;
+}
+
 // Fills `host` with the panel of the score course `course` (an entry of the event's courses).
 export function panel(host, state, course) {
   const name = course.name;
@@ -373,6 +393,27 @@ export function panel(host, state, course) {
     }
     section.append(list);
     section.append(node("p", { class: "hint" }, t("editor-score-link-hint")));
+  }
+  if (course.controls.length >= 2) section.append(linkRow(name, course.controls));
+
+  section.append(node("h4", {}, t("editor-score-rejected")));
+  const sites = state.event?.rejected_sites ?? [];
+  if (sites.length === 0) {
+    section.append(node("p", { class: "hint" }, t("editor-score-rejected-none")));
+  } else {
+    const list = node("ul", { class: "score-rejected" });
+    for (const [i, site] of sites.entries()) {
+      const where = `${site[0]}, ${site[1]}`;
+      const item = node("li", {}, `${where} `);
+      item.append(button(`score-unreject-${i}`, "editor-score-unreject", async () => {
+        const next = Math.min(i, sites.length - 2);
+        ctx.focusAfter(next >= 0 ? `score-unreject-${next}` : "score-suggest");
+        const written = await ctx.runOp("unreject_site", { at: { x: site[0], y: site[1] } });
+        if (written) ctx.say("editor-score-status-unrejected");
+      }, { label: `${t("editor-score-unreject")} ${where}` }));
+      list.append(item);
+    }
+    section.append(list);
   }
 
   const s = state.score_settings;

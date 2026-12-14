@@ -91,7 +91,7 @@ Tell the person these limits before you start:
   overwrite the merged file.
 - Only releases that carry the updater can update themselves. A version before the first one with `update` is
   replaced by unpacking a newer archive once.
-- The editor draws score courses with their mandatory links and has a Score panel for suggest, draft and length;
+- The editor draws score courses with their mandatory links and has a Score panel for suggest, draft and length, for adding a mandatory link between two controls and for taking back a rejected site;
   candidates and drafts stay in the page until accepted or applied. The editor draws the real map, but a map
   larger than one A3 sheet at map scale is clipped to its middle part; courses outside it stay on the overlay. Its "Reports" button shows the four reports of `report` as tables.
 - The program does not draw the print sheets; the installed freemapper-print (0.15.0 and later, optional) does.
@@ -235,7 +235,7 @@ freemapper-courseplan check hall.courseplan.toml
 | `export --csv FILE --course NAME`, `export --sheet FILE --course NAME` | Control list (`code,value,x_mm,y_mm`, map millimetres) and Markdown evaluation sheet of a score course; other courses are refused. |
 | `event profile`, `event start-window` | Rule profile with overlays, and the start window (`--none` removes it). |
 | `event set` | The date (`--date YYYY-MM-DD`) and the organizer (`--organizer TEXT`) of the event; `--no-date` and `--no-organizer` remove them. At least one option. `info` shows both; the IOF XML export writes them as `Event/StartTime/Date` and `Event/Organiser/Name` (only when set). Purple Pen has no field for them. |
-| `check` | Tests the courses; `--all` adds accepted findings, unmatched acceptances and skipped rules. |
+| `check` | Tests the courses; `--all` adds accepted findings, unmatched acceptances and skipped rules (the MCP tool `check` takes `all: true` for the same). `--json` prints the MCP answer and the exit code stays 1 on an error finding. |
 | `finding accept`, `finding remove` | Record or take back an intended exception (`--note` is required). |
 | `print` | PDFs through the installed freemapper-print: `print PROJECT [--course NAME] [--print-bin FILE] [--open] [--reset-layout --yes]`. Exit 0 when print exits 0, else 1. |
 | `export`, `import`, `sync` | IOF XML and Purple Pen. `sync --dry-run` shows the merge first; `--json` prints the result as JSON. |
@@ -253,10 +253,17 @@ the extent of the map content, the scale and the map kind, and `map near --at X,
 the map objects near a point, nearest first. Use them to find usable positions. With `--json` each prints exactly
 what the MCP tool of the same name returns (`list_controls`, `map_features_near`, ...), including `"ok": true`.
 
+Every command except `edit`, `start` and `mcp` takes `--json` and prints exactly the answer of its MCP tool (ADR 0115). That holds for the
+reading commands, the edit commands (`control`, `special`, `class`, `course`, `finding`, `event`, `score`), `info`, `check`, `init`, `export`,
+`import`, `print`, `sync` and `update --check`. Two limits: `export --json` takes one target per call (several give a usage error, exit 2), and `update --check --json` prints `{ok, message, update_available}`, where `message` is the text of `check_update`. Without `all`, the `check` answer leaves `accepted`, `unmatched` and `skipped` empty, while the counts in `summary` describe the full report. `update --mode`, `--rollback` and `--version` are CLI only on purpose: the MCP server never installs.
+Use `--json` when you parse output. `--help` of each command lists its exit codes.
+
 Output and exit codes: results and progress go to stdout. On failure the program prints one line `error: <message>`
 to stderr (with `--lang de`: `Fehler: …`) and exits with code 1; a usage error exits with code 2. `check` exits
 with 1 when a finding has the severity error; accepted findings do not count. `sync` exits with 1 while conflicts
-stay open or when it was refused. Everything else exits with 0 on success.
+stay open or when it was refused. `score draft` exits with 1 when a band is missed beyond the tolerance. `print` exits with 1 when
+freemapper-print was not found or failed. `update --check` exits with 10 when a newer version exists. A refused change exits with 1 and leaves
+the project file as it was. Everything else exits with 0 on success.
 
 `edit <PROJECT>` starts the editor in the browser on `127.0.0.1` (`--port`, `--no-browser`), prints its address
 with an access token on one line and blocks until Ctrl+C or "Close editor" in the page. A person has to look at
@@ -365,7 +372,7 @@ whole number.
 | `score_length` | `name` | Round trips of both runner profiles on an existing score course, with the bands, `length.state` and each deviation. Reports only. |
 | `place_numbers` | `name`, `overwrite?` | Places the control numbers automatically; call again after changing legs. |
 | `set_course_number` | `name`, `after`, `direction?`, `gap_mm?`, `clear?` | Number placement of one control in one course. |
-| `check` | none | Tests the individual and score courses against the rule profile. |
+| `check` | `all?` | Tests the individual and score courses against the rule profile. Without `all: true` the answer leaves out `accepted`, `unmatched` and the skipped rules (the counts stay); pass `all: true` when you need them. |
 | `accept_finding` | `rule`, `note`, `controls?`, `legs?`, `course?` | Records an intended exception with its reason. `legs` holds `{course, after}` objects. |
 | `remove_accepted_finding` | `rule`, `controls?`, `legs?`, `course?` | Takes an exception back. |
 | `set_rule_profile` | `base`, `overlays?` | Sets the rule profile and overlays. |
@@ -448,7 +455,7 @@ Texts as the English catalog has them:
   length bands as not checked.
 - `<path> is a relative path; use an absolute path or one starting with ~` (MCP): pass an absolute path.
 - `<path> changed on disk after it was read, so nothing was written. Read the project again and repeat the change`
-  (MCP; the CLI says `<path> changed since it was read; nothing was written`): read the project again and repeat.
+  (the CLI edit commands and MCP say the same): read the project again and repeat.
 - `point (x, y) is outside the map, which spans (…) to (…)`: use positions inside the span.
 - `control <code> already exists`: choose another code.
 - `control <code> already exists; pass swap to exchange the codes of the two controls` (`control code`, `set_control_code`): the new code belongs to another control. Swap only when the person wants the two controls to trade codes (`--swap`, `swap: true`); otherwise pick another code.

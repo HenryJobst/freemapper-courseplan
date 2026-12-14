@@ -158,3 +158,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0112](0112-event-audit-checks.md) | Event audit checks | Accepted | 2026-12-11 |
 | [0113](0113-course-reports.md) | Course reports | Accepted | 2026-12-11 |
 | [0114](0114-editing-tools.md) | Editing tools | Accepted | 2026-12-14 |
+| [0115](0115-surface-parity.md) | Surface parity | Accepted | 2026-12-14 |

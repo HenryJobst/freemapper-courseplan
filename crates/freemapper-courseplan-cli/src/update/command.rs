@@ -35,6 +35,26 @@ pub struct Request {
     pub rollback: bool,
     /// Store this mode and do nothing else.
     pub mode: Option<Mode>,
+    /// With `check`: print the result as JSON.
+    pub json: bool,
+}
+
+/// Prints what a check found: the text, or with `--json` an object with the text as `message` (the
+/// answer of the MCP tool `check_update`) and whether an update exists.
+fn say(request: &Request, message: &str, update_available: bool) {
+    if request.json {
+        let answer = serde_json::json!({
+            "ok": true,
+            "message": message,
+            "update_available": update_available,
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&answer).unwrap_or_default()
+        );
+    } else {
+        println!("{message}");
+    }
 }
 
 /// Runs the command. Exit codes: 0 done or current, 10 `--check` found an update (also one that
@@ -46,7 +66,7 @@ pub fn run(request: Request) -> Result<ExitCode, String> {
         return Ok(ExitCode::SUCCESS);
     }
     if !release_build() {
-        println!("{}", text("update-source-build", &[]));
+        say(&request, &text("update-source-build", &[]), false);
         return Ok(ExitCode::SUCCESS);
     }
     let app = courseplan_app();
@@ -57,12 +77,16 @@ pub fn run(request: Request) -> Result<ExitCode, String> {
     let outcome = match check_for_update(&app, &source, request.version.as_ref()) {
         // An update exists, only not by this way (spec 3.3).
         Err(too_old @ UpdateError::TooOldToSelfUpdate { .. }) if request.check => {
-            println!("{}", describe(&too_old));
+            say(&request, &describe(&too_old), true);
             return Ok(ExitCode::from(UPDATE_AVAILABLE));
         }
         result => result.map_err(|e| check_failed(&app, &source, request.version.as_ref(), &e))?,
     };
-    println!("{}", checked(&app, &outcome));
+    say(
+        &request,
+        &checked(&app, &outcome),
+        matches!(outcome, Outcome::Available { .. }),
+    );
     let Outcome::Available { version, notes, .. } = &outcome else {
         // `Current`, and any case a later core adds: nothing to install.
         return Ok(ExitCode::SUCCESS);

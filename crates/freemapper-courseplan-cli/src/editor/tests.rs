@@ -3255,6 +3255,38 @@ mod ops {
         assert_eq!(status, StatusCode::CONFLICT);
     }
 
+    #[tokio::test]
+    async fn editor_rejects_a_site_lists_it_in_the_state_and_takes_it_back() {
+        let (_dir, path, app, first) = setup().await;
+        let at = centre(&first);
+        let before = std::fs::read(&path).unwrap();
+        let revision = first["revision"].as_str().unwrap().to_owned();
+        let (status, answer) = op(&app, "reject_site", &revision, json!({"at": at})).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        let revision = answer["revision"].as_str().unwrap().to_owned();
+        let (_, state) = get(&app, "/tok/api/state").await;
+        let sites = state["event"]["rejected_sites"].as_array().unwrap();
+        assert_eq!(sites.len(), 1, "{state}");
+        // The state hands the page the position the un-reject button sends back.
+        let listed = &sites[0];
+        let (status, answer) = op(&app, "unreject_site", &revision, json!({"at": listed})).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        let revision = answer["revision"].as_str().unwrap().to_owned();
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        // A site that is not rejected is refused and leaves file and history alone.
+        let (status, refused) = op(&app, "unreject_site", &revision, json!({"at": at})).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+        assert!(!refused["error"].as_str().unwrap().is_empty());
+        // Each of the two writes is one undo step.
+        let (status, undone) = history(&app, "undo", Some(&revision)).await;
+        assert_eq!(status, StatusCode::OK, "{undone}");
+        let revision = undone["revision"].as_str().unwrap().to_owned();
+        assert_ne!(std::fs::read(&path).unwrap(), before);
+        let (status, _) = history(&app, "undo", Some(&revision)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
     fn dir_has_tmp(path: &std::path::Path) -> bool {
         std::fs::read_dir(path.parent().unwrap())
             .unwrap()
@@ -3728,7 +3760,9 @@ mod ops {
         let (status, mut routed) = check_of(&app).await;
         assert_eq!(status, StatusCode::OK, "{routed}");
         let server = crate::mcp::CoursePlanServer::new(Lang::english());
-        let direct = server.call_json(&path, "check", json!({})).unwrap();
+        let direct = server
+            .call_json(&path, "check", json!({ "all": true }))
+            .unwrap();
         assert_eq!(routed["revision"], state(&app).await["revision"]);
         routed.as_object_mut().unwrap().remove("revision");
         assert_eq!(routed, direct);
