@@ -195,6 +195,11 @@ pub fn conflict_key(o: &FieldOutcome, v: &Views, m: &Matching) -> String {
         // The identity of a special object's own field is its index among the special objects.
         FieldKey::Special(id) => format!("special/{}", escape(&special_name(id, v, m))),
         FieldKey::SpecialText(id) => format!("special/{}/text", escape(&special_name(id, v, m))),
+        FieldKey::SpecialLook(id, field) => format!(
+            "special/{}/{}",
+            escape(&special_name(id, v, m)),
+            field.name()
+        ),
         FieldKey::SpecialColumn(id, field) => {
             let name = escape(&special_name(id, v, m));
             match field {
@@ -312,6 +317,7 @@ fn quoted(s: &str) -> String {
 fn render_value(value: &FieldValue, v: &Views, m: &Matching) -> String {
     match value {
         FieldValue::Code(s) | FieldValue::Name(s) => quoted(s),
+        FieldValue::Look(s) => s.clone(),
         FieldValue::Kind(k) => KindWord::of(*k).as_str().to_owned(),
         FieldValue::Point(x, y) => format!("{}, {} mm", mm(*x), mm(*y)),
         FieldValue::Column(c) => c.clone().unwrap_or_else(|| "empty".to_owned()),

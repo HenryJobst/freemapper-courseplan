@@ -15,7 +15,9 @@ use freemapper_courseplan_model::{
 };
 
 use super::SyncError;
-use super::fields::{ControlField, CourseField, FieldKey, FieldOutcome, FieldValue, ObjectKind};
+use super::fields::{
+    ControlField, CourseField, FieldKey, FieldOutcome, FieldValue, LookField, ObjectKind,
+};
 use super::matching::Matching;
 use super::merge3::Pick;
 use super::view::Views;
@@ -167,6 +169,67 @@ fn set_text(s: &mut SpecialObject, new: &str, size_cm: i64) {
     if let SpecialObject::Text { text, size_mm, .. } = s {
         new.clone_into(text);
         *size_mm = size_cm as f64 / 100.0;
+    }
+}
+
+/// Takes one look or extra field of `source` (the Purple Pen side's object) into `s`, when both are of the
+/// kind the field belongs to.
+fn copy_look(s: &mut SpecialObject, source: &SpecialObject, field: LookField) {
+    use SpecialObject as S;
+    match (s, source, field) {
+        (S::Text { style, .. }, S::Text { style: new, .. }, LookField::Style) => {
+            style.clone_from(new);
+        }
+        (
+            S::Line { appearance, .. },
+            S::Line {
+                appearance: new, ..
+            },
+            LookField::Appearance,
+        ) => {
+            *appearance = *new;
+        }
+        (
+            S::Image {
+                format,
+                data_base64,
+                ..
+            },
+            S::Image {
+                format: f,
+                data_base64: d,
+                ..
+            },
+            LookField::Image,
+        ) => {
+            f.clone_into(format);
+            d.clone_into(data_base64);
+        }
+        (
+            S::OptionalCrossing {
+                orientation_deg, ..
+            },
+            S::OptionalCrossing {
+                orientation_deg: new,
+                ..
+            },
+            LookField::Orientation,
+        ) => *orientation_deg = *new,
+        (
+            S::OptionalCrossing { stretch, .. },
+            S::OptionalCrossing { stretch: new, .. },
+            LookField::Stretch,
+        ) => {
+            *stretch = *new;
+        }
+        (
+            S::Descriptions { columns, .. },
+            S::Descriptions { columns: new, .. },
+            LookField::Columns,
+        ) => {
+            *columns = *new;
+        }
+        _ => {}
     }
 }
 
@@ -1040,6 +1103,17 @@ pub fn apply(
                 };
                 if let Some(s) = cx.ev.specials.iter_mut().find(|s| s.id() == name) {
                     set_text(s, text, *size_cm);
+                }
+            }
+            (FieldKey::SpecialLook(id, field), Some(FieldValue::Look(_))) => {
+                let Some(name) = cx.sp.get(id).cloned().flatten() else {
+                    continue;
+                };
+                let Some(source) = cx.source_special(id).cloned() else {
+                    continue;
+                };
+                if let Some(s) = cx.ev.specials.iter_mut().find(|s| s.id() == name) {
+                    copy_look(s, &source, field);
                 }
             }
             (FieldKey::Special(id), Some(FieldValue::Shape(points, courses))) => {

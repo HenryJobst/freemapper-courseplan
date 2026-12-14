@@ -2837,7 +2837,7 @@ fn sync_line_appearance_merges_on_its_own_field() {
     assert_eq!(points[0].x, -69.0);
     assert_eq!(
         changed_keys(&report),
-        ["special/LINE1"],
+        ["special/LINE1", "special/LINE1/appearance"],
         "{:?}",
         report.changes
     );
