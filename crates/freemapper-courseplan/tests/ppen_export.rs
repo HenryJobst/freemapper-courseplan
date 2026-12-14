@@ -1282,15 +1282,16 @@ fn special_mut<'a>(event: &'a mut Event, id: &str) -> &'a mut SpecialObject {
 
 fn raw_kinds(text: &str) -> Vec<&'static str> {
     use freemapper_course::Special;
+    // The kinds the project does not keep yet stay in the file untouched; they are not listed here.
     read(text)
         .specials
         .iter()
-        .map(|s| match s {
-            Special::Boundary { .. } => "boundary",
-            Special::Line { .. } => "line",
-            Special::WhiteOut { .. } => "white-out",
-            Special::Text { .. } => "text",
-            _ => "other",
+        .filter_map(|s| match s {
+            Special::Boundary { .. } => Some("boundary"),
+            Special::Line { .. } => Some("line"),
+            Special::WhiteOut { .. } => Some("white-out"),
+            Special::Text { .. } => Some("text"),
+            _ => None,
         })
         .collect()
 }
@@ -1530,7 +1531,8 @@ fn export_after_text_edit_still_parses_with_read_ppen() {
         raw_kinds(&out.text),
         ["boundary", "line", "white-out", "text"]
     );
-    assert!(back.specials.len() == 4);
+    // The two kinds the project does not keep yet stay in the file.
+    assert!(back.specials.len() == 6);
 }
 
 // ---- move, rotate and stretch (S3a) ----

@@ -1,0 +1,30 @@
+lincoln-park.ppen: []
+overlapper.ppen: [
+    Skipped {
+        course: "Score",
+        why: "score course",
+    },
+]
+sampleevent8.ppen: [
+    MapExchangeAtControl {
+        course: "Exchanges",
+        control: "41",
+    },
+    MapExchange {
+        course: "Exchanges",
+        control: "XCHG1",
+    },
+    MapExchangeAtControl {
+        course: "Exchanges",
+        control: "75",
+    },
+    SpecialKindNotKept {
+        kind: "descriptions",
+    },
+]
+course-data.ppen: [
+    Skipped {
+        course: "Short",
+        why: "no finish",
+    },
+]

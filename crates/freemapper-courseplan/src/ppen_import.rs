@@ -106,6 +106,9 @@ pub enum ImportNote {
     /// A point of the special object lies outside the map's bounding box (grown by the margin the fit
     /// uses for controls), so the object is left out.
     SpecialOffMap { kind: &'static str },
+    /// A special object of a kind the project does not keep yet (interim, until the model has it), left
+    /// out.
+    SpecialKindNotKept { kind: &'static str },
     /// A special object for courses none of which was imported, left out so that it does not apply to
     /// all courses.
     SpecialWithoutCourse { kind: &'static str },
@@ -766,6 +769,18 @@ impl Builder {
     }
 
     fn special(&mut self, special: Special<MapCoord>, names: &HashMap<&str, Vec<String>>) {
+        let not_kept = match &special {
+            Special::RegistrationMark { .. } => Some("registration-mark"),
+            Special::OptionalCrossing { .. } => Some("optional-crossing-point"),
+            Special::TemporaryConstruction { .. } => Some("temporary-construction"),
+            Special::Image { .. } => Some("image"),
+            Special::Descriptions { .. } => Some("descriptions"),
+            _ => None,
+        };
+        if let Some(kind) = not_kept {
+            self.notes.push(ImportNote::SpecialKindNotKept { kind });
+            return;
+        }
         let (pp_kind, filter) = match &special {
             Special::OutOfBounds { courses, .. } => ("out-of-bounds", courses),
             Special::Dangerous { courses, .. } => ("dangerous-area", courses),
@@ -777,6 +792,11 @@ impl Builder {
             Special::Text { courses, .. } => ("text", courses),
             Special::Line { courses, .. } => ("line", courses),
             Special::WhiteOut { courses, .. } => ("white-out", courses),
+            Special::RegistrationMark { .. }
+            | Special::OptionalCrossing { .. }
+            | Special::TemporaryConstruction { .. }
+            | Special::Image { .. }
+            | Special::Descriptions { .. } => unreachable!("not kept kinds return above"),
         };
         if let Some(((x0, y0), (x1, y1))) = self.bounds {
             let outside = |p: &MapCoord| {
@@ -795,6 +815,11 @@ impl Builder {
                 Special::FirstAid { pt, .. }
                 | Special::Water { pt, .. }
                 | Special::Text { pt, .. } => outside(pt),
+                Special::RegistrationMark { .. }
+                | Special::OptionalCrossing { .. }
+                | Special::TemporaryConstruction { .. }
+                | Special::Image { .. }
+                | Special::Descriptions { .. } => unreachable!("not kept kinds return above"),
             };
             if off {
                 self.notes.push(ImportNote::SpecialOffMap { kind: pp_kind });
@@ -937,6 +962,11 @@ impl Builder {
                     });
                 }
             }
+            Special::RegistrationMark { .. }
+            | Special::OptionalCrossing { .. }
+            | Special::TemporaryConstruction { .. }
+            | Special::Image { .. }
+            | Special::Descriptions { .. } => unreachable!("not kept kinds return above"),
             Special::Text {
                 pt,
                 text,

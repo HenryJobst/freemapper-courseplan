@@ -994,8 +994,16 @@ fn map_points(raw: &RawEvent) -> Vec<(f64, f64)> {
             | Special::Boundary { path, .. }
             | Special::MarkedRoute { path, .. }
             | Special::Line { path, .. } => out.extend(path.iter().copied()),
-            Special::FirstAid { pt, .. } | Special::Water { pt, .. } | Special::Text { pt, .. } => {
-                out.push(*pt)
+            Special::FirstAid { pt, .. }
+            | Special::Water { pt, .. }
+            | Special::Text { pt, .. }
+            | Special::RegistrationMark { pt, .. }
+            | Special::OptionalCrossing { pt, .. } => out.push(*pt),
+            Special::TemporaryConstruction { rings, .. } => {
+                out.extend(rings.iter().flatten().copied())
+            }
+            Special::Image { from, to, .. } | Special::Descriptions { from, to, .. } => {
+                out.extend([*from, *to])
             }
         }
     }
