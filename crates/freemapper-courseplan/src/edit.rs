@@ -1148,18 +1148,36 @@ pub fn add_special(
 pub const MAX_IMAGE_BYTES: usize = 6 * 1024 * 1024;
 
 /// The format name and the base64 text of the image `bytes`; the format comes from the magic bytes.
-pub fn image_from_bytes(_bytes: &[u8]) -> Result<(&'static str, String), EditError> {
-    todo!()
+/// Neither error holds the data.
+pub fn image_from_bytes(bytes: &[u8]) -> Result<(&'static str, String), EditError> {
+    if bytes.len() > MAX_IMAGE_BYTES {
+        return Err(EditError::ImageTooLarge { bytes: bytes.len() });
+    }
+    let format = freemapper_courseplan_model::base64::looks_like_image(bytes)
+        .ok_or(EditError::ImageFormat)?;
+    Ok((format, freemapper_courseplan_model::base64::encode(bytes)))
 }
 
-/// [`image_from_bytes`] for a file on disk. The error text never holds the data.
-pub fn image_from_file(_path: &std::path::Path) -> Result<(&'static str, String), EditError> {
-    todo!()
+/// [`image_from_bytes`] for a file on disk. A file that cannot be read is reported as an image
+/// that is none, because the caller names the path itself.
+pub fn image_from_file(path: &std::path::Path) -> Result<(&'static str, String), EditError> {
+    let size = std::fs::metadata(path)
+        .map_err(|_| EditError::ImageFormat)?
+        .len();
+    if size > MAX_IMAGE_BYTES as u64 {
+        return Err(EditError::ImageTooLarge {
+            bytes: usize::try_from(size).unwrap_or(usize::MAX),
+        });
+    }
+    image_from_bytes(&std::fs::read(path).map_err(|_| EditError::ImageFormat)?)
 }
 
 /// The next free id `<prefix><n>` among the special objects, counting from 1.
-pub fn next_special_id(_event: &Event, _prefix: &str) -> String {
-    todo!()
+pub fn next_special_id(event: &Event, prefix: &str) -> String {
+    (1..)
+        .map(|n| format!("{prefix}{n}"))
+        .find(|id| !event.specials.iter().any(|s| s.id() == id))
+        .expect("an unused number exists")
 }
 
 /// Fields of a text special object that [`set_text_style`] changes; `None` and `false` leave a field.
@@ -1190,22 +1208,107 @@ pub struct LineAppearancePatch {
     pub no_appearance: bool,
 }
 
-/// Changes the look of a text special object; given fields only.
-pub fn set_text_style(
-    _event: &mut Event,
-    _id: &str,
-    _patch: TextStylePatch,
-) -> Result<(), EditError> {
-    todo!()
+fn special_mut<'a>(event: &'a mut Event, id: &str) -> Result<&'a mut SpecialObject, EditError> {
+    event
+        .specials
+        .iter_mut()
+        .find(|s| s.id() == id)
+        .ok_or_else(|| not_found("special object", id))
 }
 
-/// Changes the look of a line special object; given fields only.
+/// Changes the look of a text special object; given fields only. The rules of the model apply (a box
+/// needs width and height); a refused change leaves the event as it was.
+pub fn set_text_style(event: &mut Event, id: &str, patch: TextStylePatch) -> Result<(), EditError> {
+    apply(event, |e| {
+        let special = special_mut(e, id)?;
+        let kind = special.kind_name();
+        let SpecialObject::Text { style, .. } = special else {
+            return Err(EditError::WrongKind {
+                id: id.to_owned(),
+                kind,
+                expected: "text",
+            });
+        };
+        let nothing = patch == TextStylePatch::default();
+        if nothing {
+            return Err(EditError::NothingToChange);
+        }
+        if let Some(font) = patch.font {
+            style.font = Some(font);
+        }
+        style.bold = patch.bold.unwrap_or(style.bold);
+        style.italic = patch.italic.unwrap_or(style.italic);
+        style.auto_size = patch.auto_size.unwrap_or(style.auto_size);
+        if patch.no_box {
+            style.box_width_mm = None;
+            style.box_height_mm = None;
+        }
+        style.box_width_mm = patch.box_width_mm.or(style.box_width_mm);
+        style.box_height_mm = patch.box_height_mm.or(style.box_height_mm);
+        if patch.no_color {
+            style.color = None;
+        }
+        style.color = patch.color.or(style.color);
+        Ok(())
+    })
+}
+
+/// Changes the look of a line special object; given fields only. A line without a look gets Purple
+/// Pen's default (single, purple, 0.35 mm) first. A new kind drops the gap and dash it does not
+/// have; the rules of the model apply to the rest.
 pub fn set_line_appearance(
-    _event: &mut Event,
-    _id: &str,
-    _patch: LineAppearancePatch,
+    event: &mut Event,
+    id: &str,
+    patch: LineAppearancePatch,
 ) -> Result<(), EditError> {
-    todo!()
+    use freemapper_courseplan_model::{LineAppearance, LineKind, SpecialColor};
+    apply(event, |e| {
+        let special = special_mut(e, id)?;
+        let kind = special.kind_name();
+        let SpecialObject::Line { appearance, .. } = special else {
+            return Err(EditError::WrongKind {
+                id: id.to_owned(),
+                kind,
+                expected: "line",
+            });
+        };
+        if patch == LineAppearancePatch::default() {
+            return Err(EditError::NothingToChange);
+        }
+        if patch.no_appearance {
+            *appearance = None;
+        }
+        let touches = patch.kind.is_some()
+            || patch.color.is_some()
+            || patch.width_mm.is_some()
+            || patch.gap_mm.is_some()
+            || patch.dash_mm.is_some();
+        if !touches {
+            return Ok(());
+        }
+        let mut a = appearance.unwrap_or(LineAppearance {
+            kind: LineKind::Single,
+            color: SpecialColor::Purple,
+            width_mm: 0.35,
+            gap_mm: None,
+            dash_mm: None,
+        });
+        if let Some(kind) = patch.kind {
+            a.kind = kind;
+            if kind == LineKind::Single {
+                a.gap_mm = None;
+            }
+            if kind != LineKind::Dashed {
+                a.dash_mm = None;
+            }
+        }
+        a.color = patch.color.unwrap_or(a.color);
+        a.width_mm = patch.width_mm.unwrap_or(a.width_mm);
+        a.gap_mm = patch.gap_mm.or(a.gap_mm);
+        a.dash_mm = patch.dash_mm.or(a.dash_mm);
+        *appearance = Some(a);
+        Ok(())
+    })
 }
 
 /// Removes a special object. A start or finish that a course uses stays.
@@ -1252,14 +1355,14 @@ pub fn set_special_courses(
 }
 
 /// Applies `map` to every point of the special object `id`. All new points are rounded to 0.001 mm
-/// and checked against the map; `text_size` gives a text its new font height. Nothing changes when
-/// any point or the size is refused.
+/// and checked against the map; `extra` carries what is not a point (ADR 0116). Nothing changes when
+/// any point or value is refused.
 fn transform_special(
     event: &mut Event,
     extent: &Option<(MapPoint, MapPoint)>,
     id: &str,
     map: impl Fn(&MapPoint) -> MapPoint,
-    text_size: Option<f64>,
+    extra: Extra,
 ) -> Result<(), EditError> {
     apply(event, |e| {
         let special = e
@@ -1283,15 +1386,48 @@ fn transform_special(
         for (slot, p) in special.points_mut().into_iter().zip(new) {
             *slot = p;
         }
-        if let (Some(size), SpecialObject::Text { size_mm, .. }) = (text_size, &mut *special) {
-            let size = (size * 100.0).round() / 100.0;
+        apply_extra(special, extra)?;
+        Ok(())
+    })
+}
+
+/// What a rotation or stretch changes besides the points.
+#[derive(Clone, Copy)]
+enum Extra {
+    None,
+    Rotate(f64),
+    Stretch(f64, f64),
+}
+
+fn round_to(value: f64, per_unit: f64) -> f64 {
+    (value * per_unit).round() / per_unit
+}
+
+fn apply_extra(special: &mut SpecialObject, extra: Extra) -> Result<(), EditError> {
+    match (extra, special) {
+        (
+            Extra::Rotate(degrees),
+            SpecialObject::OptionalCrossing {
+                orientation_deg, ..
+            },
+        ) => {
+            *orientation_deg = round_to((*orientation_deg + degrees).rem_euclid(360.0), 1000.0);
+        }
+        (Extra::Stretch(fx, _), SpecialObject::OptionalCrossing { stretch, .. }) => {
+            *stretch = Some(round_to(stretch.unwrap_or(1.0) * fx, 1000.0));
+        }
+        (Extra::Stretch(fx, fy), SpecialObject::Text { size_mm, style, .. }) => {
+            let size = round_to(*size_mm * (fx * fy).sqrt(), 100.0);
             if !freemapper_courseplan_model::TEXT_SIZE_MM.contains(&size) {
                 return Err(EditError::BadTransform(TransformError::TextSizeOutOfRange));
             }
             *size_mm = size;
+            style.box_width_mm = style.box_width_mm.map(|w| round_to(w * fx, 100.0));
+            style.box_height_mm = style.box_height_mm.map(|h| round_to(h * fy, 100.0));
         }
-        Ok(())
-    })
+        _ => {}
+    }
+    Ok(())
 }
 
 fn all_finite(values: &[f64]) -> Result<(), EditError> {
@@ -1334,6 +1470,33 @@ fn pivot_of(
     }
 }
 
+/// An image and a descriptions box are axis-aligned boxes between two corners (ADR 0116).
+fn refuse_rotation_of_boxes(event: &Event, id: &str) -> Result<(), EditError> {
+    match event.specials.iter().find(|s| s.id() == id) {
+        Some(s @ (SpecialObject::Image { .. } | SpecialObject::Descriptions { .. })) => {
+            Err(EditError::NotRotatable {
+                id: id.to_owned(),
+                kind: s.kind_name(),
+            })
+        }
+        _ => Ok(()),
+    }
+}
+
+/// A registration mark has no extent; a descriptions box on one line has no height to scale.
+fn refuse_stretch_of_marks(event: &Event, id: &str, fy: f64) -> Result<(), EditError> {
+    match event.specials.iter().find(|s| s.id() == id) {
+        Some(s @ SpecialObject::RegistrationMark { .. }) => Err(EditError::NotStretchable {
+            id: id.to_owned(),
+            kind: s.kind_name(),
+        }),
+        Some(SpecialObject::Descriptions { from, to, .. }) if from.y == to.y && fy != 1.0 => {
+            Err(EditError::FlatBox { id: id.to_owned() })
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Moves every point of a special object by `(dx, dy)` map millimetres (y down). A result outside
 /// the map is refused and the event stays as it was.
 pub fn move_special(
@@ -1352,7 +1515,7 @@ pub fn move_special(
             x: p.x + dx,
             y: p.y + dy,
         },
-        None,
+        Extra::None,
     )
 }
 
@@ -1369,13 +1532,14 @@ pub fn rotate_special(
     if !ANGLE_RANGE.contains(&degrees) {
         return Err(EditError::BadTransform(TransformError::AngleOutOfRange));
     }
+    refuse_rotation_of_boxes(event, id)?;
     let pivot = pivot_of(event, &extent, id, pivot)?;
     transform_special(
         event,
         &extent,
         id,
         |p| rotate_point(p.clone(), pivot.clone(), degrees),
-        None,
+        Extra::Rotate(degrees),
     )
 }
 
@@ -1396,17 +1560,14 @@ pub fn stretch_special(
     if fx == 1.0 && fy == 1.0 {
         return Err(EditError::BadTransform(TransformError::NoChange));
     }
+    refuse_stretch_of_marks(event, id, fy)?;
     let pivot = pivot_of(event, &extent, id, pivot)?;
-    let text_size = event.specials.iter().find_map(|s| match s {
-        SpecialObject::Text { id: i, size_mm, .. } if i == id => Some(size_mm * (fx * fy).sqrt()),
-        _ => None,
-    });
     transform_special(
         event,
         &extent,
         id,
         |p| scale_point(p.clone(), pivot.clone(), fx, fy),
-        text_size,
+        Extra::Stretch(fx, fy),
     )
 }
 
