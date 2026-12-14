@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! Parity of the three surfaces: CLI, MCP and the browser editor (ADR 0115).
 //!
 //! The tables below are the explicit record of what maps to what. A new MCP tool, CLI command or
