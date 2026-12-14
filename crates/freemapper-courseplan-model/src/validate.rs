@@ -399,7 +399,14 @@ fn check_special_look(special: &SpecialObject) -> Result<(), String> {
             }
             Ok(())
         }
-        SpecialObject::Descriptions { from, to, .. } => check_corners(from, to),
+        // Purple Pen gives the two places as the left and right end of one line, so they may share a y.
+        SpecialObject::Descriptions { from, to, .. } => {
+            if from == to {
+                Err("the two corners must differ".to_owned())
+            } else {
+                Ok(())
+            }
+        }
         SpecialObject::Text { style, .. } => check_text_style(style),
         SpecialObject::Line {
             appearance: Some(a),

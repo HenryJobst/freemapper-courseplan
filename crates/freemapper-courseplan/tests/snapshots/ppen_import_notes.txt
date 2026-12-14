@@ -18,7 +18,7 @@ sampleevent8.ppen: [
         course: "Exchanges",
         control: "75",
     },
-    SpecialKindNotKept {
+    SpecialOffMap {
         kind: "descriptions",
     },
 ]

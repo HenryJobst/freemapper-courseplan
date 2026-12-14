@@ -818,7 +818,6 @@ import-ppen-note-map-issue-as-start = Kartenausgabe { $id } wurde als Start übe
 import-ppen-note-special-without-course = ein Sonderobjekt der Art { $kind } gilt nur für ausgelassene Bahnen und entfällt auch
 import-ppen-note-course-renamed = Bahn „{ $from }“ heißt im Projekt „{ $to }“; Bahnnamen sind eindeutig und haben keine Leerzeichen an den Enden
 import-ppen-note-control-without-position = Posten { $control } hat keine Position und wird von keiner Bahn benutzt und entfällt
-import-ppen-note-special-kind-not-kept = ein Sonderobjekt der Art { $kind } wird noch nicht übernommen und entfällt
 import-ppen-note-special-without-box = ein Sonderobjekt der Art { $kind } hat nur eine Ecke, braucht für seinen Rahmen aber zwei, und entfällt
 import-ppen-note-special-off-map = ein Sonderobjekt der Art { $kind } hat einen Punkt außerhalb der Karte und entfällt
 import-ppen-note-number-gap-clamped = Posten { $control }: die Nummer liegt weit vom Kreis; der Abstand wird auf { $max } mm gekürzt

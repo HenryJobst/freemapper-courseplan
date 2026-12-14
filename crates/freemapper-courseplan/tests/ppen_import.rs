@@ -394,7 +394,7 @@ fn import_keeps_text_style_and_line_appearance() {
 
 #[test]
 fn import_of_descriptions_special_gives_no_note() {
-    let got = import("sampleevent8.ppen");
+    let got = import("s3b-all.ppen");
     valid_event(&got);
     assert!(
         got.specials
@@ -404,10 +404,9 @@ fn import_of_descriptions_special_gives_no_note() {
         got.specials
     );
     assert!(
-        got.notes.iter().all(|n| !matches!(
-            n,
-            ImportNote::SpecialKindNotKept { .. } | ImportNote::UnknownElement(_)
-        )),
+        got.notes
+            .iter()
+            .all(|n| !matches!(n, ImportNote::UnknownElement(_))),
         "{:?}",
         got.notes
     );
