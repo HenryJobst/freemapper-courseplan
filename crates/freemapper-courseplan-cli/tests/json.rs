@@ -1716,7 +1716,7 @@ fn course_finding_event_refusals_keep_message_exit_code_and_file() {
                 "x",
             ],
             2,
-            "error: x is not a range; write it as FROM,TO",
+            "error: x is not a range; write A,B with a dot as decimal separator, for example 100,140",
         ),
     ];
     for (cli, code, message) in cases {

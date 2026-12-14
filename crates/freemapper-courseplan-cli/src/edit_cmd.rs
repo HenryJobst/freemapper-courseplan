@@ -7,17 +7,15 @@
 use std::path::{Path, PathBuf};
 
 use clap::{ArgGroup, Subcommand, ValueEnum};
-use freemapper_courseplan::edit::{self, LegStart};
-use freemapper_courseplan::map::{MapIndex, map_kind_for_file};
+use freemapper_courseplan::edit;
 use freemapper_courseplan::numbers::{self, MAX_GAP_MM};
 use freemapper_courseplan::omap::OmapError;
 use freemapper_courseplan::omap::model::MapDocument;
 use freemapper_courseplan::omap::read::read_map_file;
-use freemapper_courseplan::rules::print_scale_of;
 use freemapper_courseplan::text::{FluentValue, Lang, Localize, text};
 use freemapper_courseplan_model::{
-    ControlCode, ControlDescription, Course, CourseControl, CourseKind, FlagKind, FlagPart,
-    Flagging, MapPoint, NumberPlacement, ProjectFile,
+    ControlCode, ControlDescription, CourseControl, CourseKind, MapPoint, NumberPlacement,
+    ProjectFile,
 };
 
 /// Why a command failed: a wrong call (exit code 2), a refused operation (exit code 1), or a
@@ -341,12 +339,13 @@ pub enum FlagArg {
     Middle,
 }
 
-impl From<FlagArg> for FlagKind {
-    fn from(arg: FlagArg) -> Self {
-        match arg {
-            FlagArg::Beginning => FlagKind::Beginning,
-            FlagArg::End => FlagKind::End,
-            FlagArg::Middle => FlagKind::Middle,
+impl FlagArg {
+    /// The value of `flag` in the MCP tool `set_leg`.
+    fn tool_name(self) -> &'static str {
+        match self {
+            FlagArg::Beginning => "beginning",
+            FlagArg::End => "end",
+            FlagArg::Middle => "middle",
         }
     }
 }
@@ -384,12 +383,16 @@ pub enum CourseCmd {
         name: String,
         /// Codes in running order, separated by commas
         codes: String,
+        #[arg(long)]
+        json: bool,
     },
     /// Rename a course
     Rename {
         project: PathBuf,
         from: String,
         to: String,
+        #[arg(long)]
+        json: bool,
     },
     /// Copy a course under a new name
     Duplicate {
@@ -400,7 +403,12 @@ pub enum CourseCmd {
         json: bool,
     },
     /// Remove a course
-    Remove { project: PathBuf, name: String },
+    Remove {
+        project: PathBuf,
+        name: String,
+        #[arg(long)]
+        json: bool,
+    },
     /// Set the bends and the flagging of one leg
     #[command(group(
         ArgGroup::new("leg").required(true).args(["from_start", "after"])
@@ -428,6 +436,8 @@ pub enum CourseCmd {
         flag_bend: Option<String>,
         #[arg(long, conflicts_with_all = ["taped", "flag"])]
         no_flag: bool,
+        #[arg(long)]
+        json: bool,
     },
     /// Set the circle gaps or the leg gaps of a course
     #[command(group(
@@ -459,6 +469,8 @@ pub enum CourseCmd {
         clear: bool,
         #[arg(long, conflicts_with_all = ["leg_after", "leg_from_start"])]
         no_same_scale: bool,
+        #[arg(long)]
+        json: bool,
     },
     /// Change classes, climb or print scale of a course
     #[command(group(
@@ -540,6 +552,8 @@ pub enum CourseCmd {
         gap: Option<String>,
         #[arg(long, conflicts_with_all = ["direction", "gap"])]
         clear: bool,
+        #[arg(long)]
+        json: bool,
     },
     /// Place the control numbers of a course
     Numbers {
@@ -547,6 +561,8 @@ pub enum CourseCmd {
         name: String,
         #[arg(long)]
         overwrite: bool,
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -825,11 +841,6 @@ pub(crate) fn test_touch_project(path: &Path) {
 #[cfg(not(debug_assertions))]
 pub(crate) fn test_touch_project(_path: &Path) {}
 
-pub fn save(lang: &Lang, project: &mut ProjectFile) -> Outcome {
-    test_touch_project(&project.path);
-    project.save().map_err(|e| Failure::Error(e.localize(lang)))
-}
-
 /// The project's map.
 pub fn read_map(lang: &Lang, project: &ProjectFile) -> Result<MapDocument, Failure> {
     let map_path = project.map_path();
@@ -846,18 +857,6 @@ pub fn map_load_error(lang: &Lang, map_path: &Path, error: OmapError) -> String 
             ("source", v(error.localize(lang))),
         ],
     )
-}
-
-/// The extent of the project's map, for checking points against it.
-pub fn map_extent(
-    lang: &Lang,
-    project: &ProjectFile,
-) -> Result<Option<(MapPoint, MapPoint)>, Failure> {
-    Ok(MapIndex::from_document(&read_map(lang, project)?).extent())
-}
-
-fn refused(lang: &Lang, e: edit::EditError) -> Failure {
-    Failure::Error(e.localize(lang))
 }
 
 pub fn control(lang: &Lang, cmd: ControlCmd) -> Outcome {
@@ -1579,50 +1578,42 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
             print_scale,
             ..
         } => {
-            if time_limit.is_some() || penalty.is_some() || json {
+            if time_limit.is_some() || penalty.is_some() {
                 return Err(Failure::Usage(text(lang, "cli-course-add-score-only", &[])));
             }
-            let climb_m = climb.map(|c| parse_count(lang, &c)).transpose()?;
-            let planned_print_scale = print_scale.map(|c| parse_count(lang, &c)).transpose()?;
-            let controls: Vec<CourseControl> =
-                codes(controls).into_iter().map(course_control).collect();
-            let mut file = load(lang, &project)?;
-            let course = Course {
-                start_leg_gaps: Vec::new(),
-                finish_circle_gaps: Vec::new(),
-                ppen_id: None,
-                name: name.clone(),
-                classes: codes(classes),
-                start,
-                finish,
-                start_bends: vec![],
-                start_taped: false,
-                print_area: None,
-                climb_m,
-                planned_print_scale,
-                kind: CourseKind::Individual { controls },
-                secondary_title: None,
-                length_override_m: None,
-                load: None,
-                hide_from_reports: false,
-                first_control_number: 1,
-                start_flag_part: None,
-            };
-            edit::add_course(&mut file.event, course).map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
+            let mut args = serde_json::json!({ "name": name, "start": start, "finish": finish });
+            let controls = codes(controls);
+            if !controls.is_empty() {
+                args["controls"] = serde_json::json!(controls);
+            }
+            let classes = codes(classes);
+            if !classes.is_empty() {
+                args["classes"] = serde_json::json!(classes);
+            }
+            if let Some(climb) = climb {
+                args["climb_m"] = serde_json::json!(parse_count(lang, &climb)?);
+            }
+            if let Some(scale) = print_scale {
+                args["print_scale"] = serde_json::json!(parse_count(lang, &scale)?);
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "add_course", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
             say(lang, "cli-edit-course-added", &[("name", v(name))]);
         }
         CourseCmd::Controls {
             project,
             name,
             codes: list,
+            json,
         } => {
             let list = codes(list.split(',').map(|c| c.trim().to_owned()));
-            let mut file = load(lang, &project)?;
-            let sequence: Vec<ControlCode> = list.iter().cloned().map(ControlCode).collect();
-            let stops = edit::set_course_controls(&mut file.event, &name, &sequence)
-                .map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
+            let args = serde_json::json!({ "name": name, "codes": list });
+            let value = crate::query_cmd::run_tool(lang, &project, "set_course_controls", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
             let shown = if list.is_empty() {
                 text(lang, "word-empty", &[])
             } else {
@@ -1633,13 +1624,19 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
                 "cli-edit-course-controls",
                 &[("name", v(name)), ("codes", v(shown))],
             );
-            say_cleared(lang, &stops.cleared);
-            say_dropped(lang, &stops.dropped);
+            say_cleared_json(lang, &value);
         }
-        CourseCmd::Rename { project, from, to } => {
-            let mut file = load(lang, &project)?;
-            edit::change_course_name(&mut file.event, &from, &to).map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
+        CourseCmd::Rename {
+            project,
+            from,
+            to,
+            json,
+        } => {
+            let args = serde_json::json!({ "from": from, "to": to });
+            let value = crate::query_cmd::run_tool(lang, &project, "rename_course", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
             let id = if from == to {
                 "cli-edit-course-unchanged"
             } else {
@@ -1664,10 +1661,16 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
                 &[("from", v(from)), ("to", v(to))],
             );
         }
-        CourseCmd::Remove { project, name } => {
-            let mut file = load(lang, &project)?;
-            edit::remove_course(&mut file.event, &name).map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
+        CourseCmd::Remove {
+            project,
+            name,
+            json,
+        } => {
+            let args = serde_json::json!({ "name": name });
+            let value = crate::query_cmd::run_tool(lang, &project, "remove_course", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
             say(lang, "cli-edit-course-removed", &[("name", v(name))]);
         }
         CourseCmd::Leg {
@@ -1680,99 +1683,53 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
             flag,
             flag_bend,
             no_flag,
+            json,
         } => {
-            // The command line counts from 1 as on the map; the library counts from 0.
+            // The command line and the tool count from 1 as on the map. A call without a target
+            // gets the position 0, which the tool refuses with the sentence for a bad position.
             let shown = after.as_deref().map(|a| parse_count(lang, a)).transpose()?;
-            let bad_index = |index: u32| {
-                refused(
-                    lang,
-                    edit::EditError::BadIndex {
-                        course: name.clone(),
-                        index: index as usize,
-                    },
-                )
-            };
-            let leg = match shown {
-                _ if from_start => LegStart::Start,
-                Some(0) | None => return Err(bad_index(0)),
-                Some(n) => LegStart::After(n as usize - 1),
-            };
             let bends = bend
                 .iter()
                 .map(|b| parse_point(lang, b))
                 .collect::<Result<Vec<_>, _>>()?;
             let count = bends.len();
-            let mut file = load(lang, &project)?;
-            let extent = if bends.is_empty() {
-                None
+            let mut args = serde_json::json!({ "name": name });
+            if from_start {
+                args["from_start"] = serde_json::json!(true);
             } else {
-                map_extent(lang, &file)?
+                args["after"] = serde_json::json!(shown.unwrap_or(0));
+            }
+            if !bends.is_empty() {
+                args["bends"] = bends
+                    .iter()
+                    .map(|p| serde_json::json!({ "x": p.x, "y": p.y }))
+                    .collect();
+            }
+            if let Some((kind, bend)) = flag.zip(flag_bend) {
+                args["flag"] = serde_json::json!(kind.tool_name());
+                args["flag_bend"] = serde_json::json!(parse_count(lang, &bend)?);
+            } else if taped || no_flag {
+                args["taped"] = serde_json::json!(taped);
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "set_leg", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            let flagged = match value["flag"].as_str() {
+                Some(kind) => text(
+                    lang,
+                    "cli-edit-leg-flagged",
+                    &[
+                        ("kind", v(kind)),
+                        (
+                            "bend",
+                            v(value["flag_bend"].as_u64().unwrap_or(0).to_string()),
+                        ),
+                    ],
+                ),
+                None if value["taped"] == true => text(lang, "word-taped", &[]),
+                None => text(lang, "word-not-taped", &[]),
             };
-            let part = match flag.zip(flag_bend) {
-                Some((kind, bend)) => {
-                    let bend = parse_count(lang, &bend)?;
-                    let index = bend.checked_sub(1).and_then(|i| u16::try_from(i).ok());
-                    let Some(index) = index else {
-                        // No index can say this, so the sentence of the library is built here.
-                        return Err(Failure::Error(text(
-                            lang,
-                            "error-flag-bend-out-of-range",
-                            &[
-                                ("course", v(name.clone())),
-                                ("bend", v(bend.to_string())),
-                                ("bends", v(count.to_string())),
-                            ],
-                        )));
-                    };
-                    Some(FlagPart {
-                        kind: kind.into(),
-                        bend: index,
-                    })
-                }
-                None => None,
-            };
-            let had_part = matches!(
-                edit::leg_flagging(&file.event, &name, leg),
-                Flagging::Part(_)
-            );
-            let set = match part {
-                Some(part) => {
-                    let flagging = Flagging::Part(part);
-                    edit::set_leg(&mut file.event, extent, &name, leg, bends, flagging)
-                }
-                None if taped || no_flag => {
-                    let flagging = if taped { Flagging::All } else { Flagging::None };
-                    edit::set_leg(&mut file.event, extent, &name, leg, bends, flagging)
-                }
-                None => edit::set_leg_bends(&mut file.event, extent, &name, leg, bends),
-            };
-            set.map_err(|e| match e {
-                edit::EditError::BadIndex { .. } => bad_index(shown.unwrap_or(0)),
-                other => refused(lang, other),
-            })?;
-            let stored = edit::leg_flagging(&file.event, &name, leg);
-            save(lang, &mut file)?;
-            let flagged = match stored {
-                Flagging::None => text(lang, "word-not-taped", &[]),
-                Flagging::All => text(lang, "word-taped", &[]),
-                Flagging::Part(part) => {
-                    let kind = match part.kind {
-                        FlagKind::Beginning => "beginning",
-                        FlagKind::End => "end",
-                        FlagKind::Middle => "middle",
-                    };
-                    text(
-                        lang,
-                        "cli-edit-leg-flagged",
-                        &[
-                            ("kind", v(kind)),
-                            ("bend", v((u32::from(part.bend) + 1).to_string())),
-                        ],
-                    )
-                }
-            };
-            // Only a flag that went without being asked for is worth a line.
-            let removed = had_part && !taped && !no_flag && !matches!(stored, Flagging::Part(_));
             let mut args = vec![
                 ("name", v(name.clone())),
                 ("bends", v(count.to_string())),
@@ -1785,7 +1742,8 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
                 }
                 _ => say(lang, "cli-edit-course-leg-start", &args),
             }
-            if removed {
+            // Only a flag that went without being asked for is worth a line.
+            if value["flag_removed"] == true && !no_flag {
                 say(lang, "cli-edit-leg-flag-removed", &[("name", v(name))]);
             }
         }
@@ -1799,23 +1757,13 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
             range,
             clear: _,
             no_same_scale,
+            json,
         } => {
-            let same_scale = !no_same_scale;
-            // The command line counts from 1 as on the map; the library counts from 0.
             let shown = control
                 .as_deref()
                 .or(leg_after.as_deref())
                 .map(|a| parse_count(lang, a))
                 .transpose()?;
-            let bad_index = |index: u32| {
-                refused(
-                    lang,
-                    edit::EditError::BadIndex {
-                        course: name.clone(),
-                        index: index as usize,
-                    },
-                )
-            };
             let ranges = range
                 .iter()
                 .map(|r| {
@@ -1834,100 +1782,60 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
                     })
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let index = match shown {
-                Some(0) => return Err(bad_index(0)),
-                Some(n) => n as usize - 1,
-                None => 0,
-            };
-            let mut file = load(lang, &project)?;
-            let circle_site = if at_finish {
-                Some(edit::CircleSite::Finish)
-            } else if control.is_some() {
-                Some(edit::CircleSite::Control(index))
-            } else {
-                None
-            };
-            let find =
-                |file: &ProjectFile| file.event.courses.iter().find(|c| c.name == name).cloned();
-            let (stored, args): (usize, Vec<(&str, FluentValue)>) = if let Some(site) = circle_site
-            {
-                let scale = if same_scale {
-                    read_map(lang, &file)?.georef.scale_denominator
-                } else {
-                    0
-                };
-                let gaps = ranges
+            let circle = at_finish || control.is_some();
+            let mut args = serde_json::json!({ "name": name });
+            let (tool, site_word) = if circle {
+                args["gaps"] = ranges
                     .iter()
-                    .map(|&(start, end)| freemapper_courseplan_model::CircleGap { start, end })
+                    .map(|&(start, end)| serde_json::json!({ "start": start, "end": end }))
                     .collect();
-                edit::set_circle_gaps(&mut file.event, scale, &name, site, gaps, same_scale)
-                    .map_err(|e| match e {
-                        edit::EditError::BadIndex { .. } => bad_index(shown.unwrap_or(0)),
-                        other => refused(lang, other),
-                    })?;
-                let course = find(&file);
-                let stored = match (&course, site) {
-                    (Some(c), edit::CircleSite::Finish) => c.finish_circle_gaps.len(),
-                    (Some(c), edit::CircleSite::Control(i)) => match &c.kind {
-                        freemapper_courseplan_model::CourseKind::Individual { controls } => {
-                            controls.get(i).map_or(0, |cc| cc.circle_gaps.len())
-                        }
-                        _ => 0,
-                    },
-                    _ => 0,
-                };
-                let site_word = if at_finish { "finish" } else { "control" };
+                if at_finish {
+                    args["finish"] = serde_json::json!(true);
+                } else {
+                    args["control"] = serde_json::json!(shown.unwrap_or(0));
+                }
+                if no_same_scale {
+                    args["same_scale"] = serde_json::json!(false);
+                }
                 (
-                    stored,
-                    vec![
-                        ("site", v(site_word)),
-                        ("index", v(shown.unwrap_or(0).to_string())),
-                    ],
+                    "set_circle_gaps",
+                    if at_finish { "finish" } else { "control" },
                 )
             } else {
-                let leg = if leg_from_start {
-                    LegStart::Start
-                } else {
-                    LegStart::After(index)
-                };
-                let gaps = ranges
+                args["gaps"] = ranges
                     .iter()
-                    .map(|&(from, to)| freemapper_courseplan_model::LegGap { from, to })
+                    .map(|&(from, to)| serde_json::json!({ "from": from, "to": to }))
                     .collect();
-                edit::set_leg_gaps(&mut file.event, &name, leg, gaps).map_err(|e| match e {
-                    edit::EditError::BadIndex { .. } => bad_index(shown.unwrap_or(0)),
-                    other => refused(lang, other),
-                })?;
-                let course = find(&file);
-                let stored = match (&course, leg) {
-                    (Some(c), LegStart::Start) => c.start_leg_gaps.len(),
-                    (Some(c), LegStart::After(i)) => match &c.kind {
-                        freemapper_courseplan_model::CourseKind::Individual { controls } => {
-                            controls.get(i).map_or(0, |cc| cc.leg_gaps.len())
-                        }
-                        _ => 0,
-                    },
-                    _ => 0,
-                };
-                let site_word = if leg_from_start { "start" } else { "after" };
+                if leg_from_start {
+                    args["from_start"] = serde_json::json!(true);
+                } else {
+                    args["after"] = serde_json::json!(shown.unwrap_or(0));
+                }
                 (
-                    stored,
-                    vec![
-                        ("site", v(site_word)),
-                        ("index", v(shown.unwrap_or(0).to_string())),
-                    ],
+                    "set_leg_gaps",
+                    if leg_from_start { "start" } else { "after" },
                 )
             };
-            save(lang, &mut file)?;
-            let mut args = args;
-            args.push(("name", v(name)));
-            args.push(("count", v(stored.to_string())));
-            let id = if circle_site.is_some() {
+            let value = crate::query_cmd::run_tool(lang, &project, tool, args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            let stored = value["gaps"].as_u64().unwrap_or_default();
+            let id = if circle {
                 "cli-edit-course-gap-circle"
             } else {
                 "cli-edit-course-gap-leg"
             };
-            say(lang, id, &args);
+            say(
+                lang,
+                id,
+                &[
+                    ("site", v(site_word)),
+                    ("index", v(shown.unwrap_or(0).to_string())),
+                    ("name", v(name)),
+                    ("count", v(stored.to_string())),
+                ],
+            );
         }
         CourseCmd::Set {
             project,
@@ -2021,8 +1929,8 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
             direction,
             gap,
             clear,
+            json,
         } => {
-            // The command line counts from 1 as on the map; the library counts from 0.
             let shown = parse_count(lang, &after)?;
             let placement = match (direction, gap) {
                 (Some(direction), Some(gap)) if !clear => {
@@ -2030,30 +1938,18 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
                 }
                 _ => None,
             };
-            let bad_index = || {
-                refused(
-                    lang,
-                    edit::EditError::BadIndex {
-                        course: name.clone(),
-                        index: shown as usize,
-                    },
-                )
-            };
-            if shown == 0 {
-                return Err(bad_index());
+            let mut args = serde_json::json!({ "name": name, "after": shown });
+            match &placement {
+                Some(p) => {
+                    args["direction"] = serde_json::json!(p.direction);
+                    args["gap_mm"] = serde_json::json!(p.gap_mm);
+                }
+                None => args["clear"] = serde_json::json!(true),
             }
-            let mut file = load(lang, &project)?;
-            edit::set_course_number(
-                &mut file.event,
-                &name,
-                shown as usize - 1,
-                placement.clone(),
-            )
-            .map_err(|e| match e {
-                edit::EditError::BadIndex { .. } => bad_index(),
-                other => refused(lang, other),
-            })?;
-            save(lang, &mut file)?;
+            let value = crate::query_cmd::run_tool(lang, &project, "set_course_number", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
             let index = ("index", v(shown.to_string()));
             match placement {
                 Some(p) => say(
@@ -2077,55 +1973,19 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
             project,
             name,
             overwrite,
+            json,
         } => {
-            let mut file = load(lang, &project)?;
-            let doc = read_map(lang, &file)?;
-            // The course must exist first; an unknown name keeps the not-found error of the edit.
-            let gaps = match file.event.courses.iter().find(|c| c.name == name) {
-                Some(course) => {
-                    let rules = crate::check_cmd::rule_set(lang, &file.event)?;
-                    numbers::gap_range(
-                        &rules,
-                        map_kind_for_file(&doc, &file.map_path()),
-                        file.event.event.discipline,
-                        print_scale_of(course, doc.georef.scale_denominator),
-                    )
-                }
-                None => numbers::GapRange::DEFAULT,
-            };
-            let kind = map_kind_for_file(&doc, &file.map_path());
-            let placed = numbers::place_numbers(
-                &mut file.event,
-                &name,
-                &MapIndex::from_document(&doc),
-                doc.georef.scale_denominator,
-                kind,
-                gaps,
-                overwrite,
-            )
-            .map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
+            let mut args = serde_json::json!({ "name": name });
+            if overwrite {
+                args["overwrite"] = serde_json::json!(true);
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "place_numbers", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            let placed = value["placed"].as_u64().unwrap_or_default() as usize;
             // Nothing placed although --overwrite would place course numbers again: say so.
-            let replaceable = file
-                .event
-                .courses
-                .iter()
-                .find(|c| c.name == name)
-                .map_or(0, |c| match &c.kind {
-                    CourseKind::Individual { controls } => controls
-                        .iter()
-                        .filter(|cc| cc.number.is_some())
-                        .filter(|cc| {
-                            !file
-                                .event
-                                .controls
-                                .iter()
-                                .any(|c| c.code == cc.code && c.number.is_some())
-                        })
-                        .count(),
-                    _ => 0,
-                });
-            if placed == 0 && !overwrite && replaceable > 0 {
+            if placed == 0 && !overwrite && has_replaceable_numbers(lang, &project, &name)? {
                 say(lang, "cli-edit-course-numbers-none", &[("name", v(name))]);
             } else {
                 say(
@@ -2137,6 +1997,30 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
         }
     }
     Ok(())
+}
+
+/// Whether the course has numbers of its own that `--overwrite` would place again: a number on a
+/// visit that no control-wide number covers.
+fn has_replaceable_numbers(lang: &Lang, project: &Path, name: &str) -> Result<bool, Failure> {
+    let file = load(lang, project)?;
+    let replaceable = file
+        .event
+        .courses
+        .iter()
+        .find(|c| c.name == name)
+        .is_some_and(|c| match &c.kind {
+            CourseKind::Individual { controls } => {
+                controls.iter().filter(|cc| cc.number.is_some()).any(|cc| {
+                    !file
+                        .event
+                        .controls
+                        .iter()
+                        .any(|c| c.code == cc.code && c.number.is_some())
+                })
+            }
+            _ => false,
+        });
+    Ok(replaceable)
 }
 
 /// One line per leg that lost its bends, flagging or gaps (ruling R12).
@@ -2177,21 +2061,6 @@ fn say_cleared_json(lang: &Lang, value: &serde_json::Value) {
                 ("name", v(text_of(leg, "course"))),
                 ("from", v(text_of(leg, "from"))),
                 ("to", v(text_of(leg, "to"))),
-            ],
-        );
-    }
-}
-
-/// One line per accepted finding that an edit dropped because its leg no longer exists.
-fn say_dropped(lang: &Lang, dropped: &[freemapper_courseplan_model::LegRef]) {
-    for leg in dropped {
-        say(
-            lang,
-            "cli-edit-acceptance-dropped",
-            &[
-                ("name", v(leg.course.clone())),
-                ("from", v(leg.from.clone())),
-                ("to", v(leg.to.clone())),
             ],
         );
     }
