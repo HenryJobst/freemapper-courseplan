@@ -1032,3 +1032,694 @@ fn control_special_class_refusals_keep_message_exit_code_and_file() {
         "error: the change would make the event inconsistent: class Offen is defined more than once",
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// `course`, `finding` and `event` commands (Task 3): `--json` is the answer of the tool of the
+// same name, and text output, refusals and exit codes stay as they were.
+
+#[test]
+fn course_add_controls_rename_remove_json_are_the_mcp_answers() {
+    let added = parity(
+        &[
+            "course",
+            "add",
+            "{P}",
+            "N",
+            "--start",
+            "S1",
+            "--finish",
+            "F1",
+            "--controls",
+            "31,32",
+            "--classes",
+            "Offen",
+            "--climb",
+            "12",
+            "--print-scale",
+            "5000",
+        ],
+        "add_course",
+        json!({
+            "name": "N", "start": "S1", "finish": "F1", "controls": ["31", "32"],
+            "classes": ["Offen"], "climb_m": 12, "print_scale": 5000,
+        }),
+    );
+    assert_eq!(added["name"], "N");
+    parity(
+        &[
+            "course", "add", "{P}", "N", "--start", "S1", "--finish", "F1",
+        ],
+        "add_course",
+        json!({ "name": "N", "start": "S1", "finish": "F1" }),
+    );
+    let controls = parity(
+        &["course", "controls", "{P}", "A", "33, 34"],
+        "set_course_controls",
+        json!({ "name": "A", "codes": ["33", "34"] }),
+    );
+    assert_eq!(
+        controls["dropped_acceptances"].as_array().unwrap().len(),
+        1,
+        "{controls}"
+    );
+    parity(
+        &["course", "rename", "{P}", "A", "B"],
+        "rename_course",
+        json!({ "from": "A", "to": "B" }),
+    );
+    parity(
+        &["course", "remove", "{P}", "A"],
+        "remove_course",
+        json!({ "name": "A" }),
+    );
+}
+
+#[test]
+fn course_leg_gap_number_numbers_json_are_the_mcp_answers() {
+    let leg = parity(
+        &[
+            "course",
+            "leg",
+            "{P}",
+            "A",
+            "--after",
+            "1",
+            "--bend=-60,-20",
+            "--bend=-61,-21",
+            "--flag",
+            "middle",
+            "--flag-bend",
+            "2",
+        ],
+        "set_leg",
+        json!({
+            "name": "A", "after": 1, "bends": [{ "x": -60.0, "y": -20.0 }, { "x": -61.0, "y": -21.0 }],
+            "flag": "middle", "flag_bend": 2,
+        }),
+    );
+    assert_eq!(leg["bends"], 2, "{leg}");
+    parity(
+        &["course", "leg", "{P}", "A", "--from-start", "--taped"],
+        "set_leg",
+        json!({ "name": "A", "from_start": true, "taped": true }),
+    );
+    parity(
+        &["course", "leg", "{P}", "A", "--after", "2", "--no-flag"],
+        "set_leg",
+        json!({ "name": "A", "after": 2, "taped": false }),
+    );
+    parity(
+        &[
+            "course",
+            "gap",
+            "{P}",
+            "A",
+            "--control",
+            "1",
+            "--range",
+            "10,20",
+            "--range",
+            "30,40",
+        ],
+        "set_circle_gaps",
+        json!({
+            "name": "A", "control": 1,
+            "gaps": [{ "start": 10.0, "end": 20.0 }, { "start": 30.0, "end": 40.0 }],
+        }),
+    );
+    parity(
+        &[
+            "course",
+            "gap",
+            "{P}",
+            "A",
+            "--finish",
+            "--range",
+            "10,20",
+            "--no-same-scale",
+        ],
+        "set_circle_gaps",
+        json!({
+            "name": "A", "finish": true, "gaps": [{ "start": 10.0, "end": 20.0 }],
+            "same_scale": false,
+        }),
+    );
+    parity(
+        &[
+            "course",
+            "gap",
+            "{P}",
+            "A",
+            "--leg-after",
+            "1",
+            "--range",
+            "5,9",
+        ],
+        "set_leg_gaps",
+        json!({ "name": "A", "after": 1, "gaps": [{ "from": 5.0, "to": 9.0 }] }),
+    );
+    parity(
+        &["course", "gap", "{P}", "A", "--leg-from-start", "--clear"],
+        "set_leg_gaps",
+        json!({ "name": "A", "from_start": true, "gaps": [] }),
+    );
+    parity(
+        &[
+            "course",
+            "number",
+            "{P}",
+            "A",
+            "--after",
+            "2",
+            "--direction",
+            "90",
+            "--gap",
+            "2",
+        ],
+        "set_course_number",
+        json!({ "name": "A", "after": 2, "direction": 90.0, "gap_mm": 2.0 }),
+    );
+    parity(
+        &["course", "number", "{P}", "A", "--after", "2", "--clear"],
+        "set_course_number",
+        json!({ "name": "A", "after": 2, "clear": true }),
+    );
+    parity(
+        &["course", "numbers", "{P}", "A", "--overwrite"],
+        "place_numbers",
+        json!({ "name": "A", "overwrite": true }),
+    );
+    parity(
+        &["course", "numbers", "{P}", "A"],
+        "place_numbers",
+        json!({ "name": "A" }),
+    );
+}
+
+#[test]
+fn finding_and_event_json_are_the_mcp_answers() {
+    let accepted = parity(
+        &[
+            "finding",
+            "accept",
+            "{P}",
+            "wkb2026.distance.min",
+            "--controls",
+            "31,32",
+            "--note",
+            "x",
+        ],
+        "accept_finding",
+        json!({ "rule": "wkb2026.distance.min", "controls": ["31", "32"], "note": "x" }),
+    );
+    assert_eq!(accepted["replaced"], false, "{accepted}");
+    let replaced = parity(
+        &[
+            "finding",
+            "accept",
+            "{P}",
+            "wkb2026.leg.acute_angle_hint",
+            "--leg",
+            "A:6",
+            "--note",
+            "z",
+        ],
+        "accept_finding",
+        json!({
+            "rule": "wkb2026.leg.acute_angle_hint", "legs": [{ "course": "A", "after": 6 }], "note": "z",
+        }),
+    );
+    assert_eq!(replaced["replaced"], true, "{replaced}");
+    parity(
+        &[
+            "finding",
+            "remove",
+            "{P}",
+            "wkb2026.leg.acute_angle_hint",
+            "--leg",
+            "A:6",
+        ],
+        "remove_accepted_finding",
+        json!({ "rule": "wkb2026.leg.acute_angle_hint", "legs": [{ "course": "A", "after": 6 }] }),
+    );
+    parity(
+        &[
+            "event",
+            "profile",
+            "{P}",
+            "wkb-2026",
+            "--overlay",
+            "nor-bb-2021",
+        ],
+        "set_rule_profile",
+        json!({ "base": "wkb-2026", "overlays": ["nor-bb-2021"] }),
+    );
+    parity(
+        &["event", "start-window", "{P}", "5"],
+        "set_start_window",
+        json!({ "minutes": 5 }),
+    );
+    parity(
+        &["event", "start-window", "{P}", "--none"],
+        "set_start_window",
+        json!({ "no_start_window": true }),
+    );
+    parity(
+        &[
+            "event",
+            "set",
+            "{P}",
+            "--date",
+            "2026-05-01",
+            "--organizer",
+            "Club",
+        ],
+        "set_event_details",
+        json!({ "date": "2026-05-01", "organizer": "Club" }),
+    );
+    parity(
+        &["event", "set", "{P}", "--no-date", "--no-organizer"],
+        "set_event_details",
+        json!({ "no_date": true, "no_organizer": true }),
+    );
+}
+
+#[test]
+fn course_finding_event_text_output_is_unchanged() {
+    let cases: [(&[&str], &str); 21] = [
+        (
+            &[
+                "course",
+                "add",
+                "{P}",
+                "N",
+                "--start",
+                "S1",
+                "--finish",
+                "F1",
+                "--controls",
+                "31,32",
+            ],
+            "added course N\n",
+        ),
+        (
+            &["course", "controls", "{P}", "A", "33,34"],
+            "course A now visits 33, 34\ncourse A: dropped the accepted finding on the leg 36 to 37, which no longer exists\n",
+        ),
+        (
+            &["course", "rename", "{P}", "A", "B"],
+            "renamed course A to B\n",
+        ),
+        (
+            &["course", "rename", "{P}", "A", "A"],
+            "course A keeps its name; nothing changed\n",
+        ),
+        (&["course", "remove", "{P}", "A"], "removed course A\n"),
+        (
+            &[
+                "course",
+                "leg",
+                "{P}",
+                "A",
+                "--after",
+                "1",
+                "--bend=-60,-20",
+                "--taped",
+            ],
+            "set the leg after position 1 of course A: bends 1, taped\n",
+        ),
+        (
+            &["course", "leg", "{P}", "A", "--from-start"],
+            "set the leg from the start of course A: bends 0, not taped\n",
+        ),
+        (
+            &[
+                "course",
+                "leg",
+                "{P}",
+                "A",
+                "--after",
+                "1",
+                "--bend=-60,-20",
+                "--flag",
+                "end",
+                "--flag-bend",
+                "1",
+            ],
+            "set the leg after position 1 of course A: bends 1, flagged from bend 1 to the end of the leg\n",
+        ),
+        (
+            &[
+                "course",
+                "gap",
+                "{P}",
+                "A",
+                "--control",
+                "1",
+                "--range",
+                "10,20",
+            ],
+            "set the circle gaps at position 1 of course A, ranges: 1\n",
+        ),
+        (
+            &["course", "gap", "{P}", "A", "--finish", "--range", "10,20"],
+            "set the circle gaps at the finish of course A, ranges: 1\n",
+        ),
+        (
+            &[
+                "course",
+                "gap",
+                "{P}",
+                "A",
+                "--leg-after",
+                "1",
+                "--range",
+                "5,9",
+            ],
+            "set the gaps of the leg after position 1 of course A, ranges: 1\n",
+        ),
+        (
+            &[
+                "course",
+                "gap",
+                "{P}",
+                "A",
+                "--leg-from-start",
+                "--range",
+                "5,9",
+            ],
+            "set the gaps of the leg from the start of course A, ranges: 1\n",
+        ),
+        (
+            &[
+                "course",
+                "number",
+                "{P}",
+                "A",
+                "--after",
+                "2",
+                "--direction",
+                "90",
+                "--gap",
+                "2",
+            ],
+            "course A, position 2: number at direction 90 degrees, gap 2 mm\n",
+        ),
+        (
+            &["course", "number", "{P}", "A", "--after", "2", "--clear"],
+            "course A, position 2: number placement cleared\n",
+        ),
+        (
+            &["course", "numbers", "{P}", "A", "--overwrite"],
+            "placed 7 control numbers on course A\n",
+        ),
+        (
+            &[
+                "finding",
+                "accept",
+                "{P}",
+                "wkb2026.distance.min",
+                "--controls",
+                "31,32",
+                "--note",
+                "x",
+            ],
+            "accepted finding wkb2026.distance.min at controls 31, 32\n",
+        ),
+        (
+            &[
+                "finding",
+                "accept",
+                "{P}",
+                "wkb2026.leg.acute_angle_hint",
+                "--leg",
+                "A:6",
+                "--note",
+                "z",
+            ],
+            "replaced the note of accepted finding wkb2026.leg.acute_angle_hint at course A, leg 36\u{2013}37\n",
+        ),
+        (
+            &[
+                "finding",
+                "remove",
+                "{P}",
+                "wkb2026.leg.acute_angle_hint",
+                "--leg",
+                "A:6",
+            ],
+            "removed accepted finding wkb2026.leg.acute_angle_hint at course A, leg 36\u{2013}37\n",
+        ),
+        (
+            &[
+                "event",
+                "profile",
+                "{P}",
+                "wkb-2026",
+                "--overlay",
+                "nor-bb-2021",
+            ],
+            "set rule profile wkb-2026 with overlay nor-bb-2021\n",
+        ),
+        (
+            &["event", "start-window", "{P}", "5"],
+            "set the start window to 5 minutes\n",
+        ),
+        (
+            &[
+                "event",
+                "set",
+                "{P}",
+                "--date",
+                "2026-05-01",
+                "--organizer",
+                "Club",
+            ],
+            "set the date to 2026-05-01\nset the organizer to Club\n",
+        ),
+    ];
+    for (cli, expected) in cases {
+        let (code, stdout, stderr) = text_of(cli);
+        assert_eq!((code, stderr.as_str()), (0, ""), "{cli:?}");
+        assert_eq!(stdout, expected, "{cli:?}");
+    }
+    for (cli, expected) in [
+        (
+            &["event", "start-window", "{P}", "--none"][..],
+            "removed the start window\n",
+        ),
+        (
+            &["event", "set", "{P}", "--no-date", "--no-organizer"][..],
+            "removed the date\nremoved the organizer\n",
+        ),
+    ] {
+        let (code, stdout, stderr) = text_of(cli);
+        assert_eq!((code, stderr.as_str()), (0, ""), "{cli:?}");
+        assert_eq!(stdout, expected, "{cli:?}");
+    }
+}
+
+#[test]
+fn course_numbers_and_cleared_legs_text_is_unchanged() {
+    let e = event();
+    let p = s(&e.project);
+    let lines = [
+        (
+            vec![
+                "course",
+                "leg",
+                p,
+                "A",
+                "--after",
+                "2",
+                "--bend=-60,-20",
+                "--taped",
+            ],
+            "set the leg after position 2 of course A: bends 1, taped\n",
+        ),
+        (
+            vec!["course", "numbers", p, "A"],
+            "placed no control numbers on course A, because every control has its number already; --overwrite places the course numbers again\n",
+        ),
+        (
+            vec!["course", "leg", p, "A", "--after", "2", "--no-flag"],
+            "set the leg after position 2 of course A: bends 0, not taped\n",
+        ),
+    ];
+    for (args, expected) in lines {
+        let o = run(&args);
+        assert_eq!(o.status.code(), Some(0), "{args:?}: {}", err(&o));
+        assert_eq!(out(&o), expected, "{args:?}");
+    }
+    // A leg that loses its bends because the course changes is reported line by line.
+    let o = run(&["course", "leg", p, "A", "--after", "2", "--bend=-60,-20"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    let o = run(&["course", "controls", p, "A", "31,33,35"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert_eq!(
+        out(&o),
+        "course A now visits 31, 33, 35\ncourse A: dropped the accepted finding on the leg 36 to 37, which no longer exists\n"
+    );
+}
+
+#[test]
+fn course_finding_event_refusals_keep_message_exit_code_and_file() {
+    let cases: [(&[&str], i32, &str); 19] = [
+        (
+            &[
+                "course", "add", "{P}", "A", "--start", "S1", "--finish", "F1",
+            ],
+            1,
+            "error: the change would make the event inconsistent: course A is defined more than once",
+        ),
+        (
+            &[
+                "course", "add", "{P}", "X", "--start", "S9", "--finish", "F1",
+            ],
+            1,
+            "error: the change would make the event inconsistent: course X has start S9, which is not defined",
+        ),
+        (
+            &["course", "controls", "{P}", "Nope", "33"],
+            1,
+            "error: there is no course Nope",
+        ),
+        (
+            &["course", "controls", "{P}", "A", "99"],
+            1,
+            "error: there is no control 99",
+        ),
+        (
+            &["course", "rename", "{P}", "Nope", "Q"],
+            1,
+            "error: there is no course Nope",
+        ),
+        (
+            &["course", "remove", "{P}", "Nope"],
+            1,
+            "error: there is no course Nope",
+        ),
+        (
+            &["course", "leg", "{P}", "A", "--after", "0"],
+            1,
+            "error: course A has no control at position 0",
+        ),
+        (
+            &["course", "leg", "{P}", "A", "--after", "9"],
+            1,
+            "error: course A has no control at position 9",
+        ),
+        (
+            &[
+                "course",
+                "leg",
+                "{P}",
+                "A",
+                "--after",
+                "1",
+                "--flag",
+                "end",
+                "--flag-bend",
+                "1",
+            ],
+            1,
+            "error: course A: the flagging names bend 1, but the number of bends on the leg is 0",
+        ),
+        (
+            &[
+                "course",
+                "gap",
+                "{P}",
+                "A",
+                "--leg-after",
+                "0",
+                "--range",
+                "5,9",
+            ],
+            1,
+            "error: course A has no control at position 0",
+        ),
+        (
+            &[
+                "course",
+                "gap",
+                "{P}",
+                "A",
+                "--control",
+                "99",
+                "--range",
+                "5,9",
+            ],
+            1,
+            "error: course A has no control at position 99",
+        ),
+        (
+            &["course", "number", "{P}", "A", "--after", "0", "--clear"],
+            1,
+            "error: course A has no control at position 0",
+        ),
+        (
+            &["course", "numbers", "{P}", "Nope"],
+            1,
+            "error: there is no course Nope",
+        ),
+        (
+            &[
+                "finding",
+                "remove",
+                "{P}",
+                "wkb2026.distance.min",
+                "--controls",
+                "31,32",
+            ],
+            1,
+            "error: there is no accepted finding of rule wkb2026.distance.min at this place",
+        ),
+        (
+            &[
+                "finding",
+                "accept",
+                "{P}",
+                "wkb2026.distance.min",
+                "--leg",
+                "A:x",
+                "--note",
+                "y",
+            ],
+            2,
+            "error: A:x is not a leg; write COURSE:N, for example A:3, where N is a position in the course and 0 is the start",
+        ),
+        (
+            &["event", "profile", "{P}", "nope"],
+            1,
+            "error: unknown rule profile nope; available: wkb-2026, nor-bb-2021",
+        ),
+        (
+            &["event", "start-window", "{P}", "0"],
+            1,
+            "error: the start window must be at least 1 minute",
+        ),
+        (
+            &["event", "set", "{P}", "--date", "31.12."],
+            1,
+            "error: the change would make the event inconsistent: event date 31.12. is not a date; write it as YYYY-MM-DD, without time or offset",
+        ),
+        (
+            &[
+                "course",
+                "gap",
+                "{P}",
+                "A",
+                "--control",
+                "1",
+                "--range",
+                "x",
+            ],
+            2,
+            "error: x is not a range; write it as FROM,TO",
+        ),
+    ];
+    for (cli, code, message) in cases {
+        refused(cli, code, message);
+    }
+}
