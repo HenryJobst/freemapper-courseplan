@@ -264,6 +264,46 @@ fn literals_after(source: &str, marker: &str) -> Vec<String> {
         .collect()
 }
 
+/// What the page's `runOp(...)` calls name: the literal tool names and the number of calls whose first
+/// argument is not a literal (a variable or a table lookup).
+#[derive(Debug, Default, PartialEq, Eq)]
+struct RunOpCalls {
+    literals: Vec<String>,
+    dynamic: usize,
+}
+
+/// Scans JS source for `runOp(` calls, with or without a receiver (`ctx.runOp(`). Comments are ignored, the
+/// first argument may sit on the next line and may use `"`, `'` or a backtick without `${`.
+fn run_op_calls(source: &str) -> RunOpCalls {
+    // Stub: the old scan (one line, double quotes only, comments included).
+    let literals = literals_after(source, "runOp(\"");
+    RunOpCalls { literals, dynamic: 0 }
+}
+
+#[test]
+fn the_scan_reads_quotes_lines_and_comments() {
+    let js = r#"
+        // runOp("only_in_a_comment", {})
+        /* ctx.runOp("also_a_comment") */
+        await runOp("plain", {});
+        await ctx.runOp('single_quoted', {});
+        await runOp(`template`, {});
+        await runOp(
+          "next_line",
+          {},
+        );
+        await runOp(tool, body);
+        await hooks.runOp(TOOLS[kind], body);
+        async function runOp(tool, body) {}
+    "#;
+    let found = run_op_calls(js);
+    assert_eq!(
+        found.literals,
+        ["plain", "single_quoted", "template", "next_line"]
+    );
+    assert_eq!(found.dynamic, 2);
+}
+
 #[test]
 fn every_run_op_literal_is_an_editor_tool() {
     let known: BTreeSet<&str> = EDITOR_TOOLS.iter().chain(EDITOR_ONLY).copied().collect();
