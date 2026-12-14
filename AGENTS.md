@@ -255,7 +255,7 @@ what the MCP tool of the same name returns (`list_controls`, `map_features_near`
 
 Every command except `edit`, `start` and `mcp` takes `--json` and prints exactly the answer of its MCP tool (ADR 0115). That holds for the
 reading commands, the edit commands (`control`, `special`, `class`, `course`, `finding`, `event`, `score`), `info`, `check`, `init`, `export`,
-`import`, `print`, `sync` and `update --check`. `update --mode`, `--rollback` and `--version` are CLI only on purpose: the MCP server never installs.
+`import`, `print`, `sync` and `update --check`. Two limits: `export --json` takes one target per call (several give a usage error, exit 2), and `update --check --json` prints `{ok, message, update_available}`, where `message` is the text of `check_update`. Without `all`, the `check` answer leaves `accepted`, `unmatched` and `skipped` empty, while the counts in `summary` describe the full report. `update --mode`, `--rollback` and `--version` are CLI only on purpose: the MCP server never installs.
 Use `--json` when you parse output. `--help` of each command lists its exit codes.
 
 Output and exit codes: results and progress go to stdout. On failure the program prints one line `error: <message>`

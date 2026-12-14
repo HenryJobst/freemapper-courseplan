@@ -17,7 +17,7 @@ the tool. Slice S7 of the lossless round trip closes this *(user, spec)*. The ru
   derived from the answer. Exit codes do not change: `check --json` still exits 1 on an error finding.
 - **Exceptions.** `edit`, `start` and `mcp` are servers and take no `--json`. `update --mode`, `--rollback` and
   `--version` stay CLI only, because the MCP server must never install or change the update mode on its own;
-  `update --check --json` prints the answer of `check_update`. `set_control_value` is an MCP tool the editor does not
+  `update --check --json` prints `{ok, message, update_available}`, with the text of `check_update` as `message`; `export --json` takes one target per call. `set_control_value` is an MCP tool the editor does not
   call: it repairs a drifted file, and the page changes the code instead.
 - **Exit codes in help.** Every command lists its exit codes in `--help` (0, 1, and 2 for a wrong call; 10 for
   `update --check` when a newer version exists). `sync` and `score draft` say when 1 is not a refusal: open
@@ -41,4 +41,4 @@ A new tool or command cannot ship on one surface only without a table entry and 
 old CLI text keeps working; `--json` is the stable form. MCP clients that relied on the full `check` answer must pass
 `all: true`. The CLI refusal text of the edit commands changed, so a script that matched the old sentence breaks.
 
-Source: spec S7, plan 2026-12-14-m1-s7-parity, commits 41ba7c4 to edd9c06
+Source: spec S7, plan 2026-12-14-m1-s7-parity, the commits of the branch feat/parity
