@@ -3131,6 +3131,23 @@ pub(crate) const EDITOR_TOOLS: &[&str] = &[
     "resolve_sync_conflict",
 ];
 
+/// The names of all MCP tools, sorted (for the parity tests).
+#[cfg(test)]
+pub(crate) fn tool_names() -> Vec<String> {
+    let lang = freemapper_courseplan::text::available()
+        .into_iter()
+        .next()
+        .expect("a language");
+    let mut names: Vec<String> = CoursePlanServer::new(lang)
+        .tool_router
+        .list_all()
+        .iter()
+        .map(|t| t.name.to_string())
+        .collect();
+    names.sort();
+    names
+}
+
 /// Operations only the editor runs: they are no MCP tools and no CLI commands (ADR 0069).
 pub(crate) const EDITOR_ONLY: &[&str] = &["score_apply_draft"];
 

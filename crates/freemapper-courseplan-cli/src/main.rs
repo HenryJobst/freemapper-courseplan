@@ -9,6 +9,8 @@ mod editor;
 mod export_cmd;
 mod import_cmd;
 mod mcp;
+#[cfg(test)]
+mod parity;
 mod print;
 mod print_cmd;
 mod query_cmd;

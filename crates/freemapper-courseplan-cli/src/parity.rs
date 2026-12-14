@@ -1,0 +1,268 @@
+//! Parity of the three surfaces: CLI, MCP and the browser editor (ADR 0115).
+//!
+//! The tables below are the explicit record of what maps to what. A new MCP tool, CLI command or
+//! `runOp` name that is entered in one place only fails a test here until the tables say how the
+//! other surfaces handle it.
+
+use std::collections::BTreeSet;
+
+use freemapper_courseplan::text::available;
+
+use crate::mcp::{EDITOR_EXCLUDED, EDITOR_ONLY, EDITOR_TOOLS, tool_names};
+
+/// MCP tool to the CLI command path that returns the same answer.
+const CLI_FOR_TOOL: &[(&str, &str)] = &[];
+
+/// MCP tools without a CLI command, each with the reason.
+const TOOL_WITHOUT_CLI: &[(&str, &str)] = &[];
+
+/// CLI commands without an MCP twin, each with the reason.
+const CLI_WITHOUT_TOOL: &[(&str, &str)] = &[];
+
+/// CLI leaf commands that take no `--json`, each with the reason.
+const NO_JSON: &[(&str, &str)] = &[];
+
+/// CLI leaf commands whose help (or whose group's help) says nothing about exit codes, each with the reason.
+const NO_EXIT_CODES_IN_HELP: &[(&str, &str)] = &[];
+
+/// Tools in `EDITOR_TOOLS` that the page has no control for, each with the reason.
+const EDITOR_NOT_IN_PAGE: &[(&str, &str)] = &[];
+
+fn command() -> clap::Command {
+    let lang = available()
+        .into_iter()
+        .find(|l| l.code() == "en")
+        .expect("English catalog");
+    crate::localized_command(&lang)
+}
+
+/// Every leaf command as a path such as `control add`, with the command; help excluded.
+fn leaves(cmd: &clap::Command, prefix: &str, out: &mut Vec<(String, clap::Command)>) {
+    for sub in cmd.get_subcommands() {
+        if sub.get_name() == "help" {
+            continue;
+        }
+        let path = if prefix.is_empty() {
+            sub.get_name().to_owned()
+        } else {
+            format!("{prefix} {}", sub.get_name())
+        };
+        if sub.has_subcommands() {
+            leaves(sub, &path, out);
+        } else {
+            out.push((path, sub.clone()));
+        }
+    }
+}
+
+fn all_leaves() -> Vec<(String, clap::Command)> {
+    let mut out = Vec::new();
+    leaves(&command(), "", &mut out);
+    out
+}
+
+fn names(table: &[(&str, &str)]) -> BTreeSet<String> {
+    table.iter().map(|(n, _)| (*n).to_owned()).collect()
+}
+
+fn assert_empty(what: &str, set: BTreeSet<String>) {
+    assert!(set.is_empty(), "{what}: {set:?}");
+}
+
+#[test]
+fn every_tool_has_a_cli_command_or_a_reason() {
+    let tools: BTreeSet<String> = tool_names().into_iter().collect();
+    let mapped = names(CLI_FOR_TOOL);
+    let excused = names(TOOL_WITHOUT_CLI);
+    assert_empty(
+        "tools with neither a CLI command nor a reason",
+        tools
+            .iter()
+            .filter(|t| !mapped.contains(*t) && !excused.contains(*t))
+            .cloned()
+            .collect(),
+    );
+    assert_empty(
+        "table entries for tools that do not exist",
+        mapped
+            .union(&excused)
+            .filter(|t| !tools.contains(*t))
+            .cloned()
+            .collect(),
+    );
+    assert_empty(
+        "tools in both tables",
+        mapped.intersection(&excused).cloned().collect(),
+    );
+}
+
+#[test]
+fn the_tool_table_matches_the_clap_tree() {
+    let leaves: Vec<String> = all_leaves().into_iter().map(|(p, _)| p).collect();
+    let leaf_set: BTreeSet<String> = leaves.iter().cloned().collect();
+    assert_empty(
+        "table paths that are no CLI command",
+        CLI_FOR_TOOL
+            .iter()
+            .map(|(_, p)| (*p).to_owned())
+            .filter(|p| !leaf_set.contains(p))
+            .collect(),
+    );
+    let used: BTreeSet<String> = CLI_FOR_TOOL.iter().map(|(_, p)| (*p).to_owned()).collect();
+    let excused = names(CLI_WITHOUT_TOOL);
+    assert_empty(
+        "CLI commands with neither an MCP tool nor a reason",
+        leaf_set
+            .iter()
+            .filter(|p| !used.contains(*p) && !excused.contains(*p))
+            .cloned()
+            .collect(),
+    );
+    assert_empty(
+        "reasons for commands that do not exist or have a tool",
+        excused
+            .iter()
+            .filter(|p| !leaf_set.contains(*p) || used.contains(*p))
+            .cloned()
+            .collect(),
+    );
+}
+
+fn page_sources() -> Vec<(String, String)> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("web/js");
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(&dir).expect("web/js") {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "js") {
+            out.push((
+                path.file_name().unwrap().to_string_lossy().into_owned(),
+                std::fs::read_to_string(&path).unwrap(),
+            ));
+        }
+    }
+    out
+}
+
+/// The string literals right after `marker` in `source`, for example `runOp("`.
+fn literals_after(source: &str, marker: &str) -> Vec<String> {
+    source
+        .match_indices(marker)
+        .filter_map(|(at, _)| {
+            let rest = &source[at + marker.len()..];
+            let end = rest.find(|c: char| !(c.is_ascii_lowercase() || c == '_'))?;
+            (end > 0).then(|| rest[..end].to_owned())
+        })
+        .collect()
+}
+
+#[test]
+fn every_run_op_literal_is_an_editor_tool() {
+    let known: BTreeSet<&str> = EDITOR_TOOLS.iter().chain(EDITOR_ONLY).copied().collect();
+    let mut unknown = BTreeSet::new();
+    let mut found = 0;
+    for (file, source) in page_sources() {
+        for marker in ["runOp(\"", "api/op/"] {
+            for name in literals_after(&source, marker) {
+                found += 1;
+                if !known.contains(name.as_str()) {
+                    unknown.insert(format!("{file}: {name}"));
+                }
+            }
+        }
+    }
+    assert!(found > 20, "the scan found only {found} operations");
+    assert_empty(
+        "operations the page calls that the server does not run",
+        unknown,
+    );
+}
+
+#[test]
+fn every_editor_tool_is_in_the_page_or_excused() {
+    let sources = page_sources();
+    let in_page = |tool: &str| {
+        let quoted = format!("\"{tool}\"");
+        let by_path = format!("api/op/{tool}\"");
+        sources
+            .iter()
+            .any(|(_, s)| s.contains(&quoted) || s.contains(&by_path))
+    };
+    let excused = names(EDITOR_NOT_IN_PAGE);
+    assert_empty(
+        "editor tools no page code names and no reason",
+        EDITOR_TOOLS
+            .iter()
+            .filter(|t| !in_page(t) && !excused.contains(**t))
+            .map(|t| (*t).to_owned())
+            .collect(),
+    );
+    assert_empty(
+        "reasons for tools the page does name, or that are not editor tools",
+        excused
+            .iter()
+            .filter(|t| in_page(t) || !EDITOR_TOOLS.contains(&t.as_str()))
+            .cloned()
+            .collect(),
+    );
+    // Excluded tools are never run as operations.
+    assert_empty(
+        "excluded tools the page runs as operations",
+        EDITOR_EXCLUDED
+            .iter()
+            .filter(|t| {
+                sources
+                    .iter()
+                    .any(|(_, s)| s.contains(&format!("runOp(\"{t}\"")))
+            })
+            .map(|t| (*t).to_owned())
+            .collect(),
+    );
+}
+
+#[test]
+fn every_command_with_a_tool_takes_json() {
+    let excused = names(NO_JSON);
+    let missing: BTreeSet<String> = all_leaves()
+        .into_iter()
+        .filter(|(p, c)| {
+            !excused.contains(p) && !c.get_arguments().any(|a| a.get_long() == Some("json"))
+        })
+        .map(|(p, _)| p)
+        .collect();
+    assert_empty("CLI commands without --json and without a reason", missing);
+    let leaves: BTreeSet<String> = all_leaves().into_iter().map(|(p, _)| p).collect();
+    assert_empty(
+        "reasons for commands that do not exist or take --json",
+        excused
+            .iter()
+            .filter(|p| {
+                !leaves.contains(*p)
+                    || all_leaves().iter().any(|(q, c)| {
+                        &q == p && c.get_arguments().any(|a| a.get_long() == Some("json"))
+                    })
+            })
+            .cloned()
+            .collect(),
+    );
+}
+
+#[test]
+fn every_command_help_names_the_exit_codes() {
+    let root = command();
+    let excused = names(NO_EXIT_CODES_IN_HELP);
+    let mut missing = BTreeSet::new();
+    for (path, _) in all_leaves() {
+        let mut cmd = &root;
+        let mut says = false;
+        for name in path.split(' ') {
+            cmd = cmd.find_subcommand(name).expect("path");
+            says |= cmd
+                .get_after_help()
+                .is_some_and(|h| h.to_string().contains("Exit code"));
+        }
+        if !says && !excused.contains(&path) {
+            missing.insert(path);
+        }
+    }
+    assert_empty("commands whose help names no exit codes", missing);
+}
