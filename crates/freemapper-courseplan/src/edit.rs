@@ -508,6 +508,11 @@ fn special_courses_mut(special: &mut SpecialObject) -> Option<&mut Vec<String>> 
         | SpecialObject::Line { courses, .. }
         | SpecialObject::WhiteOut { courses, .. }
         | SpecialObject::Text { courses, .. }
+        | SpecialObject::RegistrationMark { courses, .. }
+        | SpecialObject::OptionalCrossing { courses, .. }
+        | SpecialObject::TemporaryConstruction { courses, .. }
+        | SpecialObject::Image { courses, .. }
+        | SpecialObject::Descriptions { courses, .. }
         | SpecialObject::Water { courses, .. } => Some(courses),
     }
 }

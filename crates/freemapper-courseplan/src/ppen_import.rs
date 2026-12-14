@@ -44,9 +44,9 @@ use freemapper_course::{
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course, CourseControl,
     CourseKind, FlagKind, FlagPart, LegGap, MAX_GAPS_PER_SITE, MapPoint, NumberPlacement,
-    SpecialObject, TEXT_MAX_CHARS, TEXT_SIZE_MM, check_first_control_number, check_length_override,
-    check_load, check_special_text, normalise_circle_gaps, normalise_leg_gaps,
-    normalise_secondary_title,
+    SpecialObject, TEXT_MAX_CHARS, TEXT_SIZE_MM, TextStyle, check_first_control_number,
+    check_length_override, check_load, check_special_text, normalise_circle_gaps,
+    normalise_leg_gaps, normalise_secondary_title,
 };
 
 use crate::map::{MapKind, map_kind};
@@ -942,6 +942,7 @@ impl Builder {
                     id,
                     ppen_id: sid,
                     points: points(path),
+                    appearance: None,
                     courses,
                 });
             }
@@ -993,6 +994,7 @@ impl Builder {
                     map_mm: point(pt),
                     text,
                     size_mm,
+                    style: TextStyle::default(),
                     courses,
                 });
             }

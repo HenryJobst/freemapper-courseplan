@@ -1595,6 +1595,7 @@ fn specials_setup_ordered(boundary_first: bool) -> Setup {
             id: "LINE1".to_owned(),
             ppen_id: None,
             points: vec![p(-70.0, 20.0), p(-50.0, 25.0)],
+            appearance: None,
             courses: vec![],
         },
         SpecialObject::WhiteOut {

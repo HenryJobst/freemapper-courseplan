@@ -214,12 +214,18 @@ fn special_points(s: &SpecialObject) -> Vec<(i64, i64)> {
         | SpecialObject::Finish { map_mm, .. }
         | SpecialObject::FirstAid { map_mm, .. }
         | SpecialObject::Text { map_mm, .. }
+        | SpecialObject::RegistrationMark { map_mm, .. }
+        | SpecialObject::OptionalCrossing { map_mm, .. }
         | SpecialObject::Water { map_mm, .. } => vec![point(map_mm)],
+        SpecialObject::Image { from, to, .. } | SpecialObject::Descriptions { from, to, .. } => {
+            vec![point(from), point(to)]
+        }
         SpecialObject::MarkedRoute { points: ps, .. }
         | SpecialObject::Boundary { points: ps, .. }
         | SpecialObject::Line { points: ps, .. }
         | SpecialObject::ForbiddenRoute { points: ps, .. } => points(ps),
         SpecialObject::OutOfBoundsArea { polygon, .. }
+        | SpecialObject::TemporaryConstruction { polygon, .. }
         | SpecialObject::WhiteOut { polygon, .. }
         | SpecialObject::DangerousArea { polygon, .. } => points(polygon),
     }

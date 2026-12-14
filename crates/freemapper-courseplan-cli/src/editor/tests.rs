@@ -824,6 +824,7 @@ mod overlay {
                 id: "line-1".to_owned(),
                 ppen_id: None,
                 points: pts(&[(0.0, 20.0), (20.0, 20.0), (30.0, 25.0)]),
+                appearance: None,
                 courses: vec!["A".to_owned()],
             },
             SpecialObject::WhiteOut {
@@ -838,6 +839,7 @@ mod overlay {
                 map_mm: p(40.0, 40.0),
                 text: "Wasser".to_owned(),
                 size_mm: 3.0,
+                style: Default::default(),
                 courses: vec![],
             },
         ]);

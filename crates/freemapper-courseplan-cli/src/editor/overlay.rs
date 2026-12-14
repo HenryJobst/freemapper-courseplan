@@ -208,6 +208,19 @@ fn special_shape(special: &SpecialObject) -> Option<(&'static str, Vec<MapPoint>
         SpecialObject::DangerousArea { polygon, .. } => ("dangerous_area", polygon.clone()),
         SpecialObject::FirstAid { map_mm, .. } => ("first_aid", vec![map_mm.clone()]),
         SpecialObject::Water { map_mm, .. } => ("water", vec![map_mm.clone()]),
+        SpecialObject::RegistrationMark { map_mm, .. } => {
+            ("registration_mark", vec![map_mm.clone()])
+        }
+        SpecialObject::OptionalCrossing { map_mm, .. } => {
+            ("optional_crossing", vec![map_mm.clone()])
+        }
+        SpecialObject::TemporaryConstruction { polygon, .. } => {
+            ("temporary_construction", polygon.clone())
+        }
+        SpecialObject::Image { from, to, .. } => ("image", vec![from.clone(), to.clone()]),
+        SpecialObject::Descriptions { from, to, .. } => {
+            ("descriptions", vec![from.clone(), to.clone()])
+        }
     })
 }
 

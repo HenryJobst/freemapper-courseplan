@@ -1519,6 +1519,7 @@ fn line_is_written() {
         id: "LINE1".to_owned(),
         ppen_id: None,
         points: vec![pt(1.0, 1.0), pt(2.0, 3.0)],
+        appearance: None,
         courses: vec!["A".to_owned()],
     });
     let got = sprint(&ev);
@@ -1561,6 +1562,7 @@ fn text_without_a_base_file_is_skipped_with_a_note() {
         map_mm: pt(5.0, 5.0),
         text: "Hello".to_owned(),
         size_mm: 3.0,
+        style: Default::default(),
         courses: vec![],
     });
     let m = map(4000, vec![point_object(0, 10.0, 10.0)]);

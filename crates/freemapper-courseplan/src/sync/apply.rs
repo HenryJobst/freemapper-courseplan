@@ -132,6 +132,11 @@ fn set_id(s: &mut SpecialObject, new: &str) {
         | SpecialObject::Line { id, .. }
         | SpecialObject::WhiteOut { id, .. }
         | SpecialObject::Text { id, .. }
+        | SpecialObject::RegistrationMark { id, .. }
+        | SpecialObject::OptionalCrossing { id, .. }
+        | SpecialObject::TemporaryConstruction { id, .. }
+        | SpecialObject::Image { id, .. }
+        | SpecialObject::Descriptions { id, .. }
         | SpecialObject::Water { id, .. } => new.clone_into(id),
     }
 }
@@ -148,6 +153,11 @@ fn courses_mut(s: &mut SpecialObject) -> Option<&mut Vec<String>> {
         | SpecialObject::Line { courses, .. }
         | SpecialObject::WhiteOut { courses, .. }
         | SpecialObject::Text { courses, .. }
+        | SpecialObject::RegistrationMark { courses, .. }
+        | SpecialObject::OptionalCrossing { courses, .. }
+        | SpecialObject::TemporaryConstruction { courses, .. }
+        | SpecialObject::Image { courses, .. }
+        | SpecialObject::Descriptions { courses, .. }
         | SpecialObject::Water { courses, .. } => Some(courses),
     }
 }
@@ -167,9 +177,17 @@ fn set_points(s: &mut SpecialObject, points: &[(i64, i64)]) {
         | SpecialObject::Finish { map_mm, .. }
         | SpecialObject::FirstAid { map_mm, .. }
         | SpecialObject::Text { map_mm, .. }
+        | SpecialObject::RegistrationMark { map_mm, .. }
+        | SpecialObject::OptionalCrossing { map_mm, .. }
         | SpecialObject::Water { map_mm, .. } => {
             if let Some(first) = p.first() {
                 *map_mm = first.clone();
+            }
+        }
+        SpecialObject::Image { from, to, .. } | SpecialObject::Descriptions { from, to, .. } => {
+            if let [a, b, ..] = p.as_slice() {
+                *from = a.clone();
+                *to = b.clone();
             }
         }
         SpecialObject::MarkedRoute { points, .. }
@@ -179,6 +197,7 @@ fn set_points(s: &mut SpecialObject, points: &[(i64, i64)]) {
             *points = p;
         }
         SpecialObject::OutOfBoundsArea { polygon, .. }
+        | SpecialObject::TemporaryConstruction { polygon, .. }
         | SpecialObject::WhiteOut { polygon, .. }
         | SpecialObject::DangerousArea { polygon, .. } => *polygon = p,
     }

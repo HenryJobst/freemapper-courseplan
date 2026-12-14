@@ -77,6 +77,15 @@ fn special_item(s: &SpecialObject) -> Item {
         SpecialObject::Line { points, .. } => (9, quantize(points)),
         SpecialObject::WhiteOut { polygon, .. } => (10, quantize(polygon)),
         SpecialObject::Text { map_mm, .. } => (11, quantize(std::slice::from_ref(map_mm))),
+        SpecialObject::RegistrationMark { map_mm, .. } => {
+            (12, quantize(std::slice::from_ref(map_mm)))
+        }
+        SpecialObject::OptionalCrossing { map_mm, .. } => {
+            (13, quantize(std::slice::from_ref(map_mm)))
+        }
+        SpecialObject::TemporaryConstruction { polygon, .. } => (14, quantize(polygon)),
+        SpecialObject::Image { from, to, .. } => (15, quantize(&[from.clone(), to.clone()])),
+        SpecialObject::Descriptions { from, to, .. } => (16, quantize(&[from.clone(), to.clone()])),
     };
     Item {
         id: s.ppen_id(),

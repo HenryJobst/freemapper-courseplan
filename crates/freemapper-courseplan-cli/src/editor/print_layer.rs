@@ -61,6 +61,12 @@ fn special(special: &SpecialObject) -> Option<Special<MapCoord>> {
     let id = None;
     Some(match special {
         SpecialObject::Start { .. } | SpecialObject::Finish { .. } => return None,
+        // Drawn by task 7 of S3b (ADR 0116).
+        SpecialObject::RegistrationMark { .. }
+        | SpecialObject::OptionalCrossing { .. }
+        | SpecialObject::TemporaryConstruction { .. }
+        | SpecialObject::Image { .. }
+        | SpecialObject::Descriptions { .. } => return None,
         SpecialObject::Boundary {
             points, courses, ..
         } => Special::Boundary {
@@ -439,6 +445,7 @@ mod tests {
                 id: "L1".into(),
                 ppen_id: None,
                 points: vec![p(10.0, 40.0), p(25.0, 50.0)],
+                appearance: None,
                 courses: vec!["A".into()],
             },
             SpecialObject::Text {
@@ -447,6 +454,7 @@ mod tests {
                 map_mm: p(-60.0, 50.0),
                 text: "Wasser".into(),
                 size_mm: 3.0,
+                style: Default::default(),
                 courses: vec![],
             },
         ] {

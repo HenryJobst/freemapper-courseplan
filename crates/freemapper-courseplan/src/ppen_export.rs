@@ -1192,6 +1192,12 @@ fn raw_special(
             pt: raw_point(map_mm),
             courses,
         },
+        // Written by task 3 of S3b (ADR 0116); until then the object stays in the project only.
+        SpecialObject::RegistrationMark { .. }
+        | SpecialObject::OptionalCrossing { .. }
+        | SpecialObject::TemporaryConstruction { .. }
+        | SpecialObject::Image { .. }
+        | SpecialObject::Descriptions { .. } => return skip("kind not written yet"),
     })
 }
 

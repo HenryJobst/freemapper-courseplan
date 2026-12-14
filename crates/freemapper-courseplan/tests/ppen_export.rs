@@ -1327,6 +1327,7 @@ fn new_boundary_line_white_out_are_written_and_reimport_equal() {
             id: "LINE1".to_owned(),
             ppen_id: None,
             points: vec![p(90.0, -40.0), p(110.0, -50.0), p(120.0, -45.0)],
+            appearance: None,
             courses: vec!["Short".to_owned()],
         },
         SpecialObject::WhiteOut {
@@ -1455,6 +1456,7 @@ fn new_text_is_not_written_and_notes_it() {
         map_mm: MapPoint { x: 100.0, y: -80.0 },
         text: "New".to_owned(),
         size_mm: 3.0,
+        style: Default::default(),
         courses: vec![],
     });
     let out = export(&event, &map, &file, true);

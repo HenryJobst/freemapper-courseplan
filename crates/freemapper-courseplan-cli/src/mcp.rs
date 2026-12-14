@@ -28,7 +28,7 @@ use freemapper_courseplan::text::{FluentValue, Lang, Localize, text};
 use freemapper_courseplan_model::{
     AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
     Course, CourseControl, CourseKind, Event, FlagKind, FlagPart, Flagging, LegGap, LegRef,
-    MapPoint, NumberPlacement, ProjectError, ProjectFile, SpecialObject,
+    MapPoint, NumberPlacement, ProjectError, ProjectFile, SpecialObject, TextStyle,
 };
 use rmcp::handler::server::tool::ToolCallContext;
 use rmcp::handler::server::{router::tool::ToolRouter, wrapper::Parameters};
@@ -225,6 +225,17 @@ fn special_json(s: &SpecialObject) -> Value {
         SpecialObject::Line { points, .. } => ("line", ("points", pts(points))),
         SpecialObject::WhiteOut { polygon, .. } => ("white_out", ("points", pts(polygon))),
         SpecialObject::Text { map_mm, .. } => ("text", ("at", pt(map_mm))),
+        SpecialObject::RegistrationMark { map_mm, .. } => ("registration_mark", ("at", pt(map_mm))),
+        SpecialObject::OptionalCrossing { map_mm, .. } => ("optional_crossing", ("at", pt(map_mm))),
+        SpecialObject::TemporaryConstruction { polygon, .. } => {
+            ("temporary_construction", ("points", pts(polygon)))
+        }
+        SpecialObject::Image { from, to, .. } => {
+            ("image", ("points", pts(&[from.clone(), to.clone()])))
+        }
+        SpecialObject::Descriptions { from, to, .. } => {
+            ("descriptions", ("points", pts(&[from.clone(), to.clone()])))
+        }
     };
     let mut out = Map::new();
     out.insert("id".to_owned(), json!(s.id()));
@@ -2116,6 +2127,7 @@ impl CoursePlanServer {
                     id,
                     ppen_id: None,
                     points,
+                    appearance: None,
                     courses,
                 },
                 SpecialKindArg::WhiteOut => SpecialObject::WhiteOut {
@@ -2130,6 +2142,7 @@ impl CoursePlanServer {
                     map_mm: at(),
                     text: req.text.unwrap_or_default(),
                     size_mm: req.size_mm.unwrap_or(DEFAULT_TEXT_SIZE_MM),
+                    style: TextStyle::default(),
                     courses,
                 },
             };

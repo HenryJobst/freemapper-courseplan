@@ -109,6 +109,12 @@ pub fn validate(event: &Event) -> Vec<ModelError> {
                 reason: reason.to_string(),
             });
         }
+        if let Err(reason) = check_special_look(special) {
+            errors.push(ModelError::BadSpecial {
+                id: id.to_owned(),
+                reason,
+            });
+        }
         let mut listed: HashSet<&str> = HashSet::new();
         let mut doubled: HashSet<&str> = HashSet::new();
         for course in special.courses() {
@@ -341,6 +347,15 @@ fn check_name(errors: &mut Vec<ModelError>, what: &'static str, value: &str) {
     }
 }
 
+/// Largest base64 text of an image special object, in bytes (8 MiB).
+pub const MAX_IMAGE_BASE64: usize = 8 * 1024 * 1024;
+
+/// The rules of the five newer kinds, of the look of a text and of the look of a line (ADR 0116); the
+/// reason is one English sentence.
+fn check_special_look(_special: &SpecialObject) -> Result<(), String> {
+    Ok(())
+}
+
 /// A control character or an invisible formatting character that no name or code may contain: it
 /// makes XML ill-formed (NUL, most C0 controls) or hides what a name says (direction overrides, zero
 /// width characters).
@@ -362,6 +377,9 @@ fn shape(special: &SpecialObject) -> Option<(&'static str, usize, usize)> {
         SpecialObject::Boundary { points, .. } => Some(("boundary", 2, points.len())),
         SpecialObject::Line { points, .. } => Some(("line", 2, points.len())),
         SpecialObject::WhiteOut { polygon, .. } => Some(("white-out", 3, polygon.len())),
+        SpecialObject::TemporaryConstruction { polygon, .. } => {
+            Some(("temporary construction", 3, polygon.len()))
+        }
         _ => None,
     }
 }

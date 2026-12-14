@@ -257,6 +257,9 @@ pub enum SpecialObject {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ppen_id: Option<u32>,
         points: Vec<MapPoint>,
+        /// Kind, colour and width; `None` is no look of its own (ADR 0116).
+        #[serde(default)]
+        appearance: Option<LineAppearance>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         courses: Vec<String>,
     },
@@ -279,9 +282,135 @@ pub enum SpecialObject {
         map_mm: MapPoint,
         text: String,
         size_mm: f64,
+        /// Font, box and colour; the default means no look of its own (ADR 0116).
+        #[serde(default)]
+        style: TextStyle,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         courses: Vec<String>,
     },
+    /// A registration mark: a cross that marks the position of the map on the sheet.
+    RegistrationMark {
+        id: String,
+        /// Purple Pen's id of the special object, kept by the `.ppen` import (start and finish: the control id).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ppen_id: Option<u32>,
+        map_mm: MapPoint,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        courses: Vec<String>,
+    },
+    /// An optional crossing point, turned by `orientation_deg` and stretched by `stretch`.
+    OptionalCrossing {
+        id: String,
+        /// Purple Pen's id of the special object, kept by the `.ppen` import (start and finish: the control id).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ppen_id: Option<u32>,
+        map_mm: MapPoint,
+        #[serde(default)]
+        orientation_deg: f64,
+        /// The stretch attribute as the `.ppen` gives it; `None` is 1.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stretch: Option<f64>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        courses: Vec<String>,
+    },
+    /// A temporary construction: an area of at least three points, drawn as a change of the map.
+    TemporaryConstruction {
+        id: String,
+        /// Purple Pen's id of the special object, kept by the `.ppen` import (start and finish: the control id).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ppen_id: Option<u32>,
+        polygon: Vec<MapPoint>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        courses: Vec<String>,
+    },
+    /// An image in the box between two corners. The data stays base64 text, so that a write gives the
+    /// same bytes.
+    Image {
+        id: String,
+        /// Purple Pen's id of the special object, kept by the `.ppen` import (start and finish: the control id).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ppen_id: Option<u32>,
+        from: MapPoint,
+        to: MapPoint,
+        /// `png`, `jpg`, `jpeg`, `gif` or `bmp`.
+        format: String,
+        data_base64: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        courses: Vec<String>,
+    },
+    /// The space Purple Pen reserves for the control descriptions, between two corners.
+    Descriptions {
+        id: String,
+        /// Purple Pen's id of the special object, kept by the `.ppen` import (start and finish: the control id).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ppen_id: Option<u32>,
+        from: MapPoint,
+        to: MapPoint,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        columns: Option<u32>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        courses: Vec<String>,
+    },
+}
+
+/// A colour of a text or a line, as Purple Pen stores it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpecialColor {
+    Black,
+    /// The colour of the course overprint.
+    Purple,
+    /// Purple below the black of the map.
+    LowerPurple,
+    /// Cyan, magenta, yellow and black, each from 0 to 1.
+    Cmyk([f64; 4]),
+}
+
+/// How a line is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LineKind {
+    Single,
+    Double,
+    Dashed,
+}
+
+/// The look of a line: kind, colour, width and, for a double or dashed line, gap and dash length.
+/// Lengths are millimetres at the print scale, as Purple Pen stores them.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LineAppearance {
+    pub kind: LineKind,
+    pub color: SpecialColor,
+    pub width_mm: f64,
+    /// Between the two lines of a double line or the dashes of a dashed one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gap_mm: Option<f64>,
+    /// The length of a dash.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dash_mm: Option<f64>,
+}
+
+/// The look of a text: font, weight, box and colour. The default is no look of its own: a new text gets
+/// Purple Pen's default (Arial, purple) when written, a patch keeps the look the file has.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextStyle {
+    #[serde(default)]
+    pub font: Option<String>,
+    #[serde(default)]
+    pub bold: bool,
+    #[serde(default)]
+    pub italic: bool,
+    /// The size is the height of the box, not of the font.
+    #[serde(default)]
+    pub auto_size: bool,
+    #[serde(default)]
+    pub box_width_mm: Option<f64>,
+    #[serde(default)]
+    pub box_height_mm: Option<f64>,
+    #[serde(default)]
+    pub color: Option<SpecialColor>,
 }
 
 /// Longest text of a text special object, in characters.
@@ -338,6 +467,11 @@ impl SpecialObject {
             | Self::Line { id, .. }
             | Self::WhiteOut { id, .. }
             | Self::Text { id, .. }
+            | Self::RegistrationMark { id, .. }
+            | Self::OptionalCrossing { id, .. }
+            | Self::TemporaryConstruction { id, .. }
+            | Self::Image { id, .. }
+            | Self::Descriptions { id, .. }
             | Self::Water { id, .. } => id,
         }
     }
@@ -356,6 +490,11 @@ impl SpecialObject {
             | Self::Line { ppen_id, .. }
             | Self::WhiteOut { ppen_id, .. }
             | Self::Text { ppen_id, .. }
+            | Self::RegistrationMark { ppen_id, .. }
+            | Self::OptionalCrossing { ppen_id, .. }
+            | Self::TemporaryConstruction { ppen_id, .. }
+            | Self::Image { ppen_id, .. }
+            | Self::Descriptions { ppen_id, .. }
             | Self::Water { ppen_id, .. } => *ppen_id,
         }
     }
@@ -374,6 +513,11 @@ impl SpecialObject {
             | Self::Line { ppen_id, .. }
             | Self::WhiteOut { ppen_id, .. }
             | Self::Text { ppen_id, .. }
+            | Self::RegistrationMark { ppen_id, .. }
+            | Self::OptionalCrossing { ppen_id, .. }
+            | Self::TemporaryConstruction { ppen_id, .. }
+            | Self::Image { ppen_id, .. }
+            | Self::Descriptions { ppen_id, .. }
             | Self::Water { ppen_id, .. } => *ppen_id = id,
         }
     }
@@ -394,11 +538,19 @@ impl SpecialObject {
         }
     }
 
-    /// The fewest points the object needs: lines 2, areas 3, a forbidden route and the point kinds 1.
+    /// The fewest points the object needs: lines and boxes 2, areas 3, a forbidden route and the point
+    /// kinds 1.
     pub fn min_points(&self) -> usize {
         match self {
-            Self::Boundary { .. } | Self::Line { .. } | Self::MarkedRoute { .. } => 2,
-            Self::WhiteOut { .. } | Self::OutOfBoundsArea { .. } | Self::DangerousArea { .. } => 3,
+            Self::Boundary { .. }
+            | Self::Line { .. }
+            | Self::MarkedRoute { .. }
+            | Self::Image { .. }
+            | Self::Descriptions { .. } => 2,
+            Self::WhiteOut { .. }
+            | Self::OutOfBoundsArea { .. }
+            | Self::DangerousArea { .. }
+            | Self::TemporaryConstruction { .. } => 3,
             _ => 1,
         }
     }
@@ -410,13 +562,17 @@ impl SpecialObject {
             | Self::Finish { map_mm, .. }
             | Self::FirstAid { map_mm, .. }
             | Self::Water { map_mm, .. }
+            | Self::RegistrationMark { map_mm, .. }
+            | Self::OptionalCrossing { map_mm, .. }
             | Self::Text { map_mm, .. } => vec![map_mm],
+            Self::Image { from, to, .. } | Self::Descriptions { from, to, .. } => vec![from, to],
             Self::MarkedRoute { points, .. }
             | Self::ForbiddenRoute { points, .. }
             | Self::Boundary { points, .. }
             | Self::Line { points, .. } => points.iter().collect(),
             Self::OutOfBoundsArea { polygon, .. }
             | Self::DangerousArea { polygon, .. }
+            | Self::TemporaryConstruction { polygon, .. }
             | Self::WhiteOut { polygon, .. } => polygon.iter().collect(),
         }
     }
@@ -428,14 +584,41 @@ impl SpecialObject {
             | Self::Finish { map_mm, .. }
             | Self::FirstAid { map_mm, .. }
             | Self::Water { map_mm, .. }
+            | Self::RegistrationMark { map_mm, .. }
+            | Self::OptionalCrossing { map_mm, .. }
             | Self::Text { map_mm, .. } => vec![map_mm],
+            Self::Image { from, to, .. } | Self::Descriptions { from, to, .. } => vec![from, to],
             Self::MarkedRoute { points, .. }
             | Self::ForbiddenRoute { points, .. }
             | Self::Boundary { points, .. }
             | Self::Line { points, .. } => points.iter_mut().collect(),
             Self::OutOfBoundsArea { polygon, .. }
             | Self::DangerousArea { polygon, .. }
+            | Self::TemporaryConstruction { polygon, .. }
             | Self::WhiteOut { polygon, .. } => polygon.iter_mut().collect(),
+        }
+    }
+
+    /// The kind as the project file names it (`white_out`, `optional_crossing`, ...).
+    pub fn kind_name(&self) -> &'static str {
+        match self {
+            Self::Start { .. } => "start",
+            Self::Finish { .. } => "finish",
+            Self::MarkedRoute { .. } => "marked_route",
+            Self::OutOfBoundsArea { .. } => "out_of_bounds_area",
+            Self::ForbiddenRoute { .. } => "forbidden_route",
+            Self::DangerousArea { .. } => "dangerous_area",
+            Self::FirstAid { .. } => "first_aid",
+            Self::Water { .. } => "water",
+            Self::Boundary { .. } => "boundary",
+            Self::Line { .. } => "line",
+            Self::WhiteOut { .. } => "white_out",
+            Self::Text { .. } => "text",
+            Self::RegistrationMark { .. } => "registration_mark",
+            Self::OptionalCrossing { .. } => "optional_crossing",
+            Self::TemporaryConstruction { .. } => "temporary_construction",
+            Self::Image { .. } => "image",
+            Self::Descriptions { .. } => "descriptions",
         }
     }
 
@@ -452,6 +635,11 @@ impl SpecialObject {
             | Self::Line { courses, .. }
             | Self::WhiteOut { courses, .. }
             | Self::Text { courses, .. }
+            | Self::RegistrationMark { courses, .. }
+            | Self::OptionalCrossing { courses, .. }
+            | Self::TemporaryConstruction { courses, .. }
+            | Self::Image { courses, .. }
+            | Self::Descriptions { courses, .. }
             | Self::Water { courses, .. } => courses,
         }
     }

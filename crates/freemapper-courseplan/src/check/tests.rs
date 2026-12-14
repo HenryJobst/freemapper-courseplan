@@ -517,6 +517,7 @@ fn new_special_kinds_do_not_change_findings() {
             id: "LINE1".to_owned(),
             ppen_id: None,
             points: vec![p(5.0, 8.0), p(25.0, 9.0)],
+            appearance: None,
             courses: vec![],
         },
         SpecialObject::WhiteOut {
@@ -531,6 +532,7 @@ fn new_special_kinds_do_not_change_findings() {
             map_mm: p(15.0, 15.0),
             text: "Hello".to_owned(),
             size_mm: 3.0,
+            style: Default::default(),
             courses: vec![],
         },
     ]);

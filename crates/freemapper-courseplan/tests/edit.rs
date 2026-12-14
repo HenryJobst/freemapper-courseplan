@@ -2988,6 +2988,7 @@ fn line(id: &str, points: Vec<MapPoint>) -> SpecialObject {
         id: id.to_owned(),
         ppen_id: None,
         points,
+        appearance: None,
         courses: vec![],
     }
 }
@@ -3008,6 +3009,7 @@ fn text_special(id: &str, text: &str, size_mm: f64, at: MapPoint) -> SpecialObje
         map_mm: at,
         text: text.to_owned(),
         size_mm,
+        style: Default::default(),
         courses: vec![],
     }
 }
