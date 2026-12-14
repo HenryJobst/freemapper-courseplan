@@ -6,6 +6,10 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+### Fixed
+
+- A dry run of `remove_unused_controls` or `renumber_controls` over MCP no longer rewrites the project file. The editor's page test for `runOp` calls now reads single quotes, template strings, calls spread over lines and ignores comments, and it names the calls whose tool name is a variable. After a refused un-reject in the Score panel the focus stays where it was.
+
 ## [0.24.0] - 2026-12-14
 
 ### Added

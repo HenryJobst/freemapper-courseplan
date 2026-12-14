@@ -1000,6 +1000,20 @@ impl CoursePlanServer {
         Ok(out)
     }
 
+    /// Like [`Self::edit`], but a dry run only reads: the file is not written, not even with the same bytes.
+    fn edit_or_preview<T>(
+        &self,
+        project: &str,
+        dry_run: bool,
+        change: impl FnOnce(&mut ProjectFile) -> Result<T, String>,
+    ) -> Result<T, String> {
+        if dry_run {
+            let mut file = self.load(project)?;
+            return change(&mut file);
+        }
+        self.edit(project, change)
+    }
+
     /// A sync error as text for the assistant, with the same redaction as the other tools.
     fn sync_failed(&self, e: SyncCmdError) -> String {
         use freemapper_courseplan::sync::SyncError;
@@ -1840,18 +1854,19 @@ impl CoursePlanServer {
     }
 
     fn remove_unused_controls_op(&self, req: RemoveUnusedControls) -> Answer {
-        self.edit(&req.project, |file| {
-            let dry_run = flag(req.dry_run);
+        let dry_run = flag(req.dry_run);
+        let run = |file: &mut ProjectFile| {
             let removed = edit::remove_unused_controls(&mut file.event, dry_run)
                 .map_err(|e| self.refused(e))?;
             let codes: Vec<&str> = removed.iter().map(|c| c.0.as_str()).collect();
             Ok(json!({ "dry_run": dry_run, "removed": codes }))
-        })
+        };
+        self.edit_or_preview(&req.project, dry_run, run)
     }
 
     fn renumber_controls_op(&self, req: RenumberControls) -> Answer {
-        self.edit(&req.project, |file| {
-            let dry_run = flag(req.dry_run);
+        let dry_run = flag(req.dry_run);
+        let run = |file: &mut ProjectFile| {
             let changes = edit::renumber_controls(
                 &mut file.event,
                 u64::from(req.start.unwrap_or(31)),
@@ -1864,7 +1879,8 @@ impl CoursePlanServer {
                 .map(|c| json!({ "from": c.from.0, "to": c.to.0 }))
                 .collect();
             Ok(json!({ "dry_run": dry_run, "changes": changes }))
-        })
+        };
+        self.edit_or_preview(&req.project, dry_run, run)
     }
 
     fn rename_course_op(&self, req: RenameCourse) -> Answer {
