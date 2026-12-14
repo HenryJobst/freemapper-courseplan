@@ -93,7 +93,7 @@ description sheet, image, line, rectangle, ellipse (11 of 16). Plus: move/rotate
 
 | # | Gap | Size |
 |---|---|---|
-| B1 | Four more point/area kinds: boundary, registration mark, optional crossing point, temporary construction | S. Boundary done (ADR 0109); registration mark, optional crossing point and temporary construction open (S3b, need core) |
+| B1 | Four more point/area kinds: boundary, registration mark, optional crossing point, temporary construction | S. **Done**: boundary (ADR 0109); registration mark, optional crossing point, temporary construction, image and descriptions box (S3b, ADR 0116) |
 | B2 | Text, line, rectangle, ellipse with colour, font, line kind | M. Text (corner, size) and line (points; appearance kept from the base file) done (ADR 0109); colour, font, box width, line kind, rectangle and ellipse open; core cannot write a text yet |
 | B3 | White-out | S. Done as object and round trip (ADR 0109); the renderer of core ignores it, so print and preview do not whiten until core M4 |
 | B4 | Image | M |

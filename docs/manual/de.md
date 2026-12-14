@@ -716,17 +716,29 @@ Eigenschaften das Score-Fenster.
 *Das Werkzeug „Sonderobjekt“ mit der Art „Sperrgebiet“ und seiner Kennung in der Werkzeugleiste. Das fertige Gebiet (vier Punkte) ist gewählt. Die Eigenschaften zeigen Kennung, Art, Lage, Punkte und die Bahnen, zu denen es gehört. Karte: Remo Madella, MOO Challenge Berlin 2025, siehe examples/rummelsburger-bucht/ATTRIBUTION.txt.*
 
 - **Zeichnen.** Wähle „Sonderobjekt“, dann eine Art (Start, Ziel, Erste-Hilfe-Posten, Wasserstelle, markierte
-  Strecke, verbotene Route, Sperrgebiet, Gefahrenfläche, Begrenzung, Linie, Weißfläche, Text) und prüfe die Kennung in der Werkzeugleiste. Sie wird als
+  Strecke, verbotene Route, Sperrgebiet, Gefahrenfläche, Begrenzung, Linie, Weißfläche, Text, Passermarke, optionale Querung, vorübergehende Baustelle, Bild, Beschreibungsfläche) und prüfe die Kennung in der Werkzeugleiste. Sie wird als
   `<Art>-<n>` vorgeschlagen und lässt sich ändern. Start, Ziel, Erste-Hilfe-Posten und Wasserstelle setzt ein Klick.
   Eine Linie oder Fläche zeichnest du durch Klicken ihrer Punkte und schließt sie mit Enter oder einem Doppelklick ab.
   Esc bricht ab, Entf nimmt den letzten Punkt zurück, und eine gestrichelte Vorschau mit Punkten zeigt die Zeichnung.
   Eine Fläche und eine Weißfläche brauchen drei Punkte, eine markierte Strecke, eine Begrenzung und eine Linie zwei.
   Eine verbotene Route darf einen einzigen Punkt haben; sie wird als Kreuz gezeichnet. Ein Text braucht einen Klick;
   Inhalt (1 bis 200 Zeichen) und Schrifthöhe (1 bis 50 mm, voreingestellt 3) stehen in Feldern im Eigenschaftenfeld und
-  lassen sich dort später ändern. Der Klick setzt die obere linke Ecke des Textkastens. Jedes Objekt ist ein Schritt
-  für Rückgängig.
+  lassen sich dort später ändern. Der Klick setzt die obere linke Ecke des Textkastens. Eine Passermarke und eine
+  optionale Querung brauchen einen Klick. Eine vorübergehende Baustelle zeichnest du wie eine Fläche (drei Punkte). Ein
+  Bild und eine Beschreibungsfläche brauchen zwei gegenüberliegende Ecken; bei einem Bild wählst du zuerst die Datei in
+  der Werkzeugleiste („Bilddatei“: PNG, JPEG, GIF oder BMP, höchstens 6 MiB). Jedes Objekt ist ein Schritt für
+  Rückgängig.
 - **Zeichen in der Karte.** M markierte Strecke, Kreuz verbotene Route, OB Sperrgebiet, ! Gefahrenfläche, Plus Erste
-  Hilfe, W Wasser, B Begrenzung, L Linie, WO Weißfläche, T Text.
+  Hilfe, W Wasser, B Begrenzung, L Linie, WO Weißfläche, T Text, RM Passermarke, OC optionale Querung, TC vorübergehende
+  Baustelle, IMG Bild, DS Beschreibungsfläche. Ein Bild zeigt sein Bild im Rahmen, eine Baustelle ist schraffiert, und
+  eine Beschreibungsfläche ist ein gestrichelter Rahmen mit einem D.
+- **Aussehen von Text und Linie.** Die Eigenschaften eines Textes haben den Block „Aussehen des Textes“ mit Schrift,
+  Fett, Kursiv, Breite und Höhe der Box („Keine Box“ entfernt sie) und Farbe (Schwarz, Violett, Unteres Violett;
+  „Unverändert“ behält die jetzige). Der Block „Aussehen der Linie“ hat Art (einfach, doppelt, gestrichelt), Farbe,
+  Breite, Abstand und Strich. Der Abstand gilt für doppelte und gestrichelte Linien, der Strich für gestrichelte. Jede
+  Änderung ist ein Schritt für Rückgängig. Ein Objekt ohne eigenes Aussehen wird mit Purple Pens Standard gezeichnet und
+  geschrieben (ein Text in Arial, eine Linie einfach, violett, 0,35 mm). Eine optionale Querung hat Felder für
+  Ausrichtung und Streckung, eine Beschreibungsfläche eines für die Spalten.
 - **Bahnen zuordnen.** Hake in den Eigenschaften eines gewählten Objekts die Bahnen an, zu denen es gehört. Ohne Haken
   gehört es zu allen Bahnen. Start und Ziel haben keine Bahnliste.
 - **Löschen.** „Sonderobjekt löschen“ oder die Entf-Taste entfernt das Objekt, Rückgängig holt es zurück.
@@ -736,9 +748,13 @@ Eigenschaften das Score-Fenster.
 - **Drehen und Strecken.** Die Eigenschaften eines gewählten Objekts haben „Drehen um“ (Grad im Uhrzeigersinn auf dem
   Papier) und „Strecken“ (Faktor in x und y, mit einem Schloss für gleiche Faktoren). Beides wirkt um die Mitte des
   umgebenden Rechtecks; einen Drehpunkt kann der Editor nicht setzen. Für Objekte aus einem Punkt (Start, Ziel,
-  Erste-Hilfe-Posten, Wasserstelle, Text, verbotene Route mit einem Punkt) sind die Schaltflächen gesperrt. Ein Text
-  dreht nur seine Ecke, die Schrift bleibt waagerecht; beim Strecken wächst die Schrifthöhe mit der Wurzel aus dem
-  Produkt der Faktoren. Wenn dabei 1 bis 50 mm verlassen würden, wird abgelehnt.
+  Erste-Hilfe-Posten, Wasserstelle, Text, Passermarke, verbotene Route mit einem Punkt) sind die Schaltflächen gesperrt.
+  Ein Text dreht nur seine Ecke, die Schrift bleibt waagerecht; beim Strecken wächst die Schrifthöhe mit der Wurzel aus
+  dem Produkt der Faktoren. Wenn dabei 1 bis 50 mm verlassen würden, wird abgelehnt. Ein Bild und eine
+  Beschreibungsfläche drehen nicht, eine Passermarke streckt nicht, und eine Beschreibungsfläche auf einer Zeile
+  streckt nur mit dem senkrechten Faktor 1. Eine optionale Querung dreht, indem der Winkel zu ihrer Ausrichtung
+  kommt; beim Strecken wird ihre Streckung mit dem Faktor in x multipliziert. Der Editor sagt, wenn eine Art eine
+  Änderung ablehnt.
 
 Dasselbe auf der Kommandozeile (alle nehmen `--json`; Positionen und Längen in Kartenmillimetern, y nach unten):
 
@@ -747,6 +763,13 @@ freemapper-courseplan special add projekt.courseplan.toml --kind boundary --id B
 freemapper-courseplan special add projekt.courseplan.toml --kind white-out --id W1 --point 10,10 --point 30,10 --point 20,25
 freemapper-courseplan special add projekt.courseplan.toml --kind text --id T1 --at 40,50 --text "Hecke" --size-mm 4
 freemapper-courseplan special text projekt.courseplan.toml T1 --text "Zaun"
+freemapper-courseplan special text-style projekt.courseplan.toml T1 --font Arial --bold true --color black
+freemapper-courseplan special line-style projekt.courseplan.toml L1 --kind dashed --width-mm 0.6 --gap-mm 1 --dash-mm 2
+freemapper-courseplan special add projekt.courseplan.toml --kind registration-mark --at 15,15
+freemapper-courseplan special add projekt.courseplan.toml --kind optional-crossing --at 50,20 --orientation 30
+freemapper-courseplan special add projekt.courseplan.toml --kind temporary-construction --point 10,10 --point 30,10 --point 20,25
+freemapper-courseplan special add projekt.courseplan.toml --kind image --from 10,10 --to 40,30 --file plan.png
+freemapper-courseplan special add projekt.courseplan.toml --kind descriptions --from 100,10 --to 130,60 --columns 8
 freemapper-courseplan special move projekt.courseplan.toml B1 --by 2,-1.5
 freemapper-courseplan special rotate projekt.courseplan.toml B1 --degrees 15
 freemapper-courseplan special stretch projekt.courseplan.toml B1 --factor-x 1.2 --factor-y 1
@@ -754,13 +777,24 @@ freemapper-courseplan special stretch projekt.courseplan.toml B1 --factor-x 1.2 
 
 `rotate` und `stretch` drehen und strecken um die Mitte des umgebenden Rechtecks oder um `--pivot X,Y`; ein Objekt aus
 einem Punkt verlangt einen Drehpunkt. Beide Faktoren 1 gelten als Fehler, weil nichts geschähe. Die Werkzeuge für
-Assistenten sind `move_special`, `rotate_special`, `stretch_special` und `set_special_text`; `add_special` kennt
-zusätzlich `boundary`, `line`, `white_out` und `text` (mit `text` und `size_mm`). Eine Weißfläche zeigt der Editor
-weiß gefüllt. Der Druck und die Druckvorschau machen die Karte darunter nicht weiß, weil das der Renderer von core noch
-nicht kann.
+Assistenten sind `move_special`, `rotate_special`, `stretch_special`, `set_special_text`, `set_text_style` und
+`set_line_appearance`; `add_special` kennt zusätzlich `boundary`, `line`, `white_out`, `text`, `registration_mark`,
+`optional_crossing`, `temporary_construction`, `image` und `descriptions`. Ohne Kennung nimmt das Programm die nächste
+freie der Art (`REGMARK1`, `OPTCROSS1`, `TEMPCON1`, `IMAGE1`, `DESCRIPTIONS1`). `--color` ist `black`, `purple`,
+`lower_purple` oder `cmyk:C,M,Y,K` mit vier Zahlen von 0 bis 1. Eine Boxbreite braucht eine Boxhöhe. Ein Abstand gehört
+nur zu doppelten und gestrichelten Linien, ein Strich nur zu gestrichelten, und das Programm nennt die Art, wenn du das
+verwechselst.
 
-Verschieben oder Strecken eines Textes bewegt nur seine Ecke. Ein Text wird nicht in die `.ppen` geschrieben, deshalb
-erreicht die Verschiebung einen Purple-Pen-Export nicht. Eine Position darf höchstens 100000 mm vom Ursprung entfernt
+Ein Bild kommt nur aus einer Datei. Die Kommandozeile (`--file`) und das Assistentenwerkzeug (`file`, ein absoluter Pfad
+oder einer mit `~`) lesen sie, prüfen, dass es ein PNG, JPEG, GIF oder BMP von höchstens 6 MiB ist, und legen sie in
+der Projektdatei ab. Listen und Antworten nennen Größe und Format, nie die Daten. Eine vorübergehende Baustelle sperrt in
+der Score-Suche nichts und hat keine eigene Prüfung.
+
+Eine Weißfläche zeigt der Editor weiß gefüllt. Die Druckvorschau macht die Karte darunter ebenfalls weiß. Der Druck
+über freemapper-print bleibt, wie er war, weil freemapper-print Weißflächen selbst abdeckt.
+
+Verschieben oder Strecken eines Textes bewegt seine Ecke und beim Strecken auch seine Box. Ein Text, den du anlegst oder
+änderst, kommt mit dem nächsten Export in die `.ppen`. Eine Position darf höchstens 100000 mm vom Ursprung entfernt
 liegen, und ein Objekt hat höchstens 200000 Punkte.
 
 ### Befunde
@@ -1280,11 +1314,10 @@ Was nicht ankommt, steht nach dem Import als Hinweis auf dem Terminal: Varianten
 Score-Bahnen und die Lücken einer Strecke, die über einen Kartenwechsel läuft. Alle anderen Lücken in Kreisen und
 Strecken kommen an.
 Bahndaten außerhalb der Grenzen aus der Tabelle unter „Bahndaten“ entfallen mit einem Hinweis, ebenso eine
-Teilabflaggung auf einer Strecke über einen Kartenwechsel oder an einem Punkt, der kein Knickpunkt ist. Auch
-Registrierungsmarken kommen nicht an, ebenso optionale Querungsstellen, vorläufige
-Konstruktionen, Bilder und das Beschreibungs-Sonderobjekt; sie stehen als Hinweis da und bleiben in der `.ppen`
-unberührt. Eine Weißfläche mit mehreren Ringen wird zu einem Objekt je Ring. Ein Text behält seine obere linke Ecke und
-die Schrifthöhe, Breite und Schriftart kennt das Projekt nicht. Ein Kartenwechsel wird zum Knickpunkt. Gleiche Bahnnamen bekommen eine Nummer. Der Abstand einer Nummer zum Kreis
+Teilabflaggung auf einer Strecke über einen Kartenwechsel oder an einem Punkt, der kein Knickpunkt ist. Passermarken, optionale Querungen, vorübergehende Baustellen, Bilder und Beschreibungsflächen kommen als Sonderobjekte an.
+Ein Stück mit weniger als zwei Orten kommt als Hinweis. Eine Baustelle oder Weißfläche mit mehreren Ringen wird zu einem
+Objekt je Ring. Ein Text behält seine obere linke Ecke, Schrifthöhe, Schrift, Fett, Kursiv, Box und Farbe; eine Linie
+behält Art, Farbe, Breite, Abstand und Strich. Ein Kartenwechsel wird zum Knickpunkt. Gleiche Bahnnamen bekommen eine Nummer. Der Abstand einer Nummer zum Kreis
 ist nur ungefähr richtig, die Richtung stimmt. Ein Symbol ohne Gegenstück im Standard 2024, etwa die Funkstelle,
 fehlt in der Beschreibung und steht im Hinweis.
 
@@ -1309,11 +1342,11 @@ neu. Nur Zeilen, die sich unterscheiden, werden neu
 geschrieben. Mit `--new` entsteht die Datei neu, und die alte geht verloren. Ohne vorhandene Datei legt der Export
 sie an; die Beschreibungen folgen dann dem Standard 2018. Ein vorhandenes Event behält seinen Standard.
 
-Begrenzungen, Linien und Weißflächen schreibt der Export. Eine Linie, die du anlegst, bekommt das Standardaussehen von
-Purple Pen; eine eingelesene Linie behält Farbe, Stärke und Strichart, auch wenn du ihre Punkte änderst. Einen Text kann
-core noch nicht schreiben: Bleibt er, wie der Import ihn gemacht hat, behält die Datei ihre Bytes. Ein neuer oder
-geänderter Text kommt nicht in die Datei; ein vorhandener bleibt, wie er dort steht, ein neuer entfällt, und ein Hinweis
-nennt das Objekt. Das Projekt behält den Text. Entfernst du einen Text im Projekt, verschwindet er aus der Datei.
+Der Export schreibt Begrenzungen, Linien, Weißflächen, Texte, Passermarken, optionale Querungen, vorübergehende
+Baustellen, Bilder und Beschreibungsflächen. Eine Linie oder ein Text, die du ohne Aussehen anlegst, bekommen den Standard
+von Purple Pen; mit Aussehen bekommen sie es. Ein Teil, der sich nicht änderte, behält seine Bytes, ein Bild eingeschlossen.
+Ein neuer Text hat noch keine Box; der Export schätzt eine aus Text und Größe und sagt das in einem Hinweis, denn Purple
+Pen kann die Box neu einpassen. Entfernst du einen Text im Projekt, verschwindet er aus der Datei.
 
 **Projekte, die eine ältere Version verknüpft hat.** Wurde ein Projekt mit seiner `.ppen` verknüpft, bevor die
 Projektdatei Bahndaten, Teilabflaggungen, Lücken, Texte der Spalte F oder Beschreibungen von Start und Ziel fassen

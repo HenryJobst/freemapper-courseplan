@@ -499,3 +499,14 @@ fn the_new_style_commands_take_json_and_name_exit_codes() {
         );
     }
 }
+
+#[test]
+fn agents_md_tool_count_matches_mcp_tool_count() {
+    let agents = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../AGENTS.md"))
+        .expect("AGENTS.md");
+    let n = tool_names().len();
+    assert!(
+        agents.contains(&format!("the schemas of {n} tools")),
+        "AGENTS.md must say 'the schemas of {n} tools'"
+    );
+}

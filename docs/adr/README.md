@@ -159,3 +159,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0113](0113-course-reports.md) | Course reports | Accepted | 2026-12-11 |
 | [0114](0114-editing-tools.md) | Editing tools | Accepted | 2026-12-14 |
 | [0115](0115-surface-parity.md) | Surface parity | Accepted | 2026-12-14 |
+| [0116](0116-s3b-special-kinds-and-looks.md) | Five more special kinds, the look of texts and lines, and the white-out mask | Accepted | 2026-12-15 |

@@ -6,6 +6,20 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+### Added
+
+- Five more special object kinds: registration mark, optional crossing point, temporary construction, image and descriptions box (ADR 0116). They come from a Purple Pen event, can be added in the editor, with `special add` and with `add_special`, can be moved, and are written back to the `.ppen`. An image comes only from a file (`--file`, `file`, a file pick in the editor). Rotating an image or a descriptions box and stretching a registration mark are refused. Without an id each kind numbers its own (`REGMARK1`, `OPTCROSS1`, `TEMPCON1`, `IMAGE1`, `DESCRIPTIONS1`).
+- A text keeps font, bold, italic, box and colour; a line keeps kind (single, double, dashed), colour, width, gap and dash. New commands `special text-style` and `special line-style`, new tools `set_text_style` and `set_line_appearance`, and a "Look" block in the properties of the editor.
+- The editor draws the new kinds, texts with their font and colour, and lines with their kind and width.
+- The print preview of the editor whitens the map under a white-out.
+
+### Changed
+
+- A text you create or change now reaches the `.ppen`. A new text has no box, so the export estimates one and names the text in a note.
+- A line you create without a look still gets Purple Pen's default. A line with a look keeps it in the file.
+- The import no longer reports the descriptions special as ignored.
+- All `freemapper-*` dependencies move to core v0.42.0.
+
 ### Fixed
 
 - A dry run of `remove_unused_controls` or `renumber_controls` over MCP no longer rewrites the project file. The editor's page test for `runOp` calls now reads single quotes, template strings, calls spread over lines and ignores comments, and it names the calls whose tool name is a variable. After a refused un-reject in the Score panel the focus stays where it was.

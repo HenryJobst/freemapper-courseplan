@@ -10,7 +10,7 @@ the details.
 freemapper-courseplan sets courses on a finished map from OpenOrienteering Mapper (OOM, `.omap`): controls with
 code and control description, start, finish, classes, individual courses with bends and marked legs, control
 numbers placed behind the circle, and special objects (marked routes, forbidden routes, out-of-bounds and
-dangerous areas, first aid posts, water points, boundaries, lines, white-outs, texts), which can be moved, rotated
+dangerous areas, first aid posts, water points, boundaries, lines, white-outs, texts, registration marks, optional crossing points, temporary constructions, images, descriptions boxes), which can be moved, rotated
 and stretched. Score courses are also supported: controls with values (the code
 carries the value), a time limit, a penalty per minute over the limit and optional mandatory links. `check` tests the courses against a rule profile (built in:
 `wkb-2026`, overlay `nor-bb-2021`) and names the source of each finding. Courses go out as IOF XML 3.0 for result
@@ -64,14 +64,20 @@ Tell the person these limits before you start:
   pass `--no-same-scale` or `same_scale: false`, which makes the Purple Pen export refuse courses that disagree. Leg
   gaps, like bends, belong to the named course only; the same leg in another course needs the same call. The editor
   draws finish circle gaps but has no handles for them (CLI and MCP only). `check` ignores gaps.
-- Special objects of the kinds text, line, boundary and white-out come from and go to Purple Pen, with limits. A text that
-  is new or changed in the project is not written to the `.ppen`, because freemapper-core cannot write one yet; the
-  file keeps its old text and the export names the object in a note. Core's renderer ignores white-outs, so print and the
-  print preview do not whiten the map. A line you create gets Purple Pen's default look (the project keeps no colour or
-  width), and an imported line keeps its own when you change its points. Registration marks, optional crossing points,
-  temporary constructions, images and the descriptions special are only reported on import and stay untouched in the
-  file (ADR 0109). The editor moves a special object by dragging and rotates and stretches it by numbers about its
-  centre; it has no pivot field and disables both for an object of one point. The CLI and MCP take a pivot.
+- Special objects of the kinds text, line, boundary, white-out, registration mark, optional crossing point, temporary
+  construction, image and descriptions box come from and go to Purple Pen (ADR 0109, 0116). A text keeps font, bold,
+  italic, box width and height, and colour; a line keeps kind (single, double, dashed), colour, width, gap and dash.
+  `special text-style` and `special line-style` (tools `set_text_style`, `set_line_appearance`) change them. A text or
+  line without a look gets Purple Pen's default. A new text has no box, so the export estimates one and says so in a
+  note; Purple Pen may fit it again. An image comes only from a file (`special add --kind image --file FILE`, tool
+  `add_special` with `file`, at most 6 MiB, PNG, JPEG, GIF or BMP); lists and answers never carry its data, so do not
+  ask for it. Without an `id` each kind numbers its own: `REGMARK<n>`, `OPTCROSS<n>`, `TEMPCON<n>`, `IMAGE<n>`,
+  `DESCRIPTIONS<n>`, `BOUNDARY<n>`, `LINE<n>`, `WHITEOUT<n>`, `TEXT<n>`. A temporary construction blocks no score site and
+  `check` has no rule for the new kinds. The print preview of the editor whitens the map under a white-out; the print
+  through freemapper-print masks white-outs itself. The editor moves a special object by dragging and rotates and
+  stretches it by numbers about its centre; it has no pivot field, disables both for an object of one point, and
+  refuses rotation of an image or a descriptions box and stretching of a registration mark. It draws the new kinds and
+  has a "Look" block for texts and lines, with no handles. The CLI and MCP take a pivot.
 - Course data (secondary title, length override, load, hide from reports, first control number) and partial flagging
   of a leg (beginning, end or middle at one of its bends) are kept in the `.ppen` and by `sync` (ADR 0111). Score
   courses take no length override and no first control number. `check` and `score` use the measured length; `info`,
@@ -203,7 +209,7 @@ setting.
 
 If you can run commands on the person's computer (Claude Code, Codex and similar), use the command line. Each call
 is a blocking command, and you can chain a whole course into one shell call, so it takes few turns; through MCP
-every step is a tool turn that re-reads the whole context, and the schemas of about 70 tools sit in that context
+every step is a tool turn that re-reads the whole context, and the schemas of 72 tools sit in that context
 as well. Use MCP only when you cannot run commands (see the next section).
 
 `freemapper-courseplan --help` lists the commands, `freemapper-courseplan <command> --help` their switches and
@@ -324,7 +330,7 @@ whole number.
 | `event_info` | none | Summary: title, date, organizer, map, extent, counts, and per course controls, length, climb. |
 | `list_controls` | none | Controls with code, kind, position, description, number placement. |
 | `list_courses` | none | Courses with start, finish, controls, classes, climb, print scale, length in km. |
-| `list_specials` | none | Special objects with geometry and courses. |
+| `list_specials` | none | Special objects with geometry, courses and, for a text or line, its look. An image gives its size and format, never its data. |
 | `list_classes` | none | Classes with rule category and expected starters. |
 | `report_courses` | none | One row per individual and score course: `name`, `score`, `controls` (visits, crossing points not counted), `length_m` (the length override when one is set; null for a score course), `climb_m`, `load`, `classes`. All four report tools leave out courses hidden from reports. |
 | `report_cross_reference` | none | `courses` and one row per control with `code` and `visits`, one list per course: the control numbers, empty when the course does not visit it. `[0]` means that a score course lists the control (it has no order); never show it as a number. |
@@ -344,7 +350,7 @@ whole number.
 | `add_special` | `kind`, `id?`, `at?`, `points?`, `from?`, `to?`, `file?`, `orientation_deg?`, `stretch?`, `columns?`, `courses?`, `text?`, `size_mm?` | `kind`: `start`, `finish`, `marked_route`, `out_of_bounds`, `forbidden_route`, `dangerous_area`, `first_aid`, `water`, `boundary`, `line`, `white_out`, `text`, `registration_mark`, `optional_crossing`, `temporary_construction`, `image`, `descriptions`. Single points (a text, a registration mark and an optional crossing point included) take `at`, the others `points`; an image and a descriptions box take the corners `from` and `to`. A text needs `text` (1 to 200 characters) and takes `size_mm` (1 to 50, default 3); an image needs `file`, an absolute path or one starting with ~ that ends in an image extension (at most 6 MiB); an optional crossing point takes `orientation_deg` and `stretch`; a descriptions box takes `columns`. Without `id` the next free one of the kind is taken. |
 | `set_text_style` | `id`, `font?`, `bold?`, `italic?`, `auto_size?`, `box_width_mm?`, `box_height_mm?`, `no_box?`, `color?`, `no_color?` | Look of a text special object; fields left out stay. `color` is `black`, `purple`, `lower_purple` or `cmyk:C,M,Y,K`. |
 | `set_line_appearance` | `id`, `kind?`, `color?`, `width_mm?`, `gap_mm?`, `dash_mm?`, `no_appearance?` | Look of a line special object: `kind` is `single`, `double` or `dashed`. |
-| `set_special_text` | `id`, `text?`, `size_mm?` | Changes the text or the font height of a text special object; give at least one. The `.ppen` export does not write a changed text yet. |
+| `set_special_text` | `id`, `text?`, `size_mm?` | Changes the text or the font height of a text special object; give at least one. The `.ppen` export writes it. |
 | `move_special` | `id`, `dx`, `dy` | Moves a special object, a start or finish included, by `dx`, `dy` in map millimetres (y down). A result off the map is refused and changes nothing. |
 | `rotate_special` | `id`, `degrees`, `pivot?` | Rotates clockwise on the paper, -360 to 360, about `pivot` or the centre of the bounding box. An object of one point needs a pivot. A text turns its corner only. |
 | `stretch_special` | `id`, `factor?`, `factor_x?`, `factor_y?`, `pivot?` | Stretches by one factor or by `factor_x` and `factor_y` (0.01 to 100, not both 1) about `pivot` or the centre. A text's font height scales by the square root of `factor_x * factor_y`. |
