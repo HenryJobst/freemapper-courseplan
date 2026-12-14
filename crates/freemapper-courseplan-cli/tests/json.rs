@@ -450,3 +450,585 @@ fn update_json_needs_check() {
     let o = run(&["update", "--json"]);
     assert_eq!(o.status.code(), Some(2), "{}", err(&o));
 }
+
+// ---------------------------------------------------------------------------------------------
+// `control`, `special` and `class` commands (Task 2): `--json` is the answer of the tool of the
+// same name, and text output, refusals and exit codes stay as they were.
+
+fn read(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap()
+}
+
+/// Runs the CLI command with `--json` on one copy of the event and the tool on another, and checks
+/// that the answers and the resulting project files are equal. `{P}` in `cli` is the project.
+fn parity(cli: &[&str], tool: &str, arguments: Value) -> Value {
+    parity_after(&[], cli, tool, arguments)
+}
+
+/// [`parity`] after the commands in `setup` ran on both copies.
+fn parity_after(setup: &[&[&str]], cli: &[&str], tool: &str, arguments: Value) -> Value {
+    let (a, b) = (event(), event());
+    for e in [&a, &b] {
+        for step in setup {
+            let args: Vec<String> = step
+                .iter()
+                .map(|x| x.replace("{P}", s(&e.project)))
+                .collect();
+            let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+            let o = run(&refs);
+            assert_eq!(o.status.code(), Some(0), "{step:?}: {}", err(&o));
+        }
+    }
+    let mut args: Vec<String> = cli
+        .iter()
+        .map(|x| x.replace("{P}", s(&a.project)))
+        .collect();
+    args.push("--json".to_owned());
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let o = run(&refs);
+    assert_eq!(o.status.code(), Some(0), "{cli:?}: {}", err(&o));
+    let mut arguments = arguments;
+    arguments["project"] = json!(s(&b.project));
+    let via_mcp = mcp(tool, arguments);
+    let answer = json_of(&o);
+    assert_eq!(answer["ok"], true, "{answer}");
+    assert_eq!(answer, via_mcp, "{cli:?}");
+    assert_eq!(read(&a.project), read(&b.project), "{cli:?}");
+    answer
+}
+
+/// Runs a command in English on a fresh event: exit code, stdout and stderr.
+fn text_of(cli: &[&str]) -> (i32, String, String) {
+    let e = event();
+    let args: Vec<String> = cli
+        .iter()
+        .map(|x| x.replace("{P}", s(&e.project)))
+        .collect();
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let o = run(&refs);
+    (o.status.code().unwrap(), out(&o), err(&o))
+}
+
+/// A refused command: the exit code, the one error line and the project file byte for byte.
+fn refused(cli: &[&str], code: i32, message: &str) {
+    let e = event();
+    let before = read(&e.project);
+    let args: Vec<String> = cli
+        .iter()
+        .map(|x| x.replace("{P}", s(&e.project)))
+        .collect();
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    for json in [false, true] {
+        let mut refs = refs.clone();
+        if json {
+            refs.push("--json");
+        }
+        let o = run(&refs);
+        assert_eq!(o.status.code(), Some(code), "{cli:?}: {}", err(&o));
+        assert_eq!(err(&o).trim_end(), message, "{cli:?} json = {json}");
+        assert_eq!(out(&o), "", "{cli:?} json = {json}");
+        assert_eq!(read(&e.project), before, "{cli:?}");
+    }
+}
+
+#[test]
+fn control_add_remove_describe_number_json_are_the_mcp_answers() {
+    parity(
+        &["control", "add", "{P}", "--at", "10,10"],
+        "add_control",
+        json!({ "at": { "x": 10.0, "y": 10.0 } }),
+    );
+    parity(
+        &["control", "add", "{P}", "--at", "11,11", "--crossing-point"],
+        "add_control",
+        json!({ "at": { "x": 11.0, "y": 11.0 }, "crossing_point": true }),
+    );
+    let warned = parity(
+        &["control", "add", "{P}", "--at", "12,12", "--code", "0123"],
+        "add_control",
+        json!({ "at": { "x": 12.0, "y": 12.0 }, "code": "0123" }),
+    );
+    assert_eq!(warned["warnings"].as_array().unwrap().len(), 2, "{warned}");
+    let removed = parity(
+        &["control", "remove", "{P}", "33"],
+        "remove_control",
+        json!({ "code": "33" }),
+    );
+    assert_eq!(removed["left_courses"], json!(["A"]), "{removed}");
+    parity(
+        &[
+            "control", "describe", "{P}", "34", "--f", "10.1", "--f-text", " 5x5|3 ",
+        ],
+        "describe_control",
+        json!({ "code": "34", "f": "10.1", "f_text": " 5x5|3 " }),
+    );
+    parity(
+        &["control", "describe", "{P}", "34", "--clear"],
+        "describe_control",
+        json!({ "code": "34", "clear": true }),
+    );
+    parity(
+        &[
+            "control",
+            "number",
+            "{P}",
+            "34",
+            "--direction",
+            "370",
+            "--gap",
+            "3",
+        ],
+        "set_control_number",
+        json!({ "code": "34", "direction": 370.0, "gap_mm": 3.0 }),
+    );
+    parity(
+        &["control", "number", "{P}", "34", "--clear"],
+        "set_control_number",
+        json!({ "code": "34", "clear": true }),
+    );
+}
+
+#[test]
+fn clear_f_text_is_an_empty_f_text_for_the_tool() {
+    let (a, b) = (event(), event());
+    for e in [&a, &b] {
+        let o = run(&["control", "describe", s(&e.project), "34", "--f-text", "x"]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    }
+    let o = run(&[
+        "control",
+        "describe",
+        s(&a.project),
+        "34",
+        "--clear-f-text",
+        "--json",
+    ]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    let via_mcp = mcp(
+        "describe_control",
+        json!({ "project": s(&b.project), "code": "34", "f_text": "" }),
+    );
+    assert_eq!(json_of(&o), via_mcp);
+    assert_eq!(read(&a.project), read(&b.project));
+}
+
+#[test]
+fn special_add_remove_describe_json_are_the_mcp_answers() {
+    parity(
+        &[
+            "special",
+            "add",
+            "{P}",
+            "--kind",
+            "water",
+            "--id",
+            "W1",
+            "--at",
+            "5,5",
+            "--courses",
+            "A",
+        ],
+        "add_special",
+        json!({ "kind": "water", "id": "W1", "at": { "x": 5.0, "y": 5.0 }, "courses": ["A"] }),
+    );
+    parity(
+        &[
+            "special", "add", "{P}", "--kind", "boundary", "--id", "B1", "--point", "1,1",
+            "--point", "2,2",
+        ],
+        "add_special",
+        json!({
+            "kind": "boundary",
+            "id": "B1",
+            "points": [{ "x": 1.0, "y": 1.0 }, { "x": 2.0, "y": 2.0 }],
+        }),
+    );
+    parity(
+        &[
+            "special",
+            "add",
+            "{P}",
+            "--kind",
+            "text",
+            "--id",
+            "T1",
+            "--at",
+            "3,3",
+            "--text",
+            "Hallo",
+            "--size-mm",
+            "4",
+        ],
+        "add_special",
+        json!({
+            "kind": "text", "id": "T1", "at": { "x": 3.0, "y": 3.0 }, "text": "Hallo", "size_mm": 4.0,
+        }),
+    );
+    parity_after(
+        &[&[
+            "special", "add", "{P}", "--kind", "water", "--id", "W1", "--at", "5,5",
+        ]],
+        &["special", "remove", "{P}", "W1"],
+        "remove_special",
+        json!({ "id": "W1" }),
+    );
+    parity(
+        &[
+            "special", "describe", "{P}", "S1", "--d", "5.2", "--f-text", "5x5|3",
+        ],
+        "describe_special",
+        json!({ "id": "S1", "d": "5.2", "f_text": "5x5|3" }),
+    );
+    parity(
+        &["special", "describe", "{P}", "S1", "--clear"],
+        "describe_special",
+        json!({ "id": "S1", "clear": true }),
+    );
+}
+
+#[test]
+fn special_text_and_courses_json_are_the_mcp_answers() {
+    // These need a text and a water point first; both copies get them the same way.
+    let (a, b) = (event(), event());
+    for e in [&a, &b] {
+        for args in [
+            vec![
+                "special",
+                "add",
+                s(&e.project),
+                "--kind",
+                "text",
+                "--id",
+                "T1",
+                "--at",
+                "3,3",
+                "--text",
+                "Hallo",
+            ],
+            vec![
+                "special",
+                "add",
+                s(&e.project),
+                "--kind",
+                "water",
+                "--id",
+                "W1",
+                "--at",
+                "5,5",
+            ],
+        ] {
+            let o = run(&args);
+            assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        }
+    }
+    let cases: [(&[&str], &str, Value); 3] = [
+        (
+            &[
+                "special",
+                "text",
+                "<P>",
+                "T1",
+                "--text",
+                " Neu ",
+                "--size-mm",
+                "4.123",
+            ],
+            "set_special_text",
+            json!({ "id": "T1", "text": " Neu ", "size_mm": 4.123 }),
+        ),
+        (
+            &["special", "courses", "<P>", "W1", "A"],
+            "set_special_courses",
+            json!({ "id": "W1", "courses": ["A"] }),
+        ),
+        (
+            &["special", "courses", "<P>", "W1", "--all"],
+            "set_special_courses",
+            json!({ "id": "W1", "all": true }),
+        ),
+    ];
+    for (cli, tool, mut arguments) in cases {
+        let mut args: Vec<&str> = cli.to_vec();
+        for x in &mut args {
+            if *x == "<P>" {
+                *x = s(&a.project);
+            }
+        }
+        args.push("--json");
+        let o = run(&args);
+        assert_eq!(o.status.code(), Some(0), "{cli:?}: {}", err(&o));
+        arguments["project"] = json!(s(&b.project));
+        assert_eq!(json_of(&o), {
+            let mut answer = mcp(tool, arguments);
+            answer["ok"] = json!(true);
+            answer
+        });
+        assert_eq!(read(&a.project), read(&b.project), "{cli:?}");
+    }
+}
+
+#[test]
+fn class_add_set_remove_json_are_the_mcp_answers() {
+    parity(
+        &[
+            "class",
+            "add",
+            "{P}",
+            "K1",
+            "--rule-category",
+            "X",
+            "--starters",
+            "5",
+        ],
+        "add_class",
+        json!({ "name": "K1", "rule_category": "X", "expected_starters": 5 }),
+    );
+    parity(
+        &[
+            "class",
+            "set",
+            "{P}",
+            "Offen",
+            "--rule-category",
+            "Y",
+            "--starters",
+            "7",
+        ],
+        "set_class",
+        json!({ "name": "Offen", "rule_category": "Y", "expected_starters": 7 }),
+    );
+    parity(
+        &[
+            "class",
+            "set",
+            "{P}",
+            "Offen",
+            "--no-rule-category",
+            "--no-starters",
+        ],
+        "set_class",
+        json!({ "name": "Offen", "no_rule_category": true, "no_expected_starters": true }),
+    );
+    parity(
+        &["class", "remove", "{P}", "Offen"],
+        "remove_class",
+        json!({ "name": "Offen" }),
+    );
+}
+
+#[test]
+fn control_special_class_text_output_is_unchanged() {
+    let cases: [(&[&str], &str); 15] = [
+        (
+            &["control", "add", "{P}", "--at", "10,10"],
+            "added control 38 at 10,10\n",
+        ),
+        (
+            &["control", "add", "{P}", "--at", "11,11", "--crossing-point"],
+            "added crossing point 38 at 11,11\n",
+        ),
+        (
+            &["control", "add", "{P}", "--at", "12,12", "--code", "0123"],
+            "added control 0123 at 12,12\nwarning: the code 0123 has more than 3 characters\nwarning: the code 0123 starts with 0\n",
+        ),
+        (
+            &["control", "remove", "{P}", "33"],
+            "removed control 33 and its visits in A\n",
+        ),
+        (
+            &[
+                "control", "describe", "{P}", "34", "--f", "10.1", "--f-text", " 5x5|3 ",
+            ],
+            "description of control 34: F 10.1, F text 5x5|3\n",
+        ),
+        (
+            &[
+                "control",
+                "number",
+                "{P}",
+                "34",
+                "--direction",
+                "370",
+                "--gap",
+                "3",
+            ],
+            "control 34 number: direction 10 degrees, gap 3 mm\n",
+        ),
+        (
+            &["control", "number", "{P}", "34", "--clear"],
+            "control 34 number placement cleared\n",
+        ),
+        (
+            &[
+                "special", "add", "{P}", "--kind", "water", "--id", "W1", "--at", "5,5",
+            ],
+            "added water point W1 at 5,5\n",
+        ),
+        (
+            &[
+                "special", "add", "{P}", "--kind", "boundary", "--id", "B1", "--point", "1,1",
+                "--point", "2,2",
+            ],
+            "added boundary B1 with 2 points\n",
+        ),
+        (
+            &[
+                "special", "describe", "{P}", "S1", "--d", "5.2", "--f-text", "5x5|3",
+            ],
+            "description of special object S1: D 5.2, F text 5x5|3\n",
+        ),
+        (
+            &[
+                "class",
+                "add",
+                "{P}",
+                "K1",
+                "--rule-category",
+                "X",
+                "--starters",
+                "5",
+            ],
+            "added class K1\n",
+        ),
+        (
+            &[
+                "class",
+                "set",
+                "{P}",
+                "Offen",
+                "--no-rule-category",
+                "--starters",
+                "7",
+            ],
+            "changed class Offen\n",
+        ),
+        (
+            &["class", "remove", "{P}", "Offen"],
+            "removed class Offen\n",
+        ),
+        (
+            &[
+                "special",
+                "add",
+                "{P}",
+                "--kind",
+                "water",
+                "--id",
+                "W1",
+                "--at",
+                "5,5",
+                "--courses",
+                "A",
+            ],
+            "added water point W1 at 5,5\n",
+        ),
+        (
+            &[
+                "special", "add", "{P}", "--kind", "text", "--id", "T1", "--at", "3,3", "--text",
+                "Hallo",
+            ],
+            "added text T1 at 3,3\n",
+        ),
+    ];
+    for (cli, expected) in cases {
+        let (code, stdout, stderr) = text_of(cli);
+        assert_eq!((code, stderr.as_str()), (0, ""), "{cli:?}");
+        assert_eq!(stdout, expected, "{cli:?}");
+    }
+}
+
+#[test]
+fn special_text_and_courses_text_output_is_unchanged() {
+    let e = event();
+    let p = s(&e.project);
+    for args in [
+        vec![
+            "special", "add", p, "--kind", "text", "--id", "T1", "--at", "3,3", "--text", "Hallo",
+        ],
+        vec![
+            "special", "add", p, "--kind", "water", "--id", "W1", "--at", "5,5",
+        ],
+    ] {
+        assert_eq!(run(&args).status.code(), Some(0));
+    }
+    let lines = [
+        (
+            vec![
+                "special",
+                "text",
+                p,
+                "T1",
+                "--text",
+                " Neu ",
+                "--size-mm",
+                "4.123",
+            ],
+            "special object T1: text \" Neu \", size 4.12 mm\n",
+        ),
+        (
+            vec!["special", "courses", p, "W1", "A"],
+            "special object W1 now belongs to A\n",
+        ),
+        (
+            vec!["special", "courses", p, "W1", "--all"],
+            "special object W1 now applies to all courses\n",
+        ),
+        (
+            vec!["special", "remove", p, "W1"],
+            "removed special object W1\n",
+        ),
+    ];
+    for (args, expected) in lines {
+        let o = run(&args);
+        assert_eq!(o.status.code(), Some(0), "{args:?}: {}", err(&o));
+        assert_eq!(out(&o), expected, "{args:?}");
+    }
+}
+
+#[test]
+fn control_special_class_refusals_keep_message_exit_code_and_file() {
+    refused(
+        &["control", "remove", "{P}", "99"],
+        1,
+        "error: there is no control 99",
+    );
+    refused(
+        &["control", "describe", "{P}", "34", "--c", "1.1"],
+        1,
+        "error: symbol 1.1 cannot be used in column C of a control description; pick a symbol that column offers",
+    );
+    refused(
+        &[
+            "control",
+            "number",
+            "{P}",
+            "34",
+            "--direction",
+            "10",
+            "--gap",
+            "0",
+        ],
+        2,
+        "error: 0 is not a usable gap; give more than 0 and at most 10 print millimetres",
+    );
+    refused(
+        &["special", "remove", "{P}", "nope"],
+        1,
+        "error: there is no special object nope",
+    );
+    refused(
+        &["class", "remove", "{P}", "nope"],
+        1,
+        "error: there is no class nope",
+    );
+    refused(
+        &["class", "add", "{P}", "K2", "--starters", "x"],
+        2,
+        "error: x is not a whole number",
+    );
+    refused(
+        &["class", "add", "{P}", "Offen"],
+        1,
+        "error: there is already a class Offen",
+    );
+}
