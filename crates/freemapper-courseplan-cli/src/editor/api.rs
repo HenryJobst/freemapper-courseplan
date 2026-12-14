@@ -11,7 +11,7 @@ use freemapper_courseplan::course::{control_numbers, course_length_m, course_rep
 use freemapper_courseplan::map::map_kind_for_file;
 use freemapper_courseplan::sync::base::fnv1a64;
 use freemapper_courseplan::text::{FluentValue, Lang, Localize, text};
-use freemapper_courseplan_model::{ProjectError, ProjectFile};
+use freemapper_courseplan_model::{ProjectError, ProjectFile, SpecialObject};
 use serde_json::{Value, json};
 
 use super::EditorState;
@@ -172,6 +172,47 @@ fn plain_dates(value: &mut Value) {
     }
 }
 
+/// Replaces the base64 data of each image special object by its size and a hash: the page never holds the
+/// bytes, it fetches them from `api/image/<id>`.
+fn strip_image_data(event: &mut Value) {
+    let Some(Value::Array(specials)) = event.get_mut("specials") else {
+        return;
+    };
+    for special in specials {
+        let Some(object) = special.as_object_mut() else {
+            continue;
+        };
+        if let Some(Value::String(data)) = object.remove("data_base64") {
+            let (bytes, hash) = super::overlay::image_facts(&data);
+            object.insert("data_bytes".to_owned(), json!(bytes));
+            object.insert("data_hash".to_owned(), json!(hash));
+        }
+    }
+}
+
+/// `GET api/image/{id}`: the bytes and the content type of an image special object, or `None`.
+pub(crate) fn image_of(loaded: &Loaded, id: &str) -> Option<(&'static str, Vec<u8>)> {
+    let file = loaded.file.as_ref().ok()?;
+    file.event.specials.iter().find_map(|s| match s {
+        SpecialObject::Image {
+            id: found,
+            format,
+            data_base64,
+            ..
+        } if found == id => {
+            let mime = match format.as_str() {
+                "png" => "image/png",
+                "jpg" | "jpeg" => "image/jpeg",
+                "gif" => "image/gif",
+                "bmp" => "image/bmp",
+                _ => return None,
+            };
+            freemapper_courseplan_model::base64::decode(data_base64).map(|b| (mime, b))
+        }
+        _ => None,
+    })
+}
+
 /// `GET api/state`. A broken project file or map gives only `revision` and `error`.
 pub(crate) fn state_json(
     loaded: &Loaded,
@@ -219,6 +260,7 @@ pub(crate) fn state_json(
         .map(|p| file.path.parent().unwrap_or(Path::new("")).join(p));
     let mut event_json = serde_json::to_value(event).unwrap_or(Value::Null);
     plain_dates(&mut event_json);
+    strip_image_data(&mut event_json);
     json!({
         "revision": loaded.revision.0,
         "event": event_json,
@@ -431,6 +473,36 @@ pub(crate) fn without_project_field(message: &str) -> String {
         .replace(", `project`", "")
 }
 
+/// For `add_special` with `data_base64`: the arguments with `file` naming a temporary file that holds the decoded
+/// bytes, and that file. Only this one tool takes the field, and only here; the data never reaches a message.
+fn take_upload(tool: &str, mut args: Value) -> Result<(Value, Option<PathBuf>), String> {
+    let Some(object) = args.as_object_mut() else {
+        return Ok((args, None));
+    };
+    if tool != "add_special" || !object.contains_key("data_base64") {
+        return Ok((args, None));
+    }
+    let bad = || "the image data is not valid base64 text".to_owned();
+    let Some(Value::String(data)) = object.remove("data_base64") else {
+        return Err(bad());
+    };
+    if object.contains_key("file") {
+        return Err(bad());
+    }
+    let bytes = freemapper_courseplan_model::base64::decode(&data).ok_or_else(bad)?;
+    // An unknown format still gets a name the tool accepts, so that it refuses the bytes in its own words.
+    let ext = freemapper_courseplan_model::base64::looks_like_image(&bytes).unwrap_or("png");
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!(
+        "courseplan-upload-{}-{n}.{ext}",
+        std::process::id()
+    ));
+    std::fs::write(&path, &bytes).map_err(|_| bad())?;
+    object.insert("file".to_owned(), json!(path.display().to_string()));
+    Ok((args, Some(path)))
+}
+
 /// One editor operation (`POST api/op/{tool}`), under the state lock: read the file, compare the revision
 /// the page saw, run the MCP tool, read the file again and record the step (ADR 0043).
 pub(crate) fn run_op(
@@ -467,7 +539,16 @@ pub(crate) fn run_op(
         reload(st);
         return conflict(st, msg(&lang, "editor-op-stale"));
     }
-    match st.server.call_json(&st.project, tool, args) {
+    // The page sends a picked image as base64 text; the tool reads files, so the bytes go to a temporary one.
+    let (args, upload) = match take_upload(tool, args) {
+        Ok(pair) => pair,
+        Err(message) => return (StatusCode::BAD_REQUEST, json!({ "error": message })),
+    };
+    let called = st.server.call_json(&st.project, tool, args);
+    if let Some(path) = &upload {
+        let _ = std::fs::remove_file(path);
+    }
+    match called {
         Ok(result) => {
             let after = reload(st);
             if let (Some(before), Some(after)) = (before, after)

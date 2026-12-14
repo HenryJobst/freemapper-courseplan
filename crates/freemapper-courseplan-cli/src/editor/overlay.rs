@@ -159,6 +159,25 @@ pub(crate) struct OverlaySpecial {
     /// page millimetres per map millimetre, so on the map it is `size_mm` itself.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size_mm: Option<f64>,
+    /// The look of a text, only the fields that are set (ADR 0116).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub style: Option<serde_json::Value>,
+    /// The look of a line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub orientation_deg: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stretch: Option<f64>,
+    /// The file format of an image; its bytes stay out of the overlay (`api/image/<id>` serves them).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data_bytes: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data_hash: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub columns: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -227,17 +246,65 @@ fn special_shape(special: &SpecialObject) -> Option<(&'static str, Vec<MapPoint>
 /// The overlay entry of a special object other than start and finish.
 fn overlay_special(special: &SpecialObject) -> Option<OverlaySpecial> {
     let (kind, shape) = special_shape(special)?;
-    let (text, size_mm) = match special {
-        SpecialObject::Text { text, size_mm, .. } => (Some(text.clone()), Some(*size_mm)),
-        _ => (None, None),
-    };
-    Some(OverlaySpecial {
+    let mut out = OverlaySpecial {
         id: special.id().to_owned(),
         kind,
         points: points(&shape),
-        text,
-        size_mm,
-    })
+        text: None,
+        size_mm: None,
+        style: None,
+        appearance: None,
+        orientation_deg: None,
+        stretch: None,
+        format: None,
+        data_bytes: None,
+        data_hash: None,
+        columns: None,
+    };
+    match special {
+        SpecialObject::Text {
+            text,
+            size_mm,
+            style,
+            ..
+        } => {
+            out.text = Some(text.clone());
+            out.size_mm = Some(*size_mm);
+            out.style = (!style.is_default())
+                .then(|| serde_json::to_value(style).ok())
+                .flatten();
+        }
+        SpecialObject::Line { appearance, .. } => {
+            out.appearance = appearance.and_then(|a| serde_json::to_value(a).ok());
+        }
+        SpecialObject::OptionalCrossing {
+            orientation_deg,
+            stretch,
+            ..
+        } => {
+            out.orientation_deg = Some(*orientation_deg);
+            out.stretch = *stretch;
+        }
+        SpecialObject::Image {
+            format,
+            data_base64,
+            ..
+        } => {
+            out.format = Some(format.clone());
+            let (bytes, hash) = image_facts(data_base64);
+            out.data_bytes = Some(bytes);
+            out.data_hash = Some(hash);
+        }
+        SpecialObject::Descriptions { columns, .. } => out.columns = *columns,
+        _ => {}
+    }
+    Some(out)
+}
+
+/// The size in bytes and a short hash of an image's base64 text, for the page to tell two images apart.
+pub(crate) fn image_facts(data_base64: &str) -> (usize, String) {
+    let bytes = freemapper_courseplan_model::base64::decode(data_base64).unwrap_or_default();
+    (bytes.len(), crate::mcp::fnv_hex(&bytes))
 }
 
 fn sizes_at(kind: MapKind, factor: f64) -> Sizes {

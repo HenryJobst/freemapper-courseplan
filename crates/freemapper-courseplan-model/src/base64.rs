@@ -42,8 +42,30 @@ pub fn decode_len_ok(text: &str) -> Option<usize> {
 }
 
 /// The bytes of padded standard base64 `text`, or `None` when it is not that.
-pub fn decode(_text: &str) -> Option<Vec<u8>> {
-    todo!()
+pub fn decode(text: &str) -> Option<Vec<u8>> {
+    let len = decode_len_ok(text)?;
+    let mut out = Vec::with_capacity(len);
+    for chunk in text.as_bytes().chunks(4) {
+        let mut n = 0u32;
+        let mut digits = 0_usize;
+        for b in chunk.iter().take_while(|b| **b != b'=') {
+            let value = ALPHABET.iter().position(|a| a == b)?;
+            n = n << 6 | value as u32;
+            digits += 1;
+        }
+        let bytes = if digits == 4 {
+            3
+        } else {
+            digits.checked_sub(1)?
+        };
+        n <<= 6 * (4 - digits);
+        // The spare bits of the last digit are zero in what `encode` writes; anything else is no copy of it.
+        if n & ((1 << (24 - 8 * bytes)) - 1) != 0 {
+            return None;
+        }
+        out.extend_from_slice(&n.to_be_bytes()[1..=bytes]);
+    }
+    Some(out)
 }
 
 /// The image format (`png`, `jpg`, `gif`, `bmp`) the magic bytes of `bytes` name.

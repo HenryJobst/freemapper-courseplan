@@ -153,6 +153,15 @@ function cross(at, r, width, parent) {
   }, parent);
 }
 
+// The outline of the box between two corners.
+function box(points, width, parent) {
+  const [a, b] = points;
+  return el("rect", {
+    x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), width: Math.abs(b[0] - a[0]), height: Math.abs(b[1] - a[1]),
+    "stroke-width": width, fill: "none",
+  }, parent);
+}
+
 function drawSpecial(s, o, selection, parent, halos) {
   const group = el("g", { class: `sym special ${s.kind}` }, parent);
   const w = o.sizes.line * 1.5;
@@ -184,6 +193,17 @@ function drawSpecial(s, o, selection, parent, halos) {
     // Solid lines of 0.35 mm on the map, the print's own width; the overlay's line width is that times the factor.
     boundary: () => line({ "stroke-width": w }),
     line: () => line({ "stroke-width": w }),
+    // The S3b kinds get a plain sign until the drawing of the next task: a cross, a dashed area, a box outline.
+    registration_mark: () => {
+      el("circle", { cx: first[0], cy: first[1], r: r * 0.6, "stroke-width": w, fill: "none" }, group);
+      cross(first, r, w, group);
+    },
+    optional_crossing: () => cross(first, r * 0.8, w, group),
+    temporary_construction: () => el("polygon", {
+      points: pointList(s.points), "stroke-width": w, "stroke-dasharray": `${w * 3} ${w * 2}`,
+    }, group),
+    image: () => box(s.points, w, group),
+    descriptions: () => box(s.points, w, group),
     // A white fill that hides the map below at 85 percent; only the outline takes clicks (css), so the fill does
     // not hide other objects from the pointer.
     white_out: () => el("polygon", { points: pointList(s.points), "stroke-width": w * 0.5 }, group),

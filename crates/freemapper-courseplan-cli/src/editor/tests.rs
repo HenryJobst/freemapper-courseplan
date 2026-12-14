@@ -179,7 +179,7 @@ fn assets_stay_small() {
     let total: usize = Assets::iter()
         .map(|name| Assets::get(&name).unwrap().data.len())
         .sum();
-    assert!(total < 300 * 1024, "{total} bytes");
+    assert!(total < 340 * 1024, "{total} bytes");
 }
 
 #[tokio::test]
@@ -3847,34 +3847,34 @@ mod ops {
         let png = dir.join("logo.png");
         std::fs::write(&png, png_bytes()).unwrap();
         let server = crate::mcp::CoursePlanServer::new(Lang::english());
-        let mut add = |args: Value| {
+        let add = |args: Value| {
             server.call_json(&path, "add_special", args).unwrap();
         };
-        add(json!({"kind": "registration_mark", "id": "RM1", "at": {"x": 60.0, "y": 60.0}}));
+        add(json!({"kind": "registration_mark", "id": "RM1", "at": {"x": 72.0, "y": 40.0}}));
         add(
-            json!({"kind": "optional_crossing", "id": "OC1", "at": {"x": 70.0, "y": 60.0},
+            json!({"kind": "optional_crossing", "id": "OC1", "at": {"x": 80.0, "y": 40.0},
             "orientation_deg": 30.0, "stretch": 1.5}),
         );
         add(json!({"kind": "temporary_construction", "id": "TC1",
-            "points": [{"x": 80.0, "y": 60.0}, {"x": 90.0, "y": 60.0}, {"x": 90.0, "y": 70.0}]}));
+            "points": [{"x": 85.0, "y": 40.0}, {"x": 92.0, "y": 40.0}, {"x": 92.0, "y": 47.0}]}));
         add(
-            json!({"kind": "image", "id": "IMG1", "from": {"x": 100.0, "y": 60.0},
-            "to": {"x": 120.0, "y": 80.0}, "file": png.to_str().unwrap()}),
+            json!({"kind": "image", "id": "IMG1", "from": {"x": 100.0, "y": 40.0},
+            "to": {"x": 115.0, "y": 52.0}, "file": png.to_str().unwrap()}),
         );
         add(
-            json!({"kind": "descriptions", "id": "D1", "from": {"x": 60.0, "y": 100.0},
-            "to": {"x": 80.0, "y": 130.0}, "columns": 2}),
+            json!({"kind": "descriptions", "id": "D1", "from": {"x": 72.0, "y": 60.0},
+            "to": {"x": 82.0, "y": 75.0}, "columns": 2}),
         );
         add(
-            json!({"kind": "text", "id": "T1", "at": {"x": 60.0, "y": 80.0}, "text": "Hallo", "size_mm": 3.0}),
+            json!({"kind": "text", "id": "T1", "at": {"x": 72.0, "y": 50.0}, "text": "Hallo", "size_mm": 3.0}),
         );
         add(json!({"kind": "line", "id": "L1",
-            "points": [{"x": 60.0, "y": 90.0}, {"x": 90.0, "y": 90.0}]}));
+            "points": [{"x": 90.0, "y": 60.0}, {"x": 110.0, "y": 60.0}]}));
         server
             .call_json(
                 &path,
                 "set_text_style",
-                json!({"id": "T1", "font": "Arial", "bold": true, "box_width_mm": 20.0}),
+                json!({"id": "T1", "font": "Arial", "bold": true, "box_width_mm": 20.0, "box_height_mm": 10.0}),
             )
             .unwrap();
         server
@@ -3944,8 +3944,8 @@ mod ops {
         let (_dir, path, app, first) = setup().await;
         let coded = freemapper_courseplan_model::base64::encode(&png_bytes());
         let body = |data: &str| {
-            json!({"kind": "image", "id": "IMG1", "from": {"x": 100.0, "y": 100.0},
-                "to": {"x": 120.0, "y": 120.0}, "data_base64": data})
+            json!({"kind": "image", "id": "IMG1", "from": {"x": 100.0, "y": 40.0},
+                "to": {"x": 115.0, "y": 52.0}, "data_base64": data})
         };
         let before = std::fs::read(&path).unwrap();
         let bad = freemapper_courseplan_model::base64::encode(b"not an image at all");

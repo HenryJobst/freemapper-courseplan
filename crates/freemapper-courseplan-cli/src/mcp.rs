@@ -329,7 +329,7 @@ fn appearance_json(a: &LineAppearance) -> Value {
 }
 
 /// A 64-bit FNV-1a hash as 16 hex digits: enough to tell two images apart in a list, no more.
-fn fnv_hex(bytes: &[u8]) -> String {
+pub(crate) fn fnv_hex(bytes: &[u8]) -> String {
     let hash = bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
         (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
     });

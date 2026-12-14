@@ -8,6 +8,8 @@ import * as numbers from "./numbers.js";
 import * as describe from "./describe.js";
 import * as score from "./score.js";
 import * as transform from "./transform.js";
+import * as specialsBody from "./specials.js";
+import { canTurn } from "./specials.js";
 import {
   MAX_NAME_CHARS, nameProblem, courseFields, courseDataFields, stopList, courseDuplicateButton, courseRemoveButton, classPanel, eventPanel,
 } from "./course.js";
@@ -34,7 +36,7 @@ function row(list, labelId, value) {
 }
 
 function specialPosition(s) {
-  return s.map_mm ?? s.points?.[0] ?? s.polygon?.[0] ?? null;
+  return s.map_mm ?? s.points?.[0] ?? s.polygon?.[0] ?? s.from ?? null;
 }
 
 const MAX_CODE_CHARS = 64;
@@ -377,14 +379,133 @@ function textPanel(host, special, actions) {
   host.append(group);
 }
 
+// A labelled field in a fieldset: `input` gets the id and a label.
+function lookField(group, id, labelId, input) {
+  const label = document.createElement("label");
+  label.htmlFor = id;
+  label.textContent = t(labelId);
+  input.id = id;
+  group.append(label, input);
+  return input;
+}
+
+function textInput(value, size = 6) {
+  const input = document.createElement("input");
+  input.type = "text";
+  input.autocomplete = "off";
+  input.size = size;
+  input.value = value ?? "";
+  return input;
+}
+
+function checkbox(group, id, labelId, checked) {
+  const label = document.createElement("label");
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.id = id;
+  box.checked = !!checked;
+  label.append(box, ` ${t(labelId)}`);
+  group.append(label);
+  return box;
+}
+
+function colorSelect(current) {
+  const select = document.createElement("select");
+  const known = ["black", "purple", "lower_purple"];
+  const options = [["", "editor-look-color-keep"], ...known.map((c) => [c, `editor-look-color-${c.replaceAll("_", "-")}`])];
+  for (const [value, labelId] of options) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = t(labelId);
+    select.append(option);
+  }
+  select.value = typeof current === "string" && known.includes(current) ? current : "";
+  return select;
+}
+
+const decimal = (input) => numberOf(input.value);
+
+// The look of a text: font, bold, italic, box width and height, colour. One set_text_style.
+function textLookPanel(host, special, actions) {
+  const style = special.style ?? {};
+  const group = document.createElement("fieldset");
+  group.className = "look-panel";
+  const legend = document.createElement("legend");
+  legend.textContent = t("editor-look-text");
+  group.append(legend);
+  const font = lookField(group, "prop-text-font", "editor-look-font", textInput(style.font, 14));
+  const bold = checkbox(group, "prop-text-bold", "editor-look-bold", style.bold);
+  const italic = checkbox(group, "prop-text-italic", "editor-look-italic", style.italic);
+  const width = lookField(group, "prop-text-box-width", "editor-look-box-width", textInput(style.box_width_mm));
+  const height = lookField(group, "prop-text-box-height", "editor-look-box-height", textInput(style.box_height_mm));
+  const noBox = checkbox(group, "prop-text-no-box", "editor-look-no-box", false);
+  const color = lookField(group, "prop-text-color", "editor-look-color", colorSelect(style.color));
+  const apply = document.createElement("button");
+  apply.type = "button";
+  apply.id = "prop-text-look-apply";
+  apply.textContent = t("editor-prop-text-apply");
+  apply.addEventListener("click", () => {
+    const w = decimal(width);
+    const h = decimal(height);
+    // A box has both sizes or none; one alone is a mistake the page shows before it asks.
+    if (!noBox.checked && Number.isFinite(w) !== Number.isFinite(h)) {
+      (Number.isFinite(w) ? height : width).focus();
+      return;
+    }
+    actions.setTextStyle(specialsBody.textStyleBody(special.id, {
+      font: font.value.trim(), bold: bold.checked, italic: italic.checked, boxWidth: w, boxHeight: h, noBox: noBox.checked, color: color.value,
+    }));
+  });
+  group.append(apply);
+  host.append(group);
+}
+
+// The look of a line: kind, colour, width, gap and dash. One set_line_appearance.
+function lineLookPanel(host, special, actions) {
+  const look = special.appearance ?? {};
+  const group = document.createElement("fieldset");
+  group.className = "look-panel";
+  const legend = document.createElement("legend");
+  legend.textContent = t("editor-look-line");
+  group.append(legend);
+  const kind = document.createElement("select");
+  for (const k of ["single", "double", "dashed"]) {
+    const option = document.createElement("option");
+    option.value = k;
+    option.textContent = t(`editor-look-kind-${k}`);
+    kind.append(option);
+  }
+  kind.value = look.kind ?? "single";
+  lookField(group, "prop-line-kind", "editor-look-kind", kind);
+  const color = lookField(group, "prop-line-color", "editor-look-color", colorSelect(look.color));
+  const width = lookField(group, "prop-line-width", "editor-look-width", textInput(look.width_mm));
+  const gap = lookField(group, "prop-line-gap", "editor-look-gap", textInput(look.gap_mm));
+  const dash = lookField(group, "prop-line-dash", "editor-look-dash", textInput(look.dash_mm));
+  const apply = document.createElement("button");
+  apply.type = "button";
+  apply.id = "prop-line-look-apply";
+  apply.textContent = t("editor-prop-text-apply");
+  apply.addEventListener("click", () => {
+    actions.setLineAppearance(specialsBody.lineAppearanceBody(special.id, {
+      kind: kind.value, color: color.value, width: decimal(width), gap: decimal(gap), dash: decimal(dash),
+    }));
+  });
+  group.append(apply);
+  host.append(group);
+}
+
 // The number in a field, with a decimal comma allowed; NaN for anything else.
 const numberOf = (value) => (String(value).trim() === "" ? Number.NaN : Number(String(value).replace(",", ".")));
 
 // Rotate and stretch of a special object about the centre of its bounding box: numeric fields with buttons, one
 // operation each. An object of one point has no centre; its buttons stay off and say why.
 function transformPanel(host, special, actions) {
-  const points = special.points ?? special.polygon ?? (special.map_mm ? [special.map_mm] : []);
-  const extent = transform.canRotateWithoutPivot(points.map((p) => (Array.isArray(p) ? p : [p.x, p.y])));
+  const points = special.points ?? special.polygon ?? (special.map_mm ? [special.map_mm] : special.from ? [special.from, special.to] : []);
+  // An optional crossing turns and stretches about its own position; a box does not turn, a mark does not stretch.
+  const pivot = special.kind === "optional_crossing" ? { x: special.map_mm[0], y: special.map_mm[1] } : undefined;
+  const extent = !!pivot || transform.canRotateWithoutPivot(points.map((p) => (Array.isArray(p) ? p : [p.x, p.y])));
+  const turns = extent && canTurn(special.kind);
+  const stretches = extent && special.kind !== "registration_mark";
   const group = document.createElement("fieldset");
   group.className = "transform-panel";
   const legend = document.createElement("legend");
@@ -404,14 +525,14 @@ function transformPanel(host, special, actions) {
     group.append(label, input);
     return input;
   };
-  const button = (id, onClick) => {
+  const button = (id, onClick, enabled) => {
     const b = document.createElement("button");
     b.type = "button";
     b.id = id;
     b.textContent = t("editor-prop-text-apply");
-    if (!extent) {
+    if (!enabled) {
       b.disabled = true;
-      b.title = t("editor-prop-transform-no-extent");
+      b.title = t(extent ? "editor-prop-transform-refused-kind" : "editor-prop-transform-no-extent");
     }
     b.addEventListener("click", onClick);
     group.append(b);
@@ -420,9 +541,10 @@ function transformPanel(host, special, actions) {
   const degrees = field("prop-rotate-degrees", "editor-prop-rotate", "90");
   button("prop-rotate-apply", () => {
     const value = numberOf(degrees.value);
-    if (Number.isFinite(value) && value !== 0) actions.rotateSpecial(special.id, value);
+    if (Number.isFinite(value) && value !== 0) actions.rotateSpecial(special.id, value, pivot);
     else degrees.focus();
-  });
+  }, turns);
+  degrees.disabled = !turns;
   const fx = field("prop-stretch-x", "editor-prop-stretch-x", "1");
   const fy = field("prop-stretch-y", "editor-prop-stretch-y", "1");
   const lockLabel = document.createElement("label");
@@ -443,9 +565,9 @@ function transformPanel(host, special, actions) {
   button("prop-stretch-apply", () => {
     const x = numberOf(fx.value);
     const y = lock.checked ? x : numberOf(fy.value);
-    if (Number.isFinite(x) && Number.isFinite(y)) actions.stretchSpecial(special.id, x, y);
+    if (Number.isFinite(x) && Number.isFinite(y)) actions.stretchSpecial(special.id, x, y, pivot);
     else (Number.isFinite(x) ? fy : fx).focus();
-  });
+  }, stretches);
   host.append(group);
 }
 
@@ -462,7 +584,15 @@ function specialRows(host, list, state, id, actions) {
   const count = (special.points ?? special.polygon ?? []).length;
   if (count > 1) row(list, "editor-prop-points", count);
   host.append(list);
+  if (special.kind === "optional_crossing") {
+    row(list, "editor-prop-orientation", `${special.orientation_deg ?? 0}°`);
+    row(list, "editor-prop-stretch", special.stretch ?? 1);
+  }
+  if (special.kind === "image") row(list, "editor-prop-image", `${special.format}, ${special.data_bytes ?? 0} B`);
+  if (special.kind === "descriptions") row(list, "editor-prop-columns", special.columns);
   if (special.kind === "text") textPanel(host, special, actions);
+  if (special.kind === "text") textLookPanel(host, special, actions);
+  if (special.kind === "line") lineLookPanel(host, special, actions);
   transformPanel(host, special, actions);
   if (special.kind !== "start" && special.kind !== "finish") {
     const ticked = special.courses ?? [];

@@ -109,9 +109,10 @@ test("adds a registration mark and drags it", { skip, timeout: 300000 }, async (
   await e.clickAt(0.45, 0.45);
   await e.until(() => /kind = "registration_mark"/.test(e.file()), "the file holds the registration mark");
   await e.listed("registration-mark-1").waitFor({ timeout: 30000 });
+  await e.page.click("#tool-select");
   await e.select("registration-mark-1");
   const before = pointOf(e.block("registration-mark-1"));
-  const box = await e.drawn("registration-mark-1").boundingBox();
+  const box = await e.drawn("registration-mark-1").locator("circle").first().boundingBox();
   const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await e.page.mouse.move(from.x, from.y);
   await e.page.mouse.down();
@@ -130,7 +131,7 @@ test("Esc cancels a drag", { skip, timeout: 300000 }, async () => {
   const e = await open(s);
   await e.select("RM1");
   const untouched = e.file();
-  const box = await e.drawn("RM1").boundingBox();
+  const box = await e.drawn("RM1").locator("circle").first().boundingBox();
   const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await e.page.mouse.move(from.x, from.y);
   await e.page.mouse.down();
@@ -182,9 +183,11 @@ test("changes the font and bold of a text in the Look block", { skip, timeout: 3
   await e.page.fill("#prop-text-font", "Courier");
   await e.page.check("#prop-text-bold");
   await e.page.fill("#prop-text-box-width", "25");
+  await e.page.fill("#prop-text-box-height", "8");
   await e.page.click("#prop-text-look-apply");
   await e.until(() => /font = "Courier"/.test(e.file()) && /bold = true/.test(e.file()), "the file holds the look");
   assert.match(e.file(), /box_width_mm = 25/);
+  assert.match(e.file(), /box_height_mm = 8/);
   await e.page.click("#undo-btn");
   await e.until(() => !/Courier/.test(e.file()), "undo takes the look back");
   assert.deepEqual(e.errors, [], "no page errors");
