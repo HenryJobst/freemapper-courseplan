@@ -278,10 +278,71 @@ fn specials_fixture_imports_four_kinds_and_reports_the_other_two() {
             _ => None,
         })
         .collect();
-    assert_eq!(unknown.len(), 2, "{:?}", got.notes);
-    assert!(unknown.iter().any(|w| w.contains("registration-mark")));
-    assert!(unknown.iter().any(|w| w.contains("temporary-construction")));
+    assert!(unknown.is_empty(), "{:?}", got.notes);
+    // Until S3b keeps them, the two newer kinds arrive as one note each.
+    let mut not_kept: Vec<&str> = got
+        .notes
+        .iter()
+        .filter_map(|n| match n {
+            ImportNote::SpecialKindNotKept { kind } => Some(*kind),
+            _ => None,
+        })
+        .collect();
+    not_kept.sort_unstable();
+    assert_eq!(not_kept, ["registration-mark", "temporary-construction"]);
     assert_eq!(got.notes.len(), 2, "{:?}", got.notes);
+}
+
+#[test]
+fn import_names_each_new_special_kind_in_a_note() {
+    let got = import("s3b-kinds.ppen");
+    valid_event(&got);
+    let mut kinds: Vec<&str> = got
+        .notes
+        .iter()
+        .map(|n| match n {
+            ImportNote::SpecialKindNotKept { kind } => *kind,
+            other => panic!("unexpected note {other:?}"),
+        })
+        .collect();
+    kinds.sort_unstable();
+    assert_eq!(
+        kinds,
+        [
+            "descriptions",
+            "image",
+            "optional-crossing-point",
+            "registration-mark",
+            "temporary-construction"
+        ]
+    );
+    // Controls, courses and special objects are those of Lincoln Park.
+    let base = import("lincoln-park.ppen");
+    assert_eq!(got.controls, base.controls);
+    assert_eq!(got.courses, base.courses);
+    assert_eq!(got.specials, base.specials);
+}
+
+#[test]
+fn import_of_a_file_without_the_new_kinds_is_unchanged() {
+    let mut text = String::new();
+    for name in [
+        "lincoln-park.ppen",
+        "overlapper.ppen",
+        "sampleevent8.ppen",
+        "course-data.ppen",
+    ] {
+        text.push_str(&format!("{name}: {:#?}\n", import(name).notes));
+    }
+    let path = format!(
+        "{}/tests/snapshots/ppen_import_notes.txt",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    if std::env::var_os("SNAPSHOT_UPDATE").is_some() {
+        std::fs::write(&path, &text).unwrap();
+    }
+    let want = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    assert_eq!(text, want);
 }
 
 #[test]
