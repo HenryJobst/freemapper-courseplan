@@ -1364,7 +1364,7 @@ fn cli_reports_changed_meanwhile_with_exit_1() {
         .unwrap();
     assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
     assert!(
-        stderr(&out).contains("changed since it was read; nothing was written"),
+        stderr(&out).contains("changed on disk after it was read, so nothing was written"),
         "{}",
         stderr(&out)
     );

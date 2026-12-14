@@ -16,8 +16,8 @@ use freemapper_courseplan::omap::read::read_map_file;
 use freemapper_courseplan::rules::print_scale_of;
 use freemapper_courseplan::text::{FluentValue, Lang, Localize, text};
 use freemapper_courseplan_model::{
-    Class, ControlCode, ControlDescription, ControlKind, Course, CourseControl, CourseKind,
-    FlagKind, FlagPart, Flagging, MapPoint, NumberPlacement, ProjectFile, SpecialObject,
+    ControlCode, ControlDescription, Course, CourseControl, CourseKind, FlagKind, FlagPart,
+    Flagging, MapPoint, NumberPlacement, ProjectFile,
 };
 
 /// Why a command failed: a wrong call (exit code 2), a refused operation (exit code 1), or a
@@ -70,7 +70,12 @@ pub enum ControlCmd {
         json: bool,
     },
     /// Remove a control
-    Remove { project: PathBuf, code: String },
+    Remove {
+        project: PathBuf,
+        code: String,
+        #[arg(long)]
+        json: bool,
+    },
     /// Remove the controls no course uses
     Prune {
         project: PathBuf,
@@ -120,6 +125,8 @@ pub enum ControlCmd {
         clear_f_text: bool,
         #[arg(long)]
         clear: bool,
+        #[arg(long)]
+        json: bool,
     },
     /// Set or clear the number placement of a control
     #[command(group(
@@ -139,6 +146,8 @@ pub enum ControlCmd {
         gap: Option<String>,
         #[arg(long, conflicts_with_all = ["direction", "gap"])]
         clear: bool,
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -172,6 +181,8 @@ pub enum SpecialCmd {
         text: Option<String>,
         #[arg(long, value_name = "MM")]
         size_mm: Option<f64>,
+        #[arg(long)]
+        json: bool,
     },
     /// Change the text or the size of a text special object
     #[command(group(
@@ -184,6 +195,8 @@ pub enum SpecialCmd {
         text: Option<String>,
         #[arg(long, value_name = "MM")]
         size_mm: Option<f64>,
+        #[arg(long)]
+        json: bool,
     },
     /// Move a special object
     Move {
@@ -224,7 +237,12 @@ pub enum SpecialCmd {
         json: bool,
     },
     /// Remove a special object
-    Remove { project: PathBuf, id: String },
+    Remove {
+        project: PathBuf,
+        id: String,
+        #[arg(long)]
+        json: bool,
+    },
     /// Set the description of a start or finish
     #[command(group(
         ArgGroup::new("change")
@@ -253,6 +271,8 @@ pub enum SpecialCmd {
         clear_f_text: bool,
         #[arg(long)]
         clear: bool,
+        #[arg(long)]
+        json: bool,
     },
     /// Set the courses a special object belongs to
     #[command(group(
@@ -265,6 +285,8 @@ pub enum SpecialCmd {
         courses: Option<String>,
         #[arg(long)]
         all: bool,
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -278,9 +300,16 @@ pub enum ClassCmd {
         rule_category: Option<String>,
         #[arg(long, value_name = "N")]
         starters: Option<String>,
+        #[arg(long)]
+        json: bool,
     },
     /// Remove a class
-    Remove { project: PathBuf, name: String },
+    Remove {
+        project: PathBuf,
+        name: String,
+        #[arg(long)]
+        json: bool,
+    },
     /// Change the rule category or the expected starters of a class
     #[command(group(
         ArgGroup::new("change")
@@ -299,6 +328,8 @@ pub enum ClassCmd {
         starters: Option<String>,
         #[arg(long)]
         no_starters: bool,
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -653,6 +684,38 @@ fn say_warnings(lang: &Lang, value: &serde_json::Value) {
 }
 
 /// The columns of a description for the confirmation line: `C 1.3, D 5.2, F text 5x5`, or the word for none.
+/// The arguments of `describe_control` and `describe_special`: the columns that were given, the
+/// text of column F (`--clear-f-text` is an empty text) and `clear`.
+fn describe_args(
+    mut args: serde_json::Value,
+    columns: [Option<String>; 6],
+    f_text: Option<String>,
+    clear_f_text: bool,
+    clear: bool,
+) -> serde_json::Value {
+    for (name, id) in ["c", "d", "e", "f", "g", "h"].into_iter().zip(columns) {
+        if let Some(id) = id {
+            args[name] = serde_json::json!(id);
+        }
+    }
+    if clear_f_text {
+        args["f_text"] = serde_json::json!("");
+    } else if let Some(text) = f_text {
+        args["f_text"] = serde_json::json!(text);
+    }
+    if clear {
+        args["clear"] = serde_json::json!(true);
+    }
+    args
+}
+
+/// The columns of the `description` of a tool answer, as the confirmation line shows them.
+fn describe_columns_of(lang: &Lang, answer: &serde_json::Value) -> String {
+    let description: ControlDescription =
+        serde_json::from_value(answer["description"].clone()).unwrap_or_default();
+    describe_columns(lang, &description)
+}
+
 fn describe_columns(lang: &Lang, description: &ControlDescription) -> String {
     let columns: Vec<String> = [
         ("C", &description.c),
@@ -807,24 +870,15 @@ pub fn control(lang: &Lang, cmd: ControlCmd) -> Outcome {
             json,
         } => {
             let at = parse_point(lang, &at)?;
-            let mut file = load(lang, &project)?;
-            let extent = map_extent(lang, &file)?;
-            let kind = if crossing_point {
-                ControlKind::CrossingPoint
-            } else {
-                ControlKind::Control
-            };
-            let (x, y) = (fmt(at.x), fmt(at.y));
-            let code = edit::add_control(&mut file.event, extent, at, code.map(ControlCode), kind)
-                .map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
-            let warnings = edit::code_warnings(&code);
+            let mut args = serde_json::json!({ "at": { "x": at.x, "y": at.y } });
+            if let Some(code) = code {
+                args["code"] = serde_json::json!(code);
+            }
+            if crossing_point {
+                args["crossing_point"] = serde_json::json!(true);
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "add_control", args)?;
             if json {
-                let value = serde_json::json!({
-                    "ok": true,
-                    "code": code.0,
-                    "warnings": crate::mcp::warnings_json(&warnings),
-                });
                 return crate::query_cmd::print_json(&value);
             }
             let id = if crossing_point {
@@ -832,13 +886,13 @@ pub fn control(lang: &Lang, cmd: ControlCmd) -> Outcome {
             } else {
                 "cli-edit-control-added"
             };
-            say(lang, id, &[("code", v(code.0)), ("x", v(x)), ("y", v(y))]);
-            say_warnings(
+            let code = value["code"].as_str().unwrap_or_default().to_owned();
+            say(
                 lang,
-                &serde_json::json!({
-                    "warnings": crate::mcp::warnings_json(&warnings),
-                }),
+                id,
+                &[("code", v(code)), ("x", v(fmt(at.x))), ("y", v(fmt(at.y)))],
             );
+            say_warnings(lang, &value);
         }
         ControlCmd::Move {
             project,
@@ -919,23 +973,32 @@ pub fn control(lang: &Lang, cmd: ControlCmd) -> Outcome {
             }
             say_warnings(lang, &value);
         }
-        ControlCmd::Remove { project, code } => {
-            let mut file = load(lang, &project)?;
-            let removed = edit::remove_control(&mut file.event, &ControlCode(code.clone()))
-                .map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
-            if removed.courses.is_empty() {
+        ControlCmd::Remove {
+            project,
+            code,
+            json,
+        } => {
+            let args = serde_json::json!({ "code": code });
+            let value = crate::query_cmd::run_tool(lang, &project, "remove_control", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            let courses: Vec<&str> = value["left_courses"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|c| c.as_str())
+                .collect();
+            if courses.is_empty() {
                 say(lang, "cli-edit-control-removed", &[("code", v(code))]);
             } else {
-                let courses = removed.courses.join(", ");
                 say(
                     lang,
                     "cli-edit-control-removed-from",
-                    &[("code", v(code)), ("courses", v(courses))],
+                    &[("code", v(code)), ("courses", v(courses.join(", ")))],
                 );
             }
-            say_cleared(lang, &removed.cleared);
-            say_dropped(lang, &removed.dropped);
+            say_cleared_json(lang, &value);
         }
         ControlCmd::Prune {
             project,
@@ -1014,54 +1077,26 @@ pub fn control(lang: &Lang, cmd: ControlCmd) -> Outcome {
             f_text,
             clear_f_text,
             clear,
+            json,
         } => {
-            let mut file = load(lang, &project)?;
-            let key = ControlCode(code.clone());
-            let current = file
-                .event
-                .controls
-                .iter()
-                .find(|x| x.code == key)
-                .map(|x| x.description.clone());
-            // An unknown code is reported by the edit operation below.
-            let mut description = if clear {
-                ControlDescription::default()
-            } else {
-                current.unwrap_or_default()
-            };
-            for (slot, new) in [
-                (&mut description.c, c),
-                (&mut description.d, d),
-                (&mut description.e, e),
-                (&mut description.f, f),
-                (&mut description.g, g),
-                (&mut description.h, h),
-            ] {
-                if new.is_some() {
-                    *slot = new;
-                }
+            let args = describe_args(
+                serde_json::json!({ "code": code }),
+                [c, d, e, f, g, h],
+                f_text,
+                clear_f_text,
+                clear,
+            );
+            let value = crate::query_cmd::run_tool(lang, &project, "describe_control", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
             }
-            if clear_f_text {
-                description.f_text = None;
-            } else if f_text.is_some() {
-                description.f_text = f_text;
-            }
-            edit::describe_control(&mut file.event, &key, description.clone())
-                .map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
-            // The library trims the text and drops an empty one; show what is stored.
-            let stored = file
-                .event
-                .controls
-                .iter()
-                .find(|x| x.code == key)
-                .map_or(description, |x| x.description.clone());
-            let description = stored;
-            let columns = describe_columns(lang, &description);
             say(
                 lang,
                 "cli-edit-control-described",
-                &[("code", v(code)), ("columns", v(columns))],
+                &[
+                    ("code", v(code)),
+                    ("columns", v(describe_columns_of(lang, &value))),
+                ],
             );
         }
         ControlCmd::Number {
@@ -1070,6 +1105,7 @@ pub fn control(lang: &Lang, cmd: ControlCmd) -> Outcome {
             direction,
             gap,
             clear,
+            json,
         } => {
             let placement = match (direction, gap) {
                 (Some(direction), Some(gap)) if !clear => {
@@ -1077,14 +1113,16 @@ pub fn control(lang: &Lang, cmd: ControlCmd) -> Outcome {
                 }
                 _ => None,
             };
-            let mut file = load(lang, &project)?;
-            edit::set_central_number(
-                &mut file.event,
-                &ControlCode(code.clone()),
-                placement.clone(),
-            )
-            .map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
+            let args = match &placement {
+                Some(p) => {
+                    serde_json::json!({ "code": code, "direction": p.direction, "gap_mm": p.gap_mm })
+                }
+                None => serde_json::json!({ "code": code, "clear": true }),
+            };
+            let value = crate::query_cmd::run_tool(lang, &project, "set_control_number", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
             match placement {
                 Some(p) => say(
                     lang,
@@ -1113,6 +1151,7 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
             courses,
             text: text_arg,
             size_mm,
+            json,
         } => {
             let courses = codes(courses);
             let kind_word = text(lang, kind.word_id(), &[]);
@@ -1147,98 +1186,40 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
                 .iter()
                 .map(|p| parse_point(lang, p))
                 .collect::<Result<Vec<_>, _>>()?;
-            let shown = match &at {
-                Some(p) => (fmt(p.x), fmt(p.y)),
-                None => (String::new(), String::new()),
-            };
+            let kind_name = kind
+                .to_possible_value()
+                .map(|p| p.get_name().replace('-', "_"))
+                .unwrap_or_default();
+            let mut args = serde_json::json!({ "kind": kind_name, "id": id });
+            if let Some(p) = &at {
+                args["at"] = serde_json::json!({ "x": p.x, "y": p.y });
+            }
+            if !points.is_empty() {
+                args["points"] = points
+                    .iter()
+                    .map(|p| serde_json::json!({ "x": p.x, "y": p.y }))
+                    .collect();
+            }
+            if !courses.is_empty() {
+                args["courses"] = serde_json::json!(courses);
+            }
+            if let Some(text) = &text_arg {
+                args["text"] = serde_json::json!(text);
+            }
+            if let Some(size) = size_mm {
+                args["size_mm"] = serde_json::json!(size);
+            }
             let count = points.len();
-            let id_copy = id.clone();
-            let map_mm = || at.clone().unwrap_or(MapPoint { x: 0.0, y: 0.0 });
-            let special = match kind {
-                SpecialKind::Start => SpecialObject::Start {
-                    id,
-                    ppen_id: None,
-                    map_mm: map_mm(),
-                    description: Default::default(),
-                },
-                SpecialKind::Finish => SpecialObject::Finish {
-                    id,
-                    ppen_id: None,
-                    map_mm: map_mm(),
-                    description: Default::default(),
-                },
-                SpecialKind::FirstAid => SpecialObject::FirstAid {
-                    id,
-                    ppen_id: None,
-                    map_mm: map_mm(),
-                    courses,
-                },
-                SpecialKind::Water => SpecialObject::Water {
-                    id,
-                    ppen_id: None,
-                    map_mm: map_mm(),
-                    courses,
-                },
-                SpecialKind::MarkedRoute => SpecialObject::MarkedRoute {
-                    id,
-                    ppen_id: None,
-                    points,
-                    courses,
-                },
-                SpecialKind::ForbiddenRoute => SpecialObject::ForbiddenRoute {
-                    id,
-                    ppen_id: None,
-                    points,
-                    courses,
-                },
-                SpecialKind::OutOfBounds => SpecialObject::OutOfBoundsArea {
-                    id,
-                    ppen_id: None,
-                    polygon: points,
-                    courses,
-                },
-                SpecialKind::DangerousArea => SpecialObject::DangerousArea {
-                    id,
-                    ppen_id: None,
-                    polygon: points,
-                    courses,
-                },
-                SpecialKind::Boundary => SpecialObject::Boundary {
-                    id,
-                    ppen_id: None,
-                    points,
-                    courses,
-                },
-                SpecialKind::Line => SpecialObject::Line {
-                    id,
-                    ppen_id: None,
-                    points,
-                    courses,
-                },
-                SpecialKind::WhiteOut => SpecialObject::WhiteOut {
-                    id,
-                    ppen_id: None,
-                    polygon: points,
-                    courses,
-                },
-                SpecialKind::Text => SpecialObject::Text {
-                    id,
-                    ppen_id: None,
-                    map_mm: map_mm(),
-                    text: text_arg.unwrap_or_default(),
-                    size_mm: size_mm.unwrap_or(edit::DEFAULT_TEXT_SIZE_MM),
-                    courses,
-                },
-            };
-            let mut file = load(lang, &project)?;
-            let extent = map_extent(lang, &file)?;
-            edit::add_special(&mut file.event, extent, special).map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
-            let common = [("kind", v(kind_word)), ("id", v(id_copy))];
+            let value = crate::query_cmd::run_tool(lang, &project, "add_special", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            let common = [("kind", v(kind_word)), ("id", v(id))];
             if is_point {
+                let (x, y) = at.map_or_else(Default::default, |p| (fmt(p.x), fmt(p.y)));
                 let mut args = common.to_vec();
-                args.push(("x", v(shown.0)));
-                args.push(("y", v(shown.1)));
+                args.push(("x", v(x)));
+                args.push(("y", v(y)));
                 say(lang, "cli-edit-special-added-at", &args);
             } else {
                 let mut args = common.to_vec();
@@ -1251,25 +1232,30 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
             id,
             text: new_text,
             size_mm,
+            json,
         } => {
-            let mut file = load(lang, &project)?;
-            edit::set_special_text(&mut file.event, &id, new_text, size_mm)
-                .map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
-            // The library rounds the size; show what is stored.
-            if let Some(SpecialObject::Text {
-                text: stored,
-                size_mm: stored_size,
-                ..
-            }) = file.event.specials.iter().find(|s| s.id() == id)
+            let mut args = serde_json::json!({ "id": id });
+            if let Some(new_text) = new_text {
+                args["text"] = serde_json::json!(new_text);
+            }
+            if let Some(size) = size_mm {
+                args["size_mm"] = serde_json::json!(size);
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "set_special_text", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            // The library rounds the size; the answer shows what is stored.
+            if let (Some(stored), Some(stored_size)) =
+                (value["text"].as_str(), value["size_mm"].as_f64())
             {
                 say(
                     lang,
                     "cli-edit-special-text-set",
                     &[
-                        ("id", v(id.clone())),
-                        ("text", v(stored.clone())),
-                        ("size", v(fmt(*stored_size))),
+                        ("id", v(id)),
+                        ("text", v(stored.to_owned())),
+                        ("size", v(fmt(stored_size))),
                     ],
                 );
             }
@@ -1352,10 +1338,16 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
                 &[("id", v(id)), ("fx", v(fmt(fx))), ("fy", v(fmt(fy)))],
             );
         }
-        SpecialCmd::Remove { project, id } => {
-            let mut file = load(lang, &project)?;
-            edit::remove_special(&mut file.event, &id).map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
+        SpecialCmd::Remove { project, id, json } => {
+            let value = crate::query_cmd::run_tool(
+                lang,
+                &project,
+                "remove_special",
+                serde_json::json!({ "id": id }),
+            )?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
             say(lang, "cli-edit-special-removed", &[("id", v(id))]);
         }
         SpecialCmd::Describe {
@@ -1370,53 +1362,26 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
             f_text,
             clear_f_text,
             clear,
+            json,
         } => {
-            let mut file = load(lang, &project)?;
-            let current = file
-                .event
-                .specials
-                .iter()
-                .find(|s| s.id() == id)
-                .and_then(|s| s.description().cloned());
-            // An unknown id, or an object without a description, is reported by the edit operation below.
-            let mut description = if clear {
-                ControlDescription::default()
-            } else {
-                current.unwrap_or_default()
-            };
-            for (slot, new) in [
-                (&mut description.c, c),
-                (&mut description.d, d),
-                (&mut description.e, e),
-                (&mut description.f, f),
-                (&mut description.g, g),
-                (&mut description.h, h),
-            ] {
-                if new.is_some() {
-                    *slot = new;
-                }
+            let args = describe_args(
+                serde_json::json!({ "id": id }),
+                [c, d, e, f, g, h],
+                f_text,
+                clear_f_text,
+                clear,
+            );
+            let value = crate::query_cmd::run_tool(lang, &project, "describe_special", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
             }
-            if clear_f_text {
-                description.f_text = None;
-            } else if f_text.is_some() {
-                description.f_text = f_text;
-            }
-            edit::describe_special(&mut file.event, &id, description.clone())
-                .map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
-            // The library trims the text and drops an empty one; show what is stored.
-            let description = file
-                .event
-                .specials
-                .iter()
-                .find(|s| s.id() == id)
-                .and_then(|s| s.description().cloned())
-                .unwrap_or(description);
-            let columns = describe_columns(lang, &description);
             say(
                 lang,
                 "cli-edit-special-described",
-                &[("id", v(id)), ("columns", v(columns))],
+                &[
+                    ("id", v(id)),
+                    ("columns", v(describe_columns_of(lang, &value))),
+                ],
             );
         }
         SpecialCmd::Courses {
@@ -1424,6 +1389,7 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
             id,
             courses,
             all,
+            json,
         } => {
             let courses = match courses {
                 Some(list) if !all => {
@@ -1435,10 +1401,15 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
                 }
                 _ => Vec::new(),
             };
-            let mut file = load(lang, &project)?;
-            edit::set_special_courses(&mut file.event, &id, courses.clone())
-                .map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
+            let args = if courses.is_empty() {
+                serde_json::json!({ "id": id, "all": true })
+            } else {
+                serde_json::json!({ "id": id, "courses": courses })
+            };
+            let value = crate::query_cmd::run_tool(lang, &project, "set_special_courses", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
             if courses.is_empty() {
                 say(lang, "cli-edit-special-all-courses", &[("id", v(id))]);
             } else {
@@ -1460,28 +1431,31 @@ pub fn class(lang: &Lang, cmd: ClassCmd) -> Outcome {
             name,
             rule_category,
             starters,
+            json,
         } => {
-            let expected_starters = starters
-                .map(|s| {
-                    s.parse::<u32>().map_err(|_| {
-                        Failure::Usage(text(lang, "cli-edit-bad-count", &[("value", v(s.clone()))]))
-                    })
-                })
-                .transpose()?;
-            let mut file = load(lang, &project)?;
-            let class = Class {
-                name: name.clone(),
-                rule_category,
-                expected_starters,
-            };
-            edit::add_class(&mut file.event, class).map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
+            let mut args = serde_json::json!({ "name": name });
+            if let Some(category) = rule_category {
+                args["rule_category"] = serde_json::json!(category);
+            }
+            if let Some(starters) = starters {
+                args["expected_starters"] = serde_json::json!(parse_count(lang, &starters)?);
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "add_class", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
             say(lang, "cli-edit-class-added", &[("name", v(name))]);
         }
-        ClassCmd::Remove { project, name } => {
-            let mut file = load(lang, &project)?;
-            edit::remove_class(&mut file.event, &name).map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
+        ClassCmd::Remove {
+            project,
+            name,
+            json,
+        } => {
+            let args = serde_json::json!({ "name": name });
+            let value = crate::query_cmd::run_tool(lang, &project, "remove_class", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
             say(lang, "cli-edit-class-removed", &[("name", v(name))]);
         }
         ClassCmd::Set {
@@ -1491,21 +1465,25 @@ pub fn class(lang: &Lang, cmd: ClassCmd) -> Outcome {
             no_rule_category,
             starters,
             no_starters,
+            json,
         } => {
-            let category = match (rule_category, no_rule_category) {
-                (Some(c), _) => Some(Some(c)),
-                (None, true) => Some(None),
-                (None, false) => None,
-            };
-            let starters = match (starters, no_starters) {
-                (Some(n), _) => Some(Some(parse_count(lang, &n)?)),
-                (None, true) => Some(None),
-                (None, false) => None,
-            };
-            let mut file = load(lang, &project)?;
-            edit::set_class(&mut file.event, &name, category, starters)
-                .map_err(|e| refused(lang, e))?;
-            save(lang, &mut file)?;
+            let mut args = serde_json::json!({ "name": name });
+            if let Some(category) = rule_category {
+                args["rule_category"] = serde_json::json!(category);
+            }
+            if no_rule_category {
+                args["no_rule_category"] = serde_json::json!(true);
+            }
+            if let Some(starters) = starters {
+                args["expected_starters"] = serde_json::json!(parse_count(lang, &starters)?);
+            }
+            if no_starters {
+                args["no_expected_starters"] = serde_json::json!(true);
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "set_class", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
             say(lang, "cli-edit-class-set", &[("name", v(name))]);
         }
     }

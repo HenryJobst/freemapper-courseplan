@@ -1029,6 +1029,6 @@ fn control_special_class_refusals_keep_message_exit_code_and_file() {
     refused(
         &["class", "add", "{P}", "Offen"],
         1,
-        "error: there is already a class Offen",
+        "error: the change would make the event inconsistent: class Offen is defined more than once",
     );
 }
