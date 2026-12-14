@@ -135,6 +135,25 @@ fn update_check_with_stub_reports_available_exit_10() {
     );
 }
 
+#[test]
+#[cfg(all(feature = "test-stub", debug_assertions))]
+fn update_check_json_with_stub_reports_available_exit_10() {
+    let stub = UpdateStub::with_fixture();
+    let output = update_with(Path::new(BIN), &stub)
+        .args(["--check", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(10), "{output:?}");
+    let answer: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(answer["ok"], true);
+    assert_eq!(answer["update_available"], true);
+    let message = answer["message"].as_str().unwrap();
+    assert!(
+        message.contains("freemapper-courseplan 99.0.0 is available"),
+        "{message}"
+    );
+}
+
 /// A manifest of the sibling program, signed with the right key, is not accepted here.
 #[test]
 #[cfg(all(feature = "test-stub", debug_assertions))]

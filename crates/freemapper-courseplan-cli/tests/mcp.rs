@@ -1014,7 +1014,7 @@ fn checked_workspace(session: &mut Session) -> (tempfile::TempDir, PathBuf) {
 fn check_returns_findings_accepted_and_skipped() {
     let mut session = Session::start();
     let (_dir, project) = checked_workspace(&mut session);
-    let report = session.ok("check", json!({ "project": project }));
+    let report = session.ok("check", json!({ "project": project, "all": true }));
     assert_eq!(report["rule_profile"], "wkb-2026");
     assert_eq!(report["findings"], json!([]), "{report}");
     assert_eq!(report["accepted"], json!([]));
@@ -1042,7 +1042,7 @@ fn check_returns_findings_accepted_and_skipped() {
 fn check_speaks_german() {
     let mut session = Session::start_in("de");
     let (_dir, project) = checked_workspace(&mut session);
-    let report = session.ok("check", json!({ "project": project }));
+    let report = session.ok("check", json!({ "project": project, "all": true }));
     let texts: Vec<&str> = report["skipped"]
         .as_array()
         .unwrap()
@@ -1238,7 +1238,7 @@ fn an_acceptance_that_matches_nothing_is_returned_as_unmatched() {
         "\n[[accepted_findings]]\nrule = \"wkb2026.leg.through_control\"\nlegs = [{ course = \"A\", after = 1, from = \"31\", to = \"32\" }]\nnote = \"kept\"\n",
     );
     std::fs::write(&project, text).unwrap();
-    let report = session.ok("check", json!({ "project": project }));
+    let report = session.ok("check", json!({ "project": project, "all": true }));
     assert_eq!(report["summary"]["unmatched"], 1, "{report}");
     assert_eq!(report["summary"]["errors"], 0);
     let u = &report["unmatched"][0];

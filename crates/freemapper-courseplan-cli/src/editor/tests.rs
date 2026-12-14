@@ -3728,7 +3728,9 @@ mod ops {
         let (status, mut routed) = check_of(&app).await;
         assert_eq!(status, StatusCode::OK, "{routed}");
         let server = crate::mcp::CoursePlanServer::new(Lang::english());
-        let direct = server.call_json(&path, "check", json!({})).unwrap();
+        let direct = server
+            .call_json(&path, "check", json!({ "all": true }))
+            .unwrap();
         assert_eq!(routed["revision"], state(&app).await["revision"]);
         routed.as_object_mut().unwrap().remove("revision");
         assert_eq!(routed, direct);

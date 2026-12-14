@@ -4,7 +4,7 @@
 //! the findings grouped by course and a summary; it exits with 1 when a finding that is not
 //! accepted is an error.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::{ArgGroup, Subcommand};
 use freemapper_courseplan::check::{
@@ -114,7 +114,10 @@ pub fn rule_set(lang: &Lang, event: &Event) -> Result<RuleSet, Failure> {
 }
 
 /// `check <PROJECT> [--all]`.
-pub fn check(lang: &Lang, project: PathBuf, all: bool) -> Outcome {
+pub fn check(lang: &Lang, project: PathBuf, all: bool, json: bool) -> Outcome {
+    if json {
+        return check_json(lang, &project, all);
+    }
     let file = load(lang, &project)?;
     let rules = rule_set(lang, &file.event)?;
     let map = read_map(lang, &file)?;
@@ -128,6 +131,19 @@ pub fn check(lang: &Lang, project: PathBuf, all: bool) -> Outcome {
         println!("{line}");
     }
     exit_status(&report)
+}
+
+/// `check --json`: the answer of the MCP tool `check`. Exit code 1 when it counts an error, as without
+/// `--json`.
+fn check_json(lang: &Lang, project: &Path, all: bool) -> Outcome {
+    let answer =
+        crate::query_cmd::run_tool(lang, project, "check", serde_json::json!({ "all": all }))?;
+    crate::query_cmd::print_json(&answer)?;
+    if answer["summary"]["errors"].as_u64().unwrap_or(0) > 0 {
+        Err(Failure::Findings)
+    } else {
+        Ok(())
+    }
 }
 
 /// Exit code 1 (without a further message) when a finding that is not accepted is an error.

@@ -6,7 +6,7 @@
 //! English; tool descriptions, parameter descriptions, the server instructions and the error
 //! texts come from the catalog in the language chosen at start (ruling R1).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use freemapper_courseplan::check::{
@@ -568,6 +568,114 @@ pub(crate) fn report_json(
         "unmatched": unmatched,
         "skipped": skipped,
     })
+}
+
+/// The answer of `check` without `all`, as the command prints it without `--all`: the summary counts stay,
+/// but accepted findings, acceptances that match no finding and the skipped rules (those of a rule; a
+/// course that is not checked at all stays) are left out.
+pub(crate) fn short_check(answer: &mut Value) {
+    answer["accepted"] = json!([]);
+    answer["unmatched"] = json!([]);
+    if let Some(Value::Array(skipped)) = answer.get_mut("skipped") {
+        skipped.retain(|s| s["rule"].is_null());
+    }
+}
+
+/// The answer of `export_iof_xml`.
+pub(crate) fn export_iof_xml_json(
+    target: &Path,
+    report: &crate::export_cmd::ExportReport,
+) -> Value {
+    let skipped: Vec<Value> = report
+        .skipped
+        .iter()
+        .map(|s| json!({ "name": s.name, "kind": s.kind }))
+        .collect();
+    json!({
+        "path": target.display().to_string(),
+        "courses": report.courses,
+        "skipped": skipped,
+        "geo_positions": report.geo_positions,
+    })
+}
+
+/// The answer of `export_score_csv` and `export_score_sheet`.
+pub(crate) fn export_score_json(target: &Path, course: &str, controls: usize) -> Value {
+    json!({
+        "path": target.display().to_string(),
+        "course": course,
+        "controls": controls,
+    })
+}
+
+/// The answer of `export_ppen`.
+pub(crate) fn export_ppen_json(
+    target: &Path,
+    report: &crate::export_cmd::PpenReport,
+    lang: &Lang,
+) -> Value {
+    let skipped: Vec<Value> = report
+        .skipped()
+        .into_iter()
+        .map(|(name, kind)| json!({ "name": name, "kind": kind }))
+        .collect();
+    let notes: Vec<String> = report.notes.iter().map(|n| n.localize(lang)).collect();
+    json!({
+        "path": target.display().to_string(),
+        "courses": report.courses,
+        "skipped": skipped,
+        "notes": notes,
+        "patched": report.patched,
+        "ids_stored": report.ids_stored,
+    })
+}
+
+/// The answer of `import_ppen`.
+pub(crate) fn import_json(report: &crate::import_cmd::ImportReport, lang: &Lang) -> Value {
+    let notes: Vec<String> = report.notes.iter().map(|n| n.localize(lang)).collect();
+    json!({
+        "controls": report.controls,
+        "courses": report.courses,
+        "notes": notes,
+    })
+}
+
+/// The answer of `print_courses` for a finished run: an error with print's text and the PDFs written
+/// before when print exited with other than 0.
+pub(crate) fn print_answer(lang: &Lang, report: &crate::print::RunReport) -> Answer {
+    let mut notes = report.stdout.clone();
+    if !report.stderr.trim().is_empty() {
+        notes.push('\n');
+        notes.push_str(&report.stderr);
+    }
+    let pdfs: Vec<String> = report
+        .pdfs
+        .iter()
+        .map(|p| p.display().to_string())
+        .collect();
+    if report.exit != 0 {
+        let failed = text(
+            lang,
+            "print-failed",
+            &[("exit", FluentValue::from(i64::from(report.exit)))],
+        );
+        return Err(format!("{failed}\n{}\n{}", notes.trim(), pdfs.join("\n"))
+            .trim()
+            .to_owned());
+    }
+    let skipped: Vec<Value> = report
+        .skipped
+        .iter()
+        .map(|(course, kind)| json!({ "course": course, "kind": kind }))
+        .collect();
+    Ok(json!({
+        "pdfs": pdfs,
+        "out_dir": report.print_dir.join("out").display().to_string(),
+        "exit": report.exit,
+        "notes": notes.trim(),
+        "skipped": skipped,
+        "warnings": report.warnings,
+    }))
 }
 
 /// The accepted finding a tool call names.
@@ -1413,7 +1521,7 @@ impl CoursePlanServer {
     #[tool(description = "Check the courses")]
     async fn check(
         &self,
-        Parameters(req): Parameters<ProjectOnly>,
+        Parameters(req): Parameters<CheckCourses>,
     ) -> Result<CallToolResult, McpError> {
         reply(self.check_op(req))
     }
@@ -2726,7 +2834,7 @@ impl CoursePlanServer {
         }
     }
 
-    fn check_op(&self, req: ProjectOnly) -> Answer {
+    fn check_op(&self, req: CheckCourses) -> Answer {
         {
             let file = self.load(&req.project)?;
             let rules = self.rule_set(&file.event)?;
@@ -2737,7 +2845,11 @@ impl CoursePlanServer {
                 map_kind_for_file(&doc, &file.map_path()),
                 &rules,
             );
-            Ok(report_json(&rules, &file.event, &report, &self.lang))
+            let mut answer = report_json(&rules, &file.event, &report, &self.lang);
+            if !flag(req.all) {
+                short_check(&mut answer);
+            }
+            Ok(answer)
         }
     }
 
@@ -2766,39 +2878,7 @@ impl CoursePlanServer {
         if req.open.unwrap_or(false) && !report.pdfs.is_empty() {
             crate::print_cmd::open_folder(&report.print_dir.join("out"));
         }
-        let mut notes = report.stdout.clone();
-        if !report.stderr.trim().is_empty() {
-            notes.push('\n');
-            notes.push_str(&report.stderr);
-        }
-        let pdfs: Vec<String> = report
-            .pdfs
-            .iter()
-            .map(|p| p.display().to_string())
-            .collect();
-        if report.exit != 0 {
-            let failed = text(
-                &self.lang,
-                "print-failed",
-                &[("exit", FluentValue::from(i64::from(report.exit)))],
-            );
-            return Err(format!("{failed}\n{}\n{}", notes.trim(), pdfs.join("\n"))
-                .trim()
-                .to_owned());
-        }
-        let skipped: Vec<Value> = report
-            .skipped
-            .iter()
-            .map(|(course, kind)| json!({ "course": course, "kind": kind }))
-            .collect();
-        Ok(json!({
-            "pdfs": pdfs,
-            "out_dir": report.print_dir.join("out").display().to_string(),
-            "exit": report.exit,
-            "notes": notes.trim(),
-            "skipped": skipped,
-            "warnings": report.warnings,
-        }))
+        print_answer(&self.lang, &report)
     }
 
     fn export_iof_xml_op(&self, req: ExportIofXml) -> Answer {
@@ -2817,17 +2897,7 @@ impl CoursePlanServer {
                     |p, e| map_error(&self.lang, p, e),
                 )
             })?;
-            let skipped: Vec<Value> = report
-                .skipped
-                .iter()
-                .map(|s| json!({ "name": s.name, "kind": s.kind }))
-                .collect();
-            Ok(json!({
-                "path": target.display().to_string(),
-                "courses": report.courses,
-                "skipped": skipped,
-                "geo_positions": report.geo_positions,
-            }))
+            Ok(export_iof_xml_json(&target, &report))
         }
     }
 
@@ -2856,11 +2926,7 @@ impl CoursePlanServer {
                         |p, e| map_error(&self.lang, p, e),
                     )
                 })?;
-        Ok(json!({
-            "path": target.display().to_string(),
-            "course": course,
-            "controls": controls,
-        }))
+        Ok(export_score_json(&target, &course, controls))
     }
 
     fn export_ppen_op(&self, req: ExportPpen) -> Answer {
@@ -2876,24 +2942,7 @@ impl CoursePlanServer {
                         |p, e| map_error(&self.lang, p, e),
                     )
                 })?;
-            let skipped: Vec<Value> = report
-                .skipped()
-                .into_iter()
-                .map(|(name, kind)| json!({ "name": name, "kind": kind }))
-                .collect();
-            let notes: Vec<String> = report
-                .notes
-                .iter()
-                .map(|n| n.localize(&self.lang))
-                .collect();
-            Ok(json!({
-                "path": target.display().to_string(),
-                "courses": report.courses,
-                "skipped": skipped,
-                "notes": notes,
-                "patched": report.patched,
-                "ids_stored": report.ids_stored,
-            }))
+            Ok(export_ppen_json(&target, &report, &self.lang))
         }
     }
 
@@ -2909,16 +2958,7 @@ impl CoursePlanServer {
                         |p, e| map_error(&self.lang, p, e),
                     )
                 })?;
-            let notes: Vec<String> = report
-                .notes
-                .iter()
-                .map(|n| n.localize(&self.lang))
-                .collect();
-            Ok(json!({
-                "controls": report.controls,
-                "courses": report.courses,
-                "notes": notes,
-            }))
+            Ok(import_json(&report, &self.lang))
         }
     }
 
@@ -3233,7 +3273,7 @@ impl CoursePlanServer {
             "score_length" => run!(CourseRef, score_length_op),
             "map_features_near" => run!(FeaturesNear, map_features_near_op),
             "map_extent" => run!(ProjectOnly, map_extent_op),
-            "check" => run!(ProjectOnly, check_op),
+            "check" => run!(CheckCourses, check_op),
             "export_iof_xml" => run!(ExportIofXml, export_iof_xml_op),
             "export_score_csv" => run!(ExportScore, export_score_csv_op),
             "export_score_sheet" => run!(ExportScore, export_score_sheet_op),
