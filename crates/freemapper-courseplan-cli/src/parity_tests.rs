@@ -47,6 +47,8 @@ const CLI_FOR_TOOL: &[(&str, &str)] = &[
     ("set_control_number", "control number"),
     ("add_special", "special add"),
     ("set_special_text", "special text"),
+    ("set_text_style", "special text-style"),
+    ("set_line_appearance", "special line-style"),
     ("move_special", "special move"),
     ("rotate_special", "special rotate"),
     ("stretch_special", "special stretch"),
@@ -132,10 +134,20 @@ const NO_EXIT_CODES_IN_HELP: &[(&str, &str)] = &[
 ];
 
 /// Tools in `EDITOR_TOOLS` that the page has no control for, each with the reason.
-const EDITOR_NOT_IN_PAGE: &[(&str, &str)] = &[(
-    "set_control_value",
-    "a repair tool: the value of a score control follows its code, so the page changes the code",
-)];
+const EDITOR_NOT_IN_PAGE: &[(&str, &str)] = &[
+    (
+        "set_control_value",
+        "a repair tool: the value of a score control follows its code, so the page changes the code",
+    ),
+    (
+        "set_text_style",
+        "the page gets its controls in the editor task of the S3b plan; remove this row then",
+    ),
+    (
+        "set_line_appearance",
+        "the page gets its controls in the editor task of the S3b plan; remove this row then",
+    ),
+];
 
 fn command() -> clap::Command {
     let lang = available()
@@ -481,4 +493,19 @@ fn calls_with_a_variable_tool_name_are_known() {
         found, known,
         "runOp calls with a variable tool name changed"
     );
+}
+
+#[test]
+fn the_new_style_commands_take_json_and_name_exit_codes() {
+    let leaves = all_leaves();
+    for path in ["special text-style", "special line-style"] {
+        let (_, cmd) = leaves
+            .iter()
+            .find(|(p, _)| p == path)
+            .unwrap_or_else(|| panic!("{path} is no command"));
+        assert!(
+            cmd.get_arguments().any(|a| a.get_id() == "json"),
+            "{path} takes no --json"
+        );
+    }
 }
