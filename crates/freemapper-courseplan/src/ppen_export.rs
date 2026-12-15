@@ -1020,6 +1020,7 @@ fn raw_course(
         number_text_at,
         circle_gaps: file_circle_gaps(gaps),
         map_flip: false,
+        points: None,
     };
     let leg_gaps = |k: usize, gaps: &[LegGap]| file_leg_gaps(gaps, lengths.get(k).copied());
     let mut stops = vec![stop(&course.start, None, &[])];

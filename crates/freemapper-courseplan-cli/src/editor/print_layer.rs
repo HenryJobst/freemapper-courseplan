@@ -208,6 +208,7 @@ fn fitted(
         number_text_at: None,
         circle_gaps: gaps.iter().map(|g| (g.start, g.end)).collect(),
         map_flip: false,
+        points: None,
     };
     let stops = std::iter::once(stop(&start, &[]))
         .chain(visits.iter().map(|v| stop(&v.code.0, &v.circle_gaps)))
