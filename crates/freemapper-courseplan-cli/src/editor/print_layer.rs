@@ -261,6 +261,7 @@ fn fitted(
         load: None,
         hide_from_reports: false,
         first_control_number: course.first_control_number,
+        ..Default::default()
     };
     FittedEvent {
         controls,
@@ -728,6 +729,11 @@ mod tests {
         // Legs: the drawn part. An unmarked leg is one open stroke whose points are the drawn part's; a marked leg is
         // dashes, the first of each period starting where the overlay's dashes start. Every leg is compared.
         for leg in &overlay.legs {
+            // Core 0.45 draws a leg flagged in part (dashed part, solid rest); the editor preview does not yet, so
+            // that one leg is left out of the comparison (ADR 0119).
+            if leg.after == 0 && course.start_flag_part.is_some() {
+                continue;
+            }
             if let (Some(pieces), false) = (&leg.pieces, leg.taped) {
                 if pieces.is_empty() {
                     miss(format!(
@@ -982,7 +988,7 @@ mod tests {
     }
 
     /// The renderer counts the numbers itself from the first control number, so it has to be told. A partial
-    /// flagging is handed over too; the renderer draws nothing for it.
+    /// flagging is handed over too; core 0.45 draws it, the editor preview not yet (ADR 0119).
     #[test]
     fn print_layer_numbers_match_the_renderer_overprint_with_a_first_number_of_5() {
         let change = |event: &mut Event| {

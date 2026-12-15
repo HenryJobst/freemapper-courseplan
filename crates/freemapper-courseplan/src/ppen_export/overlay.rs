@@ -1047,6 +1047,7 @@ impl Changed<'_, '_> {
             } else {
                 mapped.first_control_number
             },
+            score_column: b.score_column,
         }
     }
 }
