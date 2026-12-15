@@ -16,6 +16,7 @@ use freemapper_courseplan::text::{FluentValue, Lang, Localize, text};
 use freemapper_courseplan_model::{AcceptedFinding, ControlCode, Event, LegRef};
 
 use crate::edit_cmd::parse_count;
+use crate::print::layout::{self, LayoutNote, layout_notes};
 
 use crate::edit_cmd::{Failure, codes, load, read_map};
 use crate::query_cmd::{print_json, run_tool};
@@ -137,7 +138,14 @@ pub fn check(lang: &Lang, project: PathBuf, all: bool, json: bool) -> Outcome {
         map_kind_for_file(&map, &file.map_path()),
         &rules,
     );
-    for line in report_lines(lang, &file.event, &rules, &report, all) {
+    let mut lines = report_lines(lang, &file.event, &rules, &report, all);
+    let notes = layout_notes(&file, map.georef.scale_denominator);
+    if !notes.is_empty() {
+        // Before the summary line, which stays last.
+        let at = lines.len().saturating_sub(1);
+        lines.splice(at..at, print_lines(lang, &notes));
+    }
+    for line in lines {
         println!("{line}");
     }
     exit_status(&report)
@@ -154,6 +162,31 @@ fn check_json(lang: &Lang, project: &Path, all: bool) -> Outcome {
     } else {
         Ok(())
     }
+}
+
+/// The words of one print layout note (`check-print-layout-scale`).
+pub fn layout_note_text(lang: &Lang, note: &LayoutNote) -> String {
+    text(
+        lang,
+        "check-print-layout-scale",
+        &[
+            ("course", v(note.course.clone())),
+            ("scale", v(note.scale.to_string())),
+        ],
+    )
+}
+
+/// The group "print:" of the report, one indented line per note.
+fn print_lines(lang: &Lang, notes: &[LayoutNote]) -> Vec<String> {
+    let mut lines = vec![text(lang, "cli-check-group-print", &[])];
+    lines.extend(notes.iter().map(|n| {
+        format!(
+            "  {} ({})",
+            layout_note_text(lang, n),
+            layout::LAYOUT_NOTE_SOURCE
+        )
+    }));
+    lines
 }
 
 /// Exit code 1 (without a further message) when a finding that is not accepted is an error.

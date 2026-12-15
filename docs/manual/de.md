@@ -1576,6 +1576,7 @@ endet, auch wenn es Hinweise gab, sonst 1.
   Ändere sie von Hand, mit `freemapper-print edit` oder mit der Schaltfläche „Layout bearbeiten“ im Editor.
 - Hat die Datei kein Layout für einen Druckmaßstab deiner Bahnen, warnt courseplan. `--reset-layout --yes` legt die Datei
   als `freemapper-print.toml.old` beiseite und lässt freemapper-print eine neue anlegen.
+- `check` nennt auch eine Bahn, für deren Druckmaßstab die Layout-Datei kein Blatt hat (Gruppe „Druck“, das Feld `print` in `--json` und im MCP-Werkzeug), sobald `print` die Datei angelegt hat. Das ist ein Hinweis und kein Befund: Er ändert keinen Zähler und keinen Exitcode (ADR 0123).
 - `print` warnt, wenn ein Start, Ziel oder Posten außerhalb der Karte liegt, etwa nachdem die Karte beschnitten wurde, und nennt die Codes; die PDFs entstehen trotzdem. Team- und Staffelbahnen werden nicht gedruckt; die Ausgabe nennt sie. Eine Score-Bahn geht unverändert an freemapper-print; den Wert eines Postens zeigt das Blatt erst in einer freemapper-print-Version, die ihn zeichnet. freemapper-print lässt Bahnen mit
   Gabelungen oder Schleifen aus, die courseplan nicht baut.
 - Drucke mit 100 Prozent und ohne „An Seite anpassen“, sonst stimmt der Maßstab nicht.

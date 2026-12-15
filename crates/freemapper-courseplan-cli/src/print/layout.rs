@@ -6,6 +6,9 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use freemapper_courseplan::rules::print_scale_of;
+use freemapper_courseplan_model::{CourseKind, ProjectFile};
+
 /// The file name of print's project file in the print folder.
 pub const LAYOUT_FILE: &str = "freemapper-print.toml";
 
@@ -44,6 +47,46 @@ pub fn scale_mismatch(project_scales: &[u32], toml_text: &str) -> Option<Vec<u32
     missing.sort_unstable();
     missing.dedup();
     (!missing.is_empty()).then_some(missing)
+}
+
+/// A course whose print scale the layout of freemapper-print has no sheet for (`check`, ADR 0123).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LayoutNote {
+    pub course: String,
+    pub scale: u32,
+}
+
+/// Where `LayoutNote` comes from, named in the report like the source of a rule.
+pub const LAYOUT_NOTE_SOURCE: &str = "freemapper-courseplan ADR 0104";
+
+/// The printable courses of `file` whose print scale the layout file of the event has no `[[layouts]]`
+/// entry for. Nothing when print has not been run yet (no layout file) or the file has a shape
+/// `scale_mismatch` does not know.
+pub fn layout_notes(file: &ProjectFile, map_scale: u32) -> Vec<LayoutNote> {
+    let Ok(toml_text) = std::fs::read_to_string(print_dir(&file.path).join(LAYOUT_FILE)) else {
+        return Vec::new();
+    };
+    let courses: Vec<(String, u32)> = file
+        .event
+        .courses
+        .iter()
+        .filter(|c| {
+            matches!(
+                c.kind,
+                CourseKind::Individual { .. } | CourseKind::Score { .. }
+            )
+        })
+        .map(|c| (c.name.clone(), print_scale_of(c, map_scale)))
+        .collect();
+    let scales: Vec<u32> = courses.iter().map(|(_, s)| *s).collect();
+    let Some(missing) = scale_mismatch(&scales, &toml_text) else {
+        return Vec::new();
+    };
+    courses
+        .into_iter()
+        .filter(|(_, s)| missing.contains(s))
+        .map(|(course, scale)| LayoutNote { course, scale })
+        .collect()
 }
 
 /// Moves `freemapper-print.toml` in `print_dir` to `freemapper-print.toml.old`, replacing an older

@@ -106,7 +106,7 @@ Tell the person these limits before you start:
   that toml belongs to freemapper-print and the person; courseplan never overwrites it, and `--reset-layout --yes` moves it
   to `.old` and starts over. The command finds freemapper-print by `--print-bin`, `FREEMAPPER_PRINT`, `print_path` in
   `settings.toml`, the program's folder and `PATH`; without it, tell the person to install it from
-  <https://github.com/HenryJobst/freemapper-print/releases/latest>. `print` warns with the codes when a stop lies outside the map (the map changed); the PDFs are made anyway. Team and relay courses are not printed, a score course is printed, with the value of its controls only in a freemapper-print version that draws it, and
+  <https://github.com/HenryJobst/freemapper-print/releases/latest>. `print` warns with the codes when a stop lies outside the map (the map changed); the PDFs are made anyway. `check` adds a group "print" (the field `print` in `--json` and in the tool `check`) for a course whose print scale the layout file has no sheet for; it is a note, not a finding, and changes no count or exit code (ADR 0123). Team and relay courses are not printed, a score course is printed, with the value of its controls only in a freemapper-print version that draws it, and
   freemapper-print skips courses with forks or loops. The editor has a read-only print preview of a course; it is
   courseplan's own drawing and does not know the print layout.
 - The route analysis is missing. The rule that the best route must not lead through an out-of-bounds area is not
