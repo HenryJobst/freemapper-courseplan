@@ -8,10 +8,10 @@ mod common;
 
 use common::event_diff::{diff_events, diff_styles};
 use common::{bytes, frame_map, valid_event};
-use freemapper_course::{RawEvent, read_ppen, read_ppen_styled};
+use freemapper_course::{ControlKind, Description, RawEvent, Stop, read_ppen, read_ppen_styled};
 use freemapper_courseplan::omap::MapDocument;
 use freemapper_courseplan::ppen_export::{Deletions, ExportNote, PpenExport, Target, export_ppen};
-use freemapper_courseplan::ppen_import::import_ppen;
+use freemapper_courseplan::ppen_import::{ImportNote, import_ppen};
 use freemapper_courseplan_model::{
     ControlCode, Course, CourseControl, CourseKind, Event, RelayPart, ScoreControl,
 };
@@ -131,10 +131,11 @@ fn fixtures_survive_import_and_export_onto_their_own_file() {
     }
 }
 
-/// The gaps the audit knows, each with its owner. The same ids are the rows of the gap table in ADR 0117,
+/// The gaps the audit knows, each with its owner. The same ids are the rows of the gap tables in ADR 0117,
 /// and `the_known_gap_list_is_the_adr_table` keeps both equal. The first six are found by the tests of this
-/// file, the last four are what freemapper-print does with a field (its AGENTS.md) and are only listed.
-const KNOWN_GAPS: [(&str, &str); 10] = [
+/// file. The last three are what freemapper-print does with a field (its ADRs 0033 and 0037 and its
+/// changelog) and are only listed.
+const KNOWN_GAPS: [(&str, &str); 9] = [
     ("gap-score-course", "courseplan"),
     ("gap-team-relay-course", "courseplan"),
     ("gap-import-skipped-courses", "courseplan"),
@@ -143,9 +144,14 @@ const KNOWN_GAPS: [(&str, &str); 10] = [
     ("gap-circle-gap-precision", "courseplan"),
     ("gap-print-first-number", "print"),
     ("gap-print-flag-part", "print"),
-    ("gap-print-score", "print"),
     ("gap-print-forks", "print"),
 ];
+
+/// An id of `KNOWN_GAPS`; a test that names a gap goes through this, so an id the ADR lacks fails.
+fn gap(id: &'static str) -> &'static str {
+    assert!(KNOWN_GAPS.iter().any(|(k, _)| *k == id), "{id}");
+    id
+}
 
 fn lincoln() -> (MapDocument, Event) {
     let file = bytes("lincoln-park.ppen");
@@ -215,7 +221,12 @@ fn a_score_course_is_skipped_by_the_ppen_export_and_named() {
         links: vec![],
     });
     assert_eq!(diff_events(&wanted, &got), vec!["course Extra missing"]);
-    assert!(skipped(&out, "score"), "{:?}", out.notes);
+    assert!(
+        skipped(&out, "score"),
+        "{}: {:?}",
+        gap("gap-score-course"),
+        out.notes
+    );
 }
 
 #[test]
@@ -226,7 +237,12 @@ fn team_and_relay_courses_are_skipped_the_same_way() {
         free: vec![ControlCode("32".into())],
     });
     assert_eq!(diff_events(&wanted, &got), vec!["course Extra missing"]);
-    assert!(skipped(&out, "team"), "{:?}", out.notes);
+    assert!(
+        skipped(&out, "team"),
+        "{}: {:?}",
+        gap("gap-team-relay-course"),
+        out.notes
+    );
     let (wanted, got, out) = with_extra(CourseKind::Relay {
         legs: 2,
         parts: vec![RelayPart::Common {
@@ -234,58 +250,149 @@ fn team_and_relay_courses_are_skipped_the_same_way() {
         }],
     });
     assert_eq!(diff_events(&wanted, &got), vec!["course Extra missing"]);
-    assert!(skipped(&out, "relay"), "{:?}", out.notes);
+    assert!(
+        skipped(&out, "relay"),
+        "{}: {:?}",
+        gap("gap-team-relay-course"),
+        out.notes
+    );
 }
 
-/// Whether the stops of the course differ only in circle gap angles, by less than 0.01 degrees.
-fn only_gap_angles_differ(a: &RawEvent, b: &RawEvent, course: &str) -> bool {
-    let stops = |e: &RawEvent| {
-        e.courses
-            .iter()
-            .find(|c| c.name == course)
-            .unwrap()
-            .stops
-            .clone()
-    };
-    let (sa, sb) = (stops(a), stops(b));
-    sa.len() == sb.len()
-        && sa.iter().zip(&sb).all(|(x, y)| {
-            x.control == y.control
-                && x.kind == y.kind
-                && x.circle_gaps.len() == y.circle_gaps.len()
-                && x.circle_gaps
-                    .iter()
-                    .zip(&y.circle_gaps)
-                    .all(|(p, q)| (p.0 - q.0).abs() <= 0.0051 && (p.1 - q.1).abs() <= 0.0051)
+/// Largest difference of a circle gap angle that the project's two decimals explain, in degrees.
+const ANGLE_TOLERANCE: f64 = 0.0051;
+
+/// Whether two stops are equal in every field, circle gap angles within `ANGLE_TOLERANCE`.
+fn stop_equal(x: &Stop, y: &Stop) -> bool {
+    let mut x = x.clone();
+    let near = x.circle_gaps.len() == y.circle_gaps.len()
+        && x.circle_gaps.iter().zip(&y.circle_gaps).all(|(p, q)| {
+            (p.0 - q.0).abs() <= ANGLE_TOLERANCE && (p.1 - q.1).abs() <= ANGLE_TOLERANCE
+        });
+    if near {
+        x.circle_gaps = y.circle_gaps.clone();
+    }
+    x == *y
+}
+
+fn course_of<'a>(
+    e: &'a RawEvent,
+    name: &str,
+) -> &'a freemapper_course::Course<freemapper_course::RawPoint> {
+    e.courses.iter().find(|c| c.name == name).unwrap()
+}
+
+/// The spelling the new file gives a description: the 2018 standard, `10.2` as `10.2single`, a symbol its
+/// column lacks left out. Everything else must be equal.
+fn description_differs_as_known(a: &Description, b: &Description) -> bool {
+    b.standard == "2018"
+        && a.column_f_text == b.column_f_text
+        && a.columns.iter().zip(&b.columns).all(|(x, y)| {
+            x == y
+                || y.is_none()
+                || x.as_deref() == Some("10.2") && y.as_deref() == Some("10.2single")
         })
 }
 
 /// The ids of the gaps a fixture shows when its project is exported as a new file, from the entries of
-/// `diff_events`. An entry no gap explains stops the test.
+/// `diff_events`. Each kind of entry is checked against exactly the difference its gap names; any other
+/// difference stops the test.
 fn gap_ids(name: &str) -> Vec<&'static str> {
+    let file = bytes(name);
+    let notes = import_ppen(&file, &frame_map(&file)).unwrap().notes;
     let (mut a, mut b) = round_trip(name, false);
-    // The title of the new file is the project's, not a field of the event.
+    // Harness limit 1: the title of the new file is the project's, not a field of the event.
     b.source.event_name = a.source.event_name.clone();
-    // The frame map of the test is the box of the controls; the descriptions box of this fixture lies outside
-    // it and is not imported.
+    // Harness limit 2: the frame map is the box of the controls; the descriptions box of this fixture lies
+    // outside it and is not imported.
     if name == "sampleevent8.ppen" {
         a.specials
             .retain(|s| !matches!(s, freemapper_course::Special::Descriptions { .. }));
     }
     let mut ids: Vec<&'static str> = Vec::new();
     for entry in diff_events(&a, &b) {
-        let id = if entry.ends_with(".description") {
-            "gap-description-standard"
-        } else if entry.contains("XCHG") || entry.starts_with("course Exchanges.") {
-            "gap-map-exchange"
-        } else if entry.ends_with(" missing") && entry.starts_with("course ") {
-            "gap-import-skipped-courses"
+        let id = if let Some(code) = entry
+            .strip_prefix("control ")
+            .and_then(|e| e.strip_suffix(".description"))
+        {
+            let find = |e: &RawEvent| {
+                e.controls
+                    .iter()
+                    .find(|c| c.code == code)
+                    .unwrap()
+                    .description
+                    .clone()
+            };
+            let (da, db) = (find(&a).unwrap(), find(&b).unwrap());
+            assert!(
+                description_differs_as_known(&da, &db),
+                "{name}: {entry}: {da:?} {db:?}"
+            );
+            gap("gap-description-standard")
+        } else if let Some(code) = entry
+            .strip_prefix("control ")
+            .and_then(|e| e.strip_suffix(" missing"))
+        {
+            let control = a.controls.iter().find(|c| c.code == code).unwrap();
+            assert_eq!(control.kind, ControlKind::MapExchange, "{name}: {entry}");
+            gap("gap-map-exchange")
         } else if let Some(course) = entry
             .strip_prefix("course ")
-            .and_then(|e| e.strip_suffix(".stops"))
+            .and_then(|e| e.strip_suffix(" missing"))
         {
-            assert!(only_gap_angles_differ(&a, &b, course), "{name}: {entry}");
-            "gap-circle-gap-precision"
+            assert!(
+                notes
+                    .iter()
+                    .any(|n| matches!(n, ImportNote::Skipped { course: c, .. } if c == course)),
+                "{name}: {entry}: the import did not skip it"
+            );
+            gap("gap-import-skipped-courses")
+        } else if let Some((course, field)) = entry
+            .strip_prefix("course ")
+            .and_then(|e| e.rsplit_once('.'))
+        {
+            let (ca, cb) = (course_of(&a, course), course_of(&b, course));
+            let exchange = |code: &str| {
+                a.controls
+                    .iter()
+                    .any(|c| c.code == code && c.kind == ControlKind::MapExchange)
+            };
+            if ca
+                .stops
+                .iter()
+                .any(|s| s.kind == Some(ControlKind::MapExchange) || exchange(&s.control))
+            {
+                // Map exchange: the stops of exchange controls go, and the exchange kind and map flip of a stop.
+                let wanted: Vec<Stop> = ca
+                    .stops
+                    .iter()
+                    .filter(|s| !exchange(&s.control))
+                    .map(|s| Stop {
+                        kind: s.kind.filter(|k| *k != ControlKind::MapExchange),
+                        map_flip: s.map_flip && s.kind != Some(ControlKind::MapExchange),
+                        ..s.clone()
+                    })
+                    .collect();
+                assert!(
+                    wanted.len() == cb.stops.len()
+                        && wanted.iter().zip(&cb.stops).all(|(x, y)| stop_equal(x, y)),
+                    "{name}: {entry}"
+                );
+                assert_eq!(cb.legs.len() + 1, cb.stops.len(), "{name}: {entry}");
+                assert!(["stops", "legs"].contains(&field), "{name}: {entry}");
+                gap("gap-map-exchange")
+            } else {
+                assert_eq!(field, "stops", "{name}: {entry}");
+                assert!(
+                    ca.stops.len() == cb.stops.len()
+                        && ca
+                            .stops
+                            .iter()
+                            .zip(&cb.stops)
+                            .all(|(x, y)| stop_equal(x, y)),
+                    "{name}: {entry}"
+                );
+                gap("gap-circle-gap-precision")
+            }
         } else {
             panic!("{name}: no gap explains {entry}");
         };
@@ -326,15 +433,14 @@ fn a_new_ppen_file_shows_exactly_the_known_gaps() {
         ),
         (
             "overlapper.ppen",
-            &[
-                "gap-circle-gap-precision",
-                "gap-description-standard",
-                "gap-import-skipped-courses",
-            ],
+            &["gap-description-standard", "gap-import-skipped-courses"],
         ),
     ];
     for (name, ids) in expected {
         assert_eq!(gap_ids(name), ids, "{name}");
+        for id in ids {
+            gap(id);
+        }
     }
 }
 
@@ -378,4 +484,65 @@ fn the_looks_of_texts_and_lines_survive_a_new_file() {
             "{name}"
         );
     }
+}
+
+#[test]
+fn a_description_spelling_is_pinned() {
+    // `10.2` is written as `10.2single` and the standard becomes 2018; column E of this control (5.2) is
+    // left out because Purple Pen's column lacks it.
+    let (a, b) = round_trip("lincoln-park.ppen", false);
+    let columns = |e: &RawEvent| {
+        e.controls
+            .iter()
+            .find(|c| c.code == "32")
+            .unwrap()
+            .description
+            .clone()
+            .unwrap()
+    };
+    let (da, db) = (columns(&a), columns(&b));
+    assert_eq!(
+        (da.standard.as_str(), db.standard.as_str()),
+        ("2004", "2018")
+    );
+    assert_eq!(da.columns[3].as_deref(), Some("10.2"));
+    assert_eq!(db.columns[3].as_deref(), Some("10.2single"));
+    assert_eq!(da.columns[2].as_deref(), Some("5.2"));
+    assert_eq!(db.columns[2], None);
+}
+
+#[test]
+fn an_edited_project_reaches_the_file_it_is_linked_to() {
+    // The no-op export onto the base keeps the base. An edit must still arrive, and only the edit.
+    let file = bytes("lincoln-park.ppen");
+    let map = frame_map(&file);
+    let mut event = valid_event(&import_ppen(&file, &map).unwrap());
+    event
+        .controls
+        .iter_mut()
+        .find(|c| c.code.0 == "31")
+        .unwrap()
+        .map_mm
+        .x += 1.0;
+    event.courses[0].first_control_number = 5;
+    let out = export_ppen(
+        &event,
+        &map,
+        Target {
+            base: Some(&file),
+            linked: true,
+            map_path: "map.omap".to_owned(),
+            lang: "en",
+            delete: Deletions::default(),
+        },
+    )
+    .unwrap();
+    let (a, b) = (
+        read_ppen(&file).unwrap(),
+        read_ppen(out.text.as_bytes()).unwrap(),
+    );
+    assert_eq!(
+        diff_events(&a, &b),
+        vec!["control 31.position", "course Short.first_control_number"]
+    );
 }

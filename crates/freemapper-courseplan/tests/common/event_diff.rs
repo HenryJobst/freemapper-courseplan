@@ -3,14 +3,15 @@
 //! Field-by-field comparison of two core `RawEvent`s for the loss audit (ADR 0117).
 //!
 //! Controls are matched by code, courses by name and special objects by kind and number within the kind, so a reordering is no difference. Purple Pen's own ids of controls and courses are not
-//! compared: they belong to a file, not to the event. Numbers compare within 0.001 mm.
+//! compared: they belong to a file, not to the event. Numbers compare within 0.0025 mm.
 
 use std::fmt::Debug;
 
 use freemapper_course::{RawEvent, Special, SpecialStyles};
 
-/// Largest difference of two numbers that still counts as equal, in mm.
-const TOLERANCE: f64 = 0.001;
+/// Largest difference of two numbers that still counts as equal, in mm. A number box offset moves by about
+/// 2 micrometres when the project stores it in whole micrometres of the map, which is no loss.
+const TOLERANCE: f64 = 0.0025;
 
 /// Splits a `Debug` text into numbers and the text between them.
 fn tokens(text: &str) -> Vec<(bool, String)> {
@@ -69,13 +70,17 @@ fn same<T: Debug>(a: &T, b: &T) -> bool {
     same_text(&format!("{a:?}"), &format!("{b:?}"))
 }
 
-/// The `Debug` text of a special object without its Purple Pen id.
+/// The `Debug` text of a special object without its Purple Pen id. Every variant is a struct variant whose
+/// first field is `id`, so the text reads `Name { id: Some(3), ...`; anything else stops the audit.
 fn without_id(special: &Special<freemapper_course::RawPoint>) -> String {
     let text = format!("{special:?}");
-    match (text.find("id: "), text.find(", ")) {
-        (Some(a), Some(b)) if a < b => format!("{}{}", &text[..a], &text[b + 2..]),
-        _ => text,
-    }
+    let (head, rest) = text
+        .split_once(" { id: ")
+        .unwrap_or_else(|| panic!("no leading id field: {text}"));
+    let (_, rest) = rest
+        .split_once(", ")
+        .unwrap_or_else(|| panic!("no field after the id: {text}"));
+    format!("{head} {{ {rest}")
 }
 
 fn variant(special: &Special<freemapper_course::RawPoint>) -> String {
