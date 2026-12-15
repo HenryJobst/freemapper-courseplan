@@ -531,7 +531,7 @@ fn course_placement_wins_over_the_central_one() {
 }
 
 #[test]
-fn team_relay_score_are_skipped_and_named() {
+fn team_and_relay_are_skipped_and_named() {
     let mut team = course("T", &[]);
     team.kind = CourseKind::Team {
         team_size: 2,
@@ -543,22 +543,12 @@ fn team_relay_score_are_skipped_and_named() {
         legs: 3,
         parts: vec![],
     };
-    let mut score = course("S", &[]);
-    score.kind = CourseKind::Score {
-        time_limit_min: 60,
-        penalty_per_min: Some(10),
-        controls: vec![ScoreControl {
-            code: code("31"),
-            value: 10,
-        }],
-        links: vec![],
-    };
     let mut ev = event(
         &[("31", 10.0, 10.0)],
-        vec![course("A", &["31"]), team, relay, score],
+        vec![course("A", &["31"]), team, relay],
     );
-    ev.specials.push(water("W1", pt(5.0, 5.0), &["T", "S"]));
-    ev.specials.push(water("W2", pt(6.0, 6.0), &["S", "A"]));
+    ev.specials.push(water("W1", pt(5.0, 5.0), &["T"]));
+    ev.specials.push(water("W2", pt(6.0, 6.0), &["A"]));
     let got = sprint(&ev);
     let names: Vec<&str> = got.event.courses.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(names, ["A"]);
@@ -571,7 +561,6 @@ fn team_relay_score_are_skipped_and_named() {
         vec![
             skipped("T", "team"),
             skipped("R", "relay"),
-            skipped("S", "score"),
             ExportNote::SpecialSkipped {
                 id: "W1".to_owned(),
                 why: "no course left",
@@ -587,6 +576,69 @@ fn team_relay_score_are_skipped_and_named() {
             courses: CourseFilter::Only(vec!["A".to_owned()]),
         }]
     );
+}
+
+#[test]
+fn a_score_course_is_written_with_points_and_a_note() {
+    let mut score = course("S", &[]);
+    score.kind = CourseKind::Score {
+        time_limit_min: 60,
+        penalty_per_min: Some(10),
+        controls: vec![
+            ScoreControl {
+                code: code("31"),
+                value: 1,
+            },
+            ScoreControl {
+                code: code("42"),
+                value: 2,
+            },
+        ],
+        links: vec![],
+    };
+    let ev = event(
+        &[("31", 10.0, 10.0), ("42", 20.0, 20.0)],
+        vec![course("A", &["31"]), score],
+    );
+    let got = sprint(&ev);
+    let s = raw_course(&got.event, "S");
+    assert_eq!(s.kind, PCourseKind::Score);
+    let stops: Vec<(&str, Option<u32>)> = s
+        .stops
+        .iter()
+        .map(|x| (x.control.as_str(), x.points))
+        .collect();
+    assert_eq!(stops[1..3], [("31", Some(1)), ("42", Some(2))], "{stops:?}");
+    assert_eq!(s.stops.len(), 4);
+    assert_eq!((s.stops[0].points, s.stops[3].points), (None, None));
+    assert_eq!(s.legs.len(), 3);
+    assert!(s.legs.iter().all(|l| l.bends.is_empty() && !l.marked_route));
+    assert_eq!(s.length_m, None);
+    assert!(got.notes.contains(&ExportNote::ScoreDetailsNotStored {
+        course: "S".to_owned(),
+    }));
+    assert!(
+        !got.notes
+            .iter()
+            .any(|n| matches!(n, ExportNote::CourseSkipped { .. }))
+    );
+}
+
+#[test]
+fn a_score_value_the_code_does_not_carry_is_still_written() {
+    let mut score = course("S", &[]);
+    score.kind = CourseKind::Score {
+        time_limit_min: 30,
+        penalty_per_min: None,
+        controls: vec![ScoreControl {
+            code: code("31"),
+            value: 7,
+        }],
+        links: vec![],
+    };
+    let ev = event(&[("31", 10.0, 10.0)], vec![score]);
+    let s = raw_course(&sprint(&ev).event, "S").clone();
+    assert_eq!(s.stops[1].points, Some(7));
 }
 
 #[test]
@@ -1388,28 +1440,13 @@ fn base_standard_reads_the_element_not_the_text() {
 }
 
 #[test]
-fn ppen_export_still_skips_score_courses_and_says_so() {
-    let mut score = course("S", &[]);
-    score.kind = CourseKind::Score {
-        time_limit_min: 45,
-        penalty_per_min: None,
-        controls: vec![ScoreControl {
-            code: code("31"),
-            value: 1,
-        }],
-        links: vec![],
-    };
-    let ev = event(&[("31", 10.0, 10.0)], vec![course("A", &["31"]), score]);
-    let got = sprint(&ev);
-    assert_eq!(got.event.courses.len(), 1);
-    let note = ExportNote::CourseSkipped {
+fn the_score_note_says_what_stays_in_the_project() {
+    let note = ExportNote::ScoreDetailsNotStored {
         course: "S".to_owned(),
-        kind: "score",
     };
-    assert_eq!(got.notes, vec![note.clone()]);
     assert_eq!(
         crate::text::Localize::localize(&note, &crate::text::Lang::english()),
-        "left out S: score courses are not exported to Purple Pen"
+        "S: Purple Pen has no place for the time limit, penalty and mandatory links of a score course; they stay in the project only"
     );
 }
 

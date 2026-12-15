@@ -101,8 +101,11 @@ pub struct ToRaw {
 /// Something the export did not write, or wrote differently from the project.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExportNote {
-    /// A course of a kind Purple Pen's normal courses cannot hold: "team", "relay" or "score".
+    /// A course of a kind Purple Pen cannot hold: "team" or "relay".
     CourseSkipped { course: String, kind: &'static str },
+    /// A score course was written with its controls and points; its time limit, penalty and mandatory links
+    /// have no place in a `.ppen` and stay in the project only.
+    ScoreDetailsNotStored { course: String },
     /// A special object left out, and why: "marked route", "forbidden route with several points", "no
     /// course left" (it belongs only to courses that were not written).
     SpecialSkipped { id: String, why: &'static str },
@@ -721,7 +724,7 @@ fn to_raw_in(
             CourseKind::Individual { .. } => None,
             CourseKind::Team { .. } => Some("team"),
             CourseKind::Relay { .. } => Some("relay"),
-            CourseKind::Score { .. } => Some("score"),
+            CourseKind::Score { .. } => None,
         };
         if let Some(kind) = label {
             notes.push(ExportNote::CourseSkipped {
@@ -731,6 +734,13 @@ fn to_raw_in(
             continue;
         }
         let print = PrintScale::of(course, map_scale, scaling);
+        if let CourseKind::Score { .. } = &course.kind {
+            notes.push(ExportNote::ScoreDetailsNotStored {
+                course: course.name.clone(),
+            });
+            courses.push(raw_score_course(course, print, id(course.ppen_id)));
+            continue;
+        }
         courses.push(raw_course(
             &by_code,
             course,
@@ -740,6 +750,8 @@ fn to_raw_in(
             &leg_lengths(event, course),
         ));
     }
+
+    share_circle_gaps_with_score_courses(&mut courses);
 
     let written: HashSet<&str> = courses.iter().map(|c| c.name.as_str()).collect();
     let mut specials = Vec::new();
@@ -1020,6 +1032,7 @@ fn raw_course(
         number_text_at,
         circle_gaps: file_circle_gaps(gaps),
         map_flip: false,
+        points: None,
     };
     let leg_gaps = |k: usize, gaps: &[LegGap]| file_leg_gaps(gaps, lengths.get(k).copied());
     let mut stops = vec![stop(&course.start, None, &[])];
@@ -1067,6 +1080,79 @@ fn raw_course(
         length_m: course.length_override_m,
         print_scale_hint: print.hint,
         course_obj_ratio: Some(ratio),
+        secondary_title: course.secondary_title.clone(),
+        load: course.load,
+        hide_from_reports: course.hide_from_reports,
+        first_control_number: course.first_control_number,
+    }
+}
+
+/// Purple Pen keeps the circle gaps of a control once for every course at one print scale. A score course
+/// has none of its own, so each of its stops takes the gaps of the same control in an individual course at
+/// the same scale; otherwise the file would hold two answers for one circle.
+fn share_circle_gaps_with_score_courses(courses: &mut [PCourse<RawPoint>]) {
+    /// Print scale, control code and circle gaps of one stop.
+    type Shared = (Option<u32>, String, Vec<(f64, f64)>);
+    let others: Vec<Shared> = courses
+        .iter()
+        .filter(|c| c.kind != PCourseKind::Score)
+        .flat_map(|c| {
+            c.stops
+                .iter()
+                .filter(|s| !s.circle_gaps.is_empty())
+                .map(|s| (c.print_scale_hint, s.control.clone(), s.circle_gaps.clone()))
+        })
+        .collect();
+    for course in courses.iter_mut().filter(|c| c.kind == PCourseKind::Score) {
+        let scale = course.print_scale_hint;
+        for stop in &mut course.stops {
+            stop.circle_gaps = others
+                .iter()
+                .find(|(s, code, _)| *s == scale && *code == stop.control)
+                .map(|(_, _, gaps)| gaps.clone())
+                .unwrap_or_default();
+        }
+    }
+}
+
+/// A score course in Purple Pen's form: start, the controls in the order the project lists them with their
+/// values as `points`, and the finish, joined by plain legs. Purple Pen has no field for the time limit, the
+/// penalty or the links, so they are not written.
+fn raw_score_course(course: &Course, print: PrintScale, id: Option<u32>) -> PCourse<RawPoint> {
+    let CourseKind::Score { controls, .. } = &course.kind else {
+        unreachable!("only score courses come here");
+    };
+    let stop = |control: &str, points: Option<u32>| Stop {
+        control: control.to_owned(),
+        kind: None,
+        number: None,
+        number_text_at: None,
+        circle_gaps: Vec::new(),
+        map_flip: false,
+        points,
+    };
+    let mut stops = vec![stop(&course.start, None)];
+    stops.extend(controls.iter().map(|c| stop(&c.code.0, Some(c.value))));
+    stops.push(stop(&course.finish, None));
+    let legs = (1..stops.len())
+        .map(|_| Leg {
+            bends: Vec::new(),
+            gaps: Vec::new(),
+            marked_route: false,
+            flag_part: None,
+        })
+        .collect();
+    PCourse {
+        id,
+        name: course.name.clone(),
+        family: None,
+        kind: PCourseKind::Score,
+        legs,
+        stops,
+        climb_m: None,
+        length_m: None,
+        print_scale_hint: print.hint,
+        course_obj_ratio: Some(print.ratio),
         secondary_title: course.secondary_title.clone(),
         load: course.load,
         hide_from_reports: course.hide_from_reports,

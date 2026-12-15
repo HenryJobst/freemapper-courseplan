@@ -248,7 +248,7 @@ freemapper-courseplan score course set hall.courseplan.toml Score45 --penalty 6
   `set_score_settings`, `set_score_course_details`). The editor runs the same operations, and undo takes each back.
 - Bends, legs, control numbers and `course controls` belong to individual courses; a score course refuses them.
   Classes, print scale, `course rename` and `course remove` work on both. Team and relay courses cannot be edited yet.
-- IOF XML export writes score courses too (see Export below). The Purple Pen export still skips them and says so. The editor draws score courses and has a Score
+- IOF XML export writes score courses too (see Export below). The Purple Pen export writes their controls with the values as points and says that time limit, penalty and links stay in the project. The editor draws score courses and has a Score
   panel (see "The Score panel" in the editor chapter).
 
 #### Lists and evaluation sheet
@@ -1267,7 +1267,7 @@ freemapper-courseplan export project.courseplan.toml --ppen event.ppen
 freemapper-courseplan export project.courseplan.toml --ppen event.ppen --new
 ```
 
-The export writes the individual courses as a Purple Pen event. If the file exists, the export changes it in place.
+The export writes the individual and score courses as a Purple Pen event. If the file exists, the export changes it in place.
 What the project does not know, such as a map exchange, stays.
 Course data and partial flagging are written. A course that is new to the file takes the partial flagging of a leg it
 shares with another course, because Purple Pen keeps one version of a leg. Circle gaps and leg gaps are written; a leg gap across a map exchange stays as long as the
@@ -1326,7 +1326,8 @@ starts, finishes and crossing points by code, else by order when the counts are 
 
 The program names on the terminal what it writes differently or not at all:
 
-- Team, relay and score courses are left out, each with its kind.
+- Edit a score course in courseplan only: `sync` does not read it back and writes the project's version over any change made in Purple Pen.
+- Team and relay courses are left out, each with its kind. A score course is written with its controls and their values as points; its time limit, penalty and mandatory links stay in the project, and a note says so.
 - A symbol with no counterpart in Purple Pen is missing from the description.
 - A partial flagging stays with its bend when you move bends. If the flagged bend is gone, the flagging goes with it.
 - Courses at one scale that give a control different circle gaps, or courses that give one leg different gaps, stop
@@ -1421,9 +1422,9 @@ changes that both sides already have are no conflicts, and a base copy that the 
 repaired. A control stays in the `.ppen` when a course in it still visits the control, even if the project deleted it;
 a note says so.
 
-**What stays only in courseplan.** Classes, expected starters, accepted findings, print areas, team, relay and score
-courses, marked routes in special objects and forbidden routes with several points never reach Purple Pen, and
-`sync` never touches them. A note names each team, relay and score course, for example `note: not written to Purple
+**What stays only in courseplan.** Classes, expected starters, accepted findings, print areas, team and relay
+courses, the time limit, penalty and links of score courses, marked routes in special objects and forbidden routes with several points never reach Purple Pen, and
+`sync` never touches them. A note names each team and relay course, for example `note: not written to Purple
 Pen: left out T: team courses are not exported to Purple Pen`. The reverse also holds: what the import skips, such as
 variations and the gaps of a leg across a map exchange, stays in the `.ppen` as it is. A renamed control or course in Purple Pen is carried
 along into accepted findings, legs and the course lists of special objects. If Purple Pen leaves a number position

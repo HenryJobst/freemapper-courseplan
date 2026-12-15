@@ -225,12 +225,29 @@ pub(crate) fn export_iof_xml_file(
 /// A new Purple Pen event for `project`, made in memory: no ids of the project are used, nothing is
 /// written and the project and its link stay as they are. The map is named by its absolute path, so the
 /// file works wherever it is saved on this computer.
+///
+/// With `for_print` the score courses stay out of the file and are named as skipped: freemapper-print does
+/// not print them yet, and its input must not change before it does.
 pub(crate) fn ppen_download_text(
     project: &Path,
     lang: &Lang,
     name: &str,
+    for_print: bool,
 ) -> Result<(String, PpenReport), ExportError> {
-    let file = ProjectFile::load(project).map_err(ExportError::Project)?;
+    let mut file = ProjectFile::load(project).map_err(ExportError::Project)?;
+    let mut left_out = Vec::new();
+    if for_print {
+        file.event.courses.retain(|c| {
+            let score = matches!(c.kind, CourseKind::Score { .. });
+            if score {
+                left_out.push(ExportNote::CourseSkipped {
+                    course: c.name.clone(),
+                    kind: "score",
+                });
+            }
+            !score
+        });
+    }
     let doc = read_oom(&file)?;
     let lang_code = lang.code();
     let exported = export_ppen_as(
@@ -246,9 +263,11 @@ pub(crate) fn ppen_download_text(
         },
     )
     .map_err(|e| ExportError::Ppen(PathBuf::from(name), Box::new(e)))?;
+    let mut notes = exported.notes;
+    notes.extend(left_out);
     let report = PpenReport {
         courses: exported.courses,
-        notes: exported.notes,
+        notes,
         patched: false,
         ids_stored: 0,
         linked_now: false,

@@ -6,6 +6,10 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Der Purple-Pen-Export schreibt Score-Bahnen: Start, Posten mit ihren Werten als `points`, Ziel. Für Zeitlimit, Abzug und Pflichtverbindungen hat Purple Pen keinen Platz; sie bleiben im Projekt, und ein Hinweis sagt das. Braucht freemapper-core 0.44.0. `print` lässt Score-Bahnen weiter aus der Datei für freemapper-print heraus (ADR 0118).
+
 ### Dokumentiert
 
 - ADR 0117 hält fest, dass das Kursmodell von core das gemeinsame Modell mit freemapper-print ist und die `.ppen`-Datei der Träger bleibt. Ein Test (`suite_loss_audit`) vergleicht die Ereignisse vor und nach dem Export und listet jede Lücke mit ihrem Verantwortlichen.

@@ -161,3 +161,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0115](0115-surface-parity.md) | Surface parity | Accepted | 2026-12-14 |
 | [0116](0116-s3b-special-kinds-and-looks.md) | Five more special kinds, the look of texts and lines, and the white-out mask | Accepted | 2026-12-15 |
 | [0117](0117-h1-core-course-event-is-the-contract.md) | Core's course event is the contract between courseplan and print | Accepted | 2026-12-15 |
+| [0118](0118-score-courses-in-the-ppen-export.md) | Score courses in the `.ppen` export | Accepted | 2026-12-15 |

@@ -732,6 +732,10 @@ impl Localize for ExportNote {
                     ("kind", v(word(lang, "word-kind", kind))),
                 ],
             ),
+            ExportNote::ScoreDetailsNotStored { course } => t(
+                "export-ppen-note-score-details-not-stored",
+                &[("course", v(course))],
+            ),
             ExportNote::SpecialSkipped { id, why } => t(
                 "export-ppen-note-special-skipped",
                 &[

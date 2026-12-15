@@ -263,7 +263,7 @@ freemapper-courseplan score course set halle.courseplan.toml Score45 --penalty 6
 - Knicke, Strecken, Postennummern und `course controls` gehören zu Einzelbahnen; eine Score-Bahn lehnt sie ab.
   Kategorien, Druckmaßstab, `course rename` und `course remove` gelten für beide. Mannschafts- und Staffelbahnen
   lassen sich noch nicht bearbeiten.
-- Der IOF-XML-Export schreibt auch Score-Bahnen (siehe Export unten). Der Purple-Pen-Export lässt sie weiter aus und sagt es. Der Editor zeichnet Score-Bahnen und hat ein
+- Der IOF-XML-Export schreibt auch Score-Bahnen (siehe Export unten). Der Purple-Pen-Export schreibt ihre Posten mit den Werten als Punkte und sagt, dass Zeitlimit, Abzug und Pflichtverbindungen im Projekt bleiben. Der Editor zeichnet Score-Bahnen und hat ein
   Score-Fenster (siehe „Das Score-Fenster“ im Editor-Kapitel).
 
 #### Listen und Auswertungsbogen
@@ -1331,7 +1331,7 @@ freemapper-courseplan export projekt.courseplan.toml --ppen event.ppen
 freemapper-courseplan export projekt.courseplan.toml --ppen event.ppen --new
 ```
 
-Der Export schreibt die Einzelbahnen als Purple-Pen-Event. Gibt es die Datei schon, ändert er sie an Ort und
+Der Export schreibt die Einzel- und Score-Bahnen als Purple-Pen-Event. Gibt es die Datei schon, ändert er sie an Ort und
 Stelle: Was das Projekt nicht kennt, etwa ein Kartenwechsel, bleibt stehen.
 Bahndaten und Teilabflaggungen schreibt der Export. Eine Bahn, die neu in die Datei kommt, übernimmt die
 Teilabflaggung einer Strecke, die sie mit einer anderen Bahn teilt, weil Purple Pen nur eine Fassung einer Strecke
@@ -1395,7 +1395,8 @@ der Reihenfolge, wenn die Zahlen gleich sind (je Art ganz oder gar nicht).
 
 Das Programm nennt auf dem Terminal, was es nicht oder anders schreibt:
 
-- Mannschafts-, Staffel- und Score-Bahnen entfallen, jede mit ihrer Art.
+- Eine Score-Bahn bearbeitest du nur in courseplan: `sync` liest sie nicht zurück und schreibt die Fassung des Projekts über jede Änderung aus Purple Pen.
+- Mannschafts- und Staffelbahnen entfallen, jede mit ihrer Art. Eine Score-Bahn wird mit ihren Posten und deren Werten als Punkte geschrieben; Zeitlimit, Abzug und Pflichtverbindungen bleiben im Projekt, und ein Hinweis sagt das.
 - Ein Symbol ohne Gegenstück in Purple Pen fehlt in der Beschreibung.
 - Eine Teilabflaggung bleibt an ihrem Knick, wenn du Knicke verschiebst. Fehlt der abgeflaggte Knick, entfällt sie.
 - Geben Bahnen eines Maßstabs einem Posten verschiedene Kreislücken, oder geben Bahnen einer Strecke verschiedene
@@ -1495,8 +1496,8 @@ sind keine Konflikte, und eine Basiskopie, die laut Projektdatei veraltet ist, w
 der `.ppen`, wenn eine Bahn dort ihn noch anläuft, auch wenn das Projekt ihn gelöscht hat; ein Hinweis sagt das.
 
 **Was nur in courseplan bleibt.** Kategorien, erwartete Starter, akzeptierte Befunde, Druckbereiche, Mannschafts-,
-Staffel- und Score-Bahnen, abgeflaggte Strecken als Sonderobjekte und verbotene Routen mit mehreren Punkten kommen nie
-nach Purple Pen, und `sync` rührt sie nicht an. Ein Hinweis nennt jede Mannschafts-, Staffel- und Score-Bahn, zum
+Staffelbahnen, Zeitlimit, Abzug und Pflichtverbindungen von Score-Bahnen, abgeflaggte Strecken als Sonderobjekte und verbotene Routen mit mehreren Punkten kommen nie
+nach Purple Pen, und `sync` rührt sie nicht an. Ein Hinweis nennt jede Mannschafts- und Staffelbahn, zum
 Beispiel `Hinweis: nicht nach Purple Pen geschrieben: T ausgelassen: Bahnart Mannschaftsbahn wird nicht nach Purple
 Pen exportiert`. Umgekehrt bleibt in der `.ppen` unverändert, was der Import auslässt, etwa Varianten und die Lücken einer Strecke über einen Kartenwechsel. Ein in Purple Pen umbenannter Posten oder eine umbenannte Bahn wird in akzeptierten Befunden, Strecken und
 den Bahnlisten der Sonderobjekte nachgezogen. Lässt Purple Pen eine Nummernlage automatisch oder setzt sie auf
