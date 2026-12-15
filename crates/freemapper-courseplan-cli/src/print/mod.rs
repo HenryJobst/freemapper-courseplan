@@ -573,20 +573,24 @@ mod tests {
     }
 
     #[test]
-    fn only_score_courses_stops_before_writing() {
+    fn only_score_courses_are_handed_to_print() {
         let s = setup("", &StubScript::default());
         score_only(&s);
-        assert_eq!(run(&options(&s)).unwrap_err(), PrintError::NothingToPrint);
-        assert!(!s.dir.join("event.print/event.ppen").exists());
-        assert!(calls(&s.stub_dir).is_empty());
+        let report = run(&options(&s)).unwrap();
+        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+        let event = std::fs::read_to_string(s.dir.join("event.print/event.ppen")).unwrap();
+        assert!(event.contains("kind=\"score\""), "{event}");
+        assert!(!calls(&s.stub_dir).is_empty());
     }
 
     #[test]
-    fn score_course_skip_is_reported() {
+    fn a_score_course_is_written_into_the_event_for_print() {
         let extra = "[[courses]]\nname = \"P\"\nkind = \"score\"\nstart = \"S1\"\nfinish = \"F1\"\ntime_limit_min = 60\ncontrols = [{ code = 31, value = 1 }]\n";
         let s = setup(extra, &StubScript::default());
         let report = run(&options(&s)).unwrap();
-        assert_eq!(report.skipped, [("P".to_string(), "score".to_string())]);
+        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+        let event = std::fs::read_to_string(s.dir.join("event.print/event.ppen")).unwrap();
+        assert!(event.contains("kind=\"score\""), "{event}");
     }
 
     #[test]
