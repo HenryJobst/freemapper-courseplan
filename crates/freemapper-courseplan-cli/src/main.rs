@@ -67,6 +67,15 @@ enum Command {
         /// Start from a Purple Pen event
         #[arg(long, value_name = "FILE")]
         ppen: Option<PathBuf>,
+        /// Print the courses as PDF through freemapper-print right after
+        #[arg(long)]
+        print: bool,
+        /// With --print: the freemapper-print to run
+        #[arg(long, value_name = "FILE", requires = "print")]
+        print_bin: Option<PathBuf>,
+        /// With --print: open the folder with the PDFs when they are written
+        #[arg(long, requires = "print")]
+        open: bool,
         /// Print the answer as JSON
         #[arg(long)]
         json: bool,
@@ -710,8 +719,19 @@ fn run_program() -> ExitCode {
             project,
             title,
             ppen,
+            print,
+            print_bin,
+            open,
             json,
-        } => init(&lang, &map, project, title, ppen, json),
+        } => init(
+            &lang,
+            &map,
+            project,
+            title,
+            ppen,
+            print.then_some(InitPrint { print_bin, open }),
+            json,
+        ),
         Command::Import {
             project,
             ppen,
@@ -844,36 +864,90 @@ fn run_program() -> ExitCode {
     code
 }
 
+/// What `init --print` hands to the print step.
+struct InitPrint {
+    print_bin: Option<PathBuf>,
+    open: bool,
+}
+
 fn init(
     lang: &Lang,
     map: &Path,
     project: Option<PathBuf>,
     title: Option<String>,
     ppen: Option<PathBuf>,
+    print: Option<InitPrint>,
     json: bool,
 ) -> Result<(), Failure> {
     let project = project.unwrap_or_else(|| default_project_path(map));
-    let Some(ppen) = ppen else {
-        let created =
-            init_project(map, &project, title).map_err(|e| Failure::Error(e.localize(lang)))?;
-        if json {
+    let (path, mut answer) = match &ppen {
+        None => {
+            let created =
+                init_project(map, &project, title).map_err(|e| Failure::Error(e.localize(lang)))?;
             let answer = serde_json::json!({ "project": created.path.display().to_string() });
+            if !json {
+                println!("{}", created.path.display());
+            }
+            (created.path, answer)
+        }
+        Some(ppen) => {
+            let (created, report) = import_cmd::init_from_ppen(map, &project, title, ppen)
+                .map_err(|e| import_cmd::failure(lang, e))?;
+            // `init_event` has no Purple Pen twin: the project as it names it, and what the import brought in.
+            let mut answer = mcp::import_json(&report, lang);
+            answer["project"] = serde_json::json!(created.path.display().to_string());
+            if !json {
+                println!("{}", created.path.display());
+                import_cmd::print_report(lang, &report, ppen);
+            }
+            (created.path, answer)
+        }
+    };
+    let Some(print) = print else {
+        return if json {
+            query_cmd::print_answer(answer)
+        } else {
+            Ok(())
+        };
+    };
+    if !print_cmd::has_printable_course(&path) {
+        if json {
+            answer["print"] = serde_json::Value::Null;
             return query_cmd::print_answer(answer);
         }
-        println!("{}", created.path.display());
+        println!("{}", text(lang, "init-print-nothing-yet", &[]));
         return Ok(());
-    };
-    let (created, report) = import_cmd::init_from_ppen(map, &project, title, &ppen)
-        .map_err(|e| import_cmd::failure(lang, e))?;
+    }
     if json {
-        // `init_event` has no Purple Pen twin: the project as it names it, and what the import brought in.
-        let mut answer = mcp::import_json(&report, lang);
-        answer["project"] = serde_json::json!(created.path.display().to_string());
+        let program = print::locate::find_program(print.print_bin.as_deref())
+            .map_err(|e| Failure::Error(e.message(lang)))?;
+        let report = print::run(&print::PrintOptions {
+            project: path,
+            course: None,
+            program,
+            lang: lang.clone(),
+            reset_layout: false,
+            yes: false,
+        })
+        .map_err(|e| Failure::Error(e.message(lang)))?;
+        if print.open && !report.pdfs.is_empty() {
+            print_cmd::open_folder(&report.print_dir.join("out"));
+        }
+        answer["print"] = mcp::print_answer(lang, &report).map_err(Failure::Error)?;
         return query_cmd::print_answer(answer);
     }
-    println!("{}", created.path.display());
-    import_cmd::print_report(lang, &report, &ppen);
-    Ok(())
+    print_cmd::print(
+        lang,
+        &path,
+        None,
+        print.print_bin.as_deref(),
+        print_cmd::Switches {
+            open: print.open,
+            reset_layout: false,
+            yes: false,
+            json: false,
+        },
+    )
 }
 
 /// `<map folder>/<map stem>.courseplan.toml`
