@@ -1609,7 +1609,7 @@ fn export_image_bytes_are_unchanged_after_a_move() {
         changed.iter().all(|l| l.contains("<location")),
         "{changed:?}"
     );
-    assert!(out.text.contains(">AAECAw==</image-data>"));
+    assert!(out.text.contains(">iVBORw0KGgo=</image-data>"));
 }
 
 fn gone_water() -> SpecialObject {

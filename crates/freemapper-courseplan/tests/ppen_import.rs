@@ -340,7 +340,7 @@ fn import_keeps_all_five_kinds_with_ids() {
     };
     assert_eq!(
         (*ppen_id, format.as_str(), data_base64.as_str()),
-        (Some(26), "png", "AAECAw==")
+        (Some(26), "png", "iVBORw0KGgo=")
     );
     // The corners are normalised: `from` is the top left in the map frame (y down).
     assert!(from.x < to.x && from.y < to.y, "{from:?} {to:?}");
@@ -482,5 +482,38 @@ fn course_data_fixture_notes_are_empty_apart_from_unrelated_ones() {
             course: "Short".to_owned(),
             why: "no finish",
         }]
+    );
+}
+
+#[test]
+fn an_image_whose_bytes_are_not_its_format_is_left_out_and_noted() {
+    let file = bytes("s3b-all.ppen");
+    let text = String::from_utf8(file.clone()).unwrap();
+    // The data is the PNG signature; the file calls it a JPEG.
+    let wrong = text.replace("<image-data format=\"png\">", "<image-data format=\"jpg\">");
+    assert_ne!(wrong, text);
+    let map = frame_map(&file);
+    let import = import_ppen(wrong.as_bytes(), &map).unwrap();
+    assert!(
+        !import
+            .specials
+            .iter()
+            .any(|s| matches!(s, SpecialObject::Image { .. })),
+        "the image stays"
+    );
+    assert!(
+        import.notes.contains(&ImportNote::ImageFormatMismatch {
+            format: "jpg".to_owned()
+        }),
+        "{:?}",
+        import.notes
+    );
+    // The file as it is keeps its image.
+    assert!(
+        import_ppen(&file, &map)
+            .unwrap()
+            .specials
+            .iter()
+            .any(|s| matches!(s, SpecialObject::Image { .. }))
     );
 }

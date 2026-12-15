@@ -3994,6 +3994,55 @@ mod ops {
         assert_eq!(status, StatusCode::BAD_REQUEST);
     }
 
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn editor_upload_does_not_follow_a_planted_symlink() {
+        let (dir, path, app, first) = setup().await;
+        // The names the old code used: process id and a counter.
+        let victim = dir.path().join("victim.txt");
+        std::fs::write(&victim, "precious").unwrap();
+        let mut planted = Vec::new();
+        for n in 0..200 {
+            let link = std::env::temp_dir()
+                .join(format!("courseplan-upload-{}-{n}.png", std::process::id()));
+            if std::os::unix::fs::symlink(&victim, &link).is_ok() {
+                planted.push(link);
+            }
+        }
+        let coded = freemapper_courseplan_model::base64::encode(&png_bytes());
+        let (status, added) = op(
+            &app,
+            "add_special",
+            first["revision"].as_str().unwrap(),
+            json!({"kind": "image", "id": "IMG1", "from": {"x": 100.0, "y": 40.0},
+                "to": {"x": 115.0, "y": 52.0}, "data_base64": coded}),
+        )
+        .await;
+        for link in &planted {
+            let _ = std::fs::remove_file(link);
+        }
+        assert_eq!(status, StatusCode::OK, "{added}");
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "precious");
+        assert!(std::fs::read_to_string(&path).unwrap().contains(&coded));
+    }
+
+    #[tokio::test]
+    async fn editor_api_op_takes_an_image_of_the_largest_size() {
+        let (_dir, _path, app, first) = setup().await;
+        let mut bytes = png_bytes();
+        bytes.resize(freemapper_courseplan::edit::MAX_IMAGE_BYTES, 0);
+        let coded = freemapper_courseplan_model::base64::encode(&bytes);
+        let (status, added) = op(
+            &app,
+            "add_special",
+            first["revision"].as_str().unwrap(),
+            json!({"kind": "image", "id": "IMG1", "from": {"x": 100.0, "y": 40.0},
+                "to": {"x": 115.0, "y": 52.0}, "data_base64": coded}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{added}");
+    }
+
     #[tokio::test]
     async fn editor_does_not_send_image_data_in_the_overlay_json() {
         let dir = tempfile::tempdir().unwrap();

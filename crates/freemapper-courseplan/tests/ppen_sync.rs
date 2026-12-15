@@ -2683,7 +2683,7 @@ fn s3b_setup() -> Setup {
             from: p(-80.0, 40.0),
             to: p(-60.0, 60.0),
             format: "png".to_owned(),
-            data_base64: "AAECAw==".to_owned(),
+            data_base64: "iVBORw0KGgo=".to_owned(),
             courses: vec![],
         },
         SpecialObject::Descriptions {
@@ -2866,13 +2866,13 @@ fn sync_optional_crossing_orientation_changed_in_purple_pen_arrives() {
 #[test]
 fn sync_image_changed_in_purple_pen_arrives_without_the_data_in_the_report() {
     let s = s3b_setup();
-    let theirs = s.base.replace(">AAECAw==<", ">AAECAwQF<");
+    let theirs = s.base.replace(">iVBORw0KGgo=<", ">iVBORw0KGgoA<");
     assert_ne!(theirs, s.base);
     let (project, _, _, report) = ready(s.run(&s.project, &theirs, &[]));
     let Some(SpecialObject::Image { data_base64, .. }) = special_ref(&project, "IMAGE1") else {
         panic!("no image");
     };
-    assert_eq!(data_base64, "AAECAwQF");
+    assert_eq!(data_base64, "iVBORw0KGgoA");
     assert_eq!(changed_keys(&report), ["special/IMAGE1/image"]);
     for c in &report.changes {
         assert!(!c.value.contains("AAECAw"), "{c:?}");
