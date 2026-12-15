@@ -345,10 +345,14 @@ fn deleted_control_is_kept_and_reported() {
         CourseKind::Individual { controls } => controls.iter().map(|c| c.code.0.clone()).collect(),
         other => panic!("{other:?}"),
     };
+    let on_score: Vec<String> = match &course_mut(&mut event, "Score").kind {
+        CourseKind::Score { controls, .. } => controls.iter().map(|c| c.code.0.clone()).collect(),
+        other => panic!("{other:?}"),
+    };
     let course1 = ccs(course_mut(&mut event, "Course 1"));
     let at = course1
         .iter()
-        .position(|c| !course2.contains(&c.code.0))
+        .position(|c| !course2.contains(&c.code.0) && !on_score.contains(&c.code.0))
         .unwrap();
     let code = course1.remove(at).code.0;
     event.controls.retain(|c| c.code.0 != code);
@@ -365,7 +369,8 @@ fn deleted_control_is_kept_and_reported() {
 
 #[test]
 fn kept_objects_are_reported() {
-    let (file, map, event) = imported("overlapper.ppen");
+    let (file, map, mut event) = imported("overlapper.ppen");
+    event.courses.retain(|c| c.name != "Score");
     let out = export(&event, &map, &file, true);
     assert!(
         out.notes.contains(&ExportNote::Kept(KeptObject::Course {

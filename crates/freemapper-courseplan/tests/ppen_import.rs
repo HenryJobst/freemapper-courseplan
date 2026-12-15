@@ -76,14 +76,13 @@ fn overlapper_imports() {
     let got = import("overlapper.ppen");
     valid_event(&got);
     let names: Vec<&str> = got.courses.iter().map(|c| c.name.as_str()).collect();
-    assert_eq!(names, ["Course 1", "Course 2"]);
+    assert_eq!(names, ["Course 1", "Course 2", "Score"]);
     let cross = got.controls.iter().find(|c| c.code.0 == "CROSS1").unwrap();
     assert_eq!(cross.kind, ControlKind::CrossingPoint);
     assert_eq!(cross.description.c.as_deref(), Some("15.3"));
     assert!(
-        got.notes.contains(&ImportNote::Skipped {
+        got.notes.contains(&ImportNote::ScoreDetailsAssumed {
             course: "Score".to_owned(),
-            why: "score course",
         }),
         "{:?}",
         got.notes

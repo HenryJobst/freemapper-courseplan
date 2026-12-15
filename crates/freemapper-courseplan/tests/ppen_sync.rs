@@ -374,7 +374,7 @@ fn kind_id(text: &str, kind: &str) -> String {
 }
 
 #[test]
-fn a_score_course_keeps_a_deleted_control_alive() {
+fn a_score_course_the_project_lacks_goes_with_its_control() {
     use freemapper_courseplan::sync::apply::SyncNote;
     let s = setup();
     let eol = if s.base.contains("\r\n") {
@@ -424,20 +424,20 @@ fn a_score_course_keeps_a_deleted_control_alive() {
         base_note: None,
     });
     let (project, ppen, _, report) = ready(plan);
-    assert!(report.notes.contains(&SyncNote::DeletionKept {
-        control: "36".to_owned(),
-        course: "Sc".to_owned()
-    }));
-    // Course A lost 36 in the project, so the file changes; the score course keeps the control.
-    let ppen = ppen.expect("course A lost 36, so the file changes");
-    assert!(ppen.contains("<code>36</code>") && ppen.contains("<name>Sc</name>"));
-    // M8: a control kept on purpose is a note, not a change that shows up on every sync.
-    assert!(
-        report.changes.iter().all(|c| c.key != "control/36"),
-        "{:?}",
-        report.changes
-    );
+    // The score course is read now (ADR 0120): the project does not hold it, the file's base does, so the
+    // project's deletion goes to the file with the control. Nothing is kept alive.
+    let ppen = ppen.expect("the file changes");
+    assert!(!ppen.contains("<name>Sc</name>"), "{ppen}");
+    assert!(!ppen.contains("<code>36</code>"));
     assert!(project.controls.iter().all(|c| c.code.0 != "36"));
+    assert!(
+        report
+            .notes
+            .iter()
+            .all(|n| !matches!(n, SyncNote::DeletionKept { .. })),
+        "{:?}",
+        report.notes
+    );
 }
 
 fn fixture(name: &str) -> String {
@@ -2891,4 +2891,149 @@ fn sync_descriptions_columns_changed_in_purple_pen_arrive() {
     };
     assert_eq!(*columns, Some(3));
     assert_eq!(changed_keys(&report), ["special/DESCRIPTIONS1/columns"]);
+}
+
+/// The Lübeck project with a score course "Sc" (time limit 20, penalty 7, a link) over three of its
+/// controls, and a base file exported from it.
+fn scored() -> (Setup, Vec<String>) {
+    let mut s = setup();
+    let codes: Vec<String> = match &s.project.courses[0].kind {
+        CourseKind::Individual { controls } => {
+            controls.iter().take(3).map(|c| c.code.0.clone()).collect()
+        }
+        other => panic!("{other:?}"),
+    };
+    let sc = score_course("Sc", &s.project, &codes);
+    s.project.courses.push(sc);
+    let exported = export_ppen_as(
+        &s.project,
+        &s.map,
+        s.kind,
+        Target {
+            base: None,
+            linked: true,
+            map_path: "../maps/luebeck.omap".to_owned(),
+            lang: "en",
+            delete: Deletions::default(),
+        },
+    )
+    .unwrap();
+    store_ids(&mut s.project, &exported.ids);
+    s.base = exported.text;
+    (s, codes)
+}
+
+fn score_course(name: &str, project: &Event, codes: &[String]) -> Course {
+    let mut c = project.courses[0].clone();
+    c.name = name.to_owned();
+    c.ppen_id = None;
+    c.kind = CourseKind::Score {
+        time_limit_min: 20,
+        penalty_per_min: Some(7),
+        controls: codes
+            .iter()
+            .map(|code| freemapper_courseplan_model::ScoreControl {
+                code: ControlCode(code.clone()),
+                value: u32::from(
+                    freemapper_courseplan::score::code::value_of_code(code).unwrap_or(1),
+                ),
+            })
+            .collect(),
+        links: if codes.len() > 1 {
+            vec![freemapper_courseplan_model::ScoreLink {
+                a: ControlCode(codes[0].clone()),
+                b: ControlCode(codes[1].clone()),
+            }]
+        } else {
+            Vec::new()
+        },
+    };
+    c.start_bends.clear();
+    c.start_taped = false;
+    c.start_flag_part = None;
+    c.start_leg_gaps.clear();
+    c.finish_circle_gaps.clear();
+    c.climb_m = None;
+    c.length_override_m = None;
+    c.first_control_number = 1;
+    c
+}
+
+/// What Purple Pen would save after `edit` changed the project, written onto the base file.
+fn saved_after(s: &Setup, edit: impl FnOnce(&mut Event)) -> String {
+    let mut changed = s.project.clone();
+    edit(&mut changed);
+    export_ppen_as(
+        &changed,
+        &s.map,
+        s.kind,
+        Target {
+            base: Some(s.base.as_bytes()),
+            linked: true,
+            map_path: String::new(),
+            lang: "en",
+            delete: Deletions::default(),
+        },
+    )
+    .unwrap()
+    .text
+}
+
+fn score_of<'a>(e: &'a Event, name: &str) -> &'a CourseKind {
+    &e.courses.iter().find(|c| c.name == name).unwrap().kind
+}
+
+#[test]
+fn a_score_course_alone_is_no_change() {
+    let (s, _) = scored();
+    let (project, ppen, _, report) = ready(s.run(&s.project, &s.base, &[]));
+    assert!(ppen.is_none());
+    assert!(report.changes.is_empty(), "{:?}", report.changes);
+    assert_eq!(score_of(&project, "Sc"), score_of(&s.project, "Sc"));
+}
+
+#[test]
+fn a_score_course_edit_in_purple_pen_reaches_the_project() {
+    let (s, codes) = scored();
+    let theirs = saved_after(&s, |e| {
+        let c = e.courses.iter_mut().find(|c| c.name == "Sc").unwrap();
+        if let CourseKind::Score { controls, .. } = &mut c.kind {
+            controls.remove(1);
+        }
+    });
+    let (project, _, _, _) = ready(s.run(&s.project, &theirs, &[]));
+    let CourseKind::Score {
+        controls,
+        time_limit_min,
+        penalty_per_min,
+        links,
+    } = score_of(&project, "Sc")
+    else {
+        panic!()
+    };
+    let got: Vec<&str> = controls.iter().map(|c| c.code.0.as_str()).collect();
+    assert_eq!(got, [codes[0].as_str(), codes[2].as_str()]);
+    // What a .ppen cannot hold stays; the link to the removed control goes with it.
+    assert_eq!((*time_limit_min, *penalty_per_min), (20, Some(7)));
+    assert!(links.is_empty(), "{links:?}");
+}
+
+#[test]
+fn a_score_course_added_in_purple_pen_is_taken_over() {
+    let (s, codes) = scored();
+    let theirs = saved_after(&s, |e| {
+        let extra = score_course("Sd", e, &codes[..2]);
+        e.courses.push(extra);
+    });
+    let (project, _, _, _) = ready(s.run(&s.project, &theirs, &[]));
+    let CourseKind::Score {
+        controls,
+        time_limit_min,
+        ..
+    } = score_of(&project, "Sd")
+    else {
+        panic!()
+    };
+    assert_eq!(controls.len(), 2);
+    assert_eq!(*time_limit_min, 45);
 }

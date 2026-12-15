@@ -389,6 +389,20 @@ fn same_course(
     i_controls: &HashMap<&str, &Control>,
     kind: MapKind,
 ) -> bool {
+    // A score course holds in a `.ppen` its stops and the values of the controls; its time limit, penalty and
+    // links are the project's alone (ADR 0118).
+    if let (CourseKind::Score { controls: a, .. }, CourseKind::Score { controls: b, .. }) =
+        (&p.kind, &i.kind)
+    {
+        return p.name == i.name
+            && p.start == i.start
+            && p.finish == i.finish
+            && p.secondary_title == i.secondary_title
+            && p.load == i.load
+            && p.hide_from_reports == i.hide_from_reports
+            && p.planned_print_scale == i.planned_print_scale
+            && a == b;
+    }
     let (CourseKind::Individual { controls: a }, CourseKind::Individual { controls: b }) =
         (&p.kind, &i.kind)
     else {
@@ -901,6 +915,10 @@ struct Changed<'a, 'b> {
 impl Changed<'_, '_> {
     fn write(&self, mapped: &PCourse<RawPoint>) -> PCourse<RawPoint> {
         let (p, imported, b) = (self.p, self.imported, self.b);
+        // A score course has no legs, bends or numbers to keep: the export of the project is the answer.
+        if matches!(p.kind, CourseKind::Score { .. }) {
+            return mapped.clone();
+        }
         // The print scale as imported: the base file's, with its ratio.
         let base_print = PrintScale {
             hint: b.print_scale_hint,
