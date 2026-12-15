@@ -1157,3 +1157,24 @@ fn a_synced_score_course_stays_in_the_project() {
     let again = std::fs::read_to_string(&ppen).unwrap();
     assert!(again.contains("kind=\"score\""), "{again}");
 }
+
+#[test]
+fn circle_gaps_of_an_individual_course_can_change_after_a_score_course_is_exported() {
+    let (dir, project) = with_score_course();
+    let p = project.to_str().unwrap();
+    let ppen = dir.path().join("o.ppen");
+    let target = ppen.to_str().unwrap();
+    for range in ["10,40", "100,130"] {
+        let o = run(
+            "en",
+            &["course", "gap", p, "A", "--control", "1", "--range", range],
+        );
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        let o = run("en", &["export", p, "--ppen", target]);
+        assert_eq!(o.status.code(), Some(0), "{range}: {}{}", out(&o), err(&o));
+    }
+    let o = run("en", &["course", "gap", p, "A", "--control", "1", "--clear"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    let o = run("en", &["export", p, "--ppen", target]);
+    assert_eq!(o.status.code(), Some(0), "clear: {}{}", out(&o), err(&o));
+}
