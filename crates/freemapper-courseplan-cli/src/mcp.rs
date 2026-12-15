@@ -665,6 +665,22 @@ pub(crate) fn report_json(
 /// The answer of `check` without `all`, as the command prints it without `--all`: the summary counts stay,
 /// but accepted findings, acceptances that match no finding and the skipped rules (those of a rule; a
 /// course that is not checked at all stays) are left out.
+/// Adds the print layout notes (ADR 0123) as `print`, beside the findings and not counted in `summary`.
+pub(crate) fn add_print_notes(answer: &mut Value, file: &ProjectFile, map_scale: u32, lang: &Lang) {
+    let notes: Vec<Value> = crate::print::layout::layout_notes(file, map_scale)
+        .iter()
+        .map(|n| {
+            json!({
+                "course": n.course,
+                "scale": n.scale,
+                "text": crate::check_cmd::layout_note_text(lang, n),
+                "source": crate::print::layout::LAYOUT_NOTE_SOURCE,
+            })
+        })
+        .collect();
+    answer["print"] = json!(notes);
+}
+
 pub(crate) fn short_check(answer: &mut Value) {
     answer["accepted"] = json!([]);
     answer["unmatched"] = json!([]);
@@ -3176,6 +3192,7 @@ impl CoursePlanServer {
             if !flag(req.all) {
                 short_check(&mut answer);
             }
+            add_print_notes(&mut answer, &file, doc.georef.scale_denominator, &self.lang);
             Ok(answer)
         }
     }

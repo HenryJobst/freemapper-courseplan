@@ -1499,6 +1499,7 @@ it left notes, and 1 otherwise.
   with `freemapper-print edit` or with the button "Edit layout" in the editor.
 - When the file has no layout for a print scale of your courses, courseplan warns. `--reset-layout --yes` moves the file
   to `freemapper-print.toml.old` and lets freemapper-print make a new one.
+- `check` also reports a course whose print scale the layout file has no sheet for (group "print", the field `print` in `--json` and in the MCP tool), once `print` has made the file. It is a note, not a finding: it changes no count and no exit code (ADR 0123).
 - `print` warns when a start, finish or control lies outside the map, for example after the map was trimmed, and names the codes; the PDFs are made anyway. Team and relay courses are not printed; the output names them. A score course goes to freemapper-print as it is; the value of a control appears on the sheet only in a freemapper-print version that draws it. freemapper-print skips courses with forks or
   loops, which courseplan does not build.
 - Print at 100 percent with "fit to page" off, or the scale is wrong.

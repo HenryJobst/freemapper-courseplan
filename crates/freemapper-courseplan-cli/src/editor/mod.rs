@@ -555,6 +555,12 @@ async fn api_check(State(state): State<Shared>) -> Response {
             let report =
                 freemapper_courseplan::check::check_event_as(event, &entry.doc, kind, &rules);
             let mut value = crate::mcp::report_json(&rules, event, &report, &lang);
+            crate::mcp::add_print_notes(
+                &mut value,
+                file,
+                entry.doc.georef.scale_denominator,
+                &lang,
+            );
             value["revision"] = serde_json::json!(loaded.revision.0);
             Ok(value)
         }

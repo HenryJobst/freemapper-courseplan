@@ -256,6 +256,59 @@ fn skipped_and_scale_warning_reach_the_person() {
     assert!(stderr(&out).contains("--reset-layout"), "{}", stderr(&out));
 }
 
+/// Writes a layout file as print would have left it, so `check` has one to look at.
+fn put_layout(e: &Event, toml: &str) {
+    let dir = e.dir.join("event.print");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("freemapper-print.toml"), toml).unwrap();
+}
+
+fn check_json(e: &Event) -> serde_json::Value {
+    let out = courseplan(
+        e,
+        "en",
+        &["check", e.project.to_str().unwrap(), "--json"],
+        None,
+    );
+    serde_json::from_str(&stdout(&out)).unwrap_or_else(|err| panic!("{err}: {}", stdout(&out)))
+}
+
+#[test]
+fn check_names_courses_whose_scale_the_layout_lacks() {
+    let e = event(&StubScript::default());
+    put_layout(
+        &e,
+        "format = 1\n[[layouts]]\nid = \"x\"\nprint_scale = 99999\n",
+    );
+    let answer = check_json(&e);
+    let notes = answer["print"].as_array().expect("print section");
+    assert!(!notes.is_empty(), "{answer}");
+    assert!(notes[0]["course"].is_string() && notes[0]["scale"].is_u64());
+    assert!(
+        notes[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("--reset-layout")
+    );
+    assert!(notes[0]["source"].as_str().unwrap().contains("0104"));
+    let text = courseplan(&e, "en", &["check", e.project.to_str().unwrap()], None);
+    assert!(stdout(&text).contains("print:"), "{}", stdout(&text));
+    assert!(
+        stdout(&text).contains("--reset-layout"),
+        "{}",
+        stdout(&text)
+    );
+}
+
+#[test]
+fn check_says_nothing_about_print_without_a_layout_or_with_a_fitting_one() {
+    let e = event(&StubScript::default());
+    assert_eq!(check_json(&e)["print"], serde_json::json!([]));
+    let scales = "format = 1\n[[layouts]]\nprint_scale = 4000\n[[layouts]]\nprint_scale = 5000\n[[layouts]]\nprint_scale = 7500\n[[layouts]]\nprint_scale = 10000\n[[layouts]]\nprint_scale = 15000\n";
+    put_layout(&e, scales);
+    assert_eq!(check_json(&e)["print"], serde_json::json!([]));
+}
+
 /// A fresh folder with the Luebeck map only, so `init` has no project to find.
 fn fresh(script: &StubScript) -> Event {
     let e = event(script);

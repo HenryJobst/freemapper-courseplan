@@ -166,3 +166,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0120](0120-score-courses-back-from-the-ppen.md) | Score courses back from the `.ppen` | Accepted | 2026-12-15 |
 | [0121](0121-init-prints-in-one-step.md) | `init` prints in one step | Accepted | 2026-12-15 |
 | [0122](0122-stops-off-the-map-are-reported-by-print.md) | Stops that fell off the map are named when printing | Accepted | 2026-12-15 |
+| [0123](0123-check-reports-the-print-layout.md) | `check` reports the print layout | Accepted | 2026-12-15 |
