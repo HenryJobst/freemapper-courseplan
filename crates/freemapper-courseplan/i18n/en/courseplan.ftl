@@ -787,6 +787,7 @@ export-ppen-ids-stored = { $count ->
    *[other] stored a Purple Pen id for { $count } objects of the project that had none
 }
 export-ppen-note-course-skipped = left out { $course }: { $kind } courses are not exported to Purple Pen
+export-ppen-note-score-details-not-stored = { $course }: Purple Pen has no place for the time limit, penalty and mandatory links of a score course; they stay in the project only
 export-ppen-note-text-box-estimated = text { $id } is new and has no box yet; the box is estimated from its text and size, and Purple Pen may fit it again
 export-ppen-note-special-skipped = special object { $id } is left out: { $why }
 export-ppen-note-symbol-without-id = control { $control }, column { $column }: symbol { $id } has no Purple Pen counterpart and is left out

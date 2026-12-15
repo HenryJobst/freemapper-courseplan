@@ -232,7 +232,7 @@ pub(crate) fn export_ppen(st: &mut EditorState, to: &str, revision: Option<&str>
         "linked" => export_linked(st, revision),
         "download" => {
             let name = format!("{}.ppen", download_stem(&st.project));
-            match ppen_download_text(&st.project, &st.lang, &name) {
+            match ppen_download_text(&st.project, &st.lang, &name, false) {
                 Ok((text, report)) => {
                     let mut answer = ppen_report_json(&report, &st.lang);
                     answer["file"] = json!(name);

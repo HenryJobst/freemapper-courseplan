@@ -881,9 +881,14 @@ fn iof_xml_and_ppen_export_with_a_score_course() {
     assert!(text.contains("<Score>1</Score>"), "{text}");
     let stdout = out(&o);
     assert!(
-        stdout.contains("left out Sc: score courses are not exported to Purple Pen"),
+        stdout.contains(
+            "Sc: Purple Pen has no place for the time limit, penalty and mandatory links"
+        ),
         "{stdout}"
     );
+    let event = std::fs::read_to_string(&ppen).unwrap();
+    assert!(event.contains("kind=\"score\""), "{event}");
+    assert!(event.contains("points=\""), "{event}");
     assert!(!stdout.contains("IOF XML"), "{stdout}");
 }
 
@@ -1136,4 +1141,19 @@ fn a_rejected_site_stays_out_of_suggest_until_it_is_taken_back() {
     let o = run("en", &["score", "unreject", path, "--at", &at]);
     assert_eq!(o.status.code(), Some(1));
     assert!(err(&o).contains("rejected site"), "{}", err(&o));
+}
+
+#[test]
+fn a_synced_score_course_stays_in_the_project() {
+    let (dir, project) = with_score_course();
+    let p = project.to_str().unwrap();
+    let ppen = dir.path().join("o.ppen");
+    let o = run("en", &["export", p, "--ppen", ppen.to_str().unwrap()]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    let o = run("en", &["sync", p]);
+    assert_eq!(o.status.code(), Some(0), "{}{}", out(&o), err(&o));
+    let listed = run("en", &["list", "courses", p]);
+    assert!(out(&listed).contains("Sc"), "{}", out(&listed));
+    let again = std::fs::read_to_string(&ppen).unwrap();
+    assert!(again.contains("kind=\"score\""), "{again}");
 }

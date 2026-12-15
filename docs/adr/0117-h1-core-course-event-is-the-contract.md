@@ -15,7 +15,7 @@ An export onto the file the project came from loses nothing, but that is weak ev
 
 | gap | field or form | owner | state |
 |---|---|---|---|
-| gap-score-course | Score course: the `.ppen` export skips it with a note, so print never gets it, although print lists a score course's controls by code | courseplan | known |
+| gap-score-course | Score course: the `.ppen` carries controls and points; time limit, penalty and mandatory links have no place in it, and the export says so in a note | courseplan | known, Purple Pen has none |
 | gap-team-relay-course | Team and relay courses: skipped with a note | courseplan | known, Purple Pen has none |
 | gap-import-skipped-courses | A course the import skips (score, no finish, forks, alternative controls) is missing from a new file | courseplan | known |
 | gap-map-exchange | Map exchange: control, stop kind and map flip are lost | courseplan | known, the model has none |
@@ -27,4 +27,4 @@ An export onto the file the project came from loses nothing, but that is weak ev
 
 ## Consequences
 
-- No file format changes and no release. Each courseplan gap is bigger than a few lines; `gap-score-course` and `gap-map-exchange` need a model change. The order of the print wishes is open *(user)*; print's own estimate is first control number, then `flag_part`, then score.
+- No file format changes and no release. Each courseplan gap is bigger than a few lines; `gap-map-exchange` needs a model change. The order of the print wishes is open *(user)*; print's own estimate is first control number, then `flag_part`, then score.

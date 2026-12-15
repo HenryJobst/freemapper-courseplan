@@ -608,11 +608,7 @@ fn a_score_course_is_written_with_points_and_a_note() {
         .iter()
         .map(|x| (x.control.as_str(), x.points))
         .collect();
-    assert_eq!(
-        stops[1..3],
-        [("31", Some(1)), ("42", Some(2))],
-        "{stops:?}"
-    );
+    assert_eq!(stops[1..3], [("31", Some(1)), ("42", Some(2))], "{stops:?}");
     assert_eq!(s.stops.len(), 4);
     assert_eq!((s.stops[0].points, s.stops[3].points), (None, None));
     assert_eq!(s.legs.len(), 3);
@@ -621,10 +617,11 @@ fn a_score_course_is_written_with_points_and_a_note() {
     assert!(got.notes.contains(&ExportNote::ScoreDetailsNotStored {
         course: "S".to_owned(),
     }));
-    assert!(!got
-        .notes
-        .iter()
-        .any(|n| matches!(n, ExportNote::CourseSkipped { .. })));
+    assert!(
+        !got.notes
+            .iter()
+            .any(|n| matches!(n, ExportNote::CourseSkipped { .. }))
+    );
 }
 
 #[test]
@@ -1443,28 +1440,13 @@ fn base_standard_reads_the_element_not_the_text() {
 }
 
 #[test]
-fn ppen_export_still_skips_score_courses_and_says_so() {
-    let mut score = course("S", &[]);
-    score.kind = CourseKind::Score {
-        time_limit_min: 45,
-        penalty_per_min: None,
-        controls: vec![ScoreControl {
-            code: code("31"),
-            value: 1,
-        }],
-        links: vec![],
-    };
-    let ev = event(&[("31", 10.0, 10.0)], vec![course("A", &["31"]), score]);
-    let got = sprint(&ev);
-    assert_eq!(got.event.courses.len(), 1);
-    let note = ExportNote::CourseSkipped {
+fn the_score_note_says_what_stays_in_the_project() {
+    let note = ExportNote::ScoreDetailsNotStored {
         course: "S".to_owned(),
-        kind: "score",
     };
-    assert_eq!(got.notes, vec![note.clone()]);
     assert_eq!(
         crate::text::Localize::localize(&note, &crate::text::Lang::english()),
-        "left out S: score courses are not exported to Purple Pen"
+        "S: Purple Pen has no place for the time limit, penalty and mandatory links of a score course; they stay in the project only"
     );
 }
 
