@@ -681,6 +681,13 @@ impl Localize for ImportNote {
                 "import-ppen-note-special-without-course",
                 &[("kind", v(word(lang, "word-import-special", kind)))],
             ),
+            ImportNote::ImageFormatMismatch { format } => {
+                t("import-ppen-note-image-format", &[("format", v(format))])
+            }
+            ImportNote::SpecialWithoutBox { kind } => t(
+                "import-ppen-note-special-without-box",
+                &[("kind", v(word(lang, "word-import-special", kind)))],
+            ),
             ImportNote::SpecialOffMap { kind } => t(
                 "import-ppen-note-special-off-map",
                 &[("kind", v(word(lang, "word-import-special", kind)))],
@@ -732,6 +739,9 @@ impl Localize for ExportNote {
                     ("why", v(word(lang, "word-export-why", why))),
                 ],
             ),
+            ExportNote::TextBoxEstimated { id } => {
+                t("export-ppen-note-text-box-estimated", &[("id", v(id))])
+            }
             ExportNote::SymbolWithoutPpenId {
                 control,
                 column,
@@ -1191,6 +1201,26 @@ impl Localize for EditError {
                 text(lang, "error-edit-no-description", &[("id", v(id))])
             }
             EditError::NotAText { id } => text(lang, "error-edit-not-a-text", &[("id", v(id))]),
+            EditError::ImageFormat => text(lang, "error-edit-image-format", &[]),
+            EditError::ImageTooLarge { bytes } => {
+                text(lang, "error-edit-image-too-large", &[("bytes", v(bytes))])
+            }
+            EditError::NotRotatable { id, kind } => text(
+                lang,
+                "error-edit-not-rotatable",
+                &[("id", v(id)), ("kind", v(kind))],
+            ),
+            EditError::NotStretchable { id, kind } => text(
+                lang,
+                "error-edit-not-stretchable",
+                &[("id", v(id)), ("kind", v(kind))],
+            ),
+            EditError::WrongKind { id, kind, expected } => text(
+                lang,
+                "error-edit-wrong-kind",
+                &[("id", v(id)), ("kind", v(kind)), ("expected", v(expected))],
+            ),
+            EditError::FlatBox { id } => text(lang, "error-edit-flat-box", &[("id", v(id))]),
             EditError::NothingToChange => text(lang, "error-edit-nothing-to-change", &[]),
             EditError::NoExtent { id } => text(lang, "error-edit-no-extent", &[("id", v(id))]),
             EditError::BadTransform(e) => text(
@@ -1464,6 +1494,7 @@ mod tests {
             "released",
             "notes",
             "size",
+            "bytes",
             "dx",
             "dy",
             "fx",
@@ -1895,7 +1926,6 @@ mod tests {
             "marked-route",
             "forbidden-route-with-several-points",
             "no-course-left",
-            "text-not-writable",
         ] {
             ids.insert(format!("word-export-why-{why}"));
         }
@@ -2311,6 +2341,24 @@ mod tests {
             },
             EditError::NoDescription { id: s("M1") },
             EditError::NotAText { id: s("B1") },
+            EditError::ImageFormat,
+            EditError::ImageTooLarge { bytes: 7_000_000 },
+            EditError::NotRotatable {
+                id: s("IMAGE1"),
+                kind: "image",
+            },
+            EditError::NotStretchable {
+                id: s("REGMARK1"),
+                kind: "registration_mark",
+            },
+            EditError::WrongKind {
+                id: s("B1"),
+                kind: "text",
+                expected: "line",
+            },
+            EditError::FlatBox {
+                id: s("DESCRIPTIONS1"),
+            },
             EditError::NoExtent { id: s("S1") },
             EditError::BadTransform(TransformError::NotFinite),
             EditError::BadTransform(TransformError::FactorOutOfRange),
@@ -2603,6 +2651,11 @@ mod tests {
             (ImportNote::MapIssueAsStart { id: s("MI12") }, vec!["MI12"]),
             (ImportNote::SpecialWithoutCourse { kind: "water" }, vec![]),
             (ImportNote::SpecialOffMap { kind: "first aid" }, vec![]),
+            (ImportNote::SpecialWithoutBox { kind: "text" }, vec![]),
+            (
+                ImportNote::ImageFormatMismatch { format: s("jpg") },
+                vec!["jpg"],
+            ),
             (
                 ImportNote::CourseRenamed {
                     from: s("ALT"),
@@ -2694,10 +2747,7 @@ mod tests {
                 vec!["SP5"],
             ),
             (
-                ExportNote::SpecialSkipped {
-                    id: s("TEXT5"),
-                    why: "text not writable",
-                },
+                ExportNote::TextBoxEstimated { id: s("TEXT5") },
                 vec!["TEXT5"],
             ),
             (

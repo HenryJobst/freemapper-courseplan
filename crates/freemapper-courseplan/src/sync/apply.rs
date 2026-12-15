@@ -15,7 +15,9 @@ use freemapper_courseplan_model::{
 };
 
 use super::SyncError;
-use super::fields::{ControlField, CourseField, FieldKey, FieldOutcome, FieldValue, ObjectKind};
+use super::fields::{
+    ControlField, CourseField, FieldKey, FieldOutcome, FieldValue, LookField, ObjectKind,
+};
 use super::matching::Matching;
 use super::merge3::Pick;
 use super::view::Views;
@@ -132,6 +134,11 @@ fn set_id(s: &mut SpecialObject, new: &str) {
         | SpecialObject::Line { id, .. }
         | SpecialObject::WhiteOut { id, .. }
         | SpecialObject::Text { id, .. }
+        | SpecialObject::RegistrationMark { id, .. }
+        | SpecialObject::OptionalCrossing { id, .. }
+        | SpecialObject::TemporaryConstruction { id, .. }
+        | SpecialObject::Image { id, .. }
+        | SpecialObject::Descriptions { id, .. }
         | SpecialObject::Water { id, .. } => new.clone_into(id),
     }
 }
@@ -148,6 +155,11 @@ fn courses_mut(s: &mut SpecialObject) -> Option<&mut Vec<String>> {
         | SpecialObject::Line { courses, .. }
         | SpecialObject::WhiteOut { courses, .. }
         | SpecialObject::Text { courses, .. }
+        | SpecialObject::RegistrationMark { courses, .. }
+        | SpecialObject::OptionalCrossing { courses, .. }
+        | SpecialObject::TemporaryConstruction { courses, .. }
+        | SpecialObject::Image { courses, .. }
+        | SpecialObject::Descriptions { courses, .. }
         | SpecialObject::Water { courses, .. } => Some(courses),
     }
 }
@@ -160,6 +172,67 @@ fn set_text(s: &mut SpecialObject, new: &str, size_cm: i64) {
     }
 }
 
+/// Takes one look or extra field of `source` (the Purple Pen side's object) into `s`, when both are of the
+/// kind the field belongs to.
+fn copy_look(s: &mut SpecialObject, source: &SpecialObject, field: LookField) {
+    use SpecialObject as S;
+    match (s, source, field) {
+        (S::Text { style, .. }, S::Text { style: new, .. }, LookField::Style) => {
+            style.clone_from(new);
+        }
+        (
+            S::Line { appearance, .. },
+            S::Line {
+                appearance: new, ..
+            },
+            LookField::Appearance,
+        ) => {
+            *appearance = *new;
+        }
+        (
+            S::Image {
+                format,
+                data_base64,
+                ..
+            },
+            S::Image {
+                format: f,
+                data_base64: d,
+                ..
+            },
+            LookField::Image,
+        ) => {
+            f.clone_into(format);
+            d.clone_into(data_base64);
+        }
+        (
+            S::OptionalCrossing {
+                orientation_deg, ..
+            },
+            S::OptionalCrossing {
+                orientation_deg: new,
+                ..
+            },
+            LookField::Orientation,
+        ) => *orientation_deg = *new,
+        (
+            S::OptionalCrossing { stretch, .. },
+            S::OptionalCrossing { stretch: new, .. },
+            LookField::Stretch,
+        ) => {
+            *stretch = *new;
+        }
+        (
+            S::Descriptions { columns, .. },
+            S::Descriptions { columns: new, .. },
+            LookField::Columns,
+        ) => {
+            *columns = *new;
+        }
+        _ => {}
+    }
+}
+
 fn set_points(s: &mut SpecialObject, points: &[(i64, i64)]) {
     let p = map_points(points);
     match s {
@@ -167,9 +240,17 @@ fn set_points(s: &mut SpecialObject, points: &[(i64, i64)]) {
         | SpecialObject::Finish { map_mm, .. }
         | SpecialObject::FirstAid { map_mm, .. }
         | SpecialObject::Text { map_mm, .. }
+        | SpecialObject::RegistrationMark { map_mm, .. }
+        | SpecialObject::OptionalCrossing { map_mm, .. }
         | SpecialObject::Water { map_mm, .. } => {
             if let Some(first) = p.first() {
                 *map_mm = first.clone();
+            }
+        }
+        SpecialObject::Image { from, to, .. } | SpecialObject::Descriptions { from, to, .. } => {
+            if let [a, b, ..] = p.as_slice() {
+                *from = a.clone();
+                *to = b.clone();
             }
         }
         SpecialObject::MarkedRoute { points, .. }
@@ -179,6 +260,7 @@ fn set_points(s: &mut SpecialObject, points: &[(i64, i64)]) {
             *points = p;
         }
         SpecialObject::OutOfBoundsArea { polygon, .. }
+        | SpecialObject::TemporaryConstruction { polygon, .. }
         | SpecialObject::WhiteOut { polygon, .. }
         | SpecialObject::DangerousArea { polygon, .. } => *polygon = p,
     }
@@ -1021,6 +1103,17 @@ pub fn apply(
                 };
                 if let Some(s) = cx.ev.specials.iter_mut().find(|s| s.id() == name) {
                     set_text(s, text, *size_cm);
+                }
+            }
+            (FieldKey::SpecialLook(id, field), Some(FieldValue::Look(_))) => {
+                let Some(name) = cx.sp.get(id).cloned().flatten() else {
+                    continue;
+                };
+                let Some(source) = cx.source_special(id).cloned() else {
+                    continue;
+                };
+                if let Some(s) = cx.ev.specials.iter_mut().find(|s| s.id() == name) {
+                    copy_look(s, &source, field);
                 }
             }
             (FieldKey::Special(id), Some(FieldValue::Shape(points, courses))) => {

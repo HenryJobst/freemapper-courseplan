@@ -157,7 +157,7 @@ pub enum SpecialCmd {
         #[arg(long, value_enum)]
         kind: SpecialKind,
         #[arg(long)]
-        id: String,
+        id: Option<String>,
         #[arg(
             long,
             value_name = "X,Y",
@@ -179,6 +179,24 @@ pub enum SpecialCmd {
         text: Option<String>,
         #[arg(long, value_name = "MM")]
         size_mm: Option<f64>,
+        /// One corner of an image or a descriptions box
+        #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
+        from: Option<String>,
+        /// The opposite corner of an image or a descriptions box
+        #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
+        to: Option<String>,
+        /// The image file of an image (PNG, JPEG, GIF or BMP)
+        #[arg(long, value_name = "FILE")]
+        file: Option<PathBuf>,
+        /// The angle of an optional crossing point
+        #[arg(long, value_name = "DEGREES", allow_hyphen_values = true)]
+        orientation: Option<String>,
+        /// The stretch of an optional crossing point
+        #[arg(long, value_name = "F", allow_hyphen_values = true)]
+        stretch: Option<String>,
+        /// The number of columns of a descriptions box
+        #[arg(long, value_name = "N")]
+        columns: Option<String>,
         #[arg(long)]
         json: bool,
     },
@@ -193,6 +211,61 @@ pub enum SpecialCmd {
         text: Option<String>,
         #[arg(long, value_name = "MM")]
         size_mm: Option<f64>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Change the look of a text special object
+    #[command(group(
+        ArgGroup::new("change").required(true).multiple(true).args([
+            "font", "bold", "italic", "auto_size", "box_width_mm", "box_height_mm", "no_box",
+            "color", "no_color",
+        ])
+    ))]
+    TextStyle {
+        project: PathBuf,
+        id: String,
+        #[arg(long, value_name = "NAME")]
+        font: Option<String>,
+        #[arg(long, value_name = "BOOL")]
+        bold: Option<bool>,
+        #[arg(long, value_name = "BOOL")]
+        italic: Option<bool>,
+        #[arg(long, value_name = "BOOL")]
+        auto_size: Option<bool>,
+        #[arg(long, value_name = "MM", allow_hyphen_values = true)]
+        box_width_mm: Option<String>,
+        #[arg(long, value_name = "MM", allow_hyphen_values = true)]
+        box_height_mm: Option<String>,
+        #[arg(long)]
+        no_box: bool,
+        #[arg(long, value_name = "COLOR", conflicts_with = "no_color")]
+        color: Option<String>,
+        #[arg(long)]
+        no_color: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Change the look of a line special object
+    #[command(group(
+        ArgGroup::new("change").required(true).multiple(true).args([
+            "kind", "color", "width_mm", "gap_mm", "dash_mm", "no_appearance",
+        ])
+    ))]
+    LineStyle {
+        project: PathBuf,
+        id: String,
+        #[arg(long, value_name = "KIND", value_parser = ["single", "double", "dashed"])]
+        kind: Option<String>,
+        #[arg(long, value_name = "COLOR")]
+        color: Option<String>,
+        #[arg(long, value_name = "MM", allow_hyphen_values = true)]
+        width_mm: Option<String>,
+        #[arg(long, value_name = "MM", allow_hyphen_values = true)]
+        gap_mm: Option<String>,
+        #[arg(long, value_name = "MM", allow_hyphen_values = true)]
+        dash_mm: Option<String>,
+        #[arg(long)]
+        no_appearance: bool,
         #[arg(long)]
         json: bool,
     },
@@ -589,6 +662,11 @@ pub enum SpecialKind {
     #[value(alias = "white_out")]
     WhiteOut,
     Text,
+    RegistrationMark,
+    OptionalCrossing,
+    TemporaryConstruction,
+    Image,
+    Descriptions,
 }
 
 impl SpecialKind {
@@ -606,6 +684,11 @@ impl SpecialKind {
             Self::Line => "word-special-line",
             Self::WhiteOut => "word-special-white-out",
             Self::Text => "word-special-text",
+            Self::RegistrationMark => "word-special-registration-mark",
+            Self::OptionalCrossing => "word-special-optional-crossing",
+            Self::TemporaryConstruction => "word-special-temporary-construction",
+            Self::Image => "word-special-image",
+            Self::Descriptions => "word-special-descriptions",
         }
     }
 }
@@ -1150,6 +1233,12 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
             courses,
             text: text_arg,
             size_mm,
+            from,
+            to,
+            file,
+            orientation,
+            stretch,
+            columns,
             json,
         } => {
             let courses = codes(courses);
@@ -1163,7 +1252,10 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
                     | SpecialKind::FirstAid
                     | SpecialKind::Water
                     | SpecialKind::Text
+                    | SpecialKind::RegistrationMark
+                    | SpecialKind::OptionalCrossing
             );
+            let is_box = matches!(kind, SpecialKind::Image | SpecialKind::Descriptions);
             let is_text = matches!(kind, SpecialKind::Text);
             if is_text && text_arg.is_none() {
                 return Err(wrong("cli-edit-text-needs-text"));
@@ -1174,13 +1266,36 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
             if is_point && (at.is_none() || !points.is_empty()) {
                 return Err(wrong("cli-edit-kind-needs-at"));
             }
-            if !is_point && (at.is_some() || points.is_empty()) {
+            if is_box && (from.is_none() || to.is_none() || at.is_some() || !points.is_empty()) {
+                return Err(wrong("cli-edit-kind-needs-corners"));
+            }
+            if !is_point && !is_box && (at.is_some() || points.is_empty()) {
                 return Err(wrong("cli-edit-kind-needs-points"));
+            }
+            if !is_box && (from.is_some() || to.is_some()) {
+                return Err(wrong("cli-edit-corners-only-for-boxes"));
             }
             if matches!(kind, SpecialKind::Start | SpecialKind::Finish) && !courses.is_empty() {
                 return Err(wrong("cli-edit-no-courses-for-kind"));
             }
+            let is_image = matches!(kind, SpecialKind::Image);
+            if is_image && file.is_none() {
+                return Err(wrong("cli-edit-image-needs-file"));
+            }
+            if !is_image && file.is_some() {
+                return Err(wrong("cli-edit-file-only-for-image"));
+            }
+            if !matches!(kind, SpecialKind::OptionalCrossing)
+                && (orientation.is_some() || stretch.is_some())
+            {
+                return Err(wrong("cli-edit-turn-only-for-optional-crossing"));
+            }
+            if !matches!(kind, SpecialKind::Descriptions) && columns.is_some() {
+                return Err(wrong("cli-edit-columns-only-for-descriptions"));
+            }
             let at = at.map(|a| parse_point(lang, &a)).transpose()?;
+            let from = from.map(|a| parse_point(lang, &a)).transpose()?;
+            let to = to.map(|a| parse_point(lang, &a)).transpose()?;
             let points = points
                 .iter()
                 .map(|p| parse_point(lang, p))
@@ -1189,9 +1304,14 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
                 .to_possible_value()
                 .map(|p| p.get_name().replace('-', "_"))
                 .unwrap_or_default();
-            let mut args = serde_json::json!({ "kind": kind_name, "id": id });
-            if let Some(p) = &at {
-                args["at"] = serde_json::json!({ "x": p.x, "y": p.y });
+            let mut args = serde_json::json!({ "kind": kind_name });
+            if let Some(id) = &id {
+                args["id"] = serde_json::json!(id);
+            }
+            for (key, p) in [("at", &at), ("from", &from), ("to", &to)] {
+                if let Some(p) = p {
+                    args[key] = serde_json::json!({ "x": p.x, "y": p.y });
+                }
             }
             if !points.is_empty() {
                 args["points"] = points
@@ -1208,11 +1328,27 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
             if let Some(size) = size_mm {
                 args["size_mm"] = serde_json::json!(size);
             }
-            let count = points.len();
+            if let Some(file) = &file {
+                // The tool takes absolute paths only; a relative one is from this folder.
+                let absolute = std::path::absolute(file)
+                    .map_err(|e| Failure::Error(format!("{}: {e}", file.display())))?;
+                args["file"] = serde_json::json!(absolute.to_string_lossy());
+            }
+            if let Some(degrees) = &orientation {
+                args["orientation_deg"] = serde_json::json!(parse_number(lang, degrees)?);
+            }
+            if let Some(factor) = &stretch {
+                args["stretch"] = serde_json::json!(parse_number(lang, factor)?);
+            }
+            if let Some(count) = &columns {
+                args["columns"] = serde_json::json!(parse_count(lang, count)?);
+            }
+            let count = if is_box { 2 } else { points.len() };
             let value = crate::query_cmd::run_tool(lang, &project, "add_special", args)?;
             if json {
                 return crate::query_cmd::print_json(&value);
             }
+            let id = value["id"].as_str().map_or_else(String::new, str::to_owned);
             let common = [("kind", v(kind_word)), ("id", v(id))];
             if is_point {
                 let (x, y) = at.map_or_else(Default::default, |p| (fmt(p.x), fmt(p.y)));
@@ -1225,6 +1361,88 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
                 args.push(("count", FluentValue::from(count)));
                 say(lang, "cli-edit-special-added-points", &args);
             }
+        }
+        SpecialCmd::TextStyle {
+            project,
+            id,
+            font,
+            bold,
+            italic,
+            auto_size,
+            box_width_mm,
+            box_height_mm,
+            no_box,
+            color,
+            no_color,
+            json,
+        } => {
+            let mut args = serde_json::json!({ "id": id });
+            if let Some(font) = font {
+                args["font"] = serde_json::json!(font);
+            }
+            for (key, value) in [("bold", bold), ("italic", italic), ("auto_size", auto_size)] {
+                if let Some(value) = value {
+                    args[key] = serde_json::json!(value);
+                }
+            }
+            for (key, value) in [
+                ("box_width_mm", &box_width_mm),
+                ("box_height_mm", &box_height_mm),
+            ] {
+                if let Some(value) = value {
+                    args[key] = serde_json::json!(parse_number(lang, value)?);
+                }
+            }
+            if no_box {
+                args["no_box"] = serde_json::json!(true);
+            }
+            if let Some(color) = color {
+                args["color"] = serde_json::json!(color);
+            }
+            if no_color {
+                args["no_color"] = serde_json::json!(true);
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "set_text_style", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            say(lang, "cli-edit-special-text-style-set", &[("id", v(id))]);
+        }
+        SpecialCmd::LineStyle {
+            project,
+            id,
+            kind,
+            color,
+            width_mm,
+            gap_mm,
+            dash_mm,
+            no_appearance,
+            json,
+        } => {
+            let mut args = serde_json::json!({ "id": id });
+            if let Some(kind) = kind {
+                args["kind"] = serde_json::json!(kind);
+            }
+            if let Some(color) = color {
+                args["color"] = serde_json::json!(color);
+            }
+            for (key, value) in [
+                ("width_mm", &width_mm),
+                ("gap_mm", &gap_mm),
+                ("dash_mm", &dash_mm),
+            ] {
+                if let Some(value) = value {
+                    args[key] = serde_json::json!(parse_number(lang, value)?);
+                }
+            }
+            if no_appearance {
+                args["no_appearance"] = serde_json::json!(true);
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "set_line_appearance", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            say(lang, "cli-edit-special-line-style-set", &[("id", v(id))]);
         }
         SpecialCmd::Text {
             project,

@@ -546,17 +546,38 @@ document.getElementById("confirm-yes").addEventListener("click", () => {
 
 // --- Special objects -------------------------------------------------------------------------------------------
 // Point kinds are placed by one click; lines and areas by clicks, finished with Enter or a double click. Each
-// finished object is one add_special, so one undo step. Nothing moves a special object: delete and draw again.
+// finished object is one add_special, so one undo step. A box (image, descriptions) takes two corner clicks.
 
 const kindSelect = document.getElementById("special-kind");
 const idInput = document.getElementById("special-id");
 const textOptions = document.getElementById("special-text-options");
 const textInput = document.getElementById("special-text");
 const sizeInput = document.getElementById("special-size");
+const fileOptions = document.getElementById("special-file-options");
+const fileInput = document.getElementById("special-file");
+
+// The picked image as base64 text (6 MiB at most; the server checks the bytes themselves), or null.
+let pickedImage = null;
+
+function readPicked(file) {
+  return new Promise((resolve) => {
+    if (!file) return resolve(null);
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? null);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
+}
+
+fileInput.addEventListener("change", async () => {
+  pickedImage = await readPicked(fileInput.files[0]);
+  status.say(pickedImage ? "editor-status-image-picked" : "editor-status-image-pick");
+});
 
 // The text field and the size are shown for the text kind only.
 function showTextOptions() {
   textOptions.hidden = kindSelect.value !== "text";
+  fileOptions.hidden = kindSelect.value !== "image";
 }
 
 function takenIds() {
@@ -601,6 +622,15 @@ async function addSpecial(kind, points) {
     return;
   }
   const extra = kind === "text" ? { text: textInput.value || specials.DEFAULT_TEXT, size_mm: Number.parseFloat(sizeInput.value.replace(",", ".")) || specials.DEFAULT_TEXT_SIZE_MM } : {};
+  if (kind === "image") {
+    if (!pickedImage) {
+      status.say("editor-status-image-pick");
+      draft = null;
+      showOverlay();
+      return;
+    }
+    extra.data_base64 = pickedImage;
+  }
   const done = await runOp("add_special", specials.addBody(kind, id, points, extra));
   if (!done) return;
   draft = null;
@@ -622,6 +652,8 @@ function specialClick(at) {
   draft.points.push(at);
   showOverlay();
   draftHint();
+  // A box is finished by its second corner.
+  if (entry.shape === "box" && specials.enough(draft.kind, draft.points)) finishDraft();
 }
 
 function finishDraft() {
@@ -642,6 +674,16 @@ async function removeSpecial(id) {
 async function setSpecialText(id, text, size) {
   const done = await runOp("set_special_text", specials.textBody(id, text, size));
   if (done) status.say("editor-status-special-text-changed");
+}
+
+async function setTextStyle(body) {
+  const done = await runOp("set_text_style", body);
+  if (done) status.say("editor-status-text-style");
+}
+
+async function setLineAppearance(body) {
+  const done = await runOp("set_line_appearance", body);
+  if (done) status.say("editor-status-line-appearance");
 }
 
 async function setSpecialCourses(id, names) {
@@ -1047,6 +1089,8 @@ const propActions = {
   setFlagging,
   setSpecialCourses,
   setSpecialText,
+  setTextStyle,
+  setLineAppearance,
   rotateSpecial,
   stretchSpecial,
   addCircleGap,
@@ -1622,7 +1666,7 @@ function specialPress(target, at) {
   const found = specialEntry(sel.id);
   if (!found) return null;
   const onNode = target.closest?.("[data-kind='special']")?.dataset.id === sel.id;
-  const shape = specials.info(found.kind)?.shape ?? "point";
+  const shape = { box: "line" }[specials.info(found.kind)?.shape] ?? specials.info(found.kind)?.shape ?? "point";
   const tol = state.overlay.sizes.circle_r;
   if (!onNode && !transform.hits(found.points, shape, at, tol)) return null;
   return { id: sel.id, start: at, orig: found.points.map((p) => [...p]), moved: false };
@@ -1662,11 +1706,11 @@ async function transformSpecial(tool, body, statusId) {
   const answer = await runOp(tool, body);
   if (answer) status.say(statusId);
 }
-function rotateSpecial(id, degrees) {
-  return transformSpecial("rotate_special", transform.rotateBody(id, degrees), "editor-status-special-rotated");
+function rotateSpecial(id, degrees, pivot) {
+  return transformSpecial("rotate_special", transform.rotateBody(id, degrees, pivot), "editor-status-special-rotated");
 }
-function stretchSpecial(id, fx, fy) {
-  return transformSpecial("stretch_special", transform.stretchBody(id, fx, fy), "editor-status-special-stretched");
+function stretchSpecial(id, fx, fy, pivot) {
+  return transformSpecial("stretch_special", transform.stretchBody(id, fx, fy, pivot), "editor-status-special-stretched");
 }
 
 function bindMapInput() {

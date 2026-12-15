@@ -117,7 +117,11 @@ pub(crate) fn router(prefix: &str, state: Shared, stop: Arc<Notify>) -> Router {
         .route(&format!("{prefix}/api/map.svg"), get(map_svg))
         .route(&format!("{prefix}/api/map/near"), get(map_near))
         .route(&format!("{prefix}/api/symbols"), get(api_symbols))
-        .route(&format!("{prefix}/api/op/{{tool}}"), post(api_op))
+        .route(
+            &format!("{prefix}/api/op/{{tool}}"),
+            post(api_op).layer(DefaultBodyLimit::max(MAX_OP_BODY_BYTES)),
+        )
+        .route(&format!("{prefix}/api/image/{{id}}"), get(api_image))
         .route(&format!("{prefix}/api/score/{{tool}}"), post(api_score))
         .route(&format!("{prefix}/api/export/iof-xml"), get(api_export_xml))
         .route(&format!("{prefix}/api/export/ppen"), post(api_export_ppen))
@@ -296,6 +300,25 @@ async fn serialized(
         (status, axum::Json(body)).into_response()
     })
     .await
+}
+
+/// Largest body of an operation: an image of 6 MiB as base64 text, with room for the other fields.
+const MAX_OP_BODY_BYTES: usize = 9 * 1024 * 1024;
+
+/// `GET api/image/{id}`: the bytes of an image special object.
+async fn api_image(State(state): State<Shared>, Path(id): Path<String>) -> Response {
+    let loaded = current(&state).await;
+    match api::image_of(&loaded, &id) {
+        Some((mime, bytes)) => (
+            [
+                (header::CONTENT_TYPE, mime),
+                (header::CACHE_CONTROL, "no-store"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 /// `POST api/op/{tool}`: one of the editor's operations. The body holds the tool's arguments without
@@ -730,7 +753,16 @@ fn preview_svg(
         Ok(layer) => layer,
         Err(e) => return course_error(&e, lang),
     };
-    svg_response(entry.view.svg_with_course(rect, zoom, layer), lang)
+    let masks = match print_layer::white_out_masks(
+        event,
+        course,
+        entry.view.mapping(),
+        entry.view.clip_box(),
+    ) {
+        Ok(masks) => masks.clips,
+        Err(e) => return course_error(&e, lang),
+    };
+    svg_response(entry.view.svg_with_course(rect, zoom, layer, masks), lang)
 }
 
 fn svg_response(svg: Result<String, MapViewError>, lang: &Lang) -> Response {

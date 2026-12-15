@@ -43,3 +43,4 @@ freemapper-core v0.34.0 already has the four kinds as `Special::Boundary`, `Line
 - Text box width and font, line appearance, the writer for text, the mask for white-outs and the remaining kinds are S3b and need changes in core.
 
 Source: plan `docs/superpowers/plans/2026-12-01-m1-s3a-specials.md`.
+- ADR 0116 replaces the statements on texts that are not written, on the missing box width, font, colour and line width, and on the registration mark and the other kinds that arrive as notes.

@@ -994,8 +994,16 @@ fn map_points(raw: &RawEvent) -> Vec<(f64, f64)> {
             | Special::Boundary { path, .. }
             | Special::MarkedRoute { path, .. }
             | Special::Line { path, .. } => out.extend(path.iter().copied()),
-            Special::FirstAid { pt, .. } | Special::Water { pt, .. } | Special::Text { pt, .. } => {
-                out.push(*pt)
+            Special::FirstAid { pt, .. }
+            | Special::Water { pt, .. }
+            | Special::Text { pt, .. }
+            | Special::RegistrationMark { pt, .. }
+            | Special::OptionalCrossing { pt, .. } => out.push(*pt),
+            Special::TemporaryConstruction { rings, .. } => {
+                out.extend(rings.iter().flatten().copied())
+            }
+            Special::Image { from, to, .. } | Special::Descriptions { from, to, .. } => {
+                out.extend([*from, *to])
             }
         }
     }
@@ -1254,6 +1262,13 @@ fn round_trip(name: &str) {
             | (Special::Water { pt: a, .. }, Special::Water { pt: b, .. }) => {
                 near(*a, *b, POINT_TOLERANCE_MM, &what)
             }
+            (
+                Special::Descriptions { from: a, to: b, .. },
+                Special::Descriptions { from: c, to: d, .. },
+            ) => {
+                near(*a, *c, POINT_TOLERANCE_MM, &what);
+                near(*b, *d, POINT_TOLERANCE_MM, &what);
+            }
             other => panic!("{what}: {other:?}"),
         }
     }
@@ -1511,6 +1526,7 @@ fn line_is_written() {
         id: "LINE1".to_owned(),
         ppen_id: None,
         points: vec![pt(1.0, 1.0), pt(2.0, 3.0)],
+        appearance: None,
         courses: vec!["A".to_owned()],
     });
     let got = sprint(&ev);
@@ -1545,7 +1561,7 @@ fn white_out_is_written_as_one_ring() {
 }
 
 #[test]
-fn text_without_a_base_file_is_skipped_with_a_note() {
+fn text_without_a_base_file_is_written_with_an_estimated_box() {
     let mut ev = event(&[("31", 10.0, 10.0)], vec![course("A", &["31"])]);
     ev.specials.push(SpecialObject::Text {
         id: "TEXT1".to_owned(),
@@ -1553,6 +1569,7 @@ fn text_without_a_base_file_is_skipped_with_a_note() {
         map_mm: pt(5.0, 5.0),
         text: "Hello".to_owned(),
         size_mm: 3.0,
+        style: Default::default(),
         courses: vec![],
     });
     let m = map(4000, vec![point_object(0, 10.0, 10.0)]);
@@ -1568,10 +1585,9 @@ fn text_without_a_base_file_is_skipped_with_a_note() {
         },
     )
     .unwrap();
-    assert!(out.notes.contains(&ExportNote::SpecialSkipped {
+    assert!(out.notes.contains(&ExportNote::TextBoxEstimated {
         id: "TEXT1".to_owned(),
-        why: "text not writable",
     }));
-    assert!(!out.text.contains("kind=\"text\""), "{}", out.text);
-    assert!(out.ids.specials.iter().all(|(id, _)| id != "TEXT1"));
+    assert!(out.text.contains("kind=\"text\""), "{}", out.text);
+    assert!(out.ids.specials.iter().any(|(id, _)| id == "TEXT1"));
 }

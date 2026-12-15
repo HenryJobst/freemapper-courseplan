@@ -2988,6 +2988,7 @@ fn line(id: &str, points: Vec<MapPoint>) -> SpecialObject {
         id: id.to_owned(),
         ppen_id: None,
         points,
+        appearance: None,
         courses: vec![],
     }
 }
@@ -3008,6 +3009,7 @@ fn text_special(id: &str, text: &str, size_mm: f64, at: MapPoint) -> SpecialObje
         map_mm: at,
         text: text.to_owned(),
         size_mm,
+        style: Default::default(),
         courses: vec![],
     }
 }
@@ -4653,4 +4655,615 @@ fn duplicate_course_copies_a_score_course() {
     assert_eq!(e.courses[3].name, "S2");
     assert_eq!(e.courses[3].kind, e.courses[2].kind);
     assert!(e.courses[3].classes.is_empty());
+}
+
+// ---- S3b: new kinds, transforms and looks (ADR 0116) ----
+
+mod s3b {
+    use super::*;
+    use freemapper_courseplan_model::{LineAppearance, LineKind, SpecialColor, TextStyle};
+
+    fn regmark(id: &str, x: f64, y: f64) -> SpecialObject {
+        SpecialObject::RegistrationMark {
+            id: id.to_owned(),
+            ppen_id: None,
+            map_mm: pt(x, y),
+            courses: vec![],
+        }
+    }
+
+    fn crossing(id: &str, orientation_deg: f64, stretch: Option<f64>) -> SpecialObject {
+        SpecialObject::OptionalCrossing {
+            id: id.to_owned(),
+            ppen_id: None,
+            map_mm: pt(10.0, 10.0),
+            orientation_deg,
+            stretch,
+            courses: vec![],
+        }
+    }
+
+    fn construction(id: &str) -> SpecialObject {
+        SpecialObject::TemporaryConstruction {
+            id: id.to_owned(),
+            ppen_id: None,
+            polygon: vec![pt(0.0, 0.0), pt(20.0, 0.0), pt(20.0, 10.0), pt(0.0, 10.0)],
+            courses: vec![],
+        }
+    }
+
+    fn image(id: &str) -> SpecialObject {
+        SpecialObject::Image {
+            id: id.to_owned(),
+            ppen_id: None,
+            from: pt(0.0, 0.0),
+            to: pt(20.0, 10.0),
+            format: "png".to_owned(),
+            data_base64: "iVBORw0KGgo=".to_owned(),
+            courses: vec![],
+        }
+    }
+
+    fn descriptions(id: &str, from: MapPoint, to: MapPoint) -> SpecialObject {
+        SpecialObject::Descriptions {
+            id: id.to_owned(),
+            ppen_id: None,
+            from,
+            to,
+            columns: None,
+            courses: vec![],
+        }
+    }
+
+    fn text(id: &str, style: TextStyle) -> SpecialObject {
+        SpecialObject::Text {
+            id: id.to_owned(),
+            ppen_id: None,
+            map_mm: pt(5.0, 5.0),
+            text: "Hello".to_owned(),
+            size_mm: 4.0,
+            style,
+            courses: vec![],
+        }
+    }
+
+    fn line(id: &str, appearance: Option<LineAppearance>) -> SpecialObject {
+        SpecialObject::Line {
+            id: id.to_owned(),
+            ppen_id: None,
+            points: vec![pt(0.0, 0.0), pt(10.0, 0.0)],
+            appearance,
+            courses: vec![],
+        }
+    }
+
+    fn with(special: SpecialObject) -> Event {
+        let mut e = event();
+        add_special(&mut e, extent(), special).unwrap();
+        e
+    }
+
+    fn find<'a>(e: &'a Event, id: &str) -> &'a SpecialObject {
+        e.specials.iter().find(|s| s.id() == id).unwrap()
+    }
+
+    #[test]
+    fn add_registration_mark_and_optional_crossing() {
+        let mut e = event();
+        add_special(&mut e, extent(), regmark("REGMARK1", 1.0, 2.0)).unwrap();
+        add_special(&mut e, extent(), crossing("OPTCROSS1", 30.0, Some(1.5))).unwrap();
+        assert_eq!(find(&e, "REGMARK1").kind_name(), "registration_mark");
+        assert_eq!(find(&e, "OPTCROSS1").kind_name(), "optional_crossing");
+        assert!(matches!(
+            add_special(&mut e, extent(), regmark("REGMARK2", 500.0, 0.0)),
+            Err(EditError::OutsideMap { .. })
+        ));
+    }
+
+    #[test]
+    fn add_temporary_construction_needs_three_points() {
+        let mut e = event();
+        let two = SpecialObject::TemporaryConstruction {
+            id: "TEMPCON1".to_owned(),
+            ppen_id: None,
+            polygon: vec![pt(0.0, 0.0), pt(5.0, 5.0)],
+            courses: vec![],
+        };
+        assert!(matches!(
+            add_special(&mut e, extent(), two),
+            Err(EditError::Invalid(_))
+        ));
+        add_special(&mut e, extent(), construction("TEMPCON1")).unwrap();
+    }
+
+    #[test]
+    fn add_image_from_file_checks_magic_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let png = dir.path().join("a.png");
+        std::fs::write(&png, b"\x89PNG\r\n\x1a\nrest").unwrap();
+        let (format, data) = image_from_file(&png).unwrap();
+        assert_eq!(format, "png");
+        assert!(!data.is_empty());
+        let (format, _) = image_from_bytes(b"\xFF\xD8\xFFxyz").unwrap();
+        assert_eq!(format, "jpg");
+        let fake = dir.path().join("b.png");
+        std::fs::write(&fake, b"not an image").unwrap();
+        let err = image_from_file(&fake).unwrap_err();
+        assert_eq!(err, EditError::ImageFormat);
+        assert!(!err.to_string().contains("not an image"));
+        let mut e = event();
+        let id = next_special_id(&e, "IMAGE");
+        let object = SpecialObject::Image {
+            id: id.clone(),
+            ppen_id: None,
+            from: pt(0.0, 0.0),
+            to: pt(20.0, 10.0),
+            format: format.to_owned(),
+            data_base64: data,
+            courses: vec![],
+        };
+        add_special(&mut e, extent(), object).unwrap();
+        assert_eq!(id, "IMAGE1");
+    }
+
+    #[test]
+    fn add_image_over_six_mib_is_refused() {
+        let mut big = b"\x89PNG\r\n\x1a\n".to_vec();
+        big.resize(6 * 1024 * 1024 + 1, 0);
+        let err = image_from_bytes(&big).unwrap_err();
+        assert_eq!(
+            err,
+            EditError::ImageTooLarge {
+                bytes: 6 * 1024 * 1024 + 1
+            }
+        );
+        big.truncate(6 * 1024 * 1024);
+        image_from_bytes(&big).unwrap();
+    }
+
+    #[test]
+    fn add_descriptions_box() {
+        let mut e = event();
+        add_special(
+            &mut e,
+            extent(),
+            descriptions("DESCRIPTIONS1", pt(0.0, 0.0), pt(30.0, 0.0)),
+        )
+        .unwrap();
+        let same = descriptions("DESCRIPTIONS2", pt(5.0, 5.0), pt(5.0, 5.0));
+        assert!(matches!(
+            add_special(&mut e, extent(), same),
+            Err(EditError::Invalid(_))
+        ));
+    }
+
+    #[test]
+    fn ids_are_numbered_per_kind() {
+        let mut e = event();
+        assert_eq!(next_special_id(&e, "REGMARK"), "REGMARK1");
+        add_special(&mut e, extent(), regmark("REGMARK1", 0.0, 0.0)).unwrap();
+        add_special(&mut e, extent(), regmark("REGMARK3", 1.0, 0.0)).unwrap();
+        assert_eq!(next_special_id(&e, "REGMARK"), "REGMARK2");
+        assert_eq!(next_special_id(&e, "OPTCROSS"), "OPTCROSS1");
+    }
+
+    #[test]
+    fn move_works_on_every_new_kind() {
+        let mut e = event();
+        for s in [
+            regmark("R", 1.0, 1.0),
+            crossing("C", 0.0, None),
+            construction("T"),
+            image("I"),
+            descriptions("D", pt(0.0, 0.0), pt(30.0, 0.0)),
+            text("X", TextStyle::default()),
+            line("L", None),
+        ] {
+            add_special(&mut e, extent(), s).unwrap();
+        }
+        for id in ["R", "C", "T", "I", "D", "X", "L"] {
+            let before = find(&e, id)
+                .points()
+                .into_iter()
+                .cloned()
+                .collect::<Vec<_>>();
+            move_special(&mut e, extent(), id, 2.0, 3.0).unwrap();
+            let after = find(&e, id)
+                .points()
+                .into_iter()
+                .cloned()
+                .collect::<Vec<_>>();
+            for (b, a) in before.iter().zip(&after) {
+                assert_eq!((a.x - b.x, a.y - b.y), (2.0, 3.0), "{id}");
+            }
+        }
+    }
+
+    #[test]
+    fn rotate_optional_crossing_adds_to_orientation_mod_360() {
+        let mut e = with(crossing("C", 350.0, None));
+        rotate_special(&mut e, extent(), "C", 20.0, Some(pt(10.0, 10.0))).unwrap();
+        let SpecialObject::OptionalCrossing {
+            orientation_deg,
+            map_mm,
+            ..
+        } = find(&e, "C")
+        else {
+            panic!()
+        };
+        assert_eq!(*orientation_deg, 10.0);
+        assert_eq!(*map_mm, pt(10.0, 10.0));
+        rotate_special(&mut e, extent(), "C", -30.0, Some(pt(10.0, 10.0))).unwrap();
+        let SpecialObject::OptionalCrossing {
+            orientation_deg, ..
+        } = find(&e, "C")
+        else {
+            panic!()
+        };
+        assert_eq!(*orientation_deg, 340.0);
+    }
+
+    #[test]
+    fn rotate_temporary_construction_about_centre() {
+        let mut e = with(construction("T"));
+        rotate_special(&mut e, extent(), "T", 90.0, None).unwrap();
+        let xs: Vec<(f64, f64)> = find(&e, "T").points().iter().map(|p| (p.x, p.y)).collect();
+        // The centre (10, 5) stays; the 20 x 10 rectangle becomes 10 x 20.
+        assert_eq!(xs[0], (15.0, -5.0));
+        assert_eq!(xs[2], (5.0, 15.0));
+    }
+
+    #[test]
+    fn rotate_image_is_refused() {
+        let mut e = with(image("I"));
+        let before = e.clone();
+        let err = rotate_special(&mut e, extent(), "I", 10.0, None).unwrap_err();
+        assert!(matches!(err, EditError::NotRotatable { .. }), "{err}");
+        assert_eq!(e, before);
+        let mut e = with(descriptions("D", pt(0.0, 0.0), pt(30.0, 0.0)));
+        let err = rotate_special(&mut e, extent(), "D", 10.0, None).unwrap_err();
+        assert!(matches!(err, EditError::NotRotatable { .. }), "{err}");
+    }
+
+    #[test]
+    fn rotate_registration_mark_needs_pivot() {
+        let mut e = with(regmark("R", 10.0, 0.0));
+        assert!(matches!(
+            rotate_special(&mut e, extent(), "R", 90.0, None),
+            Err(EditError::NoExtent { .. })
+        ));
+        rotate_special(&mut e, extent(), "R", 90.0, Some(pt(0.0, 0.0))).unwrap();
+        assert_eq!(find(&e, "R").points()[0], &pt(0.0, 10.0));
+    }
+
+    #[test]
+    fn stretch_image_scales_both_corners() {
+        let mut e = with(image("I"));
+        stretch_special(&mut e, extent(), "I", 2.0, 3.0, Some(pt(0.0, 0.0))).unwrap();
+        let SpecialObject::Image {
+            from,
+            to,
+            data_base64,
+            ..
+        } = find(&e, "I")
+        else {
+            panic!()
+        };
+        assert_eq!((from, to), (&pt(0.0, 0.0), &pt(40.0, 30.0)));
+        assert_eq!(data_base64, "iVBORw0KGgo=");
+    }
+
+    #[test]
+    fn stretch_optional_crossing_multiplies_stretch() {
+        let mut e = with(crossing("C", 0.0, Some(1.5)));
+        stretch_special(&mut e, extent(), "C", 2.0, 1.0, Some(pt(10.0, 10.0))).unwrap();
+        let SpecialObject::OptionalCrossing { stretch, .. } = find(&e, "C") else {
+            panic!()
+        };
+        assert_eq!(*stretch, Some(3.0));
+        let mut e = with(crossing("C", 0.0, None));
+        stretch_special(&mut e, extent(), "C", 2.0, 1.0, Some(pt(10.0, 10.0))).unwrap();
+        let SpecialObject::OptionalCrossing { stretch, .. } = find(&e, "C") else {
+            panic!()
+        };
+        assert_eq!(*stretch, Some(2.0));
+    }
+
+    #[test]
+    fn stretch_registration_mark_is_refused() {
+        let mut e = with(regmark("R", 10.0, 0.0));
+        let err = stretch_special(&mut e, extent(), "R", 2.0, 2.0, Some(pt(0.0, 0.0))).unwrap_err();
+        assert!(matches!(err, EditError::NotStretchable { .. }), "{err}");
+    }
+
+    #[test]
+    fn stretch_flat_descriptions_box_refuses_a_vertical_factor() {
+        let mut e = with(descriptions("D", pt(0.0, 5.0), pt(30.0, 5.0)));
+        let err = stretch_special(&mut e, extent(), "D", 1.0, 2.0, None).unwrap_err();
+        assert!(matches!(err, EditError::FlatBox { .. }), "{err}");
+        stretch_special(&mut e, extent(), "D", 2.0, 1.0, Some(pt(0.0, 5.0))).unwrap();
+        assert_eq!(find(&e, "D").points()[1], &pt(60.0, 5.0));
+    }
+
+    #[test]
+    fn transform_moving_off_the_map_changes_nothing() {
+        for s in [regmark("R", 99.0, 0.0), image("I"), construction("T")] {
+            let id = s.id().to_owned();
+            let mut e = with(s);
+            let before = e.clone();
+            assert!(matches!(
+                move_special(&mut e, extent(), &id, 95.0, 0.0),
+                Err(EditError::OutsideMap { .. })
+            ));
+            assert_eq!(e, before, "{id}");
+        }
+    }
+
+    #[test]
+    fn move_and_back_restores_imported_value() {
+        let mut e = with(crossing("C", 12.5, Some(1.25)));
+        move_special(&mut e, extent(), "C", 7.125, -3.5).unwrap();
+        move_special(&mut e, extent(), "C", -7.125, 3.5).unwrap();
+        assert_eq!(find(&e, "C"), &crossing("C", 12.5, Some(1.25)));
+    }
+
+    #[test]
+    fn set_text_style_changes_only_given_fields() {
+        let style = TextStyle {
+            font: Some("Arial".to_owned()),
+            italic: true,
+            ..TextStyle::default()
+        };
+        let mut e = with(text("X", style));
+        set_text_style(
+            &mut e,
+            "X",
+            TextStylePatch {
+                bold: Some(true),
+                box_width_mm: Some(30.0),
+                box_height_mm: Some(12.0),
+                color: Some(SpecialColor::Cmyk([0.0, 1.0, 1.0, 0.0])),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let SpecialObject::Text {
+            style,
+            size_mm,
+            text,
+            ..
+        } = find(&e, "X")
+        else {
+            panic!()
+        };
+        assert_eq!(style.font.as_deref(), Some("Arial"));
+        assert!(style.bold && style.italic && !style.auto_size);
+        assert_eq!(
+            (style.box_width_mm, style.box_height_mm),
+            (Some(30.0), Some(12.0))
+        );
+        assert_eq!(style.color, Some(SpecialColor::Cmyk([0.0, 1.0, 1.0, 0.0])));
+        assert_eq!((*size_mm, text.as_str()), (4.0, "Hello"));
+        set_text_style(
+            &mut e,
+            "X",
+            TextStylePatch {
+                no_box: true,
+                no_color: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let SpecialObject::Text { style, .. } = find(&e, "X") else {
+            panic!()
+        };
+        assert_eq!(
+            (style.box_width_mm, style.box_height_mm, style.color),
+            (None, None, None)
+        );
+        assert!(style.bold);
+        assert_eq!(
+            set_text_style(&mut e, "X", TextStylePatch::default()),
+            Err(EditError::NothingToChange)
+        );
+    }
+
+    #[test]
+    fn set_text_style_box_width_needs_height() {
+        let mut e = with(text("X", TextStyle::default()));
+        let before = e.clone();
+        let err = set_text_style(
+            &mut e,
+            "X",
+            TextStylePatch {
+                box_width_mm: Some(30.0),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(err, EditError::Invalid(_)), "{err}");
+        assert_eq!(e, before);
+    }
+
+    #[test]
+    fn set_text_style_on_a_line_is_refused() {
+        let mut e = with(line("L", None));
+        let err = set_text_style(
+            &mut e,
+            "L",
+            TextStylePatch {
+                bold: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert_eq!(
+            err,
+            EditError::WrongKind {
+                id: "L".to_owned(),
+                kind: "line",
+                expected: "text"
+            }
+        );
+        assert!(matches!(
+            set_text_style(&mut e, "nope", TextStylePatch::default()),
+            Err(EditError::NotFound { .. })
+        ));
+    }
+
+    #[test]
+    fn set_line_appearance_kind_dashed_takes_gap_and_dash() {
+        let mut e = with(line("L", None));
+        set_line_appearance(
+            &mut e,
+            "L",
+            LineAppearancePatch {
+                kind: Some(LineKind::Dashed),
+                width_mm: Some(0.6),
+                gap_mm: Some(1.0),
+                dash_mm: Some(2.0),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let SpecialObject::Line { appearance, .. } = find(&e, "L") else {
+            panic!()
+        };
+        let a = appearance.unwrap();
+        assert_eq!(a.kind, LineKind::Dashed);
+        assert_eq!(
+            (a.width_mm, a.gap_mm, a.dash_mm),
+            (0.6, Some(1.0), Some(2.0))
+        );
+        assert_eq!(a.color, SpecialColor::Purple);
+        // Back to a single line drops gap and dash with the kind.
+        set_line_appearance(
+            &mut e,
+            "L",
+            LineAppearancePatch {
+                kind: Some(LineKind::Single),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let SpecialObject::Line { appearance, .. } = find(&e, "L") else {
+            panic!()
+        };
+        let a = appearance.unwrap();
+        assert_eq!((a.gap_mm, a.dash_mm), (None, None));
+        // A dash on a single line is refused and changes nothing.
+        let before = e.clone();
+        let err = set_line_appearance(
+            &mut e,
+            "L",
+            LineAppearancePatch {
+                dash_mm: Some(2.0),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(err, EditError::Invalid(_)), "{err}");
+        assert_eq!(e, before);
+    }
+
+    #[test]
+    fn set_line_appearance_no_appearance_clears() {
+        let look = LineAppearance {
+            kind: LineKind::Double,
+            color: SpecialColor::Black,
+            width_mm: 0.6,
+            gap_mm: Some(0.5),
+            dash_mm: None,
+        };
+        let mut e = with(line("L", Some(look)));
+        set_line_appearance(
+            &mut e,
+            "L",
+            LineAppearancePatch {
+                no_appearance: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let SpecialObject::Line { appearance, .. } = find(&e, "L") else {
+            panic!()
+        };
+        assert_eq!(*appearance, None);
+    }
+
+    #[test]
+    fn set_line_appearance_on_text_is_refused() {
+        let mut e = with(text("X", TextStyle::default()));
+        let err = set_line_appearance(
+            &mut e,
+            "X",
+            LineAppearancePatch {
+                width_mm: Some(1.0),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert_eq!(
+            err,
+            EditError::WrongKind {
+                id: "X".to_owned(),
+                kind: "text",
+                expected: "line"
+            }
+        );
+    }
+
+    #[test]
+    fn remove_special_removes_style_with_object() {
+        let style = TextStyle {
+            bold: true,
+            ..TextStyle::default()
+        };
+        let mut e = with(text("X", style.clone()));
+        add_special(&mut e, extent(), text("Y", TextStyle::default())).unwrap();
+        remove_special(&mut e, "X").unwrap();
+        let SpecialObject::Text { style: kept, .. } = find(&e, "Y") else {
+            panic!()
+        };
+        assert_eq!(*kept, TextStyle::default());
+        assert!(e.specials.iter().all(|s| s.id() != "X"));
+    }
+
+    #[test]
+    fn stretch_text_scales_font_height_not_box_automatically() {
+        let style = TextStyle {
+            box_width_mm: Some(20.0),
+            box_height_mm: Some(10.0),
+            ..TextStyle::default()
+        };
+        let mut e = with(text("X", style));
+        stretch_special(&mut e, extent(), "X", 4.0, 1.0, Some(pt(5.0, 5.0))).unwrap();
+        let SpecialObject::Text { style, size_mm, .. } = find(&e, "X") else {
+            panic!()
+        };
+        // Font height times the root of the factors; the box width follows fx, its height fy.
+        assert_eq!(*size_mm, 8.0);
+        assert_eq!(
+            (style.box_width_mm, style.box_height_mm),
+            (Some(80.0), Some(10.0))
+        );
+    }
+
+    #[test]
+    fn a_refused_style_change_leaves_the_event_untouched() {
+        // `edit` has no inverse; `apply` is atomic, so an undo is the caller restoring its copy.
+        let mut e = with(text("X", TextStyle::default()));
+        let before = e.clone();
+        let err = set_text_style(
+            &mut e,
+            "X",
+            TextStylePatch {
+                font: Some(String::new()),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(err, EditError::Invalid(_)));
+        assert_eq!(e, before);
+    }
 }

@@ -26,13 +26,14 @@
 //!   frame (y down), so `dy_mm` changes sign. The import divides by the same ratio, so a placement comes
 //!   back within its rounding.
 //! - Special objects: out-of-bounds and dangerous areas, single-cross forbidden routes, first aid and water
-//!   points, boundaries, lines and white-outs (one ring each). A marked route special and a forbidden route of
-//!   several points have no Purple Pen counterpart and are skipped; so is an object whose course list names
-//!   only courses not written. A line the project creates gets core's default appearance; an unchanged one
-//!   keeps its base bytes. Core cannot write a text (it keeps no box width), so a text is written only as the
-//!   base file has it: a text that is new or changed is left out or reverted and reported
-//!   (`drop_unwritable_text`). Kinds the model does not hold (registration mark, temporary construction and
-//!   so on) are not in the event, so the patch leaves their bytes alone.
+//!   points, boundaries, lines, white-outs (one ring each), texts, registration marks, optional crossing
+//!   points, temporary constructions, images and descriptions boxes. A marked route special and a forbidden
+//!   route of several points have no Purple Pen counterpart and are skipped; so is an object whose course
+//!   list names only courses not written. The look of texts and lines (`SpecialStyles`, core ADR 0054) is
+//!   built in one place, `styles_to_raw`, from the project objects by id, so it follows its object when
+//!   others are skipped, removed or added. A text that is new and has no box gets core's estimate and
+//!   `ExportNote::TextBoxEstimated`; a line or text without a look of its own gets Purple Pen's default
+//!   when new, and keeps the file's look in a patch. An unchanged object keeps its base bytes.
 //! - Ids: the Purple Pen ids of the project only when asked, that is when the target is the file the project
 //!   is linked to or a new file; ids from another file could capture unrelated objects there. Onto an
 //!   unlinked base file, starts, finishes and crossing points that pair neither by id nor by name pair by
@@ -67,12 +68,16 @@ use freemapper_course::{
     CourseKind as PCourseKind, CourseSource, Description, DescriptionStandard, ItemScaling,
     KeptObject, Leg, LegFlagKind, LegFlagPart, LineEnding, MapStandard, PatchOptions, PpenMap,
     PpenWriteError, RawEvent, RawPoint, ScratchOptions, SourceFormat, Special, Stop, WriteNote,
-    course_obj_ratio, offset_from_placement, write_ppen, write_ppen_patch,
+    course_obj_ratio, offset_from_placement, write_ppen_patch_styled, write_ppen_styled,
+};
+use freemapper_course::{
+    LineAppearance as CoreLine, LineKind as CoreLineKind, SpecialColor as CoreColor, SpecialStyles,
+    TextStyle as CoreText,
 };
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course, CourseKind, Event,
-    FlagKind, FlagPart, LegGap, MapPoint, NumberPlacement, SpecialObject, clip_leg_gaps,
-    normalise_circle_gaps, normalise_leg_gaps,
+    FlagKind, FlagPart, LegGap, LineKind, MapPoint, NumberPlacement, SpecialColor, SpecialObject,
+    clip_leg_gaps, normalise_circle_gaps, normalise_leg_gaps,
 };
 
 pub use freemapper_course::Deletions;
@@ -101,6 +106,9 @@ pub enum ExportNote {
     /// A special object left out, and why: "marked route", "forbidden route with several points", "no
     /// course left" (it belongs only to courses that were not written).
     SpecialSkipped { id: String, why: &'static str },
+    /// A text that is new in the project has no box; the box is estimated from its text and size, and Purple
+    /// Pen may fit it again.
+    TextBoxEstimated { id: String },
     /// A description symbol left out: a 2024 id without a Purple Pen id, or a symbol in columns D to H of
     /// a crossing point, which has one symbol (column C) in Purple Pen.
     SymbolWithoutPpenId {
@@ -294,9 +302,7 @@ pub fn export_ppen_as(
                 target.linked,
             );
             let (controls, courses, specials) = overlay::origins(event, &mapped);
-            let mut mapped = mapped;
-            let mut specials = specials;
-            drop_unwritable_text(&mut mapped.event, &mut specials, None, &mut mapped.notes);
+            let styles = styles_to_raw(event, &specials, &[]);
             let options = ScratchOptions {
                 map: PpenMap::Ocad {
                     path: target.map_path.clone(),
@@ -309,7 +315,7 @@ pub fn export_ppen_as(
                 description_lang: target.lang.to_owned(),
                 line_ending: LineEnding::Crlf,
             };
-            let written = write_ppen(&mapped.event, &options)?;
+            let written = write_ppen_styled(&mapped.event, &styles, &options)?;
             let overlaid = overlay::Overlaid {
                 event: mapped.event,
                 controls,
@@ -340,23 +346,18 @@ pub fn export_ppen_as(
             let standard = base_standard(&base, bytes);
             let scaling = base.source.item_scaling.unwrap_or_default();
             let mapped = to_raw_in(event, kind, map_scale, scaling, &standard, target.linked);
-            let mut notes = mapped.notes.clone();
+            let notes = mapped.notes.clone();
             let frame = overlay::Frame {
                 kind,
                 linked: target.linked,
             };
-            let mut overlaid = overlay::overlay(mapped, event, &base, &import, &frame)?;
-            drop_unwritable_text(
-                &mut overlaid.event,
-                &mut overlaid.specials,
-                Some((&base, &import)),
-                &mut notes,
-            );
+            let overlaid = overlay::overlay(mapped, event, &base, &import, &frame)?;
+            let styles = styles_to_raw(event, &overlaid.specials, &import.specials);
             let options = PatchOptions {
                 delete: target.delete.clone(),
                 ids_from_base: target.linked,
             };
-            let written = write_ppen_patch(bytes, &overlaid.event, &options)?;
+            let written = write_ppen_patch_styled(bytes, &overlaid.event, &styles, &options)?;
             (overlaid, written, notes, inherited)
         }
     };
@@ -770,62 +771,113 @@ fn to_raw_in(
     }
 }
 
-/// The reason of the note for a text the core writer cannot write.
-const TEXT_NOT_WRITABLE: &str = "text not writable";
-
-/// Core cannot write a text (the model keeps no box width), so the event handed to the writer may hold only
-/// texts the base file has already. For each text of `event` that equals the base file's text of the same
-/// Purple Pen id, nothing happens. Another text is taken out (a new one, or any text without a base file) or
-/// replaced by the base file's text (a changed one), and an [`ExportNote::SpecialSkipped`] says so.
-/// `special_ids` runs parallel to `event.specials` and loses the entries taken out.
-fn drop_unwritable_text(
-    event: &mut RawEvent,
-    special_ids: &mut Vec<String>,
-    base: Option<(&RawEvent, &PpenImport)>,
-    notes: &mut Vec<ExportNote>,
-) {
-    let mut keep = vec![true; event.specials.len()];
-    for (r, special) in event.specials.iter_mut().enumerate() {
-        if !matches!(special, Special::Text { .. }) {
-            continue;
-        }
-        let project_id = special_ids[r].as_str();
-        let from_base = base.and_then(|(raw, import)| {
-            // The base file's text this one belongs to: by the id the event carries, else the one the import
-            // made under the project's id.
-            let ppen_id = special.id().or_else(|| {
-                import
-                    .specials
-                    .iter()
-                    .find(|s| s.id() == project_id)
-                    .and_then(SpecialObject::ppen_id)
-            })?;
-            raw.specials
-                .iter()
-                .find(|b| matches!(b, Special::Text { .. }) && b.id() == Some(ppen_id))
-        });
-        match from_base {
-            Some(b) if *b == *special => {}
-            Some(b) => {
-                *special = b.clone();
-                notes.push(ExportNote::SpecialSkipped {
-                    id: project_id.to_owned(),
-                    why: TEXT_NOT_WRITABLE,
-                });
+/// The look of the texts and lines of the raw event, keyed by their index in it (core ADR 0054). `special_ids`
+/// runs parallel to the raw event's specials and names the project object of each, so this is the one place
+/// where a look is tied to an index: whatever was skipped, reordered or replaced by the base file's object
+/// before, the look follows its object. An object with no look of its own has no entry.
+fn styles_to_raw(event: &Event, special_ids: &[String], base: &[SpecialObject]) -> SpecialStyles {
+    let by_id: HashMap<&str, &SpecialObject> = event.specials.iter().map(|s| (s.id(), s)).collect();
+    // The look the base file holds, by Purple Pen id. A look reset to the default has no entry of its own, and
+    // a patch keeps what the file has when there is none; so a default is written out when the file differs.
+    let base_text: HashMap<u32, &freemapper_courseplan_model::TextStyle> = base
+        .iter()
+        .filter_map(|s| match s {
+            SpecialObject::Text {
+                ppen_id: Some(id),
+                style,
+                ..
+            } => Some((*id, style)),
+            _ => None,
+        })
+        .collect();
+    let base_line: HashMap<u32, Option<freemapper_courseplan_model::LineAppearance>> = base
+        .iter()
+        .filter_map(|s| match s {
+            SpecialObject::Line {
+                ppen_id: Some(id),
+                appearance,
+                ..
+            } => Some((*id, *appearance)),
+            _ => None,
+        })
+        .collect();
+    let mut styles = SpecialStyles::default();
+    for (index, id) in special_ids.iter().enumerate() {
+        match by_id.get(id.as_str()) {
+            Some(SpecialObject::Text { style, ppen_id, .. })
+                if !style.is_default()
+                    || ppen_id
+                        .and_then(|p| base_text.get(&p))
+                        .is_some_and(|b| !b.is_default()) =>
+            {
+                styles.texts.insert(
+                    index,
+                    CoreText {
+                        font: style.font.clone().unwrap_or_else(|| "Arial".to_owned()),
+                        bold: style.bold,
+                        italic: style.italic,
+                        auto_size: style.auto_size,
+                        box_mm: style.box_width_mm.zip(style.box_height_mm),
+                        // No colour means Purple Pen's purple; with an entry the file's colour would stay.
+                        color: style.color.map(raw_color).or_else(|| {
+                            ppen_id
+                                .filter(|p| base_text.contains_key(p))
+                                .map(|_| CoreColor::Purple)
+                        }),
+                    },
+                );
             }
-            None => {
-                keep[r] = false;
-                notes.push(ExportNote::SpecialSkipped {
-                    id: project_id.to_owned(),
-                    why: TEXT_NOT_WRITABLE,
-                });
+            Some(SpecialObject::Line {
+                appearance,
+                ppen_id,
+                ..
+            }) => {
+                let reset = appearance.is_none()
+                    && ppen_id
+                        .and_then(|p| base_line.get(&p))
+                        .is_some_and(|b| b.is_some());
+                let Some(a) = appearance.or_else(|| reset.then(default_line_look)) else {
+                    continue;
+                };
+                styles.lines.insert(
+                    index,
+                    CoreLine {
+                        kind: match a.kind {
+                            LineKind::Single => CoreLineKind::Single,
+                            LineKind::Double => CoreLineKind::Double,
+                            LineKind::Dashed => CoreLineKind::Dashed,
+                        },
+                        color: raw_color(a.color),
+                        width_mm: a.width_mm,
+                        gap_mm: a.gap_mm,
+                        dash_mm: a.dash_mm,
+                    },
+                );
             }
+            _ => {}
         }
     }
-    let mut flags = keep.iter();
-    event.specials.retain(|_| *flags.next().unwrap_or(&true));
-    let mut flags = keep.iter();
-    special_ids.retain(|_| *flags.next().unwrap_or(&true));
+    styles
+}
+
+/// What Purple Pen gives a new line: single, purple, 0.35 mm.
+fn default_line_look() -> freemapper_courseplan_model::LineAppearance {
+    freemapper_courseplan_model::LineAppearance {
+        kind: LineKind::Single,
+        color: SpecialColor::Purple,
+        width_mm: 0.35,
+        gap_mm: None,
+        dash_mm: None,
+    }
+}
+
+fn raw_color(c: SpecialColor) -> CoreColor {
+    match c {
+        SpecialColor::Black => CoreColor::Black,
+        SpecialColor::Purple => CoreColor::Purple,
+        SpecialColor::LowerPurple => CoreColor::LowerPurple,
+        SpecialColor::Cmyk([c, m, y, k]) => CoreColor::Cmyk { c, m, y, k },
+    }
 }
 
 /// Map mm with y down to file mm with y up.
@@ -1151,19 +1203,27 @@ fn raw_special(
             rings: vec![raw_points(polygon)],
             courses,
         },
-        // The core writer cannot write a text; `drop_unwritable_text` deals with it after the overlay.
         SpecialObject::Text {
             map_mm,
             text,
             size_mm,
+            style,
             ..
-        } => Special::Text {
-            id,
-            pt: raw_point(map_mm),
-            text: text.clone(),
-            size_mm: *size_mm,
-            courses,
-        },
+        } => {
+            // A new text without a box gets core's estimate; say so.
+            if style.box_width_mm.is_none() && s.ppen_id().is_none() {
+                notes.push(ExportNote::TextBoxEstimated {
+                    id: s.id().to_owned(),
+                });
+            }
+            Special::Text {
+                id,
+                pt: raw_point(map_mm),
+                text: text.clone(),
+                size_mm: *size_mm,
+                courses,
+            }
+        }
         SpecialObject::ForbiddenRoute { points, .. } => match points.as_slice() {
             [p] => Special::ForbiddenRoute {
                 id,
@@ -1190,6 +1250,51 @@ fn raw_special(
         SpecialObject::Water { map_mm, .. } => Special::Water {
             id,
             pt: raw_point(map_mm),
+            courses,
+        },
+        SpecialObject::RegistrationMark { map_mm, .. } => Special::RegistrationMark {
+            id,
+            pt: raw_point(map_mm),
+            courses,
+        },
+        SpecialObject::OptionalCrossing {
+            map_mm,
+            orientation_deg,
+            stretch,
+            ..
+        } => Special::OptionalCrossing {
+            id,
+            pt: raw_point(map_mm),
+            orientation_deg: *orientation_deg,
+            stretch: *stretch,
+            courses,
+        },
+        SpecialObject::TemporaryConstruction { polygon, .. } => Special::TemporaryConstruction {
+            id,
+            rings: vec![raw_points(polygon)],
+            courses,
+        },
+        SpecialObject::Image {
+            from,
+            to,
+            format,
+            data_base64,
+            ..
+        } => Special::Image {
+            id,
+            from: raw_point(from),
+            to: raw_point(to),
+            format: format.clone(),
+            data_base64: data_base64.clone(),
+            courses,
+        },
+        SpecialObject::Descriptions {
+            from, to, columns, ..
+        } => Special::Descriptions {
+            id,
+            from: raw_point(from),
+            to: raw_point(to),
+            columns: *columns,
             courses,
         },
     })

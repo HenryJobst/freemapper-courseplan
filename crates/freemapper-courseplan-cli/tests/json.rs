@@ -1723,3 +1723,285 @@ fn course_finding_event_refusals_keep_message_exit_code_and_file() {
         refused(cli, code, message);
     }
 }
+
+// The S3b kinds and looks: `--json` is the answer of the tool, a file is read by the CLI and its data
+// is never printed.
+
+/// A file that passes the magic-byte check for a PNG.
+fn png_file(dir: &Path) -> PathBuf {
+    let path = dir.join("logo.png");
+    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+    bytes.extend_from_slice(b"not really pixels, but enough for the format check");
+    std::fs::write(&path, bytes).unwrap();
+    path
+}
+
+#[test]
+fn cli_special_add_each_new_kind_json_equals_mcp_answer() {
+    let png = tempfile::tempdir().unwrap();
+    let file = png_file(png.path());
+    let file = s(&file);
+    parity(
+        &[
+            "special",
+            "add",
+            "{P}",
+            "--kind",
+            "registration-mark",
+            "--id",
+            "R1",
+            "--at",
+            "5,5",
+        ],
+        "add_special",
+        json!({ "kind": "registration_mark", "id": "R1", "at": { "x": 5.0, "y": 5.0 } }),
+    );
+    // Without an id the next free one of the kind is taken, on both surfaces alike.
+    parity(
+        &[
+            "special",
+            "add",
+            "{P}",
+            "--kind",
+            "registration-mark",
+            "--at",
+            "5,5",
+        ],
+        "add_special",
+        json!({ "kind": "registration_mark", "at": { "x": 5.0, "y": 5.0 } }),
+    );
+    parity(
+        &[
+            "special",
+            "add",
+            "{P}",
+            "--kind",
+            "optional-crossing",
+            "--id",
+            "O1",
+            "--at",
+            "6,6",
+            "--orientation",
+            "30",
+            "--stretch",
+            "1.5",
+        ],
+        "add_special",
+        json!({
+            "kind": "optional_crossing", "id": "O1", "at": { "x": 6.0, "y": 6.0 },
+            "orientation_deg": 30.0, "stretch": 1.5,
+        }),
+    );
+    parity(
+        &[
+            "special",
+            "add",
+            "{P}",
+            "--kind",
+            "temporary-construction",
+            "--id",
+            "T1",
+            "--point",
+            "1,1",
+            "--point",
+            "9,1",
+            "--point",
+            "9,9",
+        ],
+        "add_special",
+        json!({
+            "kind": "temporary_construction", "id": "T1",
+            "points": [{ "x": 1.0, "y": 1.0 }, { "x": 9.0, "y": 1.0 }, { "x": 9.0, "y": 9.0 }],
+        }),
+    );
+    parity(
+        &[
+            "special",
+            "add",
+            "{P}",
+            "--kind",
+            "descriptions",
+            "--id",
+            "D1",
+            "--from",
+            "10,10",
+            "--to",
+            "30,30",
+            "--columns",
+            "8",
+        ],
+        "add_special",
+        json!({
+            "kind": "descriptions", "id": "D1", "from": { "x": 10.0, "y": 10.0 },
+            "to": { "x": 30.0, "y": 30.0 }, "columns": 8,
+        }),
+    );
+    parity(
+        &[
+            "special", "add", "{P}", "--kind", "image", "--id", "I1", "--from", "10,10", "--to",
+            "30,30", "--file", file,
+        ],
+        "add_special",
+        json!({
+            "kind": "image", "id": "I1", "from": { "x": 10.0, "y": 10.0 },
+            "to": { "x": 30.0, "y": 30.0 }, "file": file,
+        }),
+    );
+}
+
+#[test]
+fn cli_special_text_style_json_equals_tool() {
+    parity_after(
+        &[&[
+            "special", "add", "{P}", "--kind", "text", "--id", "T1", "--at", "3,3", "--text", "Hi",
+        ]],
+        &[
+            "special",
+            "text-style",
+            "{P}",
+            "T1",
+            "--font",
+            "Arial",
+            "--bold",
+            "true",
+            "--box-width-mm",
+            "40",
+            "--box-height-mm",
+            "8",
+            "--color",
+            "cmyk:0,0.5,1,0",
+        ],
+        "set_text_style",
+        json!({
+            "id": "T1", "font": "Arial", "bold": true, "box_width_mm": 40.0,
+            "box_height_mm": 8.0, "color": "cmyk:0,0.5,1,0",
+        }),
+    );
+}
+
+#[test]
+fn cli_special_line_style_json_equals_tool() {
+    parity_after(
+        &[&[
+            "special", "add", "{P}", "--kind", "line", "--id", "L1", "--point", "1,1", "--point",
+            "9,9",
+        ]],
+        &[
+            "special",
+            "line-style",
+            "{P}",
+            "L1",
+            "--kind",
+            "dashed",
+            "--width-mm",
+            "0.6",
+            "--gap-mm",
+            "1",
+            "--dash-mm",
+            "2",
+            "--color",
+            "black",
+        ],
+        "set_line_appearance",
+        json!({
+            "id": "L1", "kind": "dashed", "width_mm": 0.6, "gap_mm": 1.0, "dash_mm": 2.0,
+            "color": "black",
+        }),
+    );
+}
+
+#[test]
+fn cli_special_add_image_reads_file_and_never_prints_data() {
+    let e = event();
+    let file = png_file(&e.dir);
+    let args = [
+        "special",
+        "add",
+        s(&e.project),
+        "--kind",
+        "image",
+        "--id",
+        "I1",
+        "--from",
+        "10,10",
+        "--to",
+        "30,30",
+        "--file",
+        s(&file),
+    ];
+    let o = run(&args);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert!(!out(&o).contains("iVBORw0KGg"), "{}", out(&o));
+    assert!(out(&o).len() < 400, "{}", out(&o));
+    let mut json_args = args.to_vec();
+    json_args.push("--json");
+    let o = run(&["special", "remove", s(&e.project), "I1"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    let o = run(&json_args);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert!(!out(&o).contains("iVBORw0KGg"), "{}", out(&o));
+    // The data is in the project file, and a relative path works from the current folder.
+    assert!(read(&e.project).contains("iVBORw0KGg"));
+    let o = run_in_dir(
+        &e.dir,
+        &[
+            "special",
+            "add",
+            s(&e.project),
+            "--kind",
+            "image",
+            "--id",
+            "I2",
+            "--from",
+            "10,10",
+            "--to",
+            "30,30",
+            "--file",
+            "logo.png",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+}
+
+/// Runs the CLI with `dir` as the working folder.
+fn run_in_dir(dir: &Path, args: &[&str]) -> Output {
+    Command::new(BIN)
+        .args(args)
+        .current_dir(dir)
+        .env("FREEMAPPER_LANG", "en")
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn cli_refused_change_exits_1_and_leaves_file_unchanged() {
+    refused(
+        &[
+            "special",
+            "add",
+            "{P}",
+            "--kind",
+            "image",
+            "--id",
+            "I1",
+            "--from",
+            "10,10",
+            "--to",
+            "30,30",
+            "--file",
+            "/nonexistent/folder/logo.png",
+        ],
+        1,
+        "error: cannot read the image file /nonexistent/folder/logo.png",
+    );
+    refused(
+        &["special", "text-style", "{P}", "nope", "--bold", "true"],
+        1,
+        "error: there is no special object nope",
+    );
+    refused(
+        &["special", "line-style", "{P}", "S1", "--width-mm", "1"],
+        1,
+        "error: special object S1 is a start; this change works on line only",
+    );
+}

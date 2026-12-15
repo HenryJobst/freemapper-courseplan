@@ -38,15 +38,19 @@ pub use freemapper_course::model::MAX_COURSE_FILE_BYTES;
 use freemapper_course::model::{Description, Offset};
 use freemapper_course::{
     ControlKind as PKind, CourseError, CourseFilter, CourseKind as PCourseKind, CourseNote,
-    FitError, FitNote, FittedEvent, LegFlagKind, LegFlagPart, RawEvent, Special, fit,
-    placement_from_offset, read_ppen,
+    FitError, FitNote, FittedEvent, LegFlagKind, LegFlagPart, RawEvent, Special, SpecialStyles,
+    fit, placement_from_offset, read_ppen, read_ppen_styled,
+};
+use freemapper_course::{
+    LineAppearance as CoreLine, LineKind as CoreLineKind, SpecialColor as CoreColor,
+    TextStyle as CoreText,
 };
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course, CourseControl,
-    CourseKind, FlagKind, FlagPart, LegGap, MAX_GAPS_PER_SITE, MapPoint, NumberPlacement,
-    SpecialObject, TEXT_MAX_CHARS, TEXT_SIZE_MM, check_first_control_number, check_length_override,
-    check_load, check_special_text, normalise_circle_gaps, normalise_leg_gaps,
-    normalise_secondary_title,
+    CourseKind, FlagKind, FlagPart, LegGap, LineAppearance, LineKind, MAX_GAPS_PER_SITE,
+    MAX_IMAGE_BASE64, MapPoint, NumberPlacement, SpecialColor, SpecialObject, TEXT_MAX_CHARS,
+    TEXT_SIZE_MM, TextStyle, check_first_control_number, check_length_override, check_load,
+    check_special_text, normalise_circle_gaps, normalise_leg_gaps, normalise_secondary_title,
 };
 
 use crate::map::{MapKind, map_kind};
@@ -106,6 +110,11 @@ pub enum ImportNote {
     /// A point of the special object lies outside the map's bounding box (grown by the margin the fit
     /// uses for controls), so the object is left out.
     SpecialOffMap { kind: &'static str },
+    /// A text, image or descriptions special object with fewer than two corners (core's note
+    /// `special:<kind> without a box`), left out.
+    SpecialWithoutBox { kind: &'static str },
+    /// An image whose bytes are not in the format the file names (`format`); it is left out.
+    ImageFormatMismatch { format: String },
     /// A special object for courses none of which was imported, left out so that it does not apply to
     /// all courses.
     SpecialWithoutCourse { kind: &'static str },
@@ -146,6 +155,15 @@ pub fn read(bytes: &[u8]) -> Result<RawEvent, PpenImportError> {
     Ok(read_ppen(bytes)?)
 }
 
+/// Reads the bytes of a `.ppen` with the look of its texts and lines, keyed by the index of the special
+/// object in the event (core ADR 0054).
+///
+/// # Errors
+/// [`PpenImportError::Read`] when the file cannot be read.
+pub fn read_styled(bytes: &[u8]) -> Result<(RawEvent, SpecialStyles), PpenImportError> {
+    Ok(read_ppen_styled(bytes)?)
+}
+
 /// Reads a `.ppen`, fits it to `map` and maps it onto the model.
 ///
 /// # Errors
@@ -183,8 +201,9 @@ pub(crate) fn import_with(
     kind: MapKind,
     widths: Widths,
 ) -> Result<PpenImport, PpenImportError> {
-    let fitted = fit(read(bytes)?, map, &FitOptions::default())?;
-    let mut import = from_fitted_in(fitted.event, kind, map_bounds(map), widths);
+    let (raw, styles) = read_styled(bytes)?;
+    let fitted = fit(raw, map, &FitOptions::default())?;
+    let mut import = from_fitted_in(fitted.event, &styles, kind, map_bounds(map), widths);
     let fit_notes = fitted
         .notes
         .into_iter()
@@ -229,12 +248,19 @@ fn worth_reporting(note: &FitNote) -> bool {
 
 /// Maps a fitted event onto the model; `kind` gives the overprint sizes for the number placements.
 pub fn from_fitted(event: FittedEvent, kind: MapKind) -> PpenImport {
-    from_fitted_in(event, kind, None, Widths::Printed)
+    from_fitted_in(
+        event,
+        &SpecialStyles::default(),
+        kind,
+        None,
+        Widths::Printed,
+    )
 }
 
 /// Like [`from_fitted`]; special objects with a point outside `bounds` are left out and noted.
 fn from_fitted_in(
     event: FittedEvent,
+    styles: &SpecialStyles,
     kind: MapKind,
     bounds: Option<Bounds>,
     widths: Widths,
@@ -242,9 +268,10 @@ fn from_fitted_in(
     let mut notes = Vec::new();
     for note in &event.notes {
         match note {
-            CourseNote::UnknownElement(what) => {
-                notes.push(ImportNote::UnknownElement(what.clone()))
-            }
+            CourseNote::UnknownElement(what) => notes.push(match box_missing(what) {
+                Some(kind) => ImportNote::SpecialWithoutBox { kind },
+                None => ImportNote::UnknownElement(what.clone()),
+            }),
             CourseNote::Variations(course) => notes.push(ImportNote::Skipped {
                 course: course.clone(),
                 why: "variations",
@@ -282,8 +309,8 @@ fn from_fitted_in(
         }
     }
     out.central_numbers();
-    for special in event.specials {
-        out.special(special, &names);
+    for (index, special) in event.specials.into_iter().enumerate() {
+        out.special(special, (styles, index), &names);
     }
     PpenImport {
         controls: out.controls,
@@ -336,6 +363,137 @@ fn point(c: MapCoord) -> MapPoint {
 
 fn points(v: Vec<MapCoord>) -> Vec<MapPoint> {
     v.into_iter().map(point).collect()
+}
+
+/// The kind in core's note `special:<kind> without a box`, as the words of [`ImportNote`] spell it.
+fn box_missing(what: &str) -> Option<&'static str> {
+    match what
+        .strip_prefix("special:")?
+        .strip_suffix(" without a box")?
+    {
+        "text" => Some("text"),
+        "image" => Some("image"),
+        "descriptions" => Some("descriptions"),
+        _ => None,
+    }
+}
+
+/// The two corners of a box as the top left and the bottom right in the map frame; `None` when they
+/// do not differ in both directions.
+fn corners(a: MapCoord, b: MapCoord) -> Option<(MapPoint, MapPoint)> {
+    let (a, b) = (point(a), point(b));
+    let (from, to) = (
+        MapPoint {
+            x: a.x.min(b.x),
+            y: a.y.min(b.y),
+        },
+        MapPoint {
+            x: a.x.max(b.x),
+            y: a.y.max(b.y),
+        },
+    );
+    (from.x < to.x && from.y < to.y).then_some((from, to))
+}
+
+fn color_from_core(c: CoreColor) -> (SpecialColor, bool) {
+    match c {
+        CoreColor::Black => (SpecialColor::Black, false),
+        CoreColor::Purple => (SpecialColor::Purple, false),
+        CoreColor::LowerPurple => (SpecialColor::LowerPurple, false),
+        CoreColor::Cmyk { c, m, y, k } => {
+            let parts = [c, m, y, k];
+            let ok = parts.iter().all(|v| (0.0..=1.0).contains(v));
+            (
+                SpecialColor::Cmyk(parts.map(|v| {
+                    if v.is_finite() {
+                        v.clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    }
+                })),
+                !ok,
+            )
+        }
+    }
+}
+
+/// The look of a text as the project holds it; the flag says that a value was brought into the limits.
+/// Purple Pen's default font (Arial) is no value of its own, so a plain text stays a default style.
+fn text_from_core(t: &CoreText) -> (TextStyle, bool) {
+    let mut changed = false;
+    let font: String = t
+        .font
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(100)
+        .collect();
+    changed |= font != t.font;
+    let font = (!font.is_empty() && font != "Arial").then_some(font);
+    let in_range = |v: f64| (1.0..=1000.0).contains(&v);
+    let (box_width_mm, box_height_mm) = match t.box_mm {
+        Some((w, h)) if in_range(w) && in_range(h) => (Some(w), Some(h)),
+        Some(_) => {
+            changed = true;
+            (None, None)
+        }
+        None => (None, None),
+    };
+    let color = t.color.map(|c| {
+        let (c, fixed) = color_from_core(c);
+        changed |= fixed;
+        c
+    });
+    (
+        TextStyle {
+            font,
+            bold: t.bold,
+            italic: t.italic,
+            auto_size: t.auto_size,
+            box_width_mm,
+            box_height_mm,
+            color,
+        },
+        changed,
+    )
+}
+
+/// The look of a line as the project holds it; the flag says that a value was brought into the limits.
+fn line_from_core(a: &CoreLine) -> (LineAppearance, bool) {
+    let mut changed = false;
+    let kind = match a.kind {
+        CoreLineKind::Single => LineKind::Single,
+        CoreLineKind::Double => LineKind::Double,
+        CoreLineKind::Dashed => LineKind::Dashed,
+    };
+    let (color, fixed) = color_from_core(a.color);
+    changed |= fixed;
+    let width_mm = if a.width_mm.is_finite() {
+        a.width_mm.clamp(0.0, 10.0)
+    } else {
+        0.35
+    };
+    changed |= width_mm != a.width_mm;
+    let mut length = |v: Option<f64>, allowed: bool| {
+        let v = v?;
+        if allowed && (0.05..=20.0).contains(&v) {
+            Some(v)
+        } else {
+            changed = true;
+            None
+        }
+    };
+    let gap_mm = length(a.gap_mm, kind != LineKind::Single);
+    let dash_mm = length(a.dash_mm, kind == LineKind::Dashed);
+    (
+        LineAppearance {
+            kind,
+            color,
+            width_mm,
+            gap_mm,
+            dash_mm,
+        },
+        changed,
+    )
 }
 
 /// A text as the project can hold it: control characters other than line breaks become spaces, the text is cut
@@ -765,7 +923,12 @@ impl Builder {
             .unwrap_or_default()
     }
 
-    fn special(&mut self, special: Special<MapCoord>, names: &HashMap<&str, Vec<String>>) {
+    fn special(
+        &mut self,
+        special: Special<MapCoord>,
+        (styles, index): (&SpecialStyles, usize),
+        names: &HashMap<&str, Vec<String>>,
+    ) {
         let (pp_kind, filter) = match &special {
             Special::OutOfBounds { courses, .. } => ("out-of-bounds", courses),
             Special::Dangerous { courses, .. } => ("dangerous-area", courses),
@@ -777,6 +940,11 @@ impl Builder {
             Special::Text { courses, .. } => ("text", courses),
             Special::Line { courses, .. } => ("line", courses),
             Special::WhiteOut { courses, .. } => ("white-out", courses),
+            Special::RegistrationMark { courses, .. } => ("registration-mark", courses),
+            Special::OptionalCrossing { courses, .. } => ("optional-crossing-point", courses),
+            Special::TemporaryConstruction { courses, .. } => ("temporary-construction", courses),
+            Special::Image { courses, .. } => ("image", courses),
+            Special::Descriptions { courses, .. } => ("descriptions", courses),
         };
         if let Some(((x0, y0), (x1, y1))) = self.bounds {
             let outside = |p: &MapCoord| {
@@ -784,7 +952,9 @@ impl Builder {
                 !(x0 <= p.x && p.x <= x1 && y0 <= p.y && p.y <= y1)
             };
             let off = match &special {
-                Special::OutOfBounds { rings: r, .. } | Special::Dangerous { rings: r, .. } => {
+                Special::OutOfBounds { rings: r, .. }
+                | Special::Dangerous { rings: r, .. }
+                | Special::TemporaryConstruction { rings: r, .. } => {
                     r.iter().flatten().any(outside)
                 }
                 Special::ForbiddenRoute { path, .. }
@@ -794,7 +964,12 @@ impl Builder {
                 Special::WhiteOut { rings, .. } => rings.iter().flatten().any(outside),
                 Special::FirstAid { pt, .. }
                 | Special::Water { pt, .. }
-                | Special::Text { pt, .. } => outside(pt),
+                | Special::Text { pt, .. }
+                | Special::RegistrationMark { pt, .. }
+                | Special::OptionalCrossing { pt, .. } => outside(pt),
+                Special::Image { from, to, .. } | Special::Descriptions { from, to, .. } => {
+                    outside(from) || outside(to)
+                }
             };
             if off {
                 self.notes.push(ImportNote::SpecialOffMap { kind: pp_kind });
@@ -912,11 +1087,19 @@ impl Builder {
                     self.too_few_points(pp_kind);
                     return;
                 }
+                let appearance = styles.lines.get(&index).map(|a| {
+                    let (a, changed) = line_from_core(a);
+                    if changed {
+                        self.fitted(pp_kind);
+                    }
+                    a
+                });
                 let id = self.new_id("LINE");
                 self.specials.push(SpecialObject::Line {
                     id,
                     ppen_id: sid,
                     points: points(path),
+                    appearance,
                     courses,
                 });
             }
@@ -937,6 +1120,117 @@ impl Builder {
                     });
                 }
             }
+            Special::RegistrationMark { pt, id: sid, .. } => {
+                let id = self.new_id("REGMARK");
+                self.specials.push(SpecialObject::RegistrationMark {
+                    id,
+                    ppen_id: sid,
+                    map_mm: point(pt),
+                    courses,
+                });
+            }
+            Special::OptionalCrossing {
+                pt,
+                orientation_deg,
+                stretch,
+                id: sid,
+                ..
+            } => {
+                if !orientation_deg.is_finite()
+                    || stretch.is_some_and(|v| !(v.is_finite() && v > 0.0))
+                {
+                    self.fitted(pp_kind);
+                    return;
+                }
+                let id = self.new_id("OPTCROSS");
+                self.specials.push(SpecialObject::OptionalCrossing {
+                    id,
+                    ppen_id: sid,
+                    map_mm: point(pt),
+                    orientation_deg,
+                    stretch,
+                    courses,
+                });
+            }
+            Special::TemporaryConstruction { rings, id: sid, .. } => {
+                // One ring each, like the white-out; the id goes to the first.
+                for (n, ring) in rings.into_iter().enumerate() {
+                    if ring.len() < 3 {
+                        self.too_few_points(pp_kind);
+                        continue;
+                    }
+                    let ppen_id = if n == 0 { sid } else { None };
+                    let id = self.new_id("TEMPCON");
+                    self.specials.push(SpecialObject::TemporaryConstruction {
+                        id,
+                        ppen_id,
+                        polygon: points(ring),
+                        courses: courses.clone(),
+                    });
+                }
+            }
+            Special::Image {
+                from,
+                to,
+                format,
+                data_base64,
+                id: sid,
+                ..
+            } => {
+                let Some((from, to)) = corners(from, to) else {
+                    self.too_few_points(pp_kind);
+                    return;
+                };
+                let usable = ["png", "jpg", "jpeg", "gif", "bmp"].contains(&format.as_str())
+                    && data_base64.len() <= MAX_IMAGE_BASE64
+                    && freemapper_courseplan_model::base64::decode_len_ok(&data_base64).is_some();
+                if !usable {
+                    self.notes.push(ImportNote::UnknownElement(format!(
+                        "special object {pp_kind} without usable data"
+                    )));
+                    return;
+                }
+                let magic = freemapper_courseplan_model::base64::decode(&data_base64)
+                    .as_deref()
+                    .and_then(freemapper_courseplan_model::base64::looks_like_image);
+                if magic != Some(canonical_image_format(&format)) {
+                    self.notes.push(ImportNote::ImageFormatMismatch { format });
+                    return;
+                }
+                let id = self.new_id("IMAGE");
+                self.specials.push(SpecialObject::Image {
+                    id,
+                    ppen_id: sid,
+                    from,
+                    to,
+                    format,
+                    data_base64,
+                    courses,
+                });
+            }
+            Special::Descriptions {
+                from,
+                to,
+                columns,
+                id: sid,
+                ..
+            } => {
+                // Purple Pen's two places are the ends of one line; they stay as the file gives them.
+                let (from, to) = (point(from), point(to));
+                if from == to {
+                    self.too_few_points(pp_kind);
+                    return;
+                }
+                let id = self.new_id("DESCRIPTIONS");
+                self.specials.push(SpecialObject::Descriptions {
+                    id,
+                    ppen_id: sid,
+                    from,
+                    to,
+                    columns,
+                    courses,
+                });
+            }
             Special::Text {
                 pt,
                 text,
@@ -956,6 +1250,16 @@ impl Builder {
                         "special object {pp_kind} changed to fit the limits of the project"
                     )));
                 }
+                let style = styles
+                    .texts
+                    .get(&index)
+                    .map_or_else(TextStyle::default, |t| {
+                        let (t, changed) = text_from_core(t);
+                        if changed {
+                            self.fitted(pp_kind);
+                        }
+                        t
+                    });
                 let id = self.new_id("TEXT");
                 self.specials.push(SpecialObject::Text {
                     id,
@@ -963,10 +1267,18 @@ impl Builder {
                     map_mm: point(pt),
                     text,
                     size_mm,
+                    style,
                     courses,
                 });
             }
         }
+    }
+
+    /// A look or value of a special object was changed to fit the limits of the project; says so.
+    fn fitted(&mut self, pp_kind: &'static str) {
+        self.notes.push(ImportNote::UnknownElement(format!(
+            "special object {pp_kind} changed to fit the limits of the project"
+        )));
     }
 
     /// A special object with too few points for its kind is left out and noted.
@@ -975,6 +1287,11 @@ impl Builder {
             "special object {pp_kind} with too few points"
         )));
     }
+}
+
+/// The name `looks_like_image` gives a format name of the file (`jpeg` is `jpg`).
+fn canonical_image_format(format: &str) -> &str {
+    if format == "jpeg" { "jpg" } else { format }
 }
 
 /// The values of a course that have limits.

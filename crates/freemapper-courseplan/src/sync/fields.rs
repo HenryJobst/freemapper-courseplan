@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlDescription, ControlKind, Course, CourseKind, Event, FlagKind,
-    FlagPart, LegGap, MapPoint, SpecialObject,
+    FlagPart, LegGap, LineAppearance, MapPoint, SpecialColor, SpecialObject, TextStyle,
 };
 
 use super::matching::{Matching, Triple};
@@ -81,6 +81,8 @@ pub enum FieldKey {
     Special(usize),
     /// The text and size of a text special object.
     SpecialText(usize),
+    /// A look or extra field of a special object.
+    SpecialLook(usize, LookField),
     /// One description column (`ControlField::Column`) or the text of column F (`ControlField::ColumnText`)
     /// of a start or finish.
     SpecialColumn(usize, ControlField),
@@ -91,6 +93,38 @@ pub enum FieldKey {
     LegGaps(usize, usize),
     /// A whole object that exists on one side only, or the existence of one that does not.
     Object(ObjectKind, usize),
+}
+
+/// The part of a special object's look or extra data that is a field of its own (ADR 0116): the key is
+/// `special/<id>/<part>`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum LookField {
+    /// Font, weight, box and colour of a text.
+    Style,
+    /// Kind, colour and width of a line.
+    Appearance,
+    /// Format and data of an image.
+    Image,
+    /// The turn of an optional crossing point.
+    Orientation,
+    /// The stretch of an optional crossing point.
+    Stretch,
+    /// The columns of a descriptions box.
+    Columns,
+}
+
+impl LookField {
+    /// The last part of the key.
+    pub fn name(self) -> &'static str {
+        match self {
+            LookField::Style => "style",
+            LookField::Appearance => "appearance",
+            LookField::Image => "image",
+            LookField::Orientation => "orientation",
+            LookField::Stretch => "stretch",
+            LookField::Columns => "columns",
+        }
+    }
 }
 
 /// The value of a field on one side. Points are micrometres; a number is hundredths of a degree and of a
@@ -108,6 +142,9 @@ pub enum FieldValue {
         text: String,
         size_cm: i64,
     },
+    /// A look field as the text that shows it; two values are equal when their texts are. Image data is
+    /// shown by its length and a hash, never itself.
+    Look(String),
     Name(String),
     Stops(Vec<usize>),
     /// Bends, whether the leg is a marked route, and the part of it that is flagged: a code of the kind
@@ -214,15 +251,108 @@ fn special_points(s: &SpecialObject) -> Vec<(i64, i64)> {
         | SpecialObject::Finish { map_mm, .. }
         | SpecialObject::FirstAid { map_mm, .. }
         | SpecialObject::Text { map_mm, .. }
+        | SpecialObject::RegistrationMark { map_mm, .. }
+        | SpecialObject::OptionalCrossing { map_mm, .. }
         | SpecialObject::Water { map_mm, .. } => vec![point(map_mm)],
+        SpecialObject::Image { from, to, .. } | SpecialObject::Descriptions { from, to, .. } => {
+            vec![point(from), point(to)]
+        }
         SpecialObject::MarkedRoute { points: ps, .. }
         | SpecialObject::Boundary { points: ps, .. }
         | SpecialObject::Line { points: ps, .. }
         | SpecialObject::ForbiddenRoute { points: ps, .. } => points(ps),
         SpecialObject::OutOfBoundsArea { polygon, .. }
+        | SpecialObject::TemporaryConstruction { polygon, .. }
         | SpecialObject::WhiteOut { polygon, .. }
         | SpecialObject::DangerousArea { polygon, .. } => points(polygon),
     }
+}
+
+/// The look and extra fields a special object has, with the text that shows each.
+fn look_fields(s: &SpecialObject) -> Vec<(LookField, String)> {
+    match s {
+        SpecialObject::Text { style, .. } => vec![(LookField::Style, style_text(style))],
+        SpecialObject::Line { appearance, .. } => {
+            vec![(LookField::Appearance, appearance_text(appearance.as_ref()))]
+        }
+        SpecialObject::Image {
+            format,
+            data_base64,
+            ..
+        } => {
+            let size = freemapper_courseplan_model::base64::decode_len_ok(data_base64).unwrap_or(0);
+            vec![(
+                LookField::Image,
+                format!(
+                    "{format}, {size} bytes, {}",
+                    super::base::fnv1a64(data_base64.as_bytes())
+                ),
+            )]
+        }
+        SpecialObject::OptionalCrossing {
+            orientation_deg,
+            stretch,
+            ..
+        } => vec![
+            (LookField::Orientation, format!("{orientation_deg} deg")),
+            (
+                LookField::Stretch,
+                stretch.map_or_else(|| "none".to_owned(), |v| v.to_string()),
+            ),
+        ],
+        SpecialObject::Descriptions { columns, .. } => vec![(
+            LookField::Columns,
+            columns.map_or_else(|| "none".to_owned(), |n| n.to_string()),
+        )],
+        _ => Vec::new(),
+    }
+}
+
+fn color_text(c: &SpecialColor) -> String {
+    match c {
+        SpecialColor::Black => "black".to_owned(),
+        SpecialColor::Purple => "purple".to_owned(),
+        SpecialColor::LowerPurple => "lower purple".to_owned(),
+        SpecialColor::Cmyk([c, m, y, k]) => format!("cmyk {c},{m},{y},{k}"),
+    }
+}
+
+fn style_text(style: &TextStyle) -> String {
+    let mut parts = vec![style.font.clone().unwrap_or_else(|| "Arial".to_owned())];
+    for (on, word) in [
+        (style.bold, "bold"),
+        (style.italic, "italic"),
+        (style.auto_size, "auto size"),
+    ] {
+        if on {
+            parts.push(word.to_owned());
+        }
+    }
+    parts.push(match (style.box_width_mm, style.box_height_mm) {
+        (Some(w), Some(h)) => format!("box {w} x {h} mm"),
+        _ => "no box".to_owned(),
+    });
+    parts.push(
+        style
+            .color
+            .as_ref()
+            .map_or_else(|| "no colour".to_owned(), color_text),
+    );
+    parts.join(", ")
+}
+
+fn appearance_text(a: Option<&LineAppearance>) -> String {
+    let Some(a) = a else {
+        return "none".to_owned();
+    };
+    let mut s = format!("{:?}, {}, {} mm", a.kind, color_text(&a.color), a.width_mm).to_lowercase();
+    if let Some(g) = a.gap_mm {
+        s.push_str(&format!(", gap {g} mm"));
+    }
+    if let Some(d) = a.dash_mm {
+        s.push_str(&format!(", dash {d} mm"));
+    }
+    s
 }
 
 fn control_fields(out: &mut BTreeMap<FieldKey, FieldValue>, identity: usize, c: &Control) {
@@ -419,6 +549,12 @@ fn collect(side: &Side<'_>) -> BTreeMap<FieldKey, FieldValue> {
                     },
                 );
             }
+            for (field, value) in look_fields(s) {
+                out.insert(
+                    FieldKey::SpecialLook(identity, field),
+                    FieldValue::Look(value),
+                );
+            }
         }
     }
     for (i, c) in side.imp.courses.iter().enumerate() {
@@ -433,9 +569,10 @@ fn collect(side: &Side<'_>) -> BTreeMap<FieldKey, FieldValue> {
 fn owner(key: &FieldKey) -> Option<(ObjectKind, usize)> {
     match *key {
         FieldKey::Control(i, _) => Some((ObjectKind::Control, i)),
-        FieldKey::Special(i) | FieldKey::SpecialColumn(i, _) | FieldKey::SpecialText(i) => {
-            Some((ObjectKind::Special, i))
-        }
+        FieldKey::Special(i)
+        | FieldKey::SpecialColumn(i, _)
+        | FieldKey::SpecialText(i)
+        | FieldKey::SpecialLook(i, _) => Some((ObjectKind::Special, i)),
         FieldKey::Course(i, _) => Some((ObjectKind::Course, i)),
         FieldKey::Leg(..) | FieldKey::LegGaps(..) | FieldKey::Object(..) => None,
     }

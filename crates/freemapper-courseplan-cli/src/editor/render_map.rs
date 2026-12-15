@@ -125,6 +125,7 @@ struct WithCourse<'a>(std::sync::RwLockWriteGuard<'a, RenderedPage>);
 impl Drop for WithCourse<'_> {
     fn drop(&mut self) {
         self.0.overprint = Overprint::default();
+        self.0.map_clips.clear();
     }
 }
 
@@ -233,12 +234,14 @@ impl MapView for RenderMap {
     }
 
     /// Not cached: the course changes with every edit. The lower layer is placed among the map colours by
-    /// `on_map`; the page has no overprint again when the render is done.
+    /// `on_map`; the page has no overprint and no mask again when the render is done. `masks` hide the map where
+    /// a white-out lies.
     fn svg_with_course(
         &self,
         rect: PageRect,
         zoom: f64,
         overprint: Overprint,
+        masks: Vec<freemapper_render::page::MapClip>,
     ) -> Result<String, MapViewError> {
         check_view(rect, zoom)?;
         let view = SvgView {
@@ -251,6 +254,7 @@ impl MapView for RenderMap {
         self.renders.fetch_add(1, Ordering::Relaxed);
         let mut page = WithCourse(self.page.write().unwrap_or_else(|e| e.into_inner()));
         page.0.overprint = on_map(overprint, IOF_PURPLE, &page.0.colours, &page.0.primitives);
+        page.0.map_clips = masks;
         write_svg(&page.0, &view).map_err(svg_error)
     }
 
@@ -267,6 +271,10 @@ impl MapView for RenderMap {
                 object: h.object,
             })
             .collect()
+    }
+
+    fn clip_box(&self) -> PaperBox {
+        self.page.read().unwrap_or_else(|e| e.into_inner()).clip
     }
 
     fn is_placeholder(&self) -> bool {

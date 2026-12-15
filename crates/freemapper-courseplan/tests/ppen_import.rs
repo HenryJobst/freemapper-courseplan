@@ -248,7 +248,7 @@ fn lincoln_park_circle_and_leg_gap_are_imported() {
 }
 
 #[test]
-fn specials_fixture_imports_four_kinds_and_reports_the_other_two() {
+fn specials_fixture_imports_every_kind() {
     let got = import("specials.ppen");
     valid_event(&got);
     let kinds: Vec<&str> = got
@@ -278,10 +278,177 @@ fn specials_fixture_imports_four_kinds_and_reports_the_other_two() {
             _ => None,
         })
         .collect();
-    assert_eq!(unknown.len(), 2, "{:?}", got.notes);
-    assert!(unknown.iter().any(|w| w.contains("registration-mark")));
-    assert!(unknown.iter().any(|w| w.contains("temporary-construction")));
-    assert_eq!(got.notes.len(), 2, "{:?}", got.notes);
+    assert!(unknown.is_empty(), "{:?}", got.notes);
+    // The registration mark and the temporary construction are kept now (S3b).
+    let kept: Vec<&str> = got
+        .specials
+        .iter()
+        .map(SpecialObject::kind_name)
+        .filter(|k| matches!(*k, "registration_mark" | "temporary_construction"))
+        .collect();
+    assert_eq!(kept, ["registration_mark", "temporary_construction"]);
+    assert!(got.notes.is_empty(), "{:?}", got.notes);
+}
+
+#[test]
+fn import_keeps_all_five_kinds_with_ids() {
+    let got = import("s3b-all.ppen");
+    valid_event(&got);
+    let by_id = |id: &str| {
+        got.specials
+            .iter()
+            .find(|s| s.id() == id)
+            .unwrap_or_else(|| panic!("{id} in {:?}", got.specials))
+    };
+    let SpecialObject::RegistrationMark {
+        ppen_id, courses, ..
+    } = by_id("REGMARK1")
+    else {
+        panic!("not a registration mark");
+    };
+    assert_eq!((*ppen_id, courses.is_empty()), (Some(20), true));
+    let SpecialObject::OptionalCrossing {
+        ppen_id,
+        orientation_deg,
+        stretch,
+        ..
+    } = by_id("OPTCROSS1")
+    else {
+        panic!("not an optional crossing");
+    };
+    assert_eq!(
+        (*ppen_id, *orientation_deg, *stretch),
+        (Some(21), 30.0, Some(1.5))
+    );
+    let SpecialObject::TemporaryConstruction {
+        ppen_id, polygon, ..
+    } = by_id("TEMPCON1")
+    else {
+        panic!("not a temporary construction");
+    };
+    assert_eq!((*ppen_id, polygon.len()), (Some(22), 3));
+    let SpecialObject::Image {
+        ppen_id,
+        from,
+        to,
+        format,
+        data_base64,
+        ..
+    } = by_id("IMAGE1")
+    else {
+        panic!("not an image");
+    };
+    assert_eq!(
+        (*ppen_id, format.as_str(), data_base64.as_str()),
+        (Some(26), "png", "iVBORw0KGgo=")
+    );
+    // The corners are normalised: `from` is the top left in the map frame (y down).
+    assert!(from.x < to.x && from.y < to.y, "{from:?} {to:?}");
+    let SpecialObject::Descriptions {
+        ppen_id, columns, ..
+    } = by_id("DESCRIPTIONS1")
+    else {
+        panic!("not a descriptions box");
+    };
+    assert_eq!((*ppen_id, *columns), (Some(27), Some(2)));
+    assert!(got.notes.is_empty(), "{:?}", got.notes);
+}
+
+#[test]
+fn import_keeps_text_style_and_line_appearance() {
+    use freemapper_courseplan_model::{LineKind, SpecialColor};
+    let got = import("s3b-all.ppen");
+    let text = got.specials.iter().find(|s| s.id() == "TEXT1").unwrap();
+    let SpecialObject::Text { style, size_mm, .. } = text else {
+        panic!("not a text");
+    };
+    assert_eq!(*size_mm, 4.5);
+    assert!(style.bold && style.italic && !style.auto_size);
+    assert_eq!(
+        (style.box_width_mm, style.box_height_mm),
+        (Some(60.0), Some(8.0))
+    );
+    assert_eq!(style.color, Some(SpecialColor::Cmyk([0.1, 0.2, 0.3, 0.4])));
+    let line = got.specials.iter().find(|s| s.id() == "LINE1").unwrap();
+    let SpecialObject::Line { appearance, .. } = line else {
+        panic!("not a line");
+    };
+    let a = appearance.expect("the appearance of the line");
+    assert_eq!(a.kind, LineKind::Double);
+    assert_eq!(
+        (a.color, a.width_mm, a.gap_mm, a.dash_mm),
+        (SpecialColor::Black, 0.6, Some(0.4), None)
+    );
+    // A plain text and a line of the older fixture keep their look too.
+    let old = import("specials.ppen");
+    let SpecialObject::Line { appearance, .. } =
+        old.specials.iter().find(|s| s.id() == "LINE1").unwrap()
+    else {
+        panic!("not a line");
+    };
+    assert_eq!(
+        appearance.map(|a| (a.kind, a.width_mm)),
+        Some((LineKind::Double, 0.6))
+    );
+}
+
+#[test]
+fn import_of_descriptions_special_gives_no_note() {
+    let got = import("s3b-all.ppen");
+    valid_event(&got);
+    assert!(
+        got.specials
+            .iter()
+            .any(|s| matches!(s, SpecialObject::Descriptions { .. })),
+        "{:?}",
+        got.specials
+    );
+    assert!(
+        got.notes
+            .iter()
+            .all(|n| !matches!(n, ImportNote::UnknownElement(_))),
+        "{:?}",
+        got.notes
+    );
+}
+
+#[test]
+fn import_text_without_box_gives_a_note() {
+    let file = String::from_utf8(bytes("s3b-all.ppen")).unwrap();
+    // One location only: Purple Pen's text has two.
+    let file = file.replace("    <location x=\"135\" y=\"37\" />\r\n", "");
+    assert!(!file.contains("\"135\""));
+    let file = file.into_bytes();
+    let got = import_ppen(&file, &frame_map(&file)).unwrap();
+    assert!(
+        got.notes
+            .contains(&ImportNote::SpecialWithoutBox { kind: "text" }),
+        "{:?}",
+        got.notes
+    );
+    assert!(got.specials.iter().all(|s| s.id() != "TEXT1"));
+}
+
+#[test]
+fn import_of_a_file_without_the_new_kinds_is_unchanged() {
+    let mut text = String::new();
+    for name in [
+        "lincoln-park.ppen",
+        "overlapper.ppen",
+        "sampleevent8.ppen",
+        "course-data.ppen",
+    ] {
+        text.push_str(&format!("{name}: {:#?}\n", import(name).notes));
+    }
+    let path = format!(
+        "{}/tests/snapshots/ppen_import_notes.txt",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    if std::env::var_os("SNAPSHOT_UPDATE").is_some() {
+        std::fs::write(&path, &text).unwrap();
+    }
+    let want = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    assert_eq!(text, want);
 }
 
 #[test]
@@ -315,5 +482,38 @@ fn course_data_fixture_notes_are_empty_apart_from_unrelated_ones() {
             course: "Short".to_owned(),
             why: "no finish",
         }]
+    );
+}
+
+#[test]
+fn an_image_whose_bytes_are_not_its_format_is_left_out_and_noted() {
+    let file = bytes("s3b-all.ppen");
+    let text = String::from_utf8(file.clone()).unwrap();
+    // The data is the PNG signature; the file calls it a JPEG.
+    let wrong = text.replace("<image-data format=\"png\">", "<image-data format=\"jpg\">");
+    assert_ne!(wrong, text);
+    let map = frame_map(&file);
+    let import = import_ppen(wrong.as_bytes(), &map).unwrap();
+    assert!(
+        !import
+            .specials
+            .iter()
+            .any(|s| matches!(s, SpecialObject::Image { .. })),
+        "the image stays"
+    );
+    assert!(
+        import.notes.contains(&ImportNote::ImageFormatMismatch {
+            format: "jpg".to_owned()
+        }),
+        "{:?}",
+        import.notes
+    );
+    // The file as it is keeps its image.
+    assert!(
+        import_ppen(&file, &map)
+            .unwrap()
+            .specials
+            .iter()
+            .any(|s| matches!(s, SpecialObject::Image { .. }))
     );
 }

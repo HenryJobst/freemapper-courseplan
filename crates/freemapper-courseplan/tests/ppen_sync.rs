@@ -16,7 +16,7 @@ use freemapper_courseplan::sync::decide::Take;
 use freemapper_courseplan::sync::{SyncError, SyncInput, SyncPlan, sync_ppen};
 use freemapper_courseplan_model::{
     CircleGap, ControlCode, Course, CourseControl, CourseKind, Event, FlagKind, FlagPart, LegGap,
-    MapPoint, ProjectFile, Side, SyncState,
+    LineAppearance, LineKind, MapPoint, ProjectFile, Side, SpecialColor, SyncState, TextStyle,
 };
 use std::path::{Path, PathBuf};
 
@@ -1595,6 +1595,7 @@ fn specials_setup_ordered(boundary_first: bool) -> Setup {
             id: "LINE1".to_owned(),
             ppen_id: None,
             points: vec![p(-70.0, 20.0), p(-50.0, 25.0)],
+            appearance: None,
             courses: vec![],
         },
         SpecialObject::WhiteOut {
@@ -1853,7 +1854,7 @@ fn sync_takes_text_changed_in_purple_pen() {
 }
 
 #[test]
-fn sync_keeps_text_changed_here_and_leaves_the_file_text() {
+fn sync_text_changed_here_arrives_in_the_file() {
     let s = specials_setup();
     let mut ours = s.project.clone();
     let SpecialObject::Text { text, .. } = special(&mut ours, "TEXT1") else {
@@ -1862,25 +1863,23 @@ fn sync_keeps_text_changed_here_and_leaves_the_file_text() {
     *text = "Changed here".to_owned();
     let (project, ppen, _, report) = ready(s.run(&ours, &s.base, &[]));
     assert_eq!(text_of(&project).0, "Changed here");
-    if let Some(ppen) = &ppen {
-        assert!(ppen.contains("<text>Hello</text>"), "{ppen}");
-        assert!(!ppen.contains("Changed here"));
-    }
+    let ppen = ppen.expect("the text goes to the Purple Pen file");
+    assert!(ppen.contains("<text>Changed here</text>"), "{ppen}");
+    assert!(!ppen.contains("Hello"));
     assert!(
-        report.notes.iter().any(|n| matches!(
+        report.notes.iter().all(|n| !matches!(
             n,
-            SyncNote::NotWritten(freemapper_courseplan::ppen_export::ExportNote::SpecialSkipped { id, .. })
-                if id == "TEXT1"
+            SyncNote::NotWritten(
+                freemapper_courseplan::ppen_export::ExportNote::SpecialSkipped { .. }
+            )
         )),
         "{:?}",
         report.notes
     );
 }
 
-/// The limit: the text a project changes cannot be written, so its ours view equals the base and Purple Pen's
-/// change is taken without a question.
 #[test]
-fn sync_text_conflict_when_changed_on_both_sides_does_not_occur_here() {
+fn sync_same_text_changed_on_both_sides_is_a_conflict_on_special_id_text() {
     let s = specials_setup();
     let mut ours = s.project.clone();
     let SpecialObject::Text { text, .. } = special(&mut ours, "TEXT1") else {
@@ -1890,9 +1889,11 @@ fn sync_text_conflict_when_changed_on_both_sides_does_not_occur_here() {
     let theirs = s
         .base
         .replace("<text>Hello</text>", "<text>Changed there</text>");
-    let (project, _, _, report) = ready(s.run(&ours, &theirs, &[]));
-    assert!(report.conflicts.is_empty(), "{:?}", report.conflicts);
-    assert_eq!(text_of(&project).0, "Changed there");
+    let SyncPlan::Conflicts(report) = s.run(&ours, &theirs, &[]).unwrap() else {
+        panic!("no conflict")
+    };
+    let keys: Vec<&str> = report.conflicts.iter().map(|c| c.key.as_str()).collect();
+    assert_eq!(keys, ["special/TEXT1/text"], "{:?}", report.conflicts);
 }
 
 #[test]
@@ -2649,4 +2650,245 @@ fn sync_names_the_file_descriptions_it_removes_for_an_old_project_with_one_of_it
     let (_, ppen, _, report) = ready(s.run(&old, &s.base, &[]));
     assert!(!ppen.unwrap().contains("5x5|3"));
     assert_eq!(removed(&report), 2, "{:?}", report.notes);
+}
+
+/// The Lübeck project with every kind of S3b (the five kinds, a styled text, a double line), all linked, and
+/// the file written from it.
+fn s3b_setup() -> Setup {
+    let mut s = setup();
+    s.project.specials.extend([
+        SpecialObject::RegistrationMark {
+            id: "REGMARK1".to_owned(),
+            ppen_id: None,
+            map_mm: p(-60.0, -30.0),
+            courses: vec![],
+        },
+        SpecialObject::OptionalCrossing {
+            id: "OPTCROSS1".to_owned(),
+            ppen_id: None,
+            map_mm: p(-50.0, -30.0),
+            orientation_deg: 30.0,
+            stretch: Some(1.5),
+            courses: vec![],
+        },
+        SpecialObject::TemporaryConstruction {
+            id: "TEMPCON1".to_owned(),
+            ppen_id: None,
+            polygon: vec![p(-40.0, -30.0), p(-30.0, -30.0), p(-30.0, -20.0)],
+            courses: vec![],
+        },
+        SpecialObject::Image {
+            id: "IMAGE1".to_owned(),
+            ppen_id: None,
+            from: p(-80.0, 40.0),
+            to: p(-60.0, 60.0),
+            format: "png".to_owned(),
+            data_base64: "iVBORw0KGgo=".to_owned(),
+            courses: vec![],
+        },
+        SpecialObject::Descriptions {
+            id: "DESCRIPTIONS1".to_owned(),
+            ppen_id: None,
+            from: p(-20.0, -50.0),
+            to: p(-10.0, -50.0),
+            columns: Some(2),
+            courses: vec![],
+        },
+        SpecialObject::Line {
+            id: "LINE1".to_owned(),
+            ppen_id: None,
+            points: vec![p(-70.0, 20.0), p(-50.0, 25.0)],
+            appearance: Some(LineAppearance {
+                kind: LineKind::Double,
+                color: SpecialColor::Black,
+                width_mm: 0.6,
+                gap_mm: Some(0.4),
+                dash_mm: None,
+            }),
+            courses: vec![],
+        },
+        SpecialObject::Text {
+            id: "TEXT1".to_owned(),
+            ppen_id: None,
+            map_mm: p(-70.0, -60.0),
+            text: "Hello".to_owned(),
+            size_mm: 4.5,
+            style: TextStyle {
+                font: Some("Verdana".to_owned()),
+                bold: true,
+                italic: true,
+                box_width_mm: Some(40.0),
+                box_height_mm: Some(6.0),
+                color: Some(SpecialColor::Cmyk([0.1, 0.2, 0.3, 0.4])),
+                ..TextStyle::default()
+            },
+            courses: vec![],
+        },
+    ]);
+    let exported = export_ppen_as(
+        &s.project,
+        &s.map,
+        s.kind,
+        Target {
+            base: None,
+            linked: true,
+            map_path: "../maps/luebeck.omap".to_owned(),
+            lang: "en",
+            delete: Deletions::default(),
+        },
+    )
+    .unwrap();
+    store_ids(&mut s.project, &exported.ids);
+    s.base = exported.text;
+    s
+}
+
+fn text_style_of(e: &Event) -> TextStyle {
+    match special_ref(e, "TEXT1").expect("the text") {
+        SpecialObject::Text { style, .. } => style.clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn changed_keys(report: &freemapper_courseplan::sync::SyncReport) -> Vec<&str> {
+    report.changes.iter().map(|c| c.key.as_str()).collect()
+}
+
+#[test]
+fn sync_no_change_is_a_noop_with_the_s3b_kinds() {
+    let s = s3b_setup();
+    let (project, ppen, _, report) = ready(s.run(&s.project, &s.base, &[]));
+    assert!(ppen.is_none());
+    assert!(report.changes.is_empty(), "{:?}", report.changes);
+    let mut expected = s.project.clone();
+    expected.sync = project.sync.clone();
+    assert_eq!(project, expected);
+}
+
+#[test]
+fn sync_text_style_changed_in_purple_pen_arrives() {
+    let s = s3b_setup();
+    let theirs = s.base.replace(
+        "<font name=\"Verdana\" bold=\"true\"",
+        "<font name=\"Verdana\" bold=\"false\"",
+    );
+    assert_ne!(theirs, s.base);
+    let (project, ppen, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    assert!(!text_style_of(&project).bold);
+    assert!(text_style_of(&project).italic);
+    assert_eq!(changed_keys(&report), ["special/TEXT1/style"]);
+    assert!(ppen.is_none_or(|p| p.contains("bold=\"false\"")));
+}
+
+#[test]
+fn sync_text_style_changed_here_arrives_in_the_file() {
+    let s = s3b_setup();
+    let mut ours = s.project.clone();
+    let SpecialObject::Text { style, .. } = special(&mut ours, "TEXT1") else {
+        panic!("not a text");
+    };
+    style.color = Some(SpecialColor::Black);
+    let (project, ppen, _, _) = ready(s.run(&ours, &s.base, &[]));
+    assert_eq!(text_style_of(&project).color, Some(SpecialColor::Black));
+    let ppen = ppen.expect("the colour goes to the file");
+    assert!(ppen.contains("<appearance color=\"black\" />"), "{ppen}");
+}
+
+#[test]
+fn sync_text_style_changed_on_both_sides_is_a_conflict_on_special_id_style() {
+    let s = s3b_setup();
+    let mut ours = s.project.clone();
+    let SpecialObject::Text { style, .. } = special(&mut ours, "TEXT1") else {
+        panic!("not a text");
+    };
+    style.italic = false;
+    let theirs = s.base.replace("bold=\"true\"", "bold=\"false\"");
+    let SyncPlan::Conflicts(report) = s.run(&ours, &theirs, &[]).unwrap() else {
+        panic!("no conflict")
+    };
+    let keys: Vec<&str> = report.conflicts.iter().map(|c| c.key.as_str()).collect();
+    assert_eq!(keys, ["special/TEXT1/style"], "{:?}", report.conflicts);
+    let (project, _, _, _) = ready(s.run(&ours, &theirs, &[Take::All(Side::Theirs)]));
+    assert!(!text_style_of(&project).bold && text_style_of(&project).italic);
+}
+
+#[test]
+fn sync_line_appearance_merges_on_its_own_field() {
+    let s = s3b_setup();
+    let mut ours = s.project.clone();
+    let SpecialObject::Line { appearance, .. } = special(&mut ours, "LINE1") else {
+        panic!("not a line");
+    };
+    appearance.as_mut().unwrap().width_mm = 1.0;
+    // Purple Pen moves the first point of the line.
+    let at = s.base.find("kind=\"line\"").unwrap();
+    let loc = at + s.base[at..].find("<location x=\"").unwrap() + "<location x=\"".len();
+    let end = loc + s.base[loc..].find('"').unwrap();
+    let x: f64 = s.base[loc..end].parse().unwrap();
+    let theirs = format!("{}{}{}", &s.base[..loc], x + 1.0, &s.base[end..]);
+    let (project, ppen, _, report) = ready(s.run(&ours, &theirs, &[]));
+    let SpecialObject::Line {
+        points, appearance, ..
+    } = special_ref(&project, "LINE1").unwrap()
+    else {
+        panic!("not a line");
+    };
+    assert_eq!(appearance.unwrap().width_mm, 1.0);
+    assert_eq!(points[0].x, -69.0);
+    assert_eq!(
+        changed_keys(&report),
+        ["special/LINE1", "special/LINE1/appearance"],
+        "{:?}",
+        report.changes
+    );
+    let ppen = ppen.expect("both changes land in the file");
+    assert!(ppen.contains("line-width=\"1\""), "{ppen}");
+}
+
+#[test]
+fn sync_optional_crossing_orientation_changed_in_purple_pen_arrives() {
+    let s = s3b_setup();
+    let theirs = s.base.replace("orientation=\"30\"", "orientation=\"45\"");
+    assert_ne!(theirs, s.base);
+    let (project, _, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    let Some(SpecialObject::OptionalCrossing {
+        orientation_deg,
+        stretch,
+        ..
+    }) = special_ref(&project, "OPTCROSS1")
+    else {
+        panic!("no crossing");
+    };
+    assert_eq!((*orientation_deg, *stretch), (45.0, Some(1.5)));
+    assert_eq!(changed_keys(&report), ["special/OPTCROSS1/orientation"]);
+}
+
+#[test]
+fn sync_image_changed_in_purple_pen_arrives_without_the_data_in_the_report() {
+    let s = s3b_setup();
+    let theirs = s.base.replace(">iVBORw0KGgo=<", ">iVBORw0KGgoA<");
+    assert_ne!(theirs, s.base);
+    let (project, _, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    let Some(SpecialObject::Image { data_base64, .. }) = special_ref(&project, "IMAGE1") else {
+        panic!("no image");
+    };
+    assert_eq!(data_base64, "iVBORw0KGgoA");
+    assert_eq!(changed_keys(&report), ["special/IMAGE1/image"]);
+    for c in &report.changes {
+        assert!(!c.value.contains("AAECAw"), "{c:?}");
+    }
+}
+
+#[test]
+fn sync_descriptions_columns_changed_in_purple_pen_arrive() {
+    let s = s3b_setup();
+    let theirs = s.base.replace("columns=\"2\"", "columns=\"3\"");
+    assert_ne!(theirs, s.base);
+    let (project, _, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    let Some(SpecialObject::Descriptions { columns, .. }) = special_ref(&project, "DESCRIPTIONS1")
+    else {
+        panic!("no descriptions box");
+    };
+    assert_eq!(*columns, Some(3));
+    assert_eq!(changed_keys(&report), ["special/DESCRIPTIONS1/columns"]);
 }

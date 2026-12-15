@@ -1,7 +1,8 @@
 // Special objects: the kinds the special tool can draw, the proposed ids and the operation bodies.
 // Pure helpers; the gestures live in main.js. Moving, rotating and stretching are in transform.js (ADR 0109).
 
-// shape: "point" (one click), "line" or "area" (clicks, finished with Enter or a double click).
+// shape: "point" (one click), "line" or "area" (clicks, finished with Enter or a double click), "box" (two
+// corners: two clicks).
 // `tool` is the name the operations use for the kind; `min` the fewest points the model accepts.
 // A forbidden route may have a single point: it is drawn as a cross.
 export const KINDS = [
@@ -17,6 +18,11 @@ export const KINDS = [
   { kind: "line", tool: "line", shape: "line", min: 2 },
   { kind: "white_out", tool: "white_out", shape: "area", min: 3 },
   { kind: "text", tool: "text", shape: "point", min: 1 },
+  { kind: "registration_mark", tool: "registration_mark", shape: "point", min: 1 },
+  { kind: "optional_crossing", tool: "optional_crossing", shape: "point", min: 1 },
+  { kind: "temporary_construction", tool: "temporary_construction", shape: "area", min: 3 },
+  { kind: "image", tool: "image", shape: "box", min: 2 },
+  { kind: "descriptions", tool: "descriptions", shape: "box", min: 2 },
 ];
 
 // What a new text says and how large it is until the person changes it in the toolbar.
@@ -37,6 +43,11 @@ export const CUES = {
   line: "L",
   white_out: "WO",
   text: "T",
+  registration_mark: "RM",
+  optional_crossing: "OC",
+  temporary_construction: "TC",
+  image: "IMG",
+  descriptions: "DS",
 };
 
 export function info(kind) {
@@ -66,11 +77,15 @@ export function withoutRepeats(points, min = 0.05) {
 }
 
 // The body of add_special for `points` (map mm pairs): `at` for a point kind, `points` for the others. A text
-// takes `extra` = { text, size_mm }.
+// takes `extra` = { text, size_mm }, an image `extra` = { data_base64 }. A box kind takes the corners `from` and `to`.
 export function addBody(kind, id, points, extra = {}) {
   const entry = info(kind);
   const list = withoutRepeats(points).map((p) => ({ x: round2(p[0]), y: round2(p[1]) }));
-  const body = entry.shape === "point" ? { kind: entry.tool, id, at: list[0] } : { kind: entry.tool, id, points: list };
+  let body;
+  if (entry.shape === "point") body = { kind: entry.tool, id, at: list[0] };
+  else if (entry.shape === "box") body = { kind: entry.tool, id, from: list[0], to: list[1] };
+  else body = { kind: entry.tool, id, points: list };
+  if (kind === "image") body.data_base64 = extra.data_base64;
   if (kind === "text") {
     body.text = extra.text ?? DEFAULT_TEXT;
     body.size_mm = extra.size_mm ?? DEFAULT_TEXT_SIZE_MM;
@@ -101,3 +116,31 @@ export function middle(points) {
   const n = points.length;
   return [points.reduce((a, p) => a + p[0], 0) / n, points.reduce((a, p) => a + p[1], 0) / n];
 }
+
+// The body of set_text_style from the Look block. A box needs width and height together; an empty field leaves
+// the value as it is, "no box" removes both.
+export function textStyleBody(id, v) {
+  const body = { id, bold: !!v.bold, italic: !!v.italic };
+  if (v.font) body.font = v.font;
+  if (v.noBox) body.no_box = true;
+  else {
+    if (Number.isFinite(v.boxWidth)) body.box_width_mm = v.boxWidth;
+    if (Number.isFinite(v.boxHeight)) body.box_height_mm = v.boxHeight;
+  }
+  if (v.color) body.color = v.color;
+  return body;
+}
+
+// The body of set_line_appearance from the Look block; empty fields are left out.
+export function lineAppearanceBody(id, v) {
+  const body = { id };
+  if (v.kind) body.kind = v.kind;
+  if (v.color) body.color = v.color;
+  for (const [key, value] of [["width_mm", v.width], ["gap_mm", v.gap], ["dash_mm", v.dash]]) {
+    if (Number.isFinite(value)) body[key] = value;
+  }
+  return body;
+}
+
+// Whether rotate and stretch work on this kind: a box has no turn (ADR 0116).
+export const canTurn = (kind) => kind !== "image" && kind !== "descriptions";

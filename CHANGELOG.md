@@ -6,8 +6,24 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Fünf weitere Arten von Sonderobjekten: Passermarke, optionale Querung, vorübergehende Baustelle, Bild und Beschreibungsfläche (ADR 0116). Sie kommen aus einem Purple-Pen-Event, lassen sich im Editor, mit `special add` und mit `add_special` anlegen, verschieben und werden in die `.ppen` zurückgeschrieben. Ein Bild kommt nur aus einer Datei (`--file`, `file`, Dateiwahl im Editor). Ein Bild und eine Beschreibungsfläche lassen sich nicht drehen, eine Passermarke nicht strecken. Ohne Kennung zählt jede Art für sich (`REGMARK1`, `OPTCROSS1`, `TEMPCON1`, `IMAGE1`, `DESCRIPTIONS1`).
+- Ein Text behält Schrift, Fett, Kursiv, Box und Farbe; eine Linie behält Art (einfach, doppelt, gestrichelt), Farbe, Breite, Abstand und Strich. Neue Befehle `special text-style` und `special line-style`, neue Werkzeuge `set_text_style` und `set_line_appearance` und ein Block „Aussehen“ in den Eigenschaften des Editors.
+- Der Editor zeichnet die neuen Arten, Texte mit Schrift und Farbe und Linien mit Art und Breite.
+- Die Druckvorschau des Editors macht die Karte unter einer Weißfläche weiß.
+
+### Geändert
+
+- Ein Text, den du anlegst oder änderst, kommt jetzt in die `.ppen`. Ein neuer Text hat keine Box; der Export schätzt eine und nennt den Text in einem Hinweis.
+- Eine Linie ohne Aussehen bekommt weiter Purple Pens Standard. Eine Linie mit Aussehen behält es in der Datei.
+- Der Import meldet die Beschreibungsfläche nicht mehr als übergangen.
+- Alle `freemapper-*`-Abhängigkeiten stehen jetzt auf core v0.42.0.
+
 ### Behoben
 
+- Ein Text oder eine Linie, die auf das Standardaussehen von Purple Pen zurückgesetzt wurde, erreicht jetzt auch eine verknüpfte `.ppen`, die ein anderes Aussehen hat; vorher behielt die Datei ihr altes.
+- Ein Bild in einer `.ppen`, dessen Bytes nicht dem genannten Format entsprechen, entfällt beim Import mit einem Hinweis. Die temporäre Datei für ein hochgeladenes Bild im Editor bekommt jetzt einen zufälligen Namen und die Rechte 0600 und folgt nie einem symbolischen Link.
 - Ein Probelauf von `remove_unused_controls` oder `renumber_controls` über MCP schreibt die Projektdatei nicht mehr neu. Der Seitentest für `runOp`-Aufrufe im Editor liest jetzt einfache Anführungszeichen, Template-Strings und über mehrere Zeilen verteilte Aufrufe, überspringt Kommentare und nennt die Aufrufe, deren Toolname eine Variable ist. Nach einer abgelehnten Rücknahme im Score-Panel bleibt der Fokus, wo er war.
 
 ## [0.24.0] - 2026-12-14

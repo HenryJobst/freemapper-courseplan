@@ -712,6 +712,7 @@ fn special_objects_map_to_their_counterparts() {
                 id: "LINE1".to_owned(),
                 ppen_id: Some(7),
                 points: vec![pt(1.0, -1.0), pt(2.0, -2.0)],
+                appearance: None,
                 courses: vec![],
             },
             SpecialObject::Text {
@@ -720,6 +721,12 @@ fn special_objects_map_to_their_counterparts() {
                 map_mm: pt(1.0, -5.0),
                 text: "Hi".to_owned(),
                 size_mm: 4.0,
+                style: freemapper_courseplan_model::TextStyle {
+                    auto_size: true,
+                    box_width_mm: Some(4.0),
+                    box_height_mm: Some(4.0),
+                    ..Default::default()
+                },
                 courses: vec![],
             },
             SpecialObject::WhiteOut {
@@ -1350,6 +1357,13 @@ fn line_is_imported() {
             id: "LINE1".to_owned(),
             ppen_id: Some(7),
             points: vec![pt(10.0, -10.0), pt(20.0, -15.0)],
+            appearance: Some(freemapper_courseplan_model::LineAppearance {
+                kind: freemapper_courseplan_model::LineKind::Single,
+                color: freemapper_courseplan_model::SpecialColor::Purple,
+                width_mm: 0.35,
+                gap_mm: None,
+                dash_mm: None,
+            }),
             courses: vec!["A".to_owned()],
         }]
     );
@@ -1414,6 +1428,11 @@ fn text_is_imported_with_corner_text_and_size() {
             map_mm: pt(30.0, -40.0),
             text: "Hello".to_owned(),
             size_mm: 4.5,
+            style: freemapper_courseplan_model::TextStyle {
+                box_width_mm: Some(20.0),
+                box_height_mm: Some(8.0),
+                ..Default::default()
+            },
             courses: vec![],
         }]
     );

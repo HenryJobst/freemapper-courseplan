@@ -1378,3 +1378,237 @@ fn the_german_flag_refusals_start_with_a_capital() {
     );
     assert!(text.contains("Gib entweder load"), "{text}");
 }
+
+/// A file that passes the magic-byte check for a PNG.
+fn png_file(dir: &Path, name: &str) -> PathBuf {
+    let path = dir.join(name);
+    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+    bytes.extend_from_slice(b"not really pixels, but enough for the format check");
+    std::fs::write(&path, bytes).unwrap();
+    path
+}
+
+#[test]
+fn mcp_add_special_image_with_relative_path_is_refused() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    let args = json!({
+        "project": project, "kind": "image", "id": "I1",
+        "from": point(&extent, 0.2, 0.2), "to": point(&extent, 0.4, 0.4),
+        "file": "logo.png",
+    });
+    let text = session.refused("add_special", args);
+    assert!(text.contains("relative path"), "{text}");
+    assert_eq!(
+        session.ok("list_specials", json!({ "project": project }))["specials"],
+        json!([])
+    );
+}
+
+#[test]
+fn mcp_add_special_image_names_an_unreadable_file_and_a_wrong_extension() {
+    let mut session = Session::start();
+    let (dir, project, extent) = event(&mut session);
+    let corners = |file: &Path| {
+        json!({
+            "project": project, "kind": "image",
+            "from": point(&extent, 0.2, 0.2), "to": point(&extent, 0.4, 0.4),
+            "file": file,
+        })
+    };
+    let missing = dir.path().join("missing.png");
+    let text = session.refused("add_special", corners(&missing));
+    assert!(
+        text.contains("cannot read") && text.contains("missing.png"),
+        "{text}"
+    );
+    let text_file = dir.path().join("notes.txt");
+    std::fs::write(&text_file, "hello").unwrap();
+    let text = session.refused("add_special", corners(&text_file));
+    assert!(
+        text.contains("notes.txt") && text.contains(".png"),
+        "{text}"
+    );
+    let fake = dir.path().join("fake.png");
+    std::fs::write(&fake, "no image here").unwrap();
+    let text = session.refused("add_special", corners(&fake));
+    assert!(text.contains("not a PNG"), "{text}");
+}
+
+#[test]
+fn mcp_list_specials_hides_image_data() {
+    let mut session = Session::start();
+    let (dir, project, extent) = event(&mut session);
+    let png = png_file(dir.path(), "logo.png");
+    let added = session.ok(
+        "add_special",
+        json!({
+            "project": project, "kind": "image",
+            "from": point(&extent, 0.2, 0.2), "to": point(&extent, 0.4, 0.4),
+            "file": png,
+        }),
+    );
+    let id = added["id"].as_str().unwrap().to_owned();
+    assert!(!id.is_empty(), "{added}");
+    let (error, raw) = session.call("list_specials", json!({ "project": project }));
+    assert!(!error, "{raw}");
+    assert!(!raw.contains("iVBORw0KGg"), "image data in {raw}");
+    let listed: Value = serde_json::from_str(&raw).unwrap();
+    let image = &listed["specials"][0];
+    assert_eq!(image["kind"], "image", "{listed}");
+    assert_eq!(image["format"], "png", "{listed}");
+    assert!(image["bytes"].as_u64().unwrap() > 8, "{listed}");
+    assert!(image["hash"].as_str().unwrap().len() >= 8, "{listed}");
+    assert_eq!(image["points"].as_array().unwrap().len(), 2, "{listed}");
+}
+
+#[test]
+fn mcp_new_kinds_are_added_listed_and_numbered_per_kind() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    let p = |fx, fy| point(&extent, fx, fy);
+    let add = |session: &mut Session, args: Value| {
+        let mut args = args;
+        args["project"] = json!(project);
+        session.ok("add_special", args)["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let first = add(
+        &mut session,
+        json!({ "kind": "registration_mark", "at": p(0.1, 0.1) }),
+    );
+    let second = add(
+        &mut session,
+        json!({ "kind": "registration_mark", "at": p(0.2, 0.1) }),
+    );
+    assert_ne!(first, second);
+    add(
+        &mut session,
+        json!({ "kind": "optional_crossing", "id": "OC", "at": p(0.3, 0.3),
+                "orientation_deg": 30.0, "stretch": 1.5 }),
+    );
+    add(
+        &mut session,
+        json!({ "kind": "temporary_construction", "id": "TC",
+                "points": [p(0.5, 0.5), p(0.6, 0.5), p(0.6, 0.6)] }),
+    );
+    add(
+        &mut session,
+        json!({ "kind": "descriptions", "id": "D", "from": p(0.7, 0.7), "to": p(0.9, 0.9),
+                "columns": 8 }),
+    );
+    let listed = session.ok("list_specials", json!({ "project": project }));
+    let find = |id: &str| {
+        listed["specials"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == id)
+            .unwrap_or_else(|| panic!("{id} in {listed}"))
+            .clone()
+    };
+    assert_eq!(find(&first)["kind"], "registration_mark");
+    assert_eq!(find("OC")["orientation_deg"], 30.0, "{listed}");
+    assert_eq!(find("OC")["stretch"], 1.5, "{listed}");
+    assert_eq!(find("TC")["points"].as_array().unwrap().len(), 3);
+    assert_eq!(find("D")["columns"], 8, "{listed}");
+    // Wrong shapes are refused with the kind named.
+    let refuse = |session: &mut Session, args: Value| {
+        let mut args = args;
+        args["project"] = json!(project);
+        session.refused("add_special", args)
+    };
+    let text = refuse(
+        &mut session,
+        json!({ "kind": "image", "from": p(0.2, 0.2), "to": p(0.3, 0.3) }),
+    );
+    assert!(text.contains("file"), "{text}");
+    let text = refuse(
+        &mut session,
+        json!({ "kind": "descriptions", "at": p(0.2, 0.2) }),
+    );
+    assert!(text.contains("from") && text.contains("to"), "{text}");
+    let text = refuse(
+        &mut session,
+        json!({ "kind": "registration_mark", "at": p(0.2, 0.2), "orientation_deg": 5.0 }),
+    );
+    assert!(text.contains("optional_crossing"), "{text}");
+}
+
+#[test]
+fn mcp_style_tools_change_a_text_and_a_line_and_refuse_the_wrong_kind() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    let p = |fx, fy| point(&extent, fx, fy);
+    session.ok(
+        "add_special",
+        json!({ "project": project, "kind": "text", "id": "T", "at": p(0.2, 0.2), "text": "Hi" }),
+    );
+    session.ok(
+        "add_special",
+        json!({ "project": project, "kind": "line", "id": "L",
+                "points": [p(0.3, 0.3), p(0.5, 0.5)] }),
+    );
+    let styled = session.ok(
+        "set_text_style",
+        json!({ "project": project, "id": "T", "font": "Arial", "bold": true,
+                "box_width_mm": 40.0, "box_height_mm": 8.0, "color": "cmyk:0,0.5,1,0" }),
+    );
+    assert_eq!(styled["id"], "T", "{styled}");
+    assert_eq!(styled["style"]["bold"], true, "{styled}");
+    assert_eq!(
+        styled["style"]["color"]["cmyk"],
+        json!([0.0, 0.5, 1.0, 0.0]),
+        "{styled}"
+    );
+    let looked = session.ok(
+        "set_line_appearance",
+        json!({ "project": project, "id": "L", "kind": "dashed", "width_mm": 0.6,
+                "gap_mm": 1.0, "dash_mm": 2.0, "color": "black" }),
+    );
+    assert_eq!(looked["appearance"]["kind"], "dashed", "{looked}");
+    let listed = session.ok("list_specials", json!({ "project": project }));
+    assert_eq!(listed["specials"][0]["style"]["font"], "Arial", "{listed}");
+    assert_eq!(
+        listed["specials"][1]["appearance"]["width_mm"], 0.6,
+        "{listed}"
+    );
+    let before = std::fs::read_to_string(&project).unwrap();
+    for (tool, args) in [
+        ("set_text_style", json!({ "id": "L", "bold": true })),
+        ("set_line_appearance", json!({ "id": "T", "width_mm": 1.0 })),
+        ("set_text_style", json!({ "id": "T" })),
+        ("set_text_style", json!({ "id": "T", "color": "green" })),
+    ] {
+        let mut args = args;
+        args["project"] = json!(project);
+        session.refused(tool, args);
+    }
+    assert_eq!(std::fs::read_to_string(&project).unwrap(), before);
+}
+
+#[test]
+fn mcp_tool_descriptions_exist_in_de_and_en() {
+    for lang in ["en", "de"] {
+        let mut session = Session::spawn(lang, &[]);
+        let reply = session.request("tools/list", json!({}));
+        let tools = reply["tools"].as_array().unwrap();
+        for name in ["set_text_style", "set_line_appearance", "add_special"] {
+            let tool = tools.iter().find(|t| t["name"] == name).unwrap();
+            let description = tool["description"].as_str().unwrap();
+            assert!(
+                description.len() > 40 && !description.starts_with("mcp-"),
+                "{lang} {name}: {description}"
+            );
+            for (param, property) in tool["inputSchema"]["properties"].as_object().unwrap() {
+                let text = property["description"].as_str().unwrap_or_default();
+                assert!(
+                    text.len() > 8 && !text.starts_with("mcp-"),
+                    "{lang} {name}.{param}: {text:?}"
+                );
+            }
+        }
+    }
+}

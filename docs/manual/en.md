@@ -686,16 +686,26 @@ The assistant tool is `describe_special`. A start or finish with a description i
 *The "Special object" tool with the kind "Out-of-bounds area" and its id in the toolbar. The finished area (four points) is selected. The properties show id, kind, position, points and the courses it belongs to. Map: Remo Madella, MOO Challenge Berlin 2025, see examples/rummelsburger-bucht/ATTRIBUTION.txt.*
 
 - **Draw.** Choose "Special object", pick a kind (start, finish, first aid post, water point, marked route,
-  forbidden route, out-of-bounds area, dangerous area, boundary, line, white-out, text) and check the id in the toolbar. It is proposed as
+  forbidden route, out-of-bounds area, dangerous area, boundary, line, white-out, text, registration mark, optional crossing point, temporary construction, image, descriptions box) and check the id in the toolbar. It is proposed as
   `<kind>-<n>` and you may change it. A start, finish, first aid post or water point is placed by one click. A line
   or an area is drawn by clicking its points and finished with Enter or a double click. Esc cancels, Delete takes
   back the last point, and a dashed preview with dots shows the drawing. An area and a white-out need three points, a
   marked route, a boundary and a line two. A forbidden route may have a single point, which is drawn as a cross. A text
   takes one click, which sets the top-left corner of the text box; its content (1 to 200 characters) and font height
-  (1 to 50 mm, 3 by default) are fields in the properties panel and can be changed there later. Each object is one
-  step for undo.
+  (1 to 50 mm, 3 by default) are fields in the properties panel and can be changed there later. A registration mark
+  and an optional crossing point take one click. A temporary construction is drawn like an area (three points). An
+  image and a descriptions box take two opposite corners; for an image you first pick the file in the toolbar ("Image
+  file": PNG, JPEG, GIF or BMP, at most 6 MiB). Each object is one step for undo.
 - **Signs on the map.** M marked route, a cross forbidden route, OB out-of-bounds area, ! dangerous area, plus first
-  aid, W water, B boundary, L line, WO white-out, T text.
+  aid, W water, B boundary, L line, WO white-out, T text, RM registration mark, OC optional crossing point, TC
+  temporary construction, IMG image, DS descriptions box. An image shows its picture in its box, a construction is
+  hatched and a descriptions box is a dashed frame with a D.
+- **Look of a text or a line.** The properties of a text have a block "Look of the text" with font, bold, italic, box
+  width and height ("No box" removes it) and colour (black, purple, lower purple; "As it is" keeps the current one).
+  The block "Look of the line" has kind (single, double, dashed), colour, width, gap and dash. Gap applies to double
+  and dashed lines, dash to dashed ones. Each change is one step for undo. An object that has no look of its own is
+  drawn and written with Purple Pen's default (a text in Arial, a line single, purple, 0.35 mm). An optional crossing
+  point has fields for orientation and stretch, a descriptions box one for its columns.
 - **Assign to courses.** In the properties of a selected object, tick the courses it belongs to. With none ticked it
   belongs to all courses. Start and finish have no course list.
 - **Delete.** "Delete special object" or the Delete key removes the object; undo brings it back.
@@ -705,9 +715,12 @@ The assistant tool is `describe_special`. A start or finish with a description i
 - **Rotate and stretch.** The properties of a selected object have "Rotate by" (degrees clockwise on the paper) and
   "Stretch" (a factor in x and y, with a lock for equal factors). Both work about the centre of the bounding box; the
   editor has no field for a pivot. The buttons are disabled for objects of one point (start, finish, first aid post,
-  water point, text, a forbidden route of one point). A text turns only its corner, and the lettering stays
-  horizontal; a stretch scales the font height by the square root of the product of the factors and is refused if
-  that leaves 1 to 50 mm.
+  water point, text, registration mark, a forbidden route of one point). A text turns only its corner, and the
+  lettering stays horizontal; a stretch scales the font height by the square root of the product of the factors and is
+  refused if that leaves 1 to 50 mm. An image and a descriptions box do not turn, a registration mark does not
+  stretch, and a descriptions box that lies on one line stretches only with a vertical factor of 1. An optional
+  crossing point turns by adding the angle to its orientation, and a stretch multiplies its stretch by the factor in
+  x. The editor says when a kind refuses a change.
 
 The same on the command line (all take `--json`; positions and lengths in map millimetres, y pointing down):
 
@@ -716,6 +729,13 @@ freemapper-courseplan special add project.courseplan.toml --kind boundary --id B
 freemapper-courseplan special add project.courseplan.toml --kind white-out --id W1 --point 10,10 --point 30,10 --point 20,25
 freemapper-courseplan special add project.courseplan.toml --kind text --id T1 --at 40,50 --text "Hedge" --size-mm 4
 freemapper-courseplan special text project.courseplan.toml T1 --text "Fence"
+freemapper-courseplan special text-style project.courseplan.toml T1 --font Arial --bold true --color black
+freemapper-courseplan special line-style project.courseplan.toml L1 --kind dashed --width-mm 0.6 --gap-mm 1 --dash-mm 2
+freemapper-courseplan special add project.courseplan.toml --kind registration-mark --at 15,15
+freemapper-courseplan special add project.courseplan.toml --kind optional-crossing --at 50,20 --orientation 30
+freemapper-courseplan special add project.courseplan.toml --kind temporary-construction --point 10,10 --point 30,10 --point 20,25
+freemapper-courseplan special add project.courseplan.toml --kind image --from 10,10 --to 40,30 --file plan.png
+freemapper-courseplan special add project.courseplan.toml --kind descriptions --from 100,10 --to 130,60 --columns 8
 freemapper-courseplan special move project.courseplan.toml B1 --by 2,-1.5
 freemapper-courseplan special rotate project.courseplan.toml B1 --degrees 15
 freemapper-courseplan special stretch project.courseplan.toml B1 --factor-x 1.2 --factor-y 1
@@ -723,12 +743,23 @@ freemapper-courseplan special stretch project.courseplan.toml B1 --factor-x 1.2 
 
 `rotate` and `stretch` work about the centre of the bounding box or about `--pivot X,Y`; an object of one point needs a
 pivot. Both factors 1 is an error, because nothing would change. The assistant tools are `move_special`,
-`rotate_special`, `stretch_special` and `set_special_text`; `add_special` also knows `boundary`, `line`, `white_out`
-and `text` (with `text` and `size_mm`). The editor shows a white-out filled white. Print and the print preview do not
-whiten the map below it, because core's renderer cannot do that yet.
+`rotate_special`, `stretch_special`, `set_special_text`, `set_text_style` and `set_line_appearance`; `add_special` also
+knows `boundary`, `line`, `white_out`, `text`, `registration_mark`, `optional_crossing`, `temporary_construction`,
+`image` and `descriptions`. Without an id the program takes the next free one of the kind (`REGMARK1`, `OPTCROSS1`,
+`TEMPCON1`, `IMAGE1`, `DESCRIPTIONS1`). `--color` is `black`, `purple`, `lower_purple` or `cmyk:C,M,Y,K` with four
+numbers from 0 to 1. A box width needs a box height. A gap belongs to double and dashed lines only, a dash to dashed
+lines only, and the program names the kind when you mix them up.
 
-Moving or stretching a text moves only its corner. A text is not written to the `.ppen`, so the move does not reach a
-Purple Pen export. A position may lie at most 100000 mm from the origin, and one object holds at most 200000 points.
+An image comes only from a file. The command line (`--file`) and the assistant tool (`file`, an absolute path or one
+starting with `~`) read it, check that it is a PNG, JPEG, GIF or BMP of at most 6 MiB and store it in the project
+file. Lists and answers give its size and format, never its data. A temporary construction blocks nothing in a
+score search and gets no check of its own.
+
+The editor shows a white-out filled white. The print preview whitens the map below it too. The print through
+freemapper-print is unchanged, because freemapper-print masks white-outs itself.
+
+Moving or stretching a text moves its corner and, with a stretch, its box. A text you create or change reaches the
+`.ppen` with the next export. A position may lie at most 100000 mm from the origin, and one object holds at most 200000 points.
 
 ### Findings
 
@@ -1219,10 +1250,10 @@ the map, the import stops. A special object with a point outside the map is left
 What does not arrive is listed as notes on the terminal after the import: variations and alternative controls,
 score courses, and the gaps of a leg that runs across a map exchange. All other gaps in circles and legs arrive.
 Course data outside the limits of the table under "Course data" is left out and noted, and so is a partial flagging
-on a leg that runs across a map exchange or whose point is no bend. Registration marks do not arrive either, nor do optional crossing points, temporary
-constructions, images and the descriptions special; they are listed as notes and stay untouched in the `.ppen`. A
-white-out with several rings becomes one object per ring. A text keeps its top-left corner and font height; the
-project knows neither width nor typeface. A map exchange becomes a bend. Courses with equal names get a number. The distance of a number from its circle is
+on a leg that runs across a map exchange or whose point is no bend. Registration marks, optional crossing points, temporary constructions, images and
+descriptions boxes arrive as special objects. A piece with fewer than two locations arrives as a note, and so does an image whose data is not in the format the file names. A temporary
+construction or white-out with several rings becomes one object per ring. A text keeps its top-left corner, font
+height, typeface, bold, italic, box and colour; a line keeps its kind, colour, width, gap and dash. A map exchange becomes a bend. Courses with equal names get a number. The distance of a number from its circle is
 only approximate, the direction is exact. A symbol with no counterpart in the 2024 standard, such as the radio
 control, is missing from the description and named in the note.
 
@@ -1245,11 +1276,11 @@ touch, are not stored, and Purple Pen draws them again. Only lines that differ a
 the old one is lost. If there is no file, the export creates it, with descriptions in the 2018 standard. An existing
 event keeps its standard.
 
-The export writes boundaries, lines and white-outs. A line you create gets Purple Pen's default look; an imported line
-keeps its colour, width and dash style even if you change its points. Core cannot write a text yet: if it stays as the
-import made it, the file keeps its bytes. A text that is new or changed is not written; an existing one stays as the
-file has it, a new one is left out, and a note names the object. The project keeps the text. If you remove a text in
-the project, it disappears from the file.
+The export writes boundaries, lines, white-outs, texts, registration marks, optional crossing points, temporary
+constructions, images and descriptions boxes. A line or a text you create without a look gets Purple Pen's default; one
+with a look gets it. A part that did not change keeps its bytes, an image included. A new text has no box yet, so the
+export estimates one from its text and size and says so in a note: Purple Pen may fit the box again. If you remove a
+text in the project, it disappears from the file.
 
 **Projects linked by an older version.** A project that was linked to its `.ppen` before the project file could hold
 course data, partial flagging, gaps, column F texts or descriptions of start and finish has empty values where the

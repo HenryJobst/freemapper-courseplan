@@ -20,8 +20,8 @@ use freemapper_courseplan::ppen_export::{
 use freemapper_courseplan::ppen_import::import_ppen;
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course, CourseControl,
-    CourseKind, Event, FlagKind, FlagPart, LegGap, MapPoint, NumberPlacement, ProjectFile,
-    SpecialObject,
+    CourseKind, Event, FlagKind, FlagPart, LegGap, LineAppearance, LineKind, MapPoint,
+    NumberPlacement, ProjectFile, SpecialColor, SpecialObject, TextStyle,
 };
 
 fn target(base: Option<&[u8]>, linked: bool) -> Target<'_> {
@@ -1282,15 +1282,16 @@ fn special_mut<'a>(event: &'a mut Event, id: &str) -> &'a mut SpecialObject {
 
 fn raw_kinds(text: &str) -> Vec<&'static str> {
     use freemapper_course::Special;
+    // The kinds the project does not keep yet stay in the file untouched; they are not listed here.
     read(text)
         .specials
         .iter()
-        .map(|s| match s {
-            Special::Boundary { .. } => "boundary",
-            Special::Line { .. } => "line",
-            Special::WhiteOut { .. } => "white-out",
-            Special::Text { .. } => "text",
-            _ => "other",
+        .filter_map(|s| match s {
+            Special::Boundary { .. } => Some("boundary"),
+            Special::Line { .. } => Some("line"),
+            Special::WhiteOut { .. } => Some("white-out"),
+            Special::Text { .. } => Some("text"),
+            _ => None,
         })
         .collect()
 }
@@ -1326,6 +1327,7 @@ fn new_boundary_line_white_out_are_written_and_reimport_equal() {
             id: "LINE1".to_owned(),
             ppen_id: None,
             points: vec![p(90.0, -40.0), p(110.0, -50.0), p(120.0, -45.0)],
+            appearance: None,
             courses: vec!["Short".to_owned()],
         },
         SpecialObject::WhiteOut {
@@ -1422,46 +1424,279 @@ fn unchanged_text_keeps_its_bytes() {
     );
 }
 
+fn text_of<'a>(event: &'a Event, text: &str) -> &'a SpecialObject {
+    event
+        .specials
+        .iter()
+        .find(|s| matches!(s, SpecialObject::Text { text: t, .. } if t == text))
+        .unwrap_or_else(|| panic!("no text {text}"))
+}
+
+fn new_text(id: &str, text: &str, y: f64, style: TextStyle) -> SpecialObject {
+    SpecialObject::Text {
+        id: id.to_owned(),
+        ppen_id: None,
+        map_mm: MapPoint { x: 100.0, y },
+        text: text.to_owned(),
+        size_mm: 3.0,
+        style,
+        courses: vec![],
+    }
+}
+
+fn bold_style() -> TextStyle {
+    TextStyle {
+        font: Some("Verdana".to_owned()),
+        bold: true,
+        italic: true,
+        box_width_mm: Some(40.0),
+        box_height_mm: Some(6.0),
+        color: Some(SpecialColor::Black),
+        ..TextStyle::default()
+    }
+}
+
+fn without_ppen_ids(event: &Event) -> Vec<SpecialObject> {
+    let mut list = event.specials.clone();
+    list.iter_mut().for_each(|s| s.set_ppen_id(None));
+    list.sort_by(|a, b| a.id().cmp(b.id()));
+    list
+}
+
 #[test]
-fn changed_text_keeps_the_base_text_and_notes_it() {
+fn export_new_project_writes_all_five_kinds() {
+    let (file, map, event) = imported("s3b-all.ppen");
+    let out = export_ppen(&event, &map, target(None, true)).unwrap();
+    let raw = read(&out.text);
+    assert_eq!(raw.specials.len(), 7, "{}", out.text);
+    let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+    assert!(back.notes.is_empty(), "{:?}", back.notes);
+    assert_eq!(
+        without_ppen_ids(&valid_event(&back)),
+        without_ppen_ids(&event)
+    );
+    // The fixture's own bytes are the reference for what Purple Pen reads.
+    assert_eq!(read_ppen(&file).unwrap().specials.len(), 7);
+}
+
+#[test]
+fn export_writes_a_new_text_with_its_style() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    event
+        .specials
+        .push(new_text("TEXT1", "New", -80.0, bold_style()));
+    for (base, linked) in [
+        (Some(file.as_slice()), true),
+        (Some(file.as_slice()), false),
+        (None, true),
+    ] {
+        let out = export_ppen(&event, &map, target(base, linked)).unwrap();
+        assert!(
+            out.text
+                .contains("<font name=\"Verdana\" bold=\"true\" italic=\"true\" height=\"3\" />"),
+            "{}",
+            out.text
+        );
+        assert!(
+            !out.notes
+                .iter()
+                .any(|n| matches!(n, ExportNote::TextBoxEstimated { .. }))
+        );
+        let back = back_event(&import_ppen(out.text.as_bytes(), &map).unwrap());
+        let SpecialObject::Text { style, .. } = text_of(&back, "New") else {
+            panic!("not a text");
+        };
+        assert_eq!(*style, bold_style());
+    }
+}
+
+fn back_event(back: &freemapper_courseplan::ppen_import::PpenImport) -> Event {
+    valid_event(back)
+}
+
+#[test]
+fn export_estimates_box_and_says_so_once() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    event
+        .specials
+        .push(new_text("TEXT1", "Hello", -80.0, TextStyle::default()));
+    let out = export(&event, &map, &file, true);
+    let estimated = out
+        .notes
+        .iter()
+        .filter(|n| matches!(n, ExportNote::TextBoxEstimated { id } if id == "TEXT1"))
+        .count();
+    assert_eq!(estimated, 1, "{:?}", out.notes);
+    let back = back_event(&import_ppen(out.text.as_bytes(), &map).unwrap());
+    let SpecialObject::Text { style, .. } = text_of(&back, "Hello") else {
+        panic!("not a text");
+    };
+    // Core's estimate: 0.55 times the font height per character, 1.2 times per line.
+    let close = |got: Option<f64>, want: f64| got.is_some_and(|g| (g - want).abs() < 0.01);
+    assert!(close(style.box_width_mm, 8.25), "{style:?}");
+    assert!(close(style.box_height_mm, 3.6), "{style:?}");
+}
+
+#[test]
+fn export_changed_text_reaches_the_file() {
     let (file, map, mut event) = imported("specials.ppen");
     let SpecialObject::Text { text, .. } = special_mut(&mut event, "TEXT1") else {
         panic!("not a text");
     };
     *text = "Changed".to_owned();
-    for linked in [true, false] {
-        let out = export(&event, &map, &file, linked);
-        assert!(out.text.contains("<text>Hello</text>"), "{}", out.text);
-        assert!(!out.text.contains("Changed"));
-        assert!(
-            out.notes.contains(&ExportNote::SpecialSkipped {
-                id: "TEXT1".to_owned(),
-                why: "text not writable",
-            }),
-            "{:?}",
-            out.notes
-        );
-        read_ppen(out.text.as_bytes()).unwrap();
+    // Only a linked export matches by id; core matches an unlinked patch by kind and points.
+    let out = export(&event, &map, &file, true);
+    assert!(out.text.contains("<text>Changed</text>"), "{}", out.text);
+    assert!(!out.text.contains("Hello"), "{}", out.text);
+    assert!(
+        out.notes.iter().all(|n| !matches!(
+            n,
+            ExportNote::SpecialSkipped { .. } | ExportNote::TextBoxEstimated { .. }
+        )),
+        "{:?}",
+        out.notes
+    );
+    read_ppen(out.text.as_bytes()).unwrap();
+}
+
+#[test]
+fn export_patch_without_changes_is_byte_identical_for_the_fixture() {
+    for name in ["s3b-all.ppen", "s3b-kinds.ppen", "specials.ppen"] {
+        let (file, map, event) = imported(name);
+        for linked in [true, false] {
+            let out = export(&event, &map, &file, linked);
+            assert_eq!(
+                out.text.as_bytes(),
+                file.as_slice(),
+                "{name}, linked {linked}"
+            );
+            assert!(
+                out.notes
+                    .iter()
+                    .all(|n| !matches!(n, ExportNote::SpecialSkipped { .. } | ExportNote::Kept(_))),
+                "{name}: {:?}",
+                out.notes
+            );
+        }
     }
 }
 
 #[test]
-fn new_text_is_not_written_and_notes_it() {
-    let (file, map, mut event) = imported("lincoln-park.ppen");
-    event.specials.push(SpecialObject::Text {
-        id: "TEXT1".to_owned(),
-        ppen_id: None,
-        map_mm: MapPoint { x: 100.0, y: -80.0 },
-        text: "New".to_owned(),
-        size_mm: 3.0,
-        courses: vec![],
-    });
+fn export_patch_changes_only_the_changed_part() {
+    let (file, map, mut event) = imported("s3b-all.ppen");
+    let SpecialObject::Text { style, .. } = special_mut(&mut event, "TEXT1") else {
+        panic!("not a text");
+    };
+    style.color = Some(SpecialColor::Black);
     let out = export(&event, &map, &file, true);
-    assert_eq!(out.text.as_bytes(), file.as_slice());
-    assert!(out.notes.contains(&ExportNote::SpecialSkipped {
-        id: "TEXT1".to_owned(),
-        why: "text not writable",
-    }));
+    let changed = changed_lines(&String::from_utf8(file).unwrap(), &out.text);
+    assert_eq!(changed.len(), 1, "{changed:?}");
+    assert!(changed[0].contains("color=\"black\""), "{changed:?}");
+}
+
+#[test]
+fn export_image_bytes_are_unchanged_after_a_move() {
+    let (file, map, mut event) = imported("s3b-all.ppen");
+    let SpecialObject::Image { from, to, .. } = special_mut(&mut event, "IMAGE1") else {
+        panic!("not an image");
+    };
+    from.x += 2.0;
+    to.x += 2.0;
+    let out = export(&event, &map, &file, true);
+    let changed = changed_lines(&String::from_utf8(file).unwrap(), &out.text);
+    assert_eq!(changed.len(), 2, "{changed:?}");
+    assert!(
+        changed.iter().all(|l| l.contains("<location")),
+        "{changed:?}"
+    );
+    assert!(out.text.contains(">iVBORw0KGgo=</image-data>"));
+}
+
+fn gone_water() -> SpecialObject {
+    SpecialObject::Water {
+        id: "WATER1".to_owned(),
+        ppen_id: None,
+        map_mm: MapPoint { x: 100.0, y: -70.0 },
+        courses: vec!["Gone".to_owned()],
+    }
+}
+
+fn double_line() -> LineAppearance {
+    LineAppearance {
+        kind: LineKind::Double,
+        color: SpecialColor::Black,
+        width_mm: 0.6,
+        gap_mm: Some(0.4),
+        dash_mm: None,
+    }
+}
+
+#[test]
+fn styles_follow_their_object_when_a_special_is_skipped() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    event.specials.extend([
+        gone_water(),
+        SpecialObject::Line {
+            id: "LINE1".to_owned(),
+            ppen_id: None,
+            points: vec![
+                MapPoint { x: 90.0, y: -40.0 },
+                MapPoint { x: 110.0, y: -45.0 },
+            ],
+            appearance: Some(double_line()),
+            courses: vec![],
+        },
+        new_text("TEXT1", "Styled", -90.0, bold_style()),
+    ]);
+    for base in [Some(file.as_slice()), None] {
+        let out = export_ppen(&event, &map, target(base, true)).unwrap();
+        let back = back_event(&import_ppen(out.text.as_bytes(), &map).unwrap());
+        let SpecialObject::Text { style, .. } = text_of(&back, "Styled") else {
+            panic!("not a text");
+        };
+        assert_eq!(*style, bold_style());
+        let SpecialObject::Line { appearance, .. } =
+            special_mut(&mut back.clone(), "LINE1").clone()
+        else {
+            panic!("not a line");
+        };
+        assert_eq!(appearance, Some(double_line()));
+    }
+}
+
+#[test]
+fn styles_follow_their_object_after_remove_and_add() {
+    let (file, map, mut event) = imported("specials.ppen");
+    let old_text = text_of(&event, "Hello").clone();
+    event.specials.retain(|s| s.id() != "BOUNDARY1");
+    event
+        .specials
+        .insert(0, new_text("TEXT2", "New", -60.0, bold_style()));
+    let out = export_ppen(&event, &map, target(None, true)).unwrap();
+    let back = back_event(&import_ppen(out.text.as_bytes(), &map).unwrap());
+    let (SpecialObject::Text { style: kept, .. }, SpecialObject::Text { style: old, .. }) =
+        (text_of(&back, "Hello"), &old_text)
+    else {
+        panic!("not a text");
+    };
+    assert_eq!(kept, old);
+    let SpecialObject::Text { style, .. } = text_of(&back, "New") else {
+        panic!("not a text");
+    };
+    assert_eq!(*style, bold_style());
+    let line = back
+        .specials
+        .iter()
+        .find(|s| matches!(s, SpecialObject::Line { .. }))
+        .unwrap();
+    let SpecialObject::Line { appearance, .. } = line else {
+        panic!("not a line");
+    };
+    assert_eq!(
+        appearance.map(|a| (a.kind, a.width_mm)),
+        Some((LineKind::Double, 0.6))
+    );
+    let _ = file;
 }
 
 #[test]
@@ -1530,7 +1765,8 @@ fn export_after_text_edit_still_parses_with_read_ppen() {
         raw_kinds(&out.text),
         ["boundary", "line", "white-out", "text"]
     );
-    assert!(back.specials.len() == 4);
+    // The two kinds the project does not keep yet stay in the file.
+    assert!(back.specials.len() == 6);
 }
 
 // ---- move, rotate and stretch (S3a) ----
@@ -2219,4 +2455,43 @@ fn a_project_that_holds_a_description_of_its_own_keeps_its_own_and_names_what_go
     );
     assert_eq!(control_mut(&mut event, "32").description.f_text, None);
     assert!(special_description(&mut event, "STA1").is_empty());
+}
+
+#[test]
+fn a_text_reset_to_the_default_look_is_written_onto_a_file_with_another_look() {
+    let (file, map, mut event) = imported("s3b-all.ppen");
+    let SpecialObject::Text { style, .. } = special_mut(&mut event, "TEXT1") else {
+        panic!("not a text");
+    };
+    assert!(style.bold, "the fixture text is bold");
+    *style = TextStyle::default();
+    for linked in [true, false] {
+        let out = export(&event, &map, &file, linked);
+        let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+        let SpecialObject::Text { style, .. } = back
+            .specials
+            .iter()
+            .find(|s| s.id() == "TEXT1")
+            .expect("text")
+        else {
+            panic!("not a text");
+        };
+        assert!(!style.bold && !style.italic, "linked {linked}: {style:?}");
+        assert!(
+            matches!(style.color, None | Some(SpecialColor::Purple)),
+            "linked {linked}: {style:?}"
+        );
+    }
+}
+
+#[test]
+fn a_line_reset_to_the_default_look_is_written_onto_a_file_with_another_look() {
+    let (file, map, mut event) = imported("s3b-all.ppen");
+    let SpecialObject::Line { appearance, .. } = special_mut(&mut event, "LINE1") else {
+        panic!("not a line");
+    };
+    assert!(appearance.is_some(), "the fixture line is double");
+    *appearance = None;
+    let out = export(&event, &map, &file, true);
+    assert!(!out.text.contains("line-kind=\"double\""), "{}", out.text);
 }

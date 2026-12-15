@@ -6,9 +6,9 @@
 <!-- badges:start -->
 [![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-courseplan?label=Version)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-courseplan/badges/downloads.json)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-courseplan?label=Commits)](https://github.com/HenryJobst/freemapper-courseplan/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-courseplan/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-courseplan/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-2029-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-95k%2B-blue)](crates) [![Testbudget](https://img.shields.io/badge/Testbudget-15_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-2125-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-100k%2B-blue)](crates) [![Testbudget](https://img.shields.io/badge/Testbudget-15_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
-[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-115-blue)](docs/adr/README.md) [![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-blue)](LICENSE)
+[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-116-blue)](docs/adr/README.md) [![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
 
 <!-- claude-cost:start -->
@@ -151,7 +151,7 @@ Staffelbahnen überspringt es. Eine Score-Bahn trägt Zeitlimit, Abzug und Verbi
 
 `freemapper-courseplan init <Karte> --ppen <Datei>` und `freemapper-courseplan import <Projekt> --ppen <Datei>`
 übernehmen Posten, Beschreibungen, Bahnen, Knickpunkte, abgeflaggte Strecken und Teilabflaggungen, Bahndaten wie Zweittitel, Längenangabe und erste Postennummer, Lücken in Kreisen und Strecken, Nummernlagen und Sonderobjekte aus einem
-Purple-Pen-Event, das für dieselbe Karte gezeichnet ist; der KI-Assistent hat dafür das Werkzeug `import_ppen`. Was
+Purple-Pen-Event (auch Texte mit Schrift und Farbe, Linien mit Art und Breite, Passermarken, optionale Querungen, vorübergehende Baustellen, Bilder und Beschreibungsflächen; ADR 0116), das für dieselbe Karte gezeichnet ist; der KI-Assistent hat dafür das Werkzeug `import_ppen`. Was
 das Modell nicht fassen kann, etwa Varianten oder Score-Bahnen, nennt das Programm als Hinweis. Ein Projekt
 mit Inhalt ersetzt `import` nur mit `--replace`; Kategorien und akzeptierte Befunde bleiben dabei. Kapitel 9 des [Handbuchs](docs/manual/de.md#9-mit-purple-pen-abgleichen) erklärt es.
 
@@ -177,7 +177,7 @@ Ohne Befehl in einem Terminal gestartet, öffnet `freemapper-courseplan` im Brow
 Bahnen, Kategorien, Posten und Sonderobjekten, in der Mitte die gewählte Bahn mit Kreisen, Strecken und Nummern, rechts
 die Eigenschaften. Mit Maus oder Tastatur setzt, verschiebst und löschst du Posten, legst Bahnen und Kategorien an,
 knickst und flaggst Strecken ganz oder teilweise ab, trägst Bahndaten ein, ziehst oder setzt Postennummern, wählst die Beschreibungssymbole der Spalten C bis H
-und zeichnest, verschiebst, drehst und streckst Sonderobjekte; Strg+Z und Strg+Umschalt+Z machen Schritte rückgängig und wiederholen sie. Jede Änderung
+und zeichnest, verschiebst, drehst und streckst Sonderobjekte, stellst Schrift und Farbe eines Textes und Art und Breite einer Linie ein; Strg+Z und Strg+Umschalt+Z machen Schritte rückgängig und wiederholen sie. Jede Änderung
 wird sofort gespeichert und läuft über dieselben Operationen wie Kommandozeile und KI-Assistent. Änderungen von außen
 siehst du nach etwa zwei Sekunden im Browser; hat sich die Datei unter dem Editor geändert, lehnt er die Änderung ab
 und lädt den neuen Stand. Die Befunde der Prüfung erscheinen im Feld rechts, in der Karte und in der Statusleiste, und du kannst einen Befund

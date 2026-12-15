@@ -329,6 +329,11 @@ pub(super) enum SpecialKindArg {
     Line,
     WhiteOut,
     Text,
+    RegistrationMark,
+    OptionalCrossing,
+    TemporaryConstruction,
+    Image,
+    Descriptions,
 }
 
 impl SpecialKindArg {
@@ -346,14 +351,53 @@ impl SpecialKindArg {
             Self::Line => "word-special-line",
             Self::WhiteOut => "word-special-white-out",
             Self::Text => "word-special-text",
+            Self::RegistrationMark => "word-special-registration-mark",
+            Self::OptionalCrossing => "word-special-optional-crossing",
+            Self::TemporaryConstruction => "word-special-temporary-construction",
+            Self::Image => "word-special-image",
+            Self::Descriptions => "word-special-descriptions",
         }
     }
 
     pub(super) fn is_point(self) -> bool {
         matches!(
             self,
-            Self::Start | Self::Finish | Self::FirstAid | Self::Water | Self::Text
+            Self::Start
+                | Self::Finish
+                | Self::FirstAid
+                | Self::Water
+                | Self::Text
+                | Self::RegistrationMark
+                | Self::OptionalCrossing
         )
+    }
+
+    /// The kinds that sit in a box between two corners (`from` and `to`).
+    pub(super) fn is_box(self) -> bool {
+        matches!(self, Self::Image | Self::Descriptions)
+    }
+
+    /// The prefix of the id a kind gets when the call gives none.
+    pub(super) fn id_prefix(self) -> &'static str {
+        match self {
+            Self::Start => "S",
+            Self::Finish => "F",
+            Self::MarkedRoute => "MR",
+            Self::OutOfBounds => "OB",
+            Self::ForbiddenRoute => "FR",
+            Self::DangerousArea => "DA",
+            Self::FirstAid => "FA",
+            Self::Water => "W",
+            Self::Boundary => "B",
+            Self::Line => "L",
+            Self::WhiteOut => "WO",
+            Self::Text => "T",
+            Self::RegistrationMark => "RM",
+            Self::OptionalCrossing => "OC",
+            Self::TemporaryConstruction => "TC",
+            Self::Image => "IMG",
+            Self::Descriptions => "D",
+        }
     }
 }
 
@@ -362,12 +406,47 @@ impl SpecialKindArg {
 pub(super) struct AddSpecial {
     pub(super) project: String,
     pub(super) kind: SpecialKindArg,
-    pub(super) id: Name,
+    pub(super) id: Option<Name>,
     pub(super) at: Option<Point>,
     pub(super) points: Option<Vec<Point>>,
+    pub(super) from: Option<Point>,
+    pub(super) to: Option<Point>,
+    pub(super) file: Option<String>,
+    pub(super) orientation_deg: Option<f64>,
+    pub(super) stretch: Option<f64>,
+    pub(super) columns: Option<u32>,
     pub(super) courses: Option<Vec<Name>>,
     pub(super) text: Option<String>,
     pub(super) size_mm: Option<f64>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SetTextStyle {
+    pub(super) project: String,
+    pub(super) id: Name,
+    pub(super) font: Option<String>,
+    pub(super) bold: Option<bool>,
+    pub(super) italic: Option<bool>,
+    pub(super) auto_size: Option<bool>,
+    pub(super) box_width_mm: Option<f64>,
+    pub(super) box_height_mm: Option<f64>,
+    pub(super) no_box: Option<bool>,
+    pub(super) color: Option<String>,
+    pub(super) no_color: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SetLineAppearance {
+    pub(super) project: String,
+    pub(super) id: Name,
+    pub(super) kind: Option<String>,
+    pub(super) color: Option<String>,
+    pub(super) width_mm: Option<f64>,
+    pub(super) gap_mm: Option<f64>,
+    pub(super) dash_mm: Option<f64>,
+    pub(super) no_appearance: Option<bool>,
 }
 
 #[derive(Deserialize, JsonSchema)]
