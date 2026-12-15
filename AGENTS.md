@@ -506,6 +506,25 @@ title). Each program has its own AGENTS.md:
 
 - [freemapper](https://github.com/HenryJobst/freemapper/blob/main/AGENTS.md): the starter map from official
   geodata and OpenStreetMap.
+- [freemapper-print](https://github.com/HenryJobst/freemapper-print/blob/main/AGENTS.md): the print sheets (PDF).
+
+One workflow from nothing to sheets, the same for a person at a terminal and for an assistant:
+
+1. **Map.** freemapper makes the starter map (`.omap`). Its AGENTS.md says how. courseplan needs only that file.
+2. **Event.** `freemapper-courseplan init MAP --title "..."` (MCP: `init_event`). With a Purple Pen event give
+   `--ppen FILE`. Add `--print` to print right away (MCP: `print: true`); an event with no individual or score
+   course then answers that there is nothing to print yet.
+3. **Courses.** `special`, `control`, `course`, `class` (or `score ...` for score courses). Nothing here needs the
+   editor; the editor (`edit`) is the third way to the same operations and the person's way to look.
+4. **Check.** `check`. It tests map and courses and, once `print` has made the layout file, names a course whose
+   print scale the layout lacks (ADR 0123). Relay each finding with its source.
+5. **Print.** `print PROJECT` (MCP: `print_courses`) lets freemapper-print write one PDF per course. It warns when
+   a stop lies outside the map (ADR 0122) and when the installed freemapper-print is too old for a feature of your
+   courses (ADR 0124). The layout file belongs to freemapper-print and the person.
+6. **Exchange.** `export` for result software and Purple Pen, `import` and `sync` back.
+
+Every step exists as a command with `--json` and as an MCP tool of the same answer; the tables above are kept in
+step with the code by tests (`parity_tests.rs`).
 
 ## Working on the freemapper-courseplan code
 
