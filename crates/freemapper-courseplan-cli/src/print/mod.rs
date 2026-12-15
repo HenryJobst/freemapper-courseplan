@@ -622,6 +622,34 @@ mod tests {
     }
 
     #[test]
+    fn stops_off_the_map_are_named_in_a_warning() {
+        // A map change in freemapper can leave a control outside the map (M2 P3).
+        let s = setup("", &StubScript::default());
+        let moved = std::fs::read_to_string(&s.project)
+            .unwrap()
+            .replace("map_mm = [-50.1, -3.6]", "map_mm = [9000.0, 9000.0]");
+        std::fs::write(&s.project, moved).unwrap();
+        let report = run(&options(&s)).unwrap();
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|w| w.contains("31") && w.contains("outside the map")),
+            "{:?}",
+            report.warnings
+        );
+        // The PDFs are still made: the warning is no refusal.
+        assert_eq!(report.exit, 0);
+    }
+
+    #[test]
+    fn stops_on_the_map_give_no_off_map_warning() {
+        let s = setup("", &StubScript::default());
+        let report = run(&options(&s)).unwrap();
+        assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    }
+
+    #[test]
     fn reset_layout_without_yes_is_refused() {
         let s = setup("", &StubScript::default());
         run(&options(&s)).unwrap();
