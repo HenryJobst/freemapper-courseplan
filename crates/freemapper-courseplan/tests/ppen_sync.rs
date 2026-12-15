@@ -3037,3 +3037,18 @@ fn a_score_course_added_in_purple_pen_is_taken_over() {
     assert_eq!(controls.len(), 2);
     assert_eq!(*time_limit_min, 45);
 }
+
+#[test]
+fn a_score_course_with_a_climb_still_syncs() {
+    // A `.ppen` holds no climb for a score course, so the field is not part of the merge.
+    let (mut s, _) = scored();
+    s.project
+        .courses
+        .iter_mut()
+        .find(|c| c.name == "Sc")
+        .unwrap()
+        .climb_m = Some(40);
+    let (_, ppen, _, report) = ready(s.run(&s.project, &s.base, &[]));
+    assert!(ppen.is_none());
+    assert!(report.changes.is_empty(), "{:?}", report.changes);
+}
