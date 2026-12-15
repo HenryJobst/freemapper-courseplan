@@ -6,6 +6,8 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-15
+
 ### Added
 
 - Five more special object kinds: registration mark, optional crossing point, temporary construction, image and descriptions box (ADR 0116). They come from a Purple Pen event, can be added in the editor, with `special add` and with `add_special`, can be moved, and are written back to the `.ppen`. An image comes only from a file (`--file`, `file`, a file pick in the editor). Rotating an image or a descriptions box and stretching a registration mark are refused. Without an id each kind numbers its own (`REGMARK1`, `OPTCROSS1`, `TEMPCON1`, `IMAGE1`, `DESCRIPTIONS1`).

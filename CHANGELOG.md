@@ -6,6 +6,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+## [0.25.0] - 2026-12-15
+
 ### Hinzugefügt
 
 - Fünf weitere Arten von Sonderobjekten: Passermarke, optionale Querung, vorübergehende Baustelle, Bild und Beschreibungsfläche (ADR 0116). Sie kommen aus einem Purple-Pen-Event, lassen sich im Editor, mit `special add` und mit `add_special` anlegen, verschieben und werden in die `.ppen` zurückgeschrieben. Ein Bild kommt nur aus einer Datei (`--file`, `file`, Dateiwahl im Editor). Ein Bild und eine Beschreibungsfläche lassen sich nicht drehen, eine Passermarke nicht strecken. Ohne Kennung zählt jede Art für sich (`REGMARK1`, `OPTCROSS1`, `TEMPCON1`, `IMAGE1`, `DESCRIPTIONS1`).
