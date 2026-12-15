@@ -492,15 +492,43 @@ fn take_upload(tool: &str, mut args: Value) -> Result<(Value, Option<PathBuf>), 
     let bytes = freemapper_courseplan_model::base64::decode(&data).ok_or_else(bad)?;
     // An unknown format still gets a name the tool accepts, so that it refuses the bytes in its own words.
     let ext = freemapper_courseplan_model::base64::looks_like_image(&bytes).unwrap_or("png");
-    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let path = std::env::temp_dir().join(format!(
-        "courseplan-upload-{}-{n}.{ext}",
-        std::process::id()
-    ));
-    std::fs::write(&path, &bytes).map_err(|_| bad())?;
+    let path = write_upload(&bytes, ext).ok_or_else(bad)?;
     object.insert("file".to_owned(), json!(path.display().to_string()));
     Ok((args, Some(path)))
+}
+
+/// Writes `bytes` to a new file in the temporary folder: a random name, `create_new` (so that a file or a
+/// symbolic link already there is never opened) and mode 0600 on Unix. A name taken by chance is tried again.
+fn write_upload(bytes: &[u8], ext: &str) -> Option<PathBuf> {
+    use std::hash::{BuildHasher as _, Hasher as _};
+    use std::io::Write as _;
+    for _ in 0..16 {
+        // `RandomState` is seeded from the system's random source.
+        let random = std::collections::hash_map::RandomState::new()
+            .build_hasher()
+            .finish();
+        let path = std::env::temp_dir().join(format!(
+            "courseplan-upload-{}-{random:016x}.{ext}",
+            std::process::id()
+        ));
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        match options.open(&path) {
+            Ok(mut file) => {
+                return if file.write_all(bytes).is_ok() {
+                    Some(path)
+                } else {
+                    let _ = std::fs::remove_file(&path);
+                    None
+                };
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(_) => return None,
+        }
+    }
+    None
 }
 
 /// One editor operation (`POST api/op/{tool}`), under the state lock: read the file, compare the revision

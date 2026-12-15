@@ -872,6 +872,7 @@ import-ppen-note-special-without-course = a special object of kind { $kind } app
 import-ppen-note-course-renamed = course "{ $from }" is called "{ $to }" in the project; course names are unique and have no white space at the ends
 import-ppen-note-control-without-position = control { $control } has no position and no course uses it; it is left out
 import-ppen-note-special-without-box = a special object of kind { $kind } has only one corner, but it needs two for its box, and is left out
+import-ppen-note-image-format = an image is marked as { $format }, but its data is in another format or none; the image is left out
 import-ppen-note-special-off-map = a special object of kind { $kind } has a point outside the map and is left out
 import-ppen-note-number-gap-clamped = control { $control }: the number lies far from the circle; the gap is cut to { $max } mm
 import-ppen-note-special-course-ambiguous = a special object of kind { $kind } names the course { $name }, but several courses have that name; it applies to all of them

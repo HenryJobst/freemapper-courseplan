@@ -681,6 +681,9 @@ impl Localize for ImportNote {
                 "import-ppen-note-special-without-course",
                 &[("kind", v(word(lang, "word-import-special", kind)))],
             ),
+            ImportNote::ImageFormatMismatch { format } => {
+                t("import-ppen-note-image-format", &[("format", v(format))])
+            }
             ImportNote::SpecialWithoutBox { kind } => t(
                 "import-ppen-note-special-without-box",
                 &[("kind", v(word(lang, "word-import-special", kind)))],
@@ -2649,6 +2652,10 @@ mod tests {
             (ImportNote::SpecialWithoutCourse { kind: "water" }, vec![]),
             (ImportNote::SpecialOffMap { kind: "first aid" }, vec![]),
             (ImportNote::SpecialWithoutBox { kind: "text" }, vec![]),
+            (
+                ImportNote::ImageFormatMismatch { format: s("jpg") },
+                vec!["jpg"],
+            ),
             (
                 ImportNote::CourseRenamed {
                     from: s("ALT"),

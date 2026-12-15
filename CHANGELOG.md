@@ -22,6 +22,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ### Behoben
 
+- Ein Text oder eine Linie, die auf das Standardaussehen von Purple Pen zurückgesetzt wurde, erreicht jetzt auch eine verknüpfte `.ppen`, die ein anderes Aussehen hat; vorher behielt die Datei ihr altes.
+- Ein Bild in einer `.ppen`, dessen Bytes nicht dem genannten Format entsprechen, entfällt beim Import mit einem Hinweis. Die temporäre Datei für ein hochgeladenes Bild im Editor bekommt jetzt einen zufälligen Namen und die Rechte 0600 und folgt nie einem symbolischen Link.
 - Ein Probelauf von `remove_unused_controls` oder `renumber_controls` über MCP schreibt die Projektdatei nicht mehr neu. Der Seitentest für `runOp`-Aufrufe im Editor liest jetzt einfache Anführungszeichen, Template-Strings und über mehrere Zeilen verteilte Aufrufe, überspringt Kommentare und nennt die Aufrufe, deren Toolname eine Variable ist. Nach einer abgelehnten Rücknahme im Score-Panel bleibt der Fokus, wo er war.
 
 ## [0.24.0] - 2026-12-14

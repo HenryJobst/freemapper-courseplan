@@ -863,6 +863,7 @@ import-ppen-note-special-without-course = ein Sonderobjekt der Art { $kind } gil
 import-ppen-note-course-renamed = Bahn „{ $from }“ heißt im Projekt „{ $to }“; Bahnnamen sind eindeutig und haben keine Leerzeichen an den Enden
 import-ppen-note-control-without-position = Posten { $control } hat keine Position und wird von keiner Bahn benutzt und entfällt
 import-ppen-note-special-without-box = ein Sonderobjekt der Art { $kind } hat nur eine Ecke, braucht für seinen Rahmen aber zwei, und entfällt
+import-ppen-note-image-format = ein Bild ist als { $format } bezeichnet, seine Daten haben aber ein anderes oder kein Bildformat; das Bild entfällt
 import-ppen-note-special-off-map = ein Sonderobjekt der Art { $kind } hat einen Punkt außerhalb der Karte und entfällt
 import-ppen-note-number-gap-clamped = Posten { $control }: die Nummer liegt weit vom Kreis; der Abstand wird auf { $max } mm gekürzt
 import-ppen-note-special-course-ambiguous = ein Sonderobjekt der Art { $kind } nennt die Bahn { $name }, aber mehrere Bahnen heißen so; es gilt für alle

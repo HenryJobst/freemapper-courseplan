@@ -1314,7 +1314,7 @@ Was nicht ankommt, steht nach dem Import als Hinweis auf dem Terminal: Varianten
 Score-Bahnen und die Lücken einer Strecke, die über einen Kartenwechsel läuft. Alle anderen Lücken in Kreisen und
 Strecken kommen an.
 Bahndaten außerhalb der Grenzen aus der Tabelle unter „Bahndaten“ entfallen mit einem Hinweis, ebenso eine
-Teilabflaggung auf einer Strecke über einen Kartenwechsel oder an einem Punkt, der kein Knickpunkt ist. Passermarken, optionale Querungen, vorübergehende Baustellen, Bilder und Beschreibungsflächen kommen als Sonderobjekte an.
+Teilabflaggung auf einer Strecke über einen Kartenwechsel oder an einem Punkt, der kein Knickpunkt ist. Passermarken, optionale Querungen, vorübergehende Baustellen, Bilder und Beschreibungsflächen kommen als Sonderobjekte an. Ein Bild, dessen Daten nicht im genannten Format vorliegen, entfällt mit einem Hinweis.
 Ein Stück mit weniger als zwei Orten kommt als Hinweis. Eine Baustelle oder Weißfläche mit mehreren Ringen wird zu einem
 Objekt je Ring. Ein Text behält seine obere linke Ecke, Schrifthöhe, Schrift, Fett, Kursiv, Box und Farbe; eine Linie
 behält Art, Farbe, Breite, Abstand und Strich. Ein Kartenwechsel wird zum Knickpunkt. Gleiche Bahnnamen bekommen eine Nummer. Der Abstand einer Nummer zum Kreis

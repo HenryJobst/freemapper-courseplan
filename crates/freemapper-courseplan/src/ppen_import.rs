@@ -113,6 +113,8 @@ pub enum ImportNote {
     /// A text, image or descriptions special object with fewer than two corners (core's note
     /// `special:<kind> without a box`), left out.
     SpecialWithoutBox { kind: &'static str },
+    /// An image whose bytes are not in the format the file names (`format`); it is left out.
+    ImageFormatMismatch { format: String },
     /// A special object for courses none of which was imported, left out so that it does not apply to
     /// all courses.
     SpecialWithoutCourse { kind: &'static str },
@@ -1188,6 +1190,13 @@ impl Builder {
                     )));
                     return;
                 }
+                let magic = freemapper_courseplan_model::base64::decode(&data_base64)
+                    .as_deref()
+                    .and_then(freemapper_courseplan_model::base64::looks_like_image);
+                if magic != Some(canonical_image_format(&format)) {
+                    self.notes.push(ImportNote::ImageFormatMismatch { format });
+                    return;
+                }
                 let id = self.new_id("IMAGE");
                 self.specials.push(SpecialObject::Image {
                     id,
@@ -1278,6 +1287,11 @@ impl Builder {
             "special object {pp_kind} with too few points"
         )));
     }
+}
+
+/// The name `looks_like_image` gives a format name of the file (`jpeg` is `jpg`).
+fn canonical_image_format(format: &str) -> &str {
+    if format == "jpeg" { "jpg" } else { format }
 }
 
 /// The values of a course that have limits.

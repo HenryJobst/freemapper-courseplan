@@ -1251,7 +1251,7 @@ What does not arrive is listed as notes on the terminal after the import: variat
 score courses, and the gaps of a leg that runs across a map exchange. All other gaps in circles and legs arrive.
 Course data outside the limits of the table under "Course data" is left out and noted, and so is a partial flagging
 on a leg that runs across a map exchange or whose point is no bend. Registration marks, optional crossing points, temporary constructions, images and
-descriptions boxes arrive as special objects. A piece with fewer than two locations arrives as a note. A temporary
+descriptions boxes arrive as special objects. A piece with fewer than two locations arrives as a note, and so does an image whose data is not in the format the file names. A temporary
 construction or white-out with several rings becomes one object per ring. A text keeps its top-left corner, font
 height, typeface, bold, italic, box and colour; a line keeps its kind, colour, width, gap and dash. A map exchange becomes a bend. Courses with equal names get a number. The distance of a number from its circle is
 only approximate, the direction is exact. A symbol with no counterpart in the 2024 standard, such as the radio
