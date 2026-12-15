@@ -601,7 +601,22 @@ fn report_parse_error(lang: &Lang, error: &clap::Error) -> ExitCode {
     ExitCode::from(2)
 }
 
+/// The program's work runs on a thread of its own. The main thread of a Windows process has a 1 MiB stack,
+/// and a command with a large frame (the `check` run over a map with several special objects) overflowed it.
+const STACK_BYTES: usize = 16 * 1024 * 1024;
+
 fn main() -> ExitCode {
+    match std::thread::Builder::new()
+        .name("freemapper-courseplan".into())
+        .stack_size(STACK_BYTES)
+        .spawn(run_program)
+    {
+        Ok(handle) => handle.join().unwrap_or_else(|_| ExitCode::from(101)),
+        Err(_) => run_program(),
+    }
+}
+
+fn run_program() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().collect();
     let arg = lang_from_args(&args);
     if let Some(value) = &arg
