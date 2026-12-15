@@ -8,6 +8,7 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ### Hinzugefügt
 
+- `print` nennt Punkte, die außerhalb der Karte liegen, etwa nachdem die Karte in freemapper beschnitten wurde, in einer Warnung mit ihren Codes; die PDFs entstehen trotzdem (ADR 0122).
 - Ein Schritt von der Karte zu den PDFs: `init --print` (mit `--ppen`, `--print-bin`, `--open`) und das MCP-Werkzeug `init_event` mit `ppen` und `print` legen ein Event an und drucken es in einem Aufruf über freemapper-print. Ein Event ohne Einzel- oder Score-Bahn ist kein Fehler: Das Projekt ist geschrieben, und die Antwort sagt, dass es noch nichts zu drucken gibt (ADR 0121).
 - `import` und `sync` lesen Score-Bahnen aus einem Purple-Pen-Event. Eine Änderung in Purple Pen (Posten hinzugefügt, entfernt oder umsortiert, Bahn neu oder gelöscht) kommt jetzt im Projekt an und wird nicht mehr überschrieben. Zeitlimit, Abzug und Pflichtverbindungen stehen nicht in einer `.ppen` und bleiben, wie sie sind; eine neu gelesene Bahn bekommt ein Zeitlimit von 45 Minuten, ein Hinweis bittet dich, das richtige zu setzen. Punkte, die vom Wert des Codes abweichen, entfallen mit Hinweis (ADR 0120).
 

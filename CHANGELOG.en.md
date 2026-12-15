@@ -8,6 +8,7 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ### Added
 
+- `print` names stops that lie outside the map, for example after the map was trimmed in freemapper, in a warning with their codes; the PDFs are still made (ADR 0122).
 - One step from a map to PDFs: `init --print` (with `--ppen`, `--print-bin`, `--open`) and the MCP tool `init_event` with `ppen` and `print` start an event and print it through freemapper-print in one call. An event without an individual or score course is no failure: the project is written and the answer says there is nothing to print yet (ADR 0121).
 - `import` and `sync` read score courses from a Purple Pen event. An edit of one in Purple Pen (controls added, removed or reordered, a course added or deleted) now reaches the project instead of being overwritten. Time limit, penalty and mandatory links are not in a `.ppen` and stay as they are; an imported course gets a time limit of 45 minutes and a note asks you to set the real one. Points that differ from the value of the code are left out with a note (ADR 0120).
 

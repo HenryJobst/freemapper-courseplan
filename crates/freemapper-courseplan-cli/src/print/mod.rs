@@ -190,6 +190,8 @@ pub struct Prepared {
     pub scales: Vec<u32>,
     /// Courses left out of the event file, as name and kind.
     pub skipped: Vec<(String, String)>,
+    /// Ids of stops outside the map ([`freemapper_courseplan::check::stops_off_map`]).
+    pub off_map: Vec<String>,
 }
 
 /// Writes `<name>.print/event.ppen` and runs `init` when `freemapper-print.toml` is missing (or was
@@ -230,6 +232,10 @@ pub fn prepare(opts: &PrintOptions) -> Result<Prepared, PrintError> {
             _ => PrintError::NothingToPrint,
         });
     }
+    let off_map = {
+        let index = freemapper_courseplan::map::MapIndex::from_document(&doc);
+        freemapper_courseplan::check::stops_off_map(&file.event, &printable, &index)
+    };
     let scales: Vec<u32> = printable
         .iter()
         .map(|c| print_scale_of(c, map_scale))
@@ -279,6 +285,7 @@ pub fn prepare(opts: &PrintOptions) -> Result<Prepared, PrintError> {
         layout_file,
         scales,
         skipped,
+        off_map,
     })
 }
 
@@ -292,6 +299,7 @@ pub fn run(opts: &PrintOptions) -> Result<RunReport, PrintError> {
         layout_file,
         scales,
         skipped,
+        off_map,
     } = prepare(opts)?;
 
     // Some file systems keep whole seconds, so a PDF written in the first second would look older.
@@ -327,6 +335,13 @@ pub fn run(opts: &PrintOptions) -> Result<RunReport, PrintError> {
     pdfs.sort();
 
     let mut warnings = Vec::new();
+    if !off_map.is_empty() {
+        warnings.push(text(
+            lang,
+            "print-warning-off-map",
+            &[("codes", FluentValue::from(off_map.join(", ")))],
+        ));
+    }
     if let Ok(toml_text) = std::fs::read_to_string(&layout_file)
         && let Some(missing) = scale_mismatch(&scales, &toml_text)
     {
@@ -640,6 +655,20 @@ mod tests {
         );
         // The PDFs are still made: the warning is no refusal.
         assert_eq!(report.exit, 0);
+    }
+
+    #[test]
+    fn a_moved_control_reaches_the_next_print_run() {
+        let s = setup("", &StubScript::default());
+        run(&options(&s)).unwrap();
+        let before = std::fs::read_to_string(s.dir.join("event.print/event.ppen")).unwrap();
+        let moved = std::fs::read_to_string(&s.project)
+            .unwrap()
+            .replace("map_mm = [-50.1, -3.6]", "map_mm = [-48.1, -3.6]");
+        std::fs::write(&s.project, moved).unwrap();
+        run(&options(&s)).unwrap();
+        let after = std::fs::read_to_string(s.dir.join("event.print/event.ppen")).unwrap();
+        assert_ne!(before, after);
     }
 
     #[test]
