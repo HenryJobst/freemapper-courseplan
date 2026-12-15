@@ -229,7 +229,7 @@ freemapper-courseplan check hall.courseplan.toml
 
 | Command group | Purpose |
 |---|---|
-| `init <MAP>` | Makes the project file (`--project`, `--title`, `--ppen` to start from a Purple Pen event). |
+| `init <MAP>` | Makes the project file (`--project`, `--title`, `--ppen` to start from a Purple Pen event, `--print` to print right after with `--print-bin` and `--open`; an event with no printable course exits 0 and says so). |
 | `info <PROJECT>` | Summary of the project: counts, and per course controls, length and climb (a score course: controls, points, time limit). |
 | `list controls\|courses\|specials\|classes` | The details as a table; `--json` gives the MCP answer. |
 | `report courses\|cross-reference\|leg-lengths\|load` | Reports on the individual and score courses: summary, which course visits which control (`x`: a score course lists it), measured leg lengths with shortest, longest and mean leg, and expected runners per control and leg. A crossing point does not end a leg. Load from a score course is an upper bound. Courses hidden from reports are left out. `--json` gives the MCP answer, lengths in whole metres. |
@@ -326,7 +326,7 @@ whole number.
 
 | Tool | Parameters besides `project` | What it does |
 |---|---|---|
-| `init_event` | `map`, `project?`, `title?` | Makes a project file from an OOM map (here `project` is where to write it). |
+| `init_event` | `map`, `project?`, `title?`, `ppen?`, `print?`, `open?` | Makes a project file from an OOM map (here `project` is where to write it), from a Purple Pen event when `ppen` is given, and prints it through freemapper-print with `print: true`. The answer then has `print`, the answer of `print_courses`, or `null` for an event without a printable course. |
 | `event_info` | none | Summary: title, date, organizer, map, extent, counts, and per course controls, length, climb. |
 | `list_controls` | none | Controls with code, kind, position, description, number placement. |
 | `list_courses` | none | Courses with start, finish, controls, classes, climb, print scale, length in km. |

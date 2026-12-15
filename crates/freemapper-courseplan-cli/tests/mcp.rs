@@ -2031,6 +2031,46 @@ mod print {
     }
 
     #[test]
+    fn init_event_with_ppen_and_print_gives_the_pdfs_in_one_call() {
+        let (tmp, _project, _bin, mut session) = printing(&StubScript::default());
+        let dir = tmp.path().join("event");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        std::fs::copy(
+            root.join("tests/fixtures/luebeck-sprint/luebeck-sprint.ppen"),
+            dir.join("start.ppen"),
+        )
+        .unwrap();
+        let done = session.ok(
+            "init_event",
+            json!({
+                "map": dir.join("luebeck.omap"),
+                "project": dir.join("fresh.courseplan.toml"),
+                "ppen": dir.join("start.ppen"),
+                "print": true,
+            }),
+        );
+        assert!(dir.join("fresh.courseplan.toml").exists());
+        assert_eq!(done["print"]["exit"], 0, "{done}");
+        assert_eq!(done["print"]["pdfs"].as_array().unwrap().len(), 1, "{done}");
+    }
+
+    #[test]
+    fn init_event_print_on_an_empty_event_gives_null() {
+        let (tmp, _project, _bin, mut session) = printing(&StubScript::default());
+        let dir = tmp.path().join("event");
+        let done = session.ok(
+            "init_event",
+            json!({
+                "map": dir.join("luebeck.omap"),
+                "project": dir.join("empty.courseplan.toml"),
+                "print": true,
+            }),
+        );
+        assert!(done["print"].is_null(), "{done}");
+        assert!(dir.join("empty.courseplan.toml").exists());
+    }
+
+    #[test]
     fn print_courses_error_when_print_missing() {
         let (_tmp, project, bin, mut session) = printing(&StubScript::default());
         std::fs::remove_file(bin.join("freemapper-print")).unwrap();

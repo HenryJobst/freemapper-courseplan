@@ -2223,6 +2223,7 @@ print-relative-path = { $path } ist ein relativer Pfad; nenne freemapper-print m
 print-not-executable = { $path } lässt sich nicht starten; prüfe, ob es freemapper-print ist und ausgeführt werden darf
 print-version-unreadable = { $path } hat auf --version nicht wie freemapper-print geantwortet; ist es das richtige Programm?
 print-too-old = freemapper-print { $found } ist zu alt, courseplan braucht { $needed } oder neuer; aktualisiere es von https://github.com/HenryJobst/freemapper-print/releases/latest
+init-print-nothing-yet = Das Projekt ist geschrieben; es gibt noch nichts zu drucken, lege eine Bahn an und rufe dann print auf
 print-nothing-to-print = das Ereignis hat keine Einzel- oder Score-Bahn zum Drucken; Team- und Staffelbahnen werden nicht gedruckt
 print-unknown-course = das Ereignis hat keine Bahn { $course }
 print-reset-needs-yes = --reset-layout legt deine Layout-Datei beiseite; bestätige mit --yes

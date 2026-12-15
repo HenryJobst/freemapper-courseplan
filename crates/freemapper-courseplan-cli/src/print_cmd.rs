@@ -119,6 +119,20 @@ pub(crate) fn print(
     Ok(())
 }
 
+/// Whether the project at `path` has a course that `print` can hand to freemapper-print: an individual or a
+/// score course. A project that cannot be read has none; `print` then names the reason itself.
+pub(crate) fn has_printable_course(path: &Path) -> bool {
+    freemapper_courseplan_model::ProjectFile::load(path).is_ok_and(|f| {
+        f.event.courses.iter().any(|c| {
+            matches!(
+                c.kind,
+                freemapper_courseplan_model::CourseKind::Individual { .. }
+                    | freemapper_courseplan_model::CourseKind::Score { .. }
+            )
+        })
+    })
+}
+
 /// Opens `folder` with the system's file manager; a failure is not worth an error.
 pub(crate) fn open_folder(folder: &Path) {
     let program = if cfg!(target_os = "macos") {

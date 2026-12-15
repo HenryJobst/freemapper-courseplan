@@ -255,3 +255,62 @@ fn skipped_and_scale_warning_reach_the_person() {
     );
     assert!(stderr(&out).contains("--reset-layout"), "{}", stderr(&out));
 }
+
+/// A fresh folder with the Luebeck map only, so `init` has no project to find.
+fn fresh(script: &StubScript) -> Event {
+    let e = event(script);
+    std::fs::remove_file(&e.project).unwrap();
+    std::fs::copy(
+        repo_root().join("tests/fixtures/luebeck-sprint/luebeck-sprint.ppen"),
+        e.dir.join("event.ppen"),
+    )
+    .unwrap();
+    e
+}
+
+#[test]
+fn init_with_ppen_and_print_writes_the_pdfs() {
+    let e = fresh(&StubScript::default());
+    let out = courseplan(
+        &e,
+        "en",
+        &["init", "luebeck.omap", "--ppen", "event.ppen", "--print"],
+        Some(&stub(&e)),
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(e.dir.join("luebeck.courseplan.toml").exists());
+    let text = stdout(&out);
+    assert!(text.contains("wrote 1 PDF"), "{text}");
+    assert!(text.contains("A.pdf"), "{text}");
+}
+
+#[test]
+fn init_print_on_an_empty_event_says_nothing_to_print_yet() {
+    let e = fresh(&StubScript::default());
+    let out = courseplan(
+        &e,
+        "en",
+        &["init", "luebeck.omap", "--print"],
+        Some(&stub(&e)),
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(e.dir.join("luebeck.courseplan.toml").exists());
+    assert!(
+        stdout(&out).contains("nothing to print yet"),
+        "{}",
+        stdout(&out)
+    );
+}
+
+#[test]
+fn init_print_without_freemapper_print_keeps_the_project() {
+    let e = fresh(&StubScript::default());
+    let out = courseplan(
+        &e,
+        "en",
+        &["init", "luebeck.omap", "--ppen", "event.ppen", "--print"],
+        None,
+    );
+    assert_eq!(out.status.code(), Some(1));
+    assert!(e.dir.join("luebeck.courseplan.toml").exists());
+}

@@ -164,3 +164,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0118](0118-score-courses-in-the-ppen-export.md) | Score courses in the `.ppen` export | Accepted | 2026-12-15 |
 | [0119](0119-core-0-46-and-partial-flagging-preview.md) | Core 0.46.0 and the preview of a partly flagged leg | Accepted | 2026-12-15 |
 | [0120](0120-score-courses-back-from-the-ppen.md) | Score courses back from the `.ppen` | Accepted | 2026-12-15 |
+| [0121](0121-init-prints-in-one-step.md) | `init` prints in one step | Accepted | 2026-12-15 |

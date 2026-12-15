@@ -1237,7 +1237,7 @@ freemapper-courseplan init map.omap --ppen event.ppen
 freemapper-courseplan import project.courseplan.toml --ppen event.ppen
 ```
 
-`init --ppen` creates a new project from the event. `import` fills an existing one. If the project already has
+`init --ppen` creates a new project from the event. `init --ppen event.ppen --print` goes on to print: it runs `print` (see below) right after the start and lists the PDFs, with `--print-bin FILE` and `--open` as in `print`. An event without an individual or score course is no failure; `init` says there is nothing to print yet. `import` fills an existing project. If the project already has
 controls, courses or special objects, `import` stops. With `--replace` it swaps them for the content of the
 event; classes and accepted findings stay. The project then stores the path of the `.ppen` relative to the project
 file.
