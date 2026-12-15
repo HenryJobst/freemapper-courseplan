@@ -6,6 +6,10 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+### Dokumentiert
+
+- ADR 0117 hält fest, dass das Kursmodell von core das gemeinsame Modell mit freemapper-print ist und die `.ppen`-Datei der Träger bleibt. Ein Test (`suite_loss_audit`) vergleicht die Ereignisse vor und nach dem Export und listet jede Lücke mit ihrem Verantwortlichen.
+
 ## [0.25.1] - 2026-12-15
 
 ### Behoben

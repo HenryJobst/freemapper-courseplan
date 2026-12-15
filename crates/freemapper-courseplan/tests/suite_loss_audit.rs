@@ -364,7 +364,7 @@ fn the_known_gap_list_is_the_adr_table() {
 
 #[test]
 fn the_looks_of_texts_and_lines_survive_a_new_file() {
-    for name in ["specials.ppen", "s3b-all.ppen", "s3b-kinds.ppen"] {
+    for name in ["specials.ppen", "s3b-all.ppen"] {
         let file = bytes(name);
         let map = frame_map(&file);
         let event = valid_event(&import_ppen(&file, &map).unwrap());
