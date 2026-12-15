@@ -182,6 +182,64 @@ fn io_error(what: &Path, error: impl std::fmt::Display) -> PrintError {
     PrintError::Io(format!("{}: {error}", what.display()))
 }
 
+/// First freemapper-print version that draws a feature of a course; the id names the text
+/// `print-warning-needs-<id>` (ADR 0124). freemapper-print does not report the core version it was built
+/// with, so the versions of its own releases are all courseplan can compare.
+const NEEDS: [(&str, Version); 3] = [
+    (
+        "first-number",
+        Version {
+            major: 0,
+            minor: 19,
+            patch: 0,
+        },
+    ),
+    (
+        "score",
+        Version {
+            major: 0,
+            minor: 20,
+            patch: 0,
+        },
+    ),
+    (
+        "flag-part",
+        Version {
+            major: 0,
+            minor: 20,
+            patch: 0,
+        },
+    ),
+];
+
+fn uses(feature: &str, course: &freemapper_courseplan_model::Course) -> bool {
+    match feature {
+        "first-number" => course.first_control_number > 1,
+        "score" => matches!(course.kind, CourseKind::Score { .. }),
+        _ => {
+            course.start_flag_part.is_some()
+                || match &course.kind {
+                    CourseKind::Individual { controls, .. } => {
+                        controls.iter().any(|c| c.flag_part.is_some())
+                    }
+                    _ => false,
+                }
+        }
+    }
+}
+
+/// The features the `courses` use that a print of `version` does not draw.
+pub fn unmet_needs(
+    courses: &[&freemapper_courseplan_model::Course],
+    version: &Version,
+) -> Vec<(&'static str, Version)> {
+    NEEDS
+        .iter()
+        .filter(|(feature, since)| version < since && courses.iter().any(|c| uses(feature, c)))
+        .map(|(feature, since)| (*feature, *since))
+        .collect()
+}
+
 /// What `prepare` leaves behind for the run or for the layout editor.
 pub struct Prepared {
     pub dir: PathBuf,
@@ -192,6 +250,9 @@ pub struct Prepared {
     pub skipped: Vec<(String, String)>,
     /// Ids of stops outside the map ([`freemapper_courseplan::check::stops_off_map`]).
     pub off_map: Vec<String>,
+    /// What the printed courses use that this freemapper-print does not draw yet, as the id of the
+    /// feature and the first version that does (ADR 0124).
+    pub needs: Vec<(&'static str, Version)>,
 }
 
 /// Writes `<name>.print/event.ppen` and runs `init` when `freemapper-print.toml` is missing (or was
@@ -280,12 +341,14 @@ pub fn prepare(opts: &PrintOptions) -> Result<Prepared, PrintError> {
             });
         }
     }
+    let needs = unmet_needs(&printable, &opts.program.version);
     Ok(Prepared {
         dir,
         layout_file,
         scales,
         skipped,
         off_map,
+        needs,
     })
 }
 
@@ -300,6 +363,7 @@ pub fn run(opts: &PrintOptions) -> Result<RunReport, PrintError> {
         scales,
         skipped,
         off_map,
+        needs,
     } = prepare(opts)?;
 
     // Some file systems keep whole seconds, so a PDF written in the first second would look older.
@@ -335,6 +399,16 @@ pub fn run(opts: &PrintOptions) -> Result<RunReport, PrintError> {
     pdfs.sort();
 
     let mut warnings = Vec::new();
+    for (feature, since) in &needs {
+        warnings.push(text(
+            lang,
+            &format!("print-warning-needs-{feature}"),
+            &[
+                ("found", FluentValue::from(opts.program.version.to_string())),
+                ("needed", FluentValue::from(since.to_string())),
+            ],
+        ));
+    }
     if !off_map.is_empty() {
         warnings.push(text(
             lang,
@@ -655,6 +729,40 @@ mod tests {
         );
         // The PDFs are still made: the warning is no refusal.
         assert_eq!(report.exit, 0);
+    }
+
+    #[test]
+    fn an_old_print_is_named_for_what_it_cannot_draw() {
+        // M2 P5: setup's program claims 0.15.0; a first number of 5 needs 0.19.0 (ADR 0124).
+        let s = setup("", &StubScript::default());
+        let text = std::fs::read_to_string(&s.project).unwrap();
+        let at = text.find("[[courses]]").unwrap();
+        let (head, tail) = text.split_at(at);
+        let tail = tail.replacen(
+            "[[courses]]\n",
+            "[[courses]]\nfirst_control_number = 5\n",
+            1,
+        );
+        std::fs::write(&s.project, format!("{head}{tail}")).unwrap();
+        let report = run(&options(&s)).unwrap();
+        assert!(
+            report.warnings.iter().any(|w| w.contains("0.15.0")
+                && w.contains("0.19.0")
+                && w.contains("first control number")),
+            "{:?}",
+            report.warnings
+        );
+    }
+
+    #[test]
+    fn a_print_that_fits_gives_no_version_warning() {
+        let s = setup("", &StubScript::default());
+        let report = run(&options(&s)).unwrap();
+        assert!(
+            report.warnings.iter().all(|w| !w.contains("0.15.0")),
+            "{:?}",
+            report.warnings
+        );
     }
 
     #[test]

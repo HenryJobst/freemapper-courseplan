@@ -8,6 +8,7 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ### Added
 
+- `print` warns when the installed freemapper-print is too old to draw something your courses use: a first control number other than 1 (needs 0.19.0), the points of a score course or a partly flagged leg (0.20.0). The warning names both versions; the PDFs are still made (ADR 0124).
 - `check` also tells which courses print at a scale that the layout of freemapper-print has no sheet for, in a group "print" (CLI) or the field `print` (MCP, `--json`). The notes are no findings: they do not change the counts or the exit code (ADR 0123).
 - `print` names stops that lie outside the map, for example after the map was trimmed in freemapper, in a warning with their codes; the PDFs are still made (ADR 0122).
 - One step from a map to PDFs: `init --print` (with `--ppen`, `--print-bin`, `--open`) and the MCP tool `init_event` with `ppen` and `print` start an event and print it through freemapper-print in one call. An event without an individual or score course is no failure: the project is written and the answer says there is nothing to print yet (ADR 0121).

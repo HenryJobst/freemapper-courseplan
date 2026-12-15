@@ -83,7 +83,7 @@ Tell the person these limits before you start:
   courses take no length override and no first control number. `check` and `score` use the measured length; `info`,
   lists, the editor and the IOF XML `Length` show the override. The IOF XML carries nothing else of this. Print does
   not draw a partial flagging. A first control number other than 1 needs freemapper-print 0.19.0 or newer to number
-  the map, and the control description box counts from 1 in every freemapper-print version so far, 0.19.0 included:
+  the map (`print` now warns by itself when the installed print is older than a feature your courses use, ADR 0124), and the control description box counts from 1 in every freemapper-print version so far, 0.19.0 included:
   tell the person before they print.
 - A project linked to a `.ppen` by an older release takes over the file's course data, flag parts, gaps, column F
   texts and start and finish descriptions at its first `export` onto that file or `sync`, with notes; relay them.
