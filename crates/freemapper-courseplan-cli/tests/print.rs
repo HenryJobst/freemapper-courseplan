@@ -238,7 +238,7 @@ fn skipped_and_scale_warning_reach_the_person() {
         ..StubScript::default()
     };
     let e = event(&script);
-    let extra = "[[courses]]\nname = \"P\"\nkind = \"score\"\nstart = \"S1\"\nfinish = \"F1\"\ntime_limit_min = 60\ncontrols = [{ code = 31, value = 1 }]\n";
+    let extra = "[[courses]]\nname = \"P\"\nkind = \"team\"\nstart = \"S1\"\nfinish = \"F1\"\nteam_size = 2\nmandatory = []\nfree = [31]\n";
     let text = std::fs::read_to_string(&e.project).unwrap();
     std::fs::write(&e.project, format!("{text}\n{extra}")).unwrap();
     let out = courseplan(
@@ -249,7 +249,7 @@ fn skipped_and_scale_warning_reach_the_person() {
     );
     assert!(out.status.success(), "{}", stderr(&out));
     assert!(
-        stdout(&out).contains("left out P: score courses"),
+        stdout(&out).contains("left out P: team courses"),
         "{}",
         stdout(&out)
     );
