@@ -211,7 +211,12 @@ pub fn prepare(opts: &PrintOptions) -> Result<Prepared, PrintError> {
         .event
         .courses
         .iter()
-        .filter(|c| matches!(c.kind, CourseKind::Individual { .. }))
+        .filter(|c| {
+            matches!(
+                c.kind,
+                CourseKind::Individual { .. } | CourseKind::Score { .. }
+            )
+        })
         .filter(|c| opts.course.as_deref().is_none_or(|n| c.name == n))
         .collect();
     if printable.is_empty() {
@@ -234,7 +239,7 @@ pub fn prepare(opts: &PrintOptions) -> Result<Prepared, PrintError> {
     std::fs::create_dir_all(&dir).map_err(|e| io_error(&dir, e))?;
     let ppen = dir.join("event.ppen");
     let (ppen_text, ppen_report) =
-        ppen_download_text(&project, lang, "event.ppen", true).map_err(load_error)?;
+        ppen_download_text(&project, lang, "event.ppen").map_err(load_error)?;
     write_atomic(&ppen, &ppen_text).map_err(|e| io_error(&ppen, e))?;
     let skipped: Vec<(String, String)> = ppen_report
         .skipped()

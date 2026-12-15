@@ -1499,7 +1499,7 @@ it left notes, and 1 otherwise.
   with `freemapper-print edit` or with the button "Edit layout" in the editor.
 - When the file has no layout for a print scale of your courses, courseplan warns. `--reset-layout --yes` moves the file
   to `freemapper-print.toml.old` and lets freemapper-print make a new one.
-- Score, team and relay courses are not printed; the output names them. freemapper-print skips courses with forks or
+- Team and relay courses are not printed; the output names them. A score course goes to freemapper-print as it is; the value of a control appears on the sheet only in a freemapper-print version that draws it. freemapper-print skips courses with forks or
   loops, which courseplan does not build.
 - Print at 100 percent with "fit to page" off, or the scale is wrong.
 - A first control number other than 1 needs freemapper-print 0.19.0 or newer to number the controls on the map.

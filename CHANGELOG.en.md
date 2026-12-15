@@ -6,6 +6,10 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+### Changed
+
+- `print` hands score courses to freemapper-print too. Print draws the controls without legs, with the code as number; it does not show the value of a control yet. A score course has no print scale of its own, so set one with `course set --print-scale` when the sheet cuts it off (ADR 0118).
+
 ## [0.26.0] - 2026-12-15
 
 ### Added

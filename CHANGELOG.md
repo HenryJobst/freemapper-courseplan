@@ -6,6 +6,10 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- `print` gibt Score-Bahnen jetzt auch an freemapper-print. Print zeichnet die Posten ohne Strecken und mit dem Code als Nummer; den Wert eines Postens zeigt es noch nicht. Eine Score-Bahn hat keinen eigenen Druckmaßstab: Schneidet das Blatt sie ab, setze ihn mit `course set --print-scale` (ADR 0118).
+
 ## [0.26.0] - 2026-12-15
 
 ### Hinzugefügt
