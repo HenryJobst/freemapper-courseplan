@@ -1300,7 +1300,7 @@ freemapper-courseplan init karte.omap --ppen event.ppen
 freemapper-courseplan import projekt.courseplan.toml --ppen event.ppen
 ```
 
-`init --ppen` legt ein neues Projekt aus dem Event an. `import` füllt ein bestehendes. Hat das Projekt schon Posten,
+`init --ppen` legt ein neues Projekt aus dem Event an. `init --ppen event.ppen --print` druckt gleich weiter: Es ruft direkt nach dem Anlegen `print` auf (siehe unten) und listet die PDFs, mit `--print-bin DATEI` und `--open` wie bei `print`. Ein Event ohne Einzel- oder Score-Bahn ist kein Fehler; `init` sagt, dass es noch nichts zu drucken gibt. `import` füllt ein bestehendes Projekt. Hat das Projekt schon Posten,
 Bahnen oder Sonderobjekte, bricht `import` ab. Mit `--replace` ersetzt es diese durch den Inhalt des Events;
 Kategorien und akzeptierte Befunde bleiben. Der Pfad der `.ppen` steht danach relativ zur Projektdatei im Projekt.
 
