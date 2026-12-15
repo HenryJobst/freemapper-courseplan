@@ -6,6 +6,8 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+## [0.25.1] - 2026-12-15
+
 ### Fixed
 
 - On Windows `check` overflowed the stack of the main thread on maps with several special objects. The program now works on a thread with a 16 MiB stack.

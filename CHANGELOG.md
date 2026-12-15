@@ -6,6 +6,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+## [0.25.1] - 2026-12-15
+
 ### Behoben
 
 - Auf Windows lief `check` bei Karten mit mehreren Sonderobjekten in einen Stapelüberlauf des Hauptthreads. Das Programm arbeitet jetzt in einem Thread mit 16 MiB Stapel.
