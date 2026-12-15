@@ -2477,7 +2477,10 @@ fn a_text_reset_to_the_default_look_is_written_onto_a_file_with_another_look() {
             panic!("not a text");
         };
         assert!(!style.bold && !style.italic, "linked {linked}: {style:?}");
-        assert!(style.color.is_none(), "linked {linked}: {style:?}");
+        assert!(
+            matches!(style.color, None | Some(SpecialColor::Purple)),
+            "linked {linked}: {style:?}"
+        );
     }
 }
 
@@ -2490,9 +2493,5 @@ fn a_line_reset_to_the_default_look_is_written_onto_a_file_with_another_look() {
     assert!(appearance.is_some(), "the fixture line is double");
     *appearance = None;
     let out = export(&event, &map, &file, true);
-    assert!(
-        !out.text.contains("line-kind=\"double\""),
-        "{}",
-        out.text
-    );
+    assert!(!out.text.contains("line-kind=\"double\""), "{}", out.text);
 }

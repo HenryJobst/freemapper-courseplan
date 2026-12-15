@@ -302,7 +302,7 @@ pub fn export_ppen_as(
                 target.linked,
             );
             let (controls, courses, specials) = overlay::origins(event, &mapped);
-            let styles = styles_to_raw(event, &specials);
+            let styles = styles_to_raw(event, &specials, &[]);
             let options = ScratchOptions {
                 map: PpenMap::Ocad {
                     path: target.map_path.clone(),
@@ -352,7 +352,7 @@ pub fn export_ppen_as(
                 linked: target.linked,
             };
             let overlaid = overlay::overlay(mapped, event, &base, &import, &frame)?;
-            let styles = styles_to_raw(event, &overlaid.specials);
+            let styles = styles_to_raw(event, &overlaid.specials, &import.specials);
             let options = PatchOptions {
                 delete: target.delete.clone(),
                 ids_from_base: target.linked,
@@ -775,12 +775,41 @@ fn to_raw_in(
 /// runs parallel to the raw event's specials and names the project object of each, so this is the one place
 /// where a look is tied to an index: whatever was skipped, reordered or replaced by the base file's object
 /// before, the look follows its object. An object with no look of its own has no entry.
-fn styles_to_raw(event: &Event, special_ids: &[String]) -> SpecialStyles {
+fn styles_to_raw(event: &Event, special_ids: &[String], base: &[SpecialObject]) -> SpecialStyles {
     let by_id: HashMap<&str, &SpecialObject> = event.specials.iter().map(|s| (s.id(), s)).collect();
+    // The look the base file holds, by Purple Pen id. A look reset to the default has no entry of its own, and
+    // a patch keeps what the file has when there is none; so a default is written out when the file differs.
+    let base_text: HashMap<u32, &freemapper_courseplan_model::TextStyle> = base
+        .iter()
+        .filter_map(|s| match s {
+            SpecialObject::Text {
+                ppen_id: Some(id),
+                style,
+                ..
+            } => Some((*id, style)),
+            _ => None,
+        })
+        .collect();
+    let base_line: HashMap<u32, Option<freemapper_courseplan_model::LineAppearance>> = base
+        .iter()
+        .filter_map(|s| match s {
+            SpecialObject::Line {
+                ppen_id: Some(id),
+                appearance,
+                ..
+            } => Some((*id, *appearance)),
+            _ => None,
+        })
+        .collect();
     let mut styles = SpecialStyles::default();
     for (index, id) in special_ids.iter().enumerate() {
         match by_id.get(id.as_str()) {
-            Some(SpecialObject::Text { style, .. }) if !style.is_default() => {
+            Some(SpecialObject::Text { style, ppen_id, .. })
+                if !style.is_default()
+                    || ppen_id
+                        .and_then(|p| base_text.get(&p))
+                        .is_some_and(|b| !b.is_default()) =>
+            {
                 styles.texts.insert(
                     index,
                     CoreText {
@@ -789,14 +818,27 @@ fn styles_to_raw(event: &Event, special_ids: &[String]) -> SpecialStyles {
                         italic: style.italic,
                         auto_size: style.auto_size,
                         box_mm: style.box_width_mm.zip(style.box_height_mm),
-                        color: style.color.map(raw_color),
+                        // No colour means Purple Pen's purple; with an entry the file's colour would stay.
+                        color: style.color.map(raw_color).or_else(|| {
+                            ppen_id
+                                .filter(|p| base_text.contains_key(p))
+                                .map(|_| CoreColor::Purple)
+                        }),
                     },
                 );
             }
             Some(SpecialObject::Line {
-                appearance: Some(a),
+                appearance,
+                ppen_id,
                 ..
             }) => {
+                let reset = appearance.is_none()
+                    && ppen_id
+                        .and_then(|p| base_line.get(&p))
+                        .is_some_and(|b| b.is_some());
+                let Some(a) = appearance.or_else(|| reset.then(default_line_look)) else {
+                    continue;
+                };
                 styles.lines.insert(
                     index,
                     CoreLine {
@@ -816,6 +858,17 @@ fn styles_to_raw(event: &Event, special_ids: &[String]) -> SpecialStyles {
         }
     }
     styles
+}
+
+/// What Purple Pen gives a new line: single, purple, 0.35 mm.
+fn default_line_look() -> freemapper_courseplan_model::LineAppearance {
+    freemapper_courseplan_model::LineAppearance {
+        kind: LineKind::Single,
+        color: SpecialColor::Purple,
+        width_mm: 0.35,
+        gap_mm: None,
+        dash_mm: None,
+    }
 }
 
 fn raw_color(c: SpecialColor) -> CoreColor {
