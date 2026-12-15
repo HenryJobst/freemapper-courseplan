@@ -855,6 +855,8 @@ export-ppen-note-circle-gaps-removed = Bahn { $course }: das Projekt hat die Kre
 export-ppen-note-leg-gaps-removed = Bahn { $course }, Strecke { $from } nach { $to }: das Projekt hat die Lücken nicht, die die Purple-Pen-Datei auf dieser Strecke hat, deshalb entfernt das Schreiben der Datei sie
 export-ppen-note-linked-file-not-read = die verknüpfte Purple-Pen-Datei ließ sich nicht lesen, deshalb ersetzt die neue Datei sie, ohne etwas daraus zu übernehmen
 import-ppen-note-course-value-dropped = Bahn { $course }: { $field } im Event liegt außerhalb dessen, was ein Projekt aufnimmt, und entfällt
+import-ppen-note-score-details-assumed = Score-Bahn { $course }: Ein Purple-Pen-Event enthält kein Zeitlimit, keinen Abzug und keine Pflichtverbindungen; die Bahn bekommt ein Zeitlimit von { $minutes } Minuten, setze das richtige
+import-ppen-note-score-points-ignored = Score-Bahn { $course }, Posten { $control }: Die Punkte weichen vom Wert ab, den der Code trägt, und entfallen; ändere den Code, um den Wert zu ändern
 import-ppen-note-flag-part-dropped = Bahn { $course }: die Teilabflaggung der Strecke { $from ->
     [start] ab dem Start
    *[control] nach Posten { $control }

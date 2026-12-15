@@ -48,9 +48,10 @@ use freemapper_course::{
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course, CourseControl,
     CourseKind, FlagKind, FlagPart, LegGap, LineAppearance, LineKind, MAX_GAPS_PER_SITE,
-    MAX_IMAGE_BASE64, MapPoint, NumberPlacement, SpecialColor, SpecialObject, TEXT_MAX_CHARS,
-    TEXT_SIZE_MM, TextStyle, check_first_control_number, check_length_override, check_load,
-    check_special_text, normalise_circle_gaps, normalise_leg_gaps, normalise_secondary_title,
+    MAX_IMAGE_BASE64, MapPoint, NumberPlacement, ScoreControl, SpecialColor, SpecialObject,
+    TEXT_MAX_CHARS, TEXT_SIZE_MM, TextStyle, check_first_control_number, check_length_override,
+    check_load, check_special_text, normalise_circle_gaps, normalise_leg_gaps,
+    normalise_secondary_title,
 };
 
 use crate::map::{MapKind, map_kind};
@@ -66,6 +67,9 @@ pub struct PpenImport {
     pub courses: Vec<Course>,
     pub notes: Vec<ImportNote>,
 }
+
+/// The time limit of an imported score course, in minutes: the usual 45, because a `.ppen` holds none.
+pub const ASSUMED_SCORE_TIME_LIMIT_MIN: u32 = 45;
 
 /// Something the import did not take over, or took over changed.
 #[derive(Debug, Clone, PartialEq)]
@@ -98,6 +102,12 @@ pub enum ImportNote {
     /// A value of the course data is outside the project's limits and is left out; `field` is
     /// "secondary title", "length", "load" or "first control number".
     CourseValueDropped { course: String, field: &'static str },
+    /// A score course was taken over without its time limit, penalty and links, which a `.ppen` cannot hold:
+    /// the time limit is set to [`ASSUMED_SCORE_TIME_LIMIT_MIN`] and the person sets the real one.
+    ScoreDetailsAssumed { course: String },
+    /// The `points` of a control of a score course differ from the value its code carries; the code wins
+    /// (ADR 0060).
+    ScorePointsIgnored { course: String, control: String },
     /// The partial flagging of a leg is left out: its point is no bend of the leg, or the leg was
     /// merged across a map exchange. `control` is the control the leg leaves from, `None` for the
     /// leg from the start.
@@ -647,9 +657,6 @@ impl Builder {
             });
             None
         };
-        if pc.kind == PCourseKind::Score {
-            return skip(&mut self.notes, "score course");
-        }
         let trimmed = pc.name.trim();
         if trimmed.is_empty() {
             return skip(&mut self.notes, "no name");
@@ -687,6 +694,9 @@ impl Builder {
             });
         }
 
+        if pc.kind == PCourseKind::Score {
+            return self.score_course(name, pc, &kinds);
+        }
         let data = self.course_data(&name, pc);
         let course_index = self.courses.len();
         let ratio = pc.course_obj_ratio.unwrap_or(1.0);
@@ -829,6 +839,69 @@ impl Builder {
             hide_from_reports: pc.hide_from_reports,
             first_control_number: data.first_control_number,
             start_flag_part,
+        });
+        Some(name)
+    }
+
+    /// Imports a score course: its controls in file order with the value each code carries. Time limit, penalty
+    /// and links are not in a `.ppen` (ADR 0118), so the course gets the assumed time limit and a note.
+    fn score_course(
+        &mut self,
+        name: String,
+        pc: &freemapper_course::Course<MapCoord>,
+        kinds: &[PKind],
+    ) -> Option<String> {
+        let data = self.course_data(&name, pc);
+        let mut controls = Vec::new();
+        for (stop, kind) in pc.stops.iter().zip(kinds) {
+            if *kind != PKind::Control {
+                continue;
+            }
+            let code = stop.control.clone();
+            let carried = crate::score::code::value_of_code(&code).map(u32::from);
+            if let (Some(points), Some(value)) = (stop.points, carried)
+                && points != value
+            {
+                self.notes.push(ImportNote::ScorePointsIgnored {
+                    course: name.clone(),
+                    control: code.clone(),
+                });
+            }
+            let value = carried.or(stop.points).filter(|v| *v > 0).unwrap_or(1);
+            controls.push(ScoreControl {
+                code: ControlCode(code),
+                value,
+            });
+        }
+        self.notes.push(ImportNote::ScoreDetailsAssumed {
+            course: name.clone(),
+        });
+        let (start, finish) = (pc.stops.first()?, pc.stops.last()?);
+        self.courses.push(Course {
+            start_leg_gaps: Vec::new(),
+            finish_circle_gaps: Vec::new(),
+            name: name.clone(),
+            classes: Vec::new(),
+            start: start.control.clone(),
+            finish: finish.control.clone(),
+            start_bends: Vec::new(),
+            start_taped: false,
+            print_area: None,
+            climb_m: None,
+            planned_print_scale: pc.print_scale_hint,
+            ppen_id: pc.id,
+            kind: CourseKind::Score {
+                time_limit_min: ASSUMED_SCORE_TIME_LIMIT_MIN,
+                penalty_per_min: None,
+                controls,
+                links: Vec::new(),
+            },
+            secondary_title: data.secondary_title,
+            length_override_m: None,
+            load: data.load,
+            hide_from_reports: pc.hide_from_reports,
+            first_control_number: 1,
+            start_flag_part: None,
         });
         Some(name)
     }

@@ -781,7 +781,7 @@ fn special_of_skipped_courses_only_is_left_out() {
         vec![
             ImportNote::Skipped {
                 course: "S".to_owned(),
-                why: "score course",
+                why: "no start",
             },
             ImportNote::SpecialWithoutCourse { kind: "water" },
         ]
@@ -1522,13 +1522,17 @@ fn a_score_course_is_imported_with_its_controls() {
     else {
         panic!("{:?}", s.kind);
     };
-    let list: Vec<(&str, u8)> = controls.iter().map(|c| (c.code.0.as_str(), c.value)).collect();
+    let list: Vec<(&str, u32)> = controls
+        .iter()
+        .map(|c| (c.code.0.as_str(), c.value))
+        .collect();
     assert_eq!(list, vec![("31", 1), ("32", 2)]);
     assert!(links.is_empty());
     assert_eq!(s.ppen_id, Some(3));
     assert!(
-        got.notes
-            .contains(&ImportNote::ScoreDetailsAssumed { course: "S".to_owned() }),
+        got.notes.contains(&ImportNote::ScoreDetailsAssumed {
+            course: "S".to_owned()
+        }),
         "{:?}",
         got.notes
     );

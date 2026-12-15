@@ -864,6 +864,8 @@ export-ppen-note-circle-gaps-removed = course { $course }: the project does not 
 export-ppen-note-leg-gaps-removed = course { $course }, leg { $from } to { $to }: the project does not have the gaps the Purple Pen file has on this leg, so writing the file removes them
 export-ppen-note-linked-file-not-read = the linked Purple Pen file could not be read, so the new file replaces it and nothing was taken over from it
 import-ppen-note-course-value-dropped = course { $course }: the { $field } in the event is outside what a project can hold and is left out
+import-ppen-note-score-details-assumed = score course { $course }: a Purple Pen event holds no time limit, penalty or mandatory links, so the course gets a time limit of { $minutes } minutes; set the real one
+import-ppen-note-score-points-ignored = score course { $course }, control { $control }: the points differ from the value the code carries and are left out; change the code to change the value
 import-ppen-note-flag-part-dropped = course { $course }: the partial flagging of the leg { $from ->
     [start] from the start
    *[control] after control { $control }

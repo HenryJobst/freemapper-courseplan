@@ -46,7 +46,7 @@ use crate::init::InitError;
 use crate::numbers::MAX_GAP_MM;
 use crate::omap::OmapError;
 use crate::ppen_export::{ExportNote, PpenExportError};
-use crate::ppen_import::{ImportNote, PpenImportError};
+use crate::ppen_import::{ASSUMED_SCORE_TIME_LIMIT_MIN, ImportNote, PpenImportError};
 use crate::rules::RulesError;
 use crate::score::ScoreError;
 use crate::sync::SyncError;
@@ -658,6 +658,17 @@ impl Localize for ImportNote {
                     ("course", v(course)),
                     ("field", v(word(lang, "word-import-field", field))),
                 ],
+            ),
+            ImportNote::ScoreDetailsAssumed { course } => t(
+                "import-ppen-note-score-details-assumed",
+                &[
+                    ("course", v(course)),
+                    ("minutes", v(ASSUMED_SCORE_TIME_LIMIT_MIN.to_string())),
+                ],
+            ),
+            ImportNote::ScorePointsIgnored { course, control } => t(
+                "import-ppen-note-score-points-ignored",
+                &[("course", v(course)), ("control", v(control))],
             ),
             ImportNote::FlagPartDropped { course, control } => t(
                 "import-ppen-note-flag-part-dropped",
@@ -2637,6 +2648,17 @@ mod tests {
                     field: "load",
                 },
                 vec!["KURS7"],
+            ),
+            (
+                ImportNote::ScoreDetailsAssumed { course: s("KURS7") },
+                vec!["KURS7", "45"],
+            ),
+            (
+                ImportNote::ScorePointsIgnored {
+                    course: s("KURS7"),
+                    control: s("CTL44"),
+                },
+                vec!["KURS7", "CTL44"],
             ),
             (
                 ImportNote::FlagPartDropped {
