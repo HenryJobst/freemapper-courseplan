@@ -2232,6 +2232,7 @@ print-not-executable = { $path } cannot be run; check that it is freemapper-prin
 print-version-unreadable = { $path } did not answer --version like freemapper-print; is it the right program?
 print-too-old = freemapper-print { $found } is too old, courseplan needs { $needed } or newer; update it from https://github.com/HenryJobst/freemapper-print/releases/latest
 init-print-nothing-yet = the project is written; nothing to print yet, so add a course and run print
+print-warning-off-map = these stops lie outside the map, probably because the map changed: { $codes }; move them or fix the map, then print again
 print-nothing-to-print = the event has no individual or score course to print; team and relay courses are not printed
 print-unknown-course = the event has no course { $course }
 print-reset-needs-yes = --reset-layout moves your layout file aside; add --yes to confirm

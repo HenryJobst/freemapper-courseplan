@@ -31,6 +31,7 @@ pub use context::{CheckContext, CourseContext, ScoreControlRef, ScoreCourseConte
 pub(crate) use forbidden::SPRINT_AREA_SYMBOLS;
 pub(crate) use geometry::point_in_area;
 pub use geometry::{drawn_part, drawn_part_between};
+pub use inside::stops_off_map;
 pub(crate) use inside::{
     FRAME_PERCENT, IGNORED_SYMBOLS, is_frame_outline, terrain_extent, terrain_features,
 };

@@ -106,6 +106,64 @@ pub(crate) fn terrain_extent(index: &MapIndex, ignored: &[&str]) -> Option<(MapP
     extent_of(&kept)
 }
 
+/// The ids of the stops of `courses` that lie outside the extent of the map's terrain objects: the start and
+/// finish by their id, a control by its code, each once, in order of first use. A map that changed under the
+/// project (a mapper trimmed it) can leave such stops behind; this is no rule of `check`, which asks for
+/// a map object near the stop, but the test for "has fallen off the map" (M2 P3). A map without terrain
+/// objects gives none.
+pub fn stops_off_map(
+    event: &freemapper_courseplan_model::Event,
+    courses: &[&freemapper_courseplan_model::Course],
+    index: &MapIndex,
+) -> Vec<String> {
+    use freemapper_courseplan_model::{CourseKind, SpecialObject};
+    let Some((min, max)) = terrain_extent(index, IGNORED_SYMBOLS) else {
+        return Vec::new();
+    };
+    let inside = |p: &MapPoint| p.x >= min.x && p.x <= max.x && p.y >= min.y && p.y <= max.y;
+    let mut off: Vec<String> = Vec::new();
+    let mut note = |id: &str, p: Option<&MapPoint>| {
+        if p.is_some_and(|p| !inside(p)) && !off.iter().any(|o| o == id) {
+            off.push(id.to_owned());
+        }
+    };
+    let special = |id: &str| {
+        event.specials.iter().find_map(|s| match s {
+            SpecialObject::Start { id: i, map_mm, .. }
+            | SpecialObject::Finish { id: i, map_mm, .. }
+                if i == id =>
+            {
+                Some(map_mm)
+            }
+            _ => None,
+        })
+    };
+    let control = |code: &str| {
+        event
+            .controls
+            .iter()
+            .find(|c| c.code.0 == code)
+            .map(|c| &c.map_mm)
+    };
+    for course in courses {
+        note(&course.start, special(&course.start));
+        let codes: Vec<&str> = match &course.kind {
+            CourseKind::Individual { controls } => {
+                controls.iter().map(|c| c.code.0.as_str()).collect()
+            }
+            CourseKind::Score { controls, .. } => {
+                controls.iter().map(|c| c.code.0.as_str()).collect()
+            }
+            _ => Vec::new(),
+        };
+        for code in codes {
+            note(code, control(code));
+        }
+        note(&course.finish, special(&course.finish));
+    }
+    off
+}
+
 /// The extent of all points of these features.
 fn extent_of(features: &[&MapFeature]) -> Option<(MapPoint, MapPoint)> {
     bounds(features.iter().flat_map(|f| match &f.geometry {
