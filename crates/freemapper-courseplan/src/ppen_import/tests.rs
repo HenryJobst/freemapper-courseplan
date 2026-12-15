@@ -1497,3 +1497,53 @@ fn kinds_for_missing_courses_give_the_without_course_note() {
         .collect();
     assert_eq!(without.len(), 4, "{:?}", got.notes);
 }
+
+/// A score course S: start 1, controls 3 (code 31) and 4 (code 32) with `points`, finish 2.
+fn score_body(points_32: u32) -> String {
+    format!(
+        r#"{}{}  <course id="3" kind="score" order="3"><name>S</name><first course-control="21" /></course>
+  <course-control id="21" control="1"><next course-control="22" /></course-control>
+  <course-control id="22" control="3" points="1"><next course-control="23" /></course-control>
+  <course-control id="23" control="4" points="{points_32}"><next course-control="24" /></course-control>
+  <course-control id="24" control="2" />
+"#,
+        controls(&[]),
+        plain_course()
+    )
+}
+
+#[test]
+fn a_score_course_is_imported_with_its_controls() {
+    let got = import(&score_body(2));
+    let s = got.courses.iter().find(|c| c.name == "S").expect("S");
+    let CourseKind::Score {
+        controls, links, ..
+    } = &s.kind
+    else {
+        panic!("{:?}", s.kind);
+    };
+    let list: Vec<(&str, u8)> = controls.iter().map(|c| (c.code.0.as_str(), c.value)).collect();
+    assert_eq!(list, vec![("31", 1), ("32", 2)]);
+    assert!(links.is_empty());
+    assert_eq!(s.ppen_id, Some(3));
+    assert!(
+        got.notes
+            .contains(&ImportNote::ScoreDetailsAssumed { course: "S".to_owned() }),
+        "{:?}",
+        got.notes
+    );
+}
+
+#[test]
+fn points_that_differ_from_the_code_are_ignored() {
+    let got = import(&score_body(7));
+    let s = got.courses.iter().find(|c| c.name == "S").expect("S");
+    let CourseKind::Score { controls, .. } = &s.kind else {
+        panic!();
+    };
+    assert_eq!(controls[1].value, 2);
+    assert!(got.notes.contains(&ImportNote::ScorePointsIgnored {
+        course: "S".to_owned(),
+        control: "32".to_owned()
+    }));
+}
