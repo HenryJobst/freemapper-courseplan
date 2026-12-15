@@ -1775,12 +1775,15 @@ impl CoursePlanServer {
         reply(self.set_event_details_op(req))
     }
 
-    #[tool(description = "Start an event from an OOM map")]
+    #[tool(
+        description = "Start an event from an OOM map, optionally from a Purple Pen event, and print it"
+    )]
     async fn init_event(
         &self,
         Parameters(req): Parameters<InitEvent>,
     ) -> Result<CallToolResult, McpError> {
-        reply(self.init_event_op(req))
+        let server = self.clone();
+        blocking(self.lang.clone(), move || server.init_event_op(req)).await
     }
 }
 
@@ -3181,6 +3184,24 @@ impl CoursePlanServer {
     /// error result, but it names the PDFs that were written before and print's own text.
     fn print_courses_op(&self, req: PrintCourses) -> Answer {
         let project = resolve_project(&self.lang, &req.project)?;
+        self.print_project(
+            &project,
+            req.course.map(|n| n.0),
+            req.reset_layout.unwrap_or(false),
+            req.yes.unwrap_or(false),
+            req.open.unwrap_or(false),
+        )
+    }
+
+    /// Prints `project` through freemapper-print: the body of `print_courses` and of `init_event` with `print`.
+    fn print_project(
+        &self,
+        project: &Path,
+        course: Option<String>,
+        reset_layout: bool,
+        yes: bool,
+        open: bool,
+    ) -> Answer {
         let program =
             crate::print::locate::find_program(None).map_err(|e| e.message(&self.lang))?;
         let worded = |e: crate::print::PrintError| {
@@ -3191,15 +3212,15 @@ impl CoursePlanServer {
             )
         };
         let report = crate::print::run(&crate::print::PrintOptions {
-            project,
-            course: req.course.map(|n| n.0),
+            project: project.to_path_buf(),
+            course,
             program,
             lang: self.lang.clone(),
-            reset_layout: req.reset_layout.unwrap_or(false),
-            yes: req.yes.unwrap_or(false),
+            reset_layout,
+            yes,
         })
         .map_err(worded)?;
-        if req.open.unwrap_or(false) && !report.pdfs.is_empty() {
+        if open && !report.pdfs.is_empty() {
             crate::print_cmd::open_folder(&report.print_dir.join("out"));
         }
         print_answer(&self.lang, &report)
@@ -3391,16 +3412,43 @@ impl CoursePlanServer {
     }
 
     fn init_event_op(&self, req: InitEvent) -> Answer {
-        {
-            let map = resolve_map(&self.lang, &req.map)?;
-            let project = match &req.project {
-                Some(p) => resolve_project(&self.lang, p)?,
-                None => crate::default_project_path(&map),
+        let map = resolve_map(&self.lang, &req.map)?;
+        let project = match &req.project {
+            Some(p) => resolve_project(&self.lang, p)?,
+            None => crate::default_project_path(&map),
+        };
+        let mut answer = match &req.ppen {
+            None => {
+                let created = init_project(&map, &project, req.title.clone())
+                    .map_err(|e| init_error(&self.lang, e))?;
+                json!({ "project": created.path.display().to_string() })
+            }
+            Some(ppen) => {
+                let ppen = resolve_ppen(&self.lang, ppen)?;
+                let (created, report) =
+                    crate::import_cmd::init_from_ppen(&map, &project, req.title.clone(), &ppen)
+                        .map_err(|e| {
+                            e.message(
+                                &self.lang,
+                                |e| project_error(&self.lang, e),
+                                |p, e| map_error(&self.lang, p, e),
+                            )
+                        })?;
+                let mut answer = import_json(&report, &self.lang);
+                answer["project"] = json!(created.path.display().to_string());
+                answer
+            }
+        };
+        if flag(req.print) {
+            let path = PathBuf::from(answer["project"].as_str().unwrap_or_default());
+            // An event without a printable course is no failure: `print` is null and the project stays.
+            answer["print"] = if crate::print_cmd::has_printable_course(&path) {
+                self.print_project(&path, None, false, false, flag(req.open))?
+            } else {
+                Value::Null
             };
-            let created = init_project(&map, &project, req.title.clone())
-                .map_err(|e| init_error(&self.lang, e))?;
-            Ok(json!({ "project": created.path.display().to_string() }))
         }
+        Ok(answer)
     }
 }
 

@@ -673,6 +673,12 @@ pub(super) struct InitEvent {
     pub(super) map: String,
     pub(super) project: Option<String>,
     pub(super) title: Option<String>,
+    /// A Purple Pen event (`.ppen`) to start from.
+    pub(super) ppen: Option<String>,
+    /// Print the courses through freemapper-print right after the start.
+    pub(super) print: Option<bool>,
+    /// With `print`: open the folder with the PDFs.
+    pub(super) open: Option<bool>,
 }
 
 /// A leg of a course: the leg after position `after`, counted from 1; 0 is the leg from the start.
