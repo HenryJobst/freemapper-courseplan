@@ -152,7 +152,10 @@ fn mcp(tool: &str, arguments: Value) -> Value {
 fn without_dir(value: &Value, dir: &Path) -> Value {
     let mut text = value.to_string();
     for form in [dir.to_path_buf(), dir.canonicalize().unwrap_or_default()] {
-        text = text.replace(&form.display().to_string(), "<DIR>");
+        let plain = form.display().to_string();
+        // In JSON text a Windows path has its backslashes doubled.
+        text = text.replace(&plain.replace('\\', "\\\\"), "<DIR>");
+        text = text.replace(&plain, "<DIR>");
     }
     serde_json::from_str(&text).unwrap()
 }
