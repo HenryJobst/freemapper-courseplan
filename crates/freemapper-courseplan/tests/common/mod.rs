@@ -109,6 +109,7 @@ pub fn valid_event(import: &PpenImport) -> Event {
     event
 }
 
+pub mod event_diff;
 pub mod purple_pen;
 
 /// `course-data.ppen` with the bend and flag points at seven decimals, as Purple Pen writes
