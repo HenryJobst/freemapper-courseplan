@@ -510,3 +510,44 @@ fn agents_md_tool_count_matches_mcp_tool_count() {
         "AGENTS.md must say 'the schemas of {n} tools'"
     );
 }
+
+/// The registry reaches the documentation (M2 P6): AGENTS.md is what an assistant reads, so a tool or a
+/// command that it does not name is one the assistant will not find.
+#[test]
+fn agents_md_names_every_tool_and_every_top_level_command() {
+    let agents = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../AGENTS.md"))
+        .expect("AGENTS.md");
+    let tools: BTreeSet<String> = tool_names()
+        .into_iter()
+        .filter(|t| !agents.contains(&format!("`{t}`")))
+        .collect();
+    assert_empty("MCP tools AGENTS.md does not name in backticks", tools);
+    let commands: BTreeSet<String> = command()
+        .get_subcommands()
+        .map(|c| c.get_name().to_owned())
+        .filter(|n| n != "help" && !agents.contains(&format!("`{n}")))
+        .collect();
+    assert_empty("CLI commands AGENTS.md does not name", commands);
+}
+
+/// The suite workflow of AGENTS.md leads from the map to the sheet through commands that exist.
+#[test]
+fn the_suite_workflow_names_real_commands() {
+    let agents = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../AGENTS.md"))
+        .expect("AGENTS.md");
+    let section = agents
+        .split("## The freemapper suite")
+        .nth(1)
+        .and_then(|s| s.split("\n## ").next())
+        .expect("section 'The freemapper suite'");
+    for step in [
+        "freemapper",
+        "init",
+        "--print",
+        "check",
+        "print",
+        "freemapper-print",
+    ] {
+        assert!(section.contains(step), "suite workflow lacks {step}");
+    }
+}

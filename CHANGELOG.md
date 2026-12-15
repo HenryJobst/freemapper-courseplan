@@ -8,6 +8,7 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ### Hinzugefügt
 
+- `AGENTS.md` beschreibt einen Ablauf von der Karte bis zu den PDFs (Karte, `init`, Bahnen, `check`, `print`, Austausch) und verweist auf die anderen beiden Programme. Zwei neue Tests halten das wahr: Jedes MCP-Werkzeug und jeder CLI-Befehl muss darin vorkommen (ADR 0125).
 - `print` warnt, wenn das installierte freemapper-print zu alt ist, um etwas zu zeichnen, das deine Bahnen benutzen: eine erste Postennummer ungleich 1 (ab 0.19.0), die Punkte einer Score-Bahn oder eine teilweise markierte Strecke (ab 0.20.0). Die Warnung nennt beide Versionen; die PDFs entstehen trotzdem (ADR 0124).
 - `check` nennt auch die Bahnen, die in einem Maßstab drucken, für den das Layout von freemapper-print kein Blatt hat, in der Gruppe „Druck“ (CLI) oder im Feld `print` (MCP, `--json`). Die Hinweise sind keine Befunde: Sie ändern weder die Zähler noch den Exitcode (ADR 0123).
 - `print` nennt Punkte, die außerhalb der Karte liegen, etwa nachdem die Karte in freemapper beschnitten wurde, in einer Warnung mit ihren Codes; die PDFs entstehen trotzdem (ADR 0122).
