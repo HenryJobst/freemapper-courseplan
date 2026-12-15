@@ -210,8 +210,8 @@ fn skipped(out: &PpenExport, kind: &str) -> bool {
 }
 
 #[test]
-fn a_score_course_is_skipped_by_the_ppen_export_and_named() {
-    let (wanted, got, out) = with_extra(CourseKind::Score {
+fn a_score_course_arrives_but_its_limits_do_not() {
+    let (_, got, out) = with_extra(CourseKind::Score {
         time_limit_min: 45,
         penalty_per_min: None,
         controls: vec![ScoreControl {
@@ -220,9 +220,16 @@ fn a_score_course_is_skipped_by_the_ppen_export_and_named() {
         }],
         links: vec![],
     });
-    assert_eq!(diff_events(&wanted, &got), vec!["course Extra missing"]);
+    let extra = course_of(&got, "Extra");
+    assert_eq!(extra.kind, freemapper_course::CourseKind::Score);
+    let points: Vec<Option<u32>> = extra.stops.iter().map(|s| s.points).collect();
+    assert!(points.contains(&Some(3)), "{points:?}");
+    assert!(!skipped(&out, "score"), "{:?}", out.notes);
     assert!(
-        skipped(&out, "score"),
+        out.notes.iter().any(|n| matches!(
+            n,
+            ExportNote::ScoreDetailsNotStored { course } if course == "Extra"
+        )),
         "{}: {:?}",
         gap("gap-score-course"),
         out.notes
