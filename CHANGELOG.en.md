@@ -6,6 +6,10 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+### Documented
+
+- ADR 0117 records that core's course event is the model shared with freemapper-print and that the `.ppen` stays the carrier. A test (`suite_loss_audit`) compares the events before and after the export and lists each gap with its owner.
+
 ## [0.25.1] - 2026-12-15
 
 ### Fixed
