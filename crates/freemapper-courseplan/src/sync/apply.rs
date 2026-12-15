@@ -11,7 +11,8 @@ use std::collections::{HashMap, HashSet};
 
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlCode, ControlDescription, Course, CourseControl, CourseKind, Event,
-    FlagKind, FlagPart, LegGap, MapPoint, NumberPlacement, Side, SpecialObject, validate,
+    FlagKind, FlagPart, LegGap, MapPoint, NumberPlacement, ScoreControl, Side, SpecialObject,
+    validate,
 };
 
 use super::SyncError;
@@ -599,6 +600,33 @@ impl<'a> Ctx<'a> {
             }
         }
         let course = &mut self.ev.courses[ci];
+        if let CourseKind::Score {
+            controls, links, ..
+        } = &mut course.kind
+        {
+            // The value stays with the code; a control new to the course takes the one its code carries.
+            let old: HashMap<String, u32> = controls
+                .iter()
+                .map(|c| (c.code.0.clone(), c.value))
+                .collect();
+            *controls = codes
+                .iter()
+                .map(|code| ScoreControl {
+                    code: ControlCode(code.clone()),
+                    value: old.get(code).copied().unwrap_or_else(|| {
+                        crate::score::code::value_of_code(code).map_or(1, u32::from)
+                    }),
+                })
+                .collect();
+            links.retain(|l| codes.contains(&l.a.0) && codes.contains(&l.b.0));
+            if let Some(s) = start {
+                course.start = s;
+            }
+            if let Some(f) = finish {
+                course.finish = f;
+            }
+            return;
+        }
         let CourseKind::Individual { controls } = &mut course.kind else {
             return;
         };

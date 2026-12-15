@@ -6,6 +6,10 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- `import` und `sync` lesen Score-Bahnen aus einem Purple-Pen-Event. Eine Änderung in Purple Pen (Posten hinzugefügt, entfernt oder umsortiert, Bahn neu oder gelöscht) kommt jetzt im Projekt an und wird nicht mehr überschrieben. Zeitlimit, Abzug und Pflichtverbindungen stehen nicht in einer `.ppen` und bleiben, wie sie sind; eine neu gelesene Bahn bekommt ein Zeitlimit von 45 Minuten, ein Hinweis bittet dich, das richtige zu setzen. Punkte, die vom Wert des Codes abweichen, entfallen mit Hinweis (ADR 0120).
+
 ### Geändert
 
 - Core 0.46.0: Der Pin rückt auf. Der `.ppen`-Export nennt die Punktespalte der Score-Bahnen (A, der Standard von print) und behält eine, die eine Basisdatei enthält. Die Druckvorschau im Editor zeichnet eine teilweise geflaggte Strecke noch ganz, während print den geflaggten Teil jetzt gestrichelt zeichnet (ADR 0119).

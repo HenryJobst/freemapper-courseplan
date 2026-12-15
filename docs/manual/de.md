@@ -1395,7 +1395,7 @@ der Reihenfolge, wenn die Zahlen gleich sind (je Art ganz oder gar nicht).
 
 Das Programm nennt auf dem Terminal, was es nicht oder anders schreibt:
 
-- Eine Score-Bahn bearbeitest du nur in courseplan: `sync` liest sie nicht zurück und schreibt die Fassung des Projekts über jede Änderung aus Purple Pen.
+- `sync` liest eine Score-Bahn zurück: Posten, die du in Purple Pen hinzufügst, entfernst oder umsortierst, und eine dort neu angelegte oder gelöschte Bahn kommen im Projekt an. Zeitlimit, Abzug und Pflichtverbindungen stehen nicht in einer `.ppen` und bleiben, wie das Projekt sie hat; eine Bahn aus Purple Pen bekommt ein Zeitlimit von 45 Minuten, das richtige setzt du mit `score course set`. Punkte werden nicht gemergt: Der Code trägt den Wert.
 - Mannschafts- und Staffelbahnen entfallen, jede mit ihrer Art. Eine Score-Bahn wird mit ihren Posten und deren Werten als Punkte geschrieben; Zeitlimit, Abzug und Pflichtverbindungen bleiben im Projekt, und ein Hinweis sagt das.
 - Ein Symbol ohne Gegenstück in Purple Pen fehlt in der Beschreibung.
 - Eine Teilabflaggung bleibt an ihrem Knick, wenn du Knicke verschiebst. Fehlt der abgeflaggte Knick, entfällt sie.

@@ -135,8 +135,9 @@ fn fixtures_survive_import_and_export_onto_their_own_file() {
 /// and `the_known_gap_list_is_the_adr_table` keeps both equal. The first six are found by the tests of this
 /// file. The last three are what freemapper-print does with a field (its ADRs 0033 and 0037 and its
 /// changelog) and are only listed.
-const KNOWN_GAPS: [(&str, &str); 9] = [
+const KNOWN_GAPS: [(&str, &str); 10] = [
     ("gap-score-course", "courseplan"),
+    ("gap-score-points-from-code", "courseplan"),
     ("gap-team-relay-course", "courseplan"),
     ("gap-import-skipped-courses", "courseplan"),
     ("gap-map-exchange", "courseplan"),
@@ -387,6 +388,21 @@ fn gap_ids(name: &str) -> Vec<&'static str> {
                 assert_eq!(cb.legs.len() + 1, cb.stops.len(), "{name}: {entry}");
                 assert!(["stops", "legs"].contains(&field), "{name}: {entry}");
                 gap("gap-map-exchange")
+            } else if ca.kind == freemapper_course::CourseKind::Score
+                && ca.stops.len() == cb.stops.len()
+                && ca.stops.iter().zip(&cb.stops).all(|(x, y)| {
+                    stop_equal(
+                        &Stop {
+                            points: y.points,
+                            ..x.clone()
+                        },
+                        y,
+                    )
+                })
+            {
+                // The model takes the value from the code, so a file without `points` gains them.
+                assert_eq!(field, "stops", "{name}: {entry}");
+                gap("gap-score-points-from-code")
             } else {
                 assert_eq!(field, "stops", "{name}: {entry}");
                 assert!(
@@ -440,7 +456,7 @@ fn a_new_ppen_file_shows_exactly_the_known_gaps() {
         ),
         (
             "overlapper.ppen",
-            &["gap-description-standard", "gap-import-skipped-courses"],
+            &["gap-description-standard", "gap-score-points-from-code"],
         ),
     ];
     for (name, ids) in expected {

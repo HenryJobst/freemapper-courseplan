@@ -6,6 +6,10 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+### Added
+
+- `import` and `sync` read score courses from a Purple Pen event. An edit of one in Purple Pen (controls added, removed or reordered, a course added or deleted) now reaches the project instead of being overwritten. Time limit, penalty and mandatory links are not in a `.ppen` and stay as they are; an imported course gets a time limit of 45 minutes and a note asks you to set the real one. Points that differ from the value of the code are left out with a note (ADR 0120).
+
 ### Changed
 
 - Core 0.46.0: the pin moves up. The `.ppen` export names the points column of score courses (A, print's default) and keeps one that a base file holds. The editor's print preview still draws a partly flagged leg whole, while print now draws the flagged part dashed (ADR 0119).
