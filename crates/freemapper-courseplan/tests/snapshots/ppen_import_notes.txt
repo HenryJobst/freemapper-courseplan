@@ -1,8 +1,7 @@
 lincoln-park.ppen: []
 overlapper.ppen: [
-    Skipped {
+    ScoreDetailsAssumed {
         course: "Score",
-        why: "score course",
     },
 ]
 sampleevent8.ppen: [

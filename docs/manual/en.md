@@ -1326,7 +1326,7 @@ starts, finishes and crossing points by code, else by order when the counts are 
 
 The program names on the terminal what it writes differently or not at all:
 
-- Edit a score course in courseplan only: `sync` does not read it back and writes the project's version over any change made in Purple Pen.
+- `sync` reads a score course back: controls added, removed or reordered in Purple Pen, and a course added or deleted there, reach the project. Time limit, penalty and mandatory links are not in a `.ppen`, so they stay as the project has them; a course that comes from Purple Pen gets a time limit of 45 minutes, and you set the real one with `score course set`. Points are not merged: the code carries the value.
 - Team and relay courses are left out, each with its kind. A score course is written with its controls and their values as points; its time limit, penalty and mandatory links stay in the project, and a note says so.
 - A symbol with no counterpart in Purple Pen is missing from the description.
 - A partial flagging stays with its bend when you move bends. If the flagged bend is gone, the flagging goes with it.

@@ -452,6 +452,21 @@ fn course_fields(
         key(CourseField::FirstNumber),
         FieldValue::Scale(Some(c.first_control_number)),
     );
+    if let CourseKind::Score { controls, .. } = &c.kind {
+        // A `.ppen` holds a score course as its stops; the rest is the project's alone (ADR 0120).
+        let mut chain = vec![side.special_identity(&c.start)];
+        chain.extend(controls.iter().map(|sc| {
+            side.by_code
+                .get(sc.code.0.as_str())
+                .and_then(|&i| side.controls[i])
+        }));
+        chain.push(side.special_identity(&c.finish));
+        out.insert(
+            key(CourseField::Stops),
+            FieldValue::Stops(chain.into_iter().flatten().collect()),
+        );
+        return;
+    }
     let CourseKind::Individual { controls } = &c.kind else {
         return;
     };

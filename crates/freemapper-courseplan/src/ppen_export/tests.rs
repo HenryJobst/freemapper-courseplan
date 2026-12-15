@@ -1335,7 +1335,7 @@ fn round_trip_of_the_fixtures() {
 
 #[test]
 fn round_trip_keeps_every_course_and_special_the_model_holds() {
-    // overlapper: two normal courses (the score course is not imported), a water and two forbidden
+    // overlapper: two normal courses and the score course, a water and two forbidden
     // routes of one cross each.
     let bytes = fixture("overlapper.ppen");
     let raw = read(&bytes).unwrap();
@@ -1346,7 +1346,7 @@ fn round_trip_keeps_every_course_and_special_the_model_holds() {
     ev.specials = import.specials;
     ev.courses = import.courses;
     let got = to_raw(&ev, map_kind(&map), 10000, ItemScaling::None, true);
-    assert_eq!(got.event.courses.len(), 2);
+    assert_eq!(got.event.courses.len(), 3);
     assert_eq!(got.event.specials.len(), 3);
 }
 
