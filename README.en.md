@@ -96,8 +96,8 @@ source never updates itself. Details: user manual, chapter 2.
 
 ## Status
 
-The current version is [v0.26.0](https://github.com/HenryJobst/freemapper-courseplan/releases/tag/v0.26.0) of
-15 December 2026 (see the [changes](CHANGELOG.en.md) for what is new).
+The current version is [v0.27.0](https://github.com/HenryJobst/freemapper-courseplan/releases/tag/v0.27.0) of
+16 December 2026 (see the [changes](CHANGELOG.en.md) for what is new).
 
 freemapper-courseplan is in early development. On a sprint or schoolyard map (`.omap`) you can already set whole
 individual courses. `freemapper-courseplan init <map>` creates the project file. With `control`, `special`,

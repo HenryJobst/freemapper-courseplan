@@ -6,6 +6,8 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-16
+
 ### Added
 
 - `AGENTS.md` describes one workflow from the map to the PDFs (map, `init`, courses, `check`, `print`, exchange) and names the parts of the other two programs. Two new tests keep it true: every MCP tool and every CLI command must be named in it (ADR 0125).

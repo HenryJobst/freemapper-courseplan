@@ -6,6 +6,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+## [0.27.0] - 2026-12-16
+
 ### Hinzugefügt
 
 - `AGENTS.md` beschreibt einen Ablauf von der Karte bis zu den PDFs (Karte, `init`, Bahnen, `check`, `print`, Austausch) und verweist auf die anderen beiden Programme. Zwei neue Tests halten das wahr: Jedes MCP-Werkzeug und jeder CLI-Befehl muss darin vorkommen (ADR 0125).
