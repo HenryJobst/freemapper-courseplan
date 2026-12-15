@@ -2456,3 +2456,43 @@ fn a_project_that_holds_a_description_of_its_own_keeps_its_own_and_names_what_go
     assert_eq!(control_mut(&mut event, "32").description.f_text, None);
     assert!(special_description(&mut event, "STA1").is_empty());
 }
+
+#[test]
+fn a_text_reset_to_the_default_look_is_written_onto_a_file_with_another_look() {
+    let (file, map, mut event) = imported("s3b-all.ppen");
+    let SpecialObject::Text { style, .. } = special_mut(&mut event, "TEXT1") else {
+        panic!("not a text");
+    };
+    assert!(style.bold, "the fixture text is bold");
+    *style = TextStyle::default();
+    for linked in [true, false] {
+        let out = export(&event, &map, &file, linked);
+        let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+        let SpecialObject::Text { style, .. } = back
+            .specials
+            .iter()
+            .find(|s| s.id() == "TEXT1")
+            .expect("text")
+        else {
+            panic!("not a text");
+        };
+        assert!(!style.bold && !style.italic, "linked {linked}: {style:?}");
+        assert!(style.color.is_none(), "linked {linked}: {style:?}");
+    }
+}
+
+#[test]
+fn a_line_reset_to_the_default_look_is_written_onto_a_file_with_another_look() {
+    let (file, map, mut event) = imported("s3b-all.ppen");
+    let SpecialObject::Line { appearance, .. } = special_mut(&mut event, "LINE1") else {
+        panic!("not a line");
+    };
+    assert!(appearance.is_some(), "the fixture line is double");
+    *appearance = None;
+    let out = export(&event, &map, &file, true);
+    assert!(
+        !out.text.contains("line-kind=\"double\""),
+        "{}",
+        out.text
+    );
+}
