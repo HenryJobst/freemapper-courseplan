@@ -1975,25 +1975,28 @@ fn run_in_dir(dir: &Path, args: &[&str]) -> Output {
 
 #[test]
 fn cli_refused_change_exits_1_and_leaves_file_unchanged() {
-    refused(
-        &[
-            "special",
-            "add",
-            "{P}",
-            "--kind",
-            "image",
-            "--id",
-            "I1",
-            "--from",
-            "10,10",
-            "--to",
-            "30,30",
-            "--file",
-            "/nonexistent/folder/logo.png",
-        ],
-        1,
-        "error: cannot read the image file /nonexistent/folder/logo.png",
-    );
+    // On Windows `/nonexistent` is completed with the current drive, so the message differs there.
+    if !cfg!(windows) {
+        refused(
+            &[
+                "special",
+                "add",
+                "{P}",
+                "--kind",
+                "image",
+                "--id",
+                "I1",
+                "--from",
+                "10,10",
+                "--to",
+                "30,30",
+                "--file",
+                "/nonexistent/folder/logo.png",
+            ],
+            1,
+            "error: cannot read the image file /nonexistent/folder/logo.png",
+        );
+    }
     refused(
         &["special", "text-style", "{P}", "nope", "--bold", "true"],
         1,
