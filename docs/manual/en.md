@@ -1267,7 +1267,7 @@ freemapper-courseplan export project.courseplan.toml --ppen event.ppen
 freemapper-courseplan export project.courseplan.toml --ppen event.ppen --new
 ```
 
-The export writes the individual courses as a Purple Pen event. If the file exists, the export changes it in place.
+The export writes the individual and score courses as a Purple Pen event. If the file exists, the export changes it in place.
 What the project does not know, such as a map exchange, stays.
 Course data and partial flagging are written. A course that is new to the file takes the partial flagging of a leg it
 shares with another course, because Purple Pen keeps one version of a leg. Circle gaps and leg gaps are written; a leg gap across a map exchange stays as long as the
@@ -1326,6 +1326,7 @@ starts, finishes and crossing points by code, else by order when the counts are 
 
 The program names on the terminal what it writes differently or not at all:
 
+- Edit a score course in courseplan only: `sync` does not read it back and writes the project's version over any change made in Purple Pen.
 - Team and relay courses are left out, each with its kind. A score course is written with its controls and their values as points; its time limit, penalty and mandatory links stay in the project, and a note says so.
 - A symbol with no counterpart in Purple Pen is missing from the description.
 - A partial flagging stays with its bend when you move bends. If the flagged bend is gone, the flagging goes with it.

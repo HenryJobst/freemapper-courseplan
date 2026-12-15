@@ -48,9 +48,13 @@ use freemapper_courseplan_model::{
     normalise_leg_gaps,
 };
 
+use freemapper_course::CourseKind as PCourseKind;
 use freemapper_course::model::MAX_TOTAL_POINTS;
 
-use super::{PpenExportError, PrintScale, ToRaw, file_circle_gaps, leg_lengths, raw_course};
+use super::{
+    PpenExportError, PrintScale, ToRaw, file_circle_gaps, leg_lengths, raw_course,
+    share_circle_gaps_with_score_courses,
+};
 use crate::course::number_controls;
 use crate::map::MapKind;
 use crate::numbers::number_box_mm;
@@ -642,6 +646,10 @@ pub(super) fn overlay(
     // reader charged the base file's stops, not the project's visits.
     let mut copied = 0usize;
     for (ci, out) in event.courses.iter_mut().enumerate() {
+        if out.kind == PCourseKind::Score {
+            // A score course has no gaps of its own; it follows the individual courses below.
+            continue;
+        }
         let p = by_name[course_names[ci].as_str()];
         let imported = sides.import_course(p);
         let scale = gap_key(base, out.print_scale_hint);
@@ -686,6 +694,7 @@ pub(super) fn overlay(
             }
         }
     }
+    share_circle_gaps_with_score_courses(&mut event.courses);
 
     // Special objects. The reader gives an area of a .ppen one ring, which the import makes one
     // project object.

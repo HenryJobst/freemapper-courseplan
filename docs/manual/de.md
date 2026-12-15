@@ -1331,7 +1331,7 @@ freemapper-courseplan export projekt.courseplan.toml --ppen event.ppen
 freemapper-courseplan export projekt.courseplan.toml --ppen event.ppen --new
 ```
 
-Der Export schreibt die Einzelbahnen als Purple-Pen-Event. Gibt es die Datei schon, ändert er sie an Ort und
+Der Export schreibt die Einzel- und Score-Bahnen als Purple-Pen-Event. Gibt es die Datei schon, ändert er sie an Ort und
 Stelle: Was das Projekt nicht kennt, etwa ein Kartenwechsel, bleibt stehen.
 Bahndaten und Teilabflaggungen schreibt der Export. Eine Bahn, die neu in die Datei kommt, übernimmt die
 Teilabflaggung einer Strecke, die sie mit einer anderen Bahn teilt, weil Purple Pen nur eine Fassung einer Strecke
@@ -1395,6 +1395,7 @@ der Reihenfolge, wenn die Zahlen gleich sind (je Art ganz oder gar nicht).
 
 Das Programm nennt auf dem Terminal, was es nicht oder anders schreibt:
 
+- Eine Score-Bahn bearbeitest du nur in courseplan: `sync` liest sie nicht zurück und schreibt die Fassung des Projekts über jede Änderung aus Purple Pen.
 - Mannschafts- und Staffelbahnen entfallen, jede mit ihrer Art. Eine Score-Bahn wird mit ihren Posten und deren Werten als Punkte geschrieben; Zeitlimit, Abzug und Pflichtverbindungen bleiben im Projekt, und ein Hinweis sagt das.
 - Ein Symbol ohne Gegenstück in Purple Pen fehlt in der Beschreibung.
 - Eine Teilabflaggung bleibt an ihrem Knick, wenn du Knicke verschiebst. Fehlt der abgeflaggte Knick, entfällt sie.

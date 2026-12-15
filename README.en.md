@@ -6,9 +6,9 @@
 <!-- badges:start -->
 [![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-courseplan?label=version)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-courseplan/badges/downloads.en.json)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-courseplan?label=Commits)](https://github.com/HenryJobst/freemapper-courseplan/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-courseplan/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-courseplan/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-2142-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-100k%2B-blue)](crates) [![Test budget](https://img.shields.io/badge/Test_budget-15_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-2143-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-100k%2B-blue)](crates) [![Test budget](https://img.shields.io/badge/Test_budget-15_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
-[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-117-blue)](docs/adr/README.md) [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
+[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-118-blue)](docs/adr/README.md) [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
 
 <!-- claude-cost:start -->
@@ -152,7 +152,7 @@ score courses, the program names in a note. `import` replaces a project that alr
 `--replace`; classes and accepted findings stay. Chapter 9 of the
 [user manual](docs/manual/en.md#9-exchanging-with-purple-pen) explains it.
 
-`freemapper-courseplan export <project> --ppen <file>` writes the individual courses as a Purple Pen event (score courses are left out, with a note); the AI
+`freemapper-courseplan export <project> --ppen <file>` writes the individual and score courses as a Purple Pen event (time limit, penalty and links of score courses stay in the project, and a note says so); the AI
 assistant has the tool `export_ppen`. It changes an existing file in place and leaves alone what the project does not
 know, such as map exchange; with `--new` it writes the file from scratch. It never deletes anything and
 reports what is in the file but not in the project. The writer is `freemapper-course` in freemapper-core. The example
@@ -164,7 +164,7 @@ an error, and its content looked right (checked by the author, 2026-11-10); the 
 file as the last sync left it (the base copy `X.courseplan.ppen-base`, to be committed to git), the file now and the
 project now, field by field. A change on one side goes to the other. If both sides changed the same field differently,
 `sync` lists both values and writes nothing until you pick a side with `--take ours`, `--take theirs` or
-`--take KEY=SIDE`; `--dry-run` only reports. Classes, accepted findings team and relay courses and the time limit, penalty and links of score courses stay in the
+`--take KEY=SIDE`; `--dry-run` only reports. Classes, accepted findings, team and relay courses and the time limit, penalty and links of score courses stay in the
 project. The AI assistant has the tools `sync_ppen` and `resolve_sync_conflict`. The editor has a conflict panel for it (Event
 menu). See chapter 9 of the [user manual](docs/manual/en.md#9-exchanging-with-purple-pen) and ADR 0040.
 

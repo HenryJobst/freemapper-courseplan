@@ -1106,12 +1106,11 @@ fn share_circle_gaps_with_score_courses(courses: &mut [PCourse<RawPoint>]) {
     for course in courses.iter_mut().filter(|c| c.kind == PCourseKind::Score) {
         let scale = course.print_scale_hint;
         for stop in &mut course.stops {
-            if let Some((_, _, gaps)) = others
+            stop.circle_gaps = others
                 .iter()
                 .find(|(s, code, _)| *s == scale && *code == stop.control)
-            {
-                stop.circle_gaps.clone_from(gaps);
-            }
+                .map(|(_, _, gaps)| gaps.clone())
+                .unwrap_or_default();
         }
     }
 }

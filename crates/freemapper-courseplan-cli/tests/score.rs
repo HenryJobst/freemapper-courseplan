@@ -1173,7 +1173,10 @@ fn circle_gaps_of_an_individual_course_can_change_after_a_score_course_is_export
         let o = run("en", &["export", p, "--ppen", target]);
         assert_eq!(o.status.code(), Some(0), "{range}: {}{}", out(&o), err(&o));
     }
-    let o = run("en", &["course", "gap", p, "A", "--control", "1", "--clear"]);
+    let o = run(
+        "en",
+        &["course", "gap", p, "A", "--control", "1", "--clear"],
+    );
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     let o = run("en", &["export", p, "--ppen", target]);
     assert_eq!(o.status.code(), Some(0), "clear: {}{}", out(&o), err(&o));

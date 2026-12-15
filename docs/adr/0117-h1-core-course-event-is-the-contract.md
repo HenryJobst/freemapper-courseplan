@@ -17,7 +17,7 @@ An export onto the file the project came from loses nothing, but that is weak ev
 |---|---|---|---|
 | gap-score-course | Score course: the `.ppen` carries controls and points; time limit, penalty and mandatory links have no place in it, and the export says so in a note | courseplan | known, Purple Pen has none |
 | gap-team-relay-course | Team and relay courses: skipped with a note | courseplan | known, Purple Pen has none |
-| gap-import-skipped-courses | A course the import skips (score, no finish, forks, alternative controls) is missing from a new file | courseplan | known |
+| gap-import-skipped-courses | A course the import skips (no finish, forks, alternative controls) is missing from a new file | courseplan | known |
 | gap-map-exchange | Map exchange: control, stop kind and map flip are lost | courseplan | known, the model has none |
 | gap-description-standard | A new file writes the 2018 standard, `10.2` as `10.2single`, and omits a symbol its column lacks | courseplan | known, meant |
 | gap-circle-gap-precision | Circle gap angles keep two decimals (224.4232 becomes 224.42) | courseplan | known, under 0.01 degree |
