@@ -6,6 +6,8 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-15
+
 ### Added
 
 - The Purple Pen export writes score courses: start, controls with their values as `points`, finish. Purple Pen has no place for the time limit, penalty and mandatory links, so they stay in the project and a note says so. Needs freemapper-core 0.44.0. `print` still leaves score courses out of the file it hands to freemapper-print (ADR 0118).

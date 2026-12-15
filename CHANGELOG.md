@@ -6,6 +6,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+## [0.26.0] - 2026-12-15
+
 ### Hinzugefügt
 
 - Der Purple-Pen-Export schreibt Score-Bahnen: Start, Posten mit ihren Werten als `points`, Ziel. Für Zeitlimit, Abzug und Pflichtverbindungen hat Purple Pen keinen Platz; sie bleiben im Projekt, und ein Hinweis sagt das. Braucht freemapper-core 0.44.0. `print` lässt Score-Bahnen weiter aus der Datei für freemapper-print heraus (ADR 0118).
