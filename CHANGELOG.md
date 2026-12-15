@@ -8,6 +8,7 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ### Geändert
 
+- Core 0.46.0: Der Pin rückt auf. Der `.ppen`-Export nennt die Punktespalte der Score-Bahnen (A, der Standard von print) und behält eine, die eine Basisdatei enthält. Die Druckvorschau im Editor zeichnet eine teilweise geflaggte Strecke noch ganz, während print den geflaggten Teil jetzt gestrichelt zeichnet (ADR 0119).
 - `print` gibt Score-Bahnen jetzt auch an freemapper-print. Print zeichnet die Posten ohne Strecken und mit dem Code als Nummer; den Wert eines Postens zeigt es noch nicht. Eine Score-Bahn hat keinen eigenen Druckmaßstab: Schneidet das Blatt sie ab, setze ihn mit `course set --print-scale` (ADR 0118).
 
 ## [0.26.0] - 2026-12-15

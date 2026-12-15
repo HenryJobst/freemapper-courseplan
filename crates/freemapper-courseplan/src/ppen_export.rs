@@ -67,8 +67,8 @@ use freemapper_course::{
     Control as PControl, ControlKind as PKind, Course as PCourse, CourseFilter,
     CourseKind as PCourseKind, CourseSource, Description, DescriptionStandard, ItemScaling,
     KeptObject, Leg, LegFlagKind, LegFlagPart, LineEnding, MapStandard, PatchOptions, PpenMap,
-    PpenWriteError, RawEvent, RawPoint, ScratchOptions, SourceFormat, Special, Stop, WriteNote,
-    course_obj_ratio, offset_from_placement, write_ppen_patch_styled, write_ppen_styled,
+    PpenWriteError, RawEvent, RawPoint, ScoreColumn, ScratchOptions, SourceFormat, Special, Stop,
+    WriteNote, course_obj_ratio, offset_from_placement, write_ppen_patch_styled, write_ppen_styled,
 };
 use freemapper_course::{
     LineAppearance as CoreLine, LineKind as CoreLineKind, SpecialColor as CoreColor, SpecialStyles,
@@ -1084,6 +1084,7 @@ fn raw_course(
         load: course.load,
         hide_from_reports: course.hide_from_reports,
         first_control_number: course.first_control_number,
+        score_column: ScoreColumn::A,
     }
 }
 
@@ -1157,6 +1158,7 @@ fn raw_score_course(course: &Course, print: PrintScale, id: Option<u32>) -> PCou
         load: course.load,
         hide_from_reports: course.hide_from_reports,
         first_control_number: course.first_control_number,
+        score_column: ScoreColumn::A,
     }
 }
 
