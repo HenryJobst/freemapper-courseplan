@@ -89,6 +89,8 @@ pub enum CourseField {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum FieldKey {
     Control(usize, ControlField),
+    /// The layer order of the special objects that exist on all three sides (ADR 0130), as identities.
+    SpecialOrder,
     /// The shape of a special object, a start or finish included.
     Special(usize),
     /// The text and size of a text special object.
@@ -610,6 +612,49 @@ fn collect(side: &Side<'_>) -> BTreeMap<FieldKey, FieldValue> {
     out
 }
 
+/// The special objects with a layer (not start or finish) that exist on base, ours and theirs, in the list order
+/// of each side, as the field `FieldKey::SpecialOrder` (ADR 0130). With fewer than two there is nothing to order.
+fn add_order(
+    base: &mut Fields,
+    ours: &mut Fields,
+    theirs: &mut Fields,
+    sides: &(Side<'_>, Side<'_>, Side<'_>),
+    m: &Matching,
+    v: &Views,
+) {
+    let layered = |imp: &PpenImport, i: usize| {
+        !matches!(
+            imp.specials[i],
+            SpecialObject::Start { .. } | SpecialObject::Finish { .. }
+        )
+    };
+    let common: BTreeSet<usize> = m
+        .specials
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| match (t.base, t.ours, t.theirs) {
+            (Some(b), Some(o), Some(th)) => {
+                layered(&v.base, b) && layered(&v.ours, o) && layered(&v.theirs, th)
+            }
+            _ => false,
+        })
+        .map(|(identity, _)| identity)
+        .collect();
+    if common.len() < 2 {
+        return;
+    }
+    let list = |side: &Side<'_>| -> Vec<usize> {
+        (0..side.imp.specials.len())
+            .filter_map(|i| side.specials[i])
+            .filter(|identity| common.contains(identity))
+            .map(|identity| side.special_offset + identity)
+            .collect()
+    };
+    base.insert(FieldKey::SpecialOrder, FieldValue::Stops(list(&sides.0)));
+    ours.insert(FieldKey::SpecialOrder, FieldValue::Stops(list(&sides.1)));
+    theirs.insert(FieldKey::SpecialOrder, FieldValue::Stops(list(&sides.2)));
+}
+
 /// The object a field belongs to; legs belong to none.
 fn owner(key: &FieldKey) -> Option<(ObjectKind, usize)> {
     match *key {
@@ -619,7 +664,10 @@ fn owner(key: &FieldKey) -> Option<(ObjectKind, usize)> {
         | FieldKey::SpecialText(i)
         | FieldKey::SpecialLook(i, _) => Some((ObjectKind::Special, i)),
         FieldKey::Course(i, _) => Some((ObjectKind::Course, i)),
-        FieldKey::Leg(..) | FieldKey::LegGaps(..) | FieldKey::Object(..) => None,
+        FieldKey::Leg(..)
+        | FieldKey::LegGaps(..)
+        | FieldKey::Object(..)
+        | FieldKey::SpecialOrder => None,
     }
 }
 
@@ -667,7 +715,9 @@ pub fn classify(v: &Views, m: &Matching, project: &Event) -> Vec<FieldOutcome> {
         Side::new(&v.ours, m, |t| t.ours),
         Side::new(&v.theirs, m, |t| t.theirs),
     );
-    let (base, ours, theirs) = (collect(&sides.0), collect(&sides.1), collect(&sides.2));
+    let (mut base, mut ours, mut theirs) =
+        (collect(&sides.0), collect(&sides.1), collect(&sides.2));
+    add_order(&mut base, &mut ours, &mut theirs, &sides, m, v);
     let mut groups: BTreeMap<(ObjectKind, usize), Vec<FieldKey>> = BTreeMap::new();
     let mut legs = Vec::new();
     let all: BTreeSet<FieldKey> = base

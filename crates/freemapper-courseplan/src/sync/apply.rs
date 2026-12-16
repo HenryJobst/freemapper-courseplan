@@ -1017,6 +1017,30 @@ impl Ctx<'_> {
         self.rename_courses(&course_renames);
     }
 
+    /// Puts the special objects named by `list` (stop identities of special objects, back to front) in that order,
+    /// into the list slots they hold now. Objects not in the list stay where they are (ADR 0130).
+    fn set_special_order(&mut self, list: &[usize]) {
+        let offset = self.m.controls.len();
+        let names: Vec<String> = list
+            .iter()
+            .filter_map(|id| id.checked_sub(offset))
+            .filter_map(|i| self.sp.get(i).cloned().flatten())
+            .collect();
+        let slots: Vec<usize> = (0..self.ev.specials.len())
+            .filter(|&i| names.iter().any(|n| n == self.ev.specials[i].id()))
+            .collect();
+        let ordered: Vec<SpecialObject> = names
+            .iter()
+            .filter_map(|n| self.ev.specials.iter().find(|s| s.id() == n).cloned())
+            .collect();
+        if ordered.len() != slots.len() {
+            return;
+        }
+        for (slot, s) in slots.into_iter().zip(ordered) {
+            self.ev.specials[slot] = s;
+        }
+    }
+
     /// Adds the courses new in Purple Pen, or put back by a conflict, whose side was taken.
     fn add_taken_courses(&mut self, outcomes: &[FieldOutcome], take: &[bool]) {
         let (v, m) = (self.v, self.m);
@@ -1122,6 +1146,12 @@ pub fn apply(
         };
         if let Some(name) = cx.co[cid].clone() {
             cx.set_stops(&name, &list);
+        }
+    }
+    for (o, &t) in outcomes.iter().zip(&take) {
+        if let (FieldKey::SpecialOrder, true, Some(FieldValue::Stops(list))) = (o.key, t, &o.theirs)
+        {
+            cx.set_special_order(list);
         }
     }
     for (o, &t) in outcomes.iter().zip(&take) {
