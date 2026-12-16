@@ -1041,6 +1041,49 @@ impl Ctx<'_> {
         }
     }
 
+    /// Gives the special objects new in Purple Pen the course lists they have there.
+    fn set_new_special_courses(&mut self) {
+        let (v, m) = (self.v, self.m);
+        for (idx, name) in self.added_specials.clone() {
+            let Some(ti) = m.specials[idx].theirs else {
+                continue;
+            };
+            let ids: Vec<usize> = v.theirs.specials[ti]
+                .courses()
+                .iter()
+                .filter_map(|n| v.theirs.courses.iter().position(|c| &c.name == n))
+                .filter_map(|i| self.t_co[i])
+                .collect();
+            let list = self.course_list(&ids, &[]);
+            if list.is_empty() && !v.theirs.specials[ti].courses().is_empty() {
+                self.ev.specials.retain(|s| s.id() != name);
+                continue;
+            }
+            if let Some(s) = self.ev.specials.iter_mut().find(|s| s.id() == name)
+                && let Some(l) = courses_mut(s)
+            {
+                *l = list;
+            }
+        }
+    }
+
+    /// Sets the stops of the courses whose list was merged or taken.
+    fn set_taken_stops(&mut self, outcomes: &[FieldOutcome], take: &[bool]) {
+        for (o, &t) in outcomes.iter().zip(take) {
+            let FieldKey::Course(cid, CourseField::Stops) = o.key else {
+                continue;
+            };
+            let list = match (&o.merged, winner(o, t)) {
+                (Some(FieldValue::Stops(l)), _) => l.clone(),
+                (None, Some(FieldValue::Stops(l))) if t => l.clone(),
+                _ => continue,
+            };
+            if let Some(name) = self.co[cid].clone() {
+                self.set_stops(&name, &list);
+            }
+        }
+    }
+
     /// Adds the courses new in Purple Pen, or put back by a conflict, whose side was taken.
     fn add_taken_courses(&mut self, outcomes: &[FieldOutcome], take: &[bool]) {
         let (v, m) = (self.v, self.m);
@@ -1111,43 +1154,9 @@ pub fn apply(
         }
     }
     cx.add_taken_courses(outcomes, &take);
-    // The course lists of new special objects.
-    for (idx, name) in cx.added_specials.clone() {
-        let Some(ti) = m.specials[idx].theirs else {
-            continue;
-        };
-        let ids: Vec<usize> = v.theirs.specials[ti]
-            .courses()
-            .iter()
-            .filter_map(|n| v.theirs.courses.iter().position(|c| &c.name == n))
-            .filter_map(|i| cx.t_co[i])
-            .collect();
-        let list = cx.course_list(&ids, &[]);
-        if list.is_empty() && !v.theirs.specials[ti].courses().is_empty() {
-            cx.ev.specials.retain(|s| s.id() != name);
-            continue;
-        }
-        if let Some(s) = cx.ev.specials.iter_mut().find(|s| s.id() == name)
-            && let Some(l) = courses_mut(s)
-        {
-            *l = list;
-        }
-    }
+    cx.set_new_special_courses();
 
-    // Stops, then what hangs on them.
-    for (o, &t) in outcomes.iter().zip(&take) {
-        let FieldKey::Course(cid, CourseField::Stops) = o.key else {
-            continue;
-        };
-        let list = match (&o.merged, winner(o, t)) {
-            (Some(FieldValue::Stops(l)), _) => l.clone(),
-            (None, Some(FieldValue::Stops(l))) if t => l.clone(),
-            _ => continue,
-        };
-        if let Some(name) = cx.co[cid].clone() {
-            cx.set_stops(&name, &list);
-        }
-    }
+    cx.set_taken_stops(outcomes, &take);
     for (o, &t) in outcomes.iter().zip(&take) {
         if let (FieldKey::SpecialOrder, true, Some(FieldValue::Stops(list))) = (o.key, t, &o.theirs)
         {
