@@ -133,6 +133,9 @@ error-edit-special-would-cover-all-courses = { $count ->
    *[other] course { $course } is the only course of { $specials }; without it, they would apply to all courses. Assign them to another course first or remove them
 }
 error-edit-start-or-finish-has-no-courses = special object { $id } is a start or finish; each course names its start and finish itself
+error-edit-no-layer = special object { $id } is a start or finish and has no layer
+error-edit-order-out-of-range = layer position { $to } is outside 1 to { $count }
+error-edit-bad-selection = the selection is empty or names a special object twice
 error-edit-unknown-rule = rule { $name } is not an active rule of rule profile { $id }
 error-edit-finding-needs-place = findings of rule { $name } sit at { $places }; name that place
 error-edit-finding-has-one-place = a finding of rule { $name } has one place: give a course, controls or legs of one course

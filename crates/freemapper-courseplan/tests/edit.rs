@@ -5504,3 +5504,127 @@ fn old_calls_still_leave_exchange_flags_alone() {
     set_course_controls(&mut e, "A", &[code("31"), code("32"), code("33")]).unwrap();
     assert!(a_controls(&mut e)[0].exchange);
 }
+
+// ---- layer order and batch edits of special objects (M3 P3, ADR 0130) ----
+
+/// The list `[S1, B1, B2, F1, B3]`: three layered objects with a start and a finish between them.
+fn layered() -> Event {
+    let mut e = event();
+    let b = |id: &str| boundary(id, vec![pt(0.0, 0.0), pt(1.0, 1.0)]);
+    let s1 = e.specials[0].clone();
+    let f1 = e.specials[1].clone();
+    e.specials = vec![s1, b("B1"), b("B2"), f1, b("B3")];
+    e
+}
+
+fn list_ids(e: &Event) -> Vec<String> {
+    e.specials.iter().map(|s| s.id().to_owned()).collect()
+}
+
+#[test]
+fn order_front_moves_to_the_end_of_the_layers() {
+    let mut e = layered();
+    let answer = order_special(&mut e, "B1", SpecialOrder::Front).unwrap();
+    assert_eq!(list_ids(&e), ["S1", "B2", "B3", "F1", "B1"]);
+    assert_eq!((answer.position, answer.count), (3, 3));
+}
+
+#[test]
+fn order_back_moves_to_the_start_of_the_layers() {
+    let mut e = layered();
+    let answer = order_special(&mut e, "B3", SpecialOrder::Back).unwrap();
+    assert_eq!(list_ids(&e), ["S1", "B3", "B1", "F1", "B2"]);
+    assert_eq!((answer.position, answer.count), (1, 3));
+}
+
+#[test]
+fn order_to_places_at_the_position() {
+    let mut e = layered();
+    let answer = order_special(&mut e, "B3", SpecialOrder::To(2)).unwrap();
+    assert_eq!(list_ids(&e), ["S1", "B1", "B3", "F1", "B2"]);
+    assert_eq!(answer.position, 2);
+}
+
+#[test]
+fn order_to_zero_and_too_large_are_refused_and_change_nothing() {
+    let mut e = layered();
+    let before = e.clone();
+    for to in [0, 4] {
+        assert!(matches!(
+            order_special(&mut e, "B1", SpecialOrder::To(to)),
+            Err(EditError::OrderOutOfRange { to: t, count: 3 }) if t == to
+        ));
+    }
+    assert_eq!(e, before);
+}
+
+#[test]
+fn order_of_a_start_or_finish_is_refused() {
+    let mut e = layered();
+    for id in ["S1", "F1"] {
+        assert!(matches!(
+            order_special(&mut e, id, SpecialOrder::Front),
+            Err(EditError::NoLayer(_))
+        ));
+    }
+}
+
+#[test]
+fn order_unknown_id_is_not_found() {
+    let mut e = layered();
+    assert!(matches!(
+        order_special(&mut e, "nope", SpecialOrder::Back),
+        Err(EditError::NotFound { .. })
+    ));
+}
+
+#[test]
+fn move_specials_moves_all_and_is_all_or_nothing() {
+    let mut e = layered();
+    let ids = vec!["B1".to_owned(), "S1".to_owned()];
+    move_specials(&mut e, extent(), &ids, 2.0, 1.0).unwrap();
+    assert_eq!(points_of(&e, "B1")[0], (2.0, 1.0));
+    assert_eq!(points_of(&e, "S1")[0], (2.0, 1.0));
+    let before = e.clone();
+    let ids = vec!["B2".to_owned(), "B1".to_owned()];
+    // B1 would leave the map at x = 100.
+    e.specials[1] = boundary("B1", vec![pt(99.0, 0.0), pt(99.5, 0.0)]);
+    let before2 = e.clone();
+    assert!(matches!(
+        move_specials(&mut e, extent(), &ids, 5.0, 0.0),
+        Err(EditError::OutsideMap { .. })
+    ));
+    assert_eq!(e, before2);
+    assert_ne!(before, before2);
+}
+
+#[test]
+fn remove_specials_removes_all_and_refuses_a_used_start() {
+    let mut e = layered();
+    remove_specials(&mut e, &["B1".to_owned(), "B3".to_owned()]).unwrap();
+    assert_eq!(list_ids(&e), ["S1", "B2", "F1"]);
+    let before = e.clone();
+    assert!(matches!(
+        remove_specials(&mut e, &["B2".to_owned(), "S1".to_owned()]),
+        Err(EditError::InUse { .. })
+    ));
+    assert_eq!(e, before);
+}
+
+#[test]
+fn selection_with_repeated_id_or_empty_is_refused() {
+    let mut e = layered();
+    let dup = vec!["B1".to_owned(), "B1".to_owned()];
+    assert!(matches!(
+        remove_specials(&mut e, &dup),
+        Err(EditError::BadSelection)
+    ));
+    assert!(matches!(
+        move_specials(&mut e, extent(), &dup, 1.0, 1.0),
+        Err(EditError::BadSelection)
+    ));
+    assert!(matches!(
+        remove_specials(&mut e, &[]),
+        Err(EditError::BadSelection)
+    ));
+}

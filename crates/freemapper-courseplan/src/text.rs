@@ -1161,6 +1161,16 @@ impl Localize for EditError {
                 "error-edit-start-or-finish-has-no-courses",
                 &[("id", v(id))],
             ),
+            EditError::NoLayer(id) => text(lang, "error-edit-no-layer", &[("id", v(id))]),
+            EditError::OrderOutOfRange { to, count } => text(
+                lang,
+                "error-edit-order-out-of-range",
+                &[
+                    ("to", FluentValue::from(*to)),
+                    ("count", FluentValue::from(*count)),
+                ],
+            ),
+            EditError::BadSelection => text(lang, "error-edit-bad-selection", &[]),
             EditError::UnknownRule { rule, profile } => text(
                 lang,
                 "error-edit-unknown-rule",
@@ -2352,6 +2362,9 @@ mod tests {
                 specials: vec![s("W1"), s("M2")],
             },
             EditError::StartOrFinishHasNoCourses(s("S1")),
+            EditError::NoLayer(s("S1")),
+            EditError::OrderOutOfRange { to: 9, count: 3 },
+            EditError::BadSelection,
             EditError::UnknownRule {
                 rule: s("wkb2026.no.such"),
                 profile: s("wkb-2026 + nor-bb-2021"),

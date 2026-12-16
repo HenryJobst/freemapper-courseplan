@@ -133,6 +133,9 @@ error-edit-special-would-cover-all-courses = { $count ->
    *[other] Bahn { $course } ist die einzige Bahn von { $specials }; ohne sie gälten diese Sonderobjekte für alle Bahnen. Ordne sie zuerst einer anderen Bahn zu oder lösche sie
 }
 error-edit-start-or-finish-has-no-courses = Sonderobjekt { $id } ist ein Start oder Ziel; jede Bahn nennt ihren Start und ihr Ziel selbst
+error-edit-no-layer = Sonderobjekt { $id } ist ein Start oder Ziel und hat keine Ebene
+error-edit-order-out-of-range = Die Ebene { $to } liegt außerhalb von 1 bis { $count }
+error-edit-bad-selection = Die Auswahl ist leer oder nennt ein Sonderobjekt zweimal
 error-edit-unknown-rule = Prüfregel { $name } ist im Regelprofil { $id } nicht aktiv
 error-edit-finding-needs-place = Befunde der Prüfregel { $name } sitzen an { $places }; nenne diesen Ort
 error-edit-finding-has-one-place = Ein Befund der Prüfregel { $name } hat einen Ort: gib eine Bahn, Posten oder Strecken einer Bahn an

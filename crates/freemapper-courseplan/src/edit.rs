@@ -128,6 +128,15 @@ pub enum EditError {
         "special object {0} is a start or finish; each course names its start and finish itself"
     )]
     StartOrFinishHasNoCourses(String),
+    /// A start or finish has no layer; it cannot be ordered (ADR 0130).
+    #[error("special object {0} is a start or finish and has no layer")]
+    NoLayer(String),
+    /// The layer position lies outside 1 to the number of layered special objects.
+    #[error("layer position {to} is outside 1 to {count}")]
+    OrderOutOfRange { to: usize, count: usize },
+    /// A selection of special objects that is empty or names an object twice.
+    #[error("the selection is empty or names a special object twice")]
+    BadSelection,
     /// The special object is no text, so it has no text or font size to change.
     #[error("special object {id} is not a text")]
     NotAText { id: String },
@@ -1362,6 +1371,105 @@ pub fn remove_special(event: &mut Event, id: &str) -> Result<(), EditError> {
         e.specials.retain(|s| s.id() != id);
         Ok(())
     })
+}
+
+/// Where a special object goes in the layer order (ADR 0130).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpecialOrder {
+    /// On top of every other special object.
+    Front,
+    /// Below every other special object.
+    Back,
+    /// At this 1-based layer position, back to front.
+    To(usize),
+}
+
+/// The layer position of an ordered special object and the number of layered objects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OrderAnswer {
+    pub position: usize,
+    pub count: usize,
+}
+
+fn has_layer(s: &SpecialObject) -> bool {
+    !matches!(s, SpecialObject::Start { .. } | SpecialObject::Finish { .. })
+}
+
+/// Moves a special object in the layer order. The layer order is the list order of the special objects, back
+/// to front; start and finish have no layer and keep their slots in the list.
+pub fn order_special(
+    event: &mut Event,
+    id: &str,
+    order: SpecialOrder,
+) -> Result<OrderAnswer, EditError> {
+    apply(event, |e| {
+        let index = e
+            .specials
+            .iter()
+            .position(|s| s.id() == id)
+            .ok_or_else(|| not_found("special object", id))?;
+        if !has_layer(&e.specials[index]) {
+            return Err(EditError::NoLayer(id.to_owned()));
+        }
+        let slots: Vec<usize> = (0..e.specials.len())
+            .filter(|&i| has_layer(&e.specials[i]))
+            .collect();
+        let count = slots.len();
+        let target = match order {
+            SpecialOrder::Front => count,
+            SpecialOrder::Back => 1,
+            SpecialOrder::To(n) if (1..=count).contains(&n) => n,
+            SpecialOrder::To(to) => return Err(EditError::OrderOutOfRange { to, count }),
+        };
+        let mut layered: Vec<SpecialObject> =
+            slots.iter().map(|&i| e.specials[i].clone()).collect();
+        let from = slots.iter().position(|&i| i == index).unwrap_or(0);
+        let moved = layered.remove(from);
+        layered.insert(target - 1, moved);
+        for (slot, s) in slots.into_iter().zip(layered) {
+            e.specials[slot] = s;
+        }
+        Ok(OrderAnswer {
+            position: target,
+            count,
+        })
+    })
+}
+
+fn check_selection(ids: &[String]) -> Result<(), EditError> {
+    let mut seen = std::collections::HashSet::new();
+    if ids.is_empty() || !ids.iter().all(|i| seen.insert(i.as_str())) {
+        return Err(EditError::BadSelection);
+    }
+    Ok(())
+}
+
+/// Moves several special objects by the same distance, all or nothing.
+pub fn move_specials(
+    event: &mut Event,
+    extent: Option<(MapPoint, MapPoint)>,
+    ids: &[String],
+    dx: f64,
+    dy: f64,
+) -> Result<(), EditError> {
+    check_selection(ids)?;
+    let mut work = event.clone();
+    for id in ids {
+        move_special(&mut work, extent.clone(), id, dx, dy)?;
+    }
+    *event = work;
+    Ok(())
+}
+
+/// Removes several special objects, all or nothing.
+pub fn remove_specials(event: &mut Event, ids: &[String]) -> Result<(), EditError> {
+    check_selection(ids)?;
+    let mut work = event.clone();
+    for id in ids {
+        remove_special(&mut work, id)?;
+    }
+    *event = work;
+    Ok(())
 }
 
 /// Sets the courses a special object belongs to; an empty list means all courses. Start and
