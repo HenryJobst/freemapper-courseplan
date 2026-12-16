@@ -114,6 +114,13 @@ pub enum EventCmd {
         #[arg(long)]
         json: bool,
     },
+    /// Point the event at another map file of the same scale
+    SetMap {
+        project: PathBuf,
+        map: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
     /// Set or remove the date and the organizer
     #[command(group(
         ArgGroup::new("what").required(true).multiple(true)
@@ -672,6 +679,23 @@ pub fn event(lang: &Lang, cmd: EventCmd) -> Outcome {
                     ("min", v(point(&value["extent"]["min"]))),
                     ("max", v(point(&value["extent"]["max"]))),
                 ],
+            );
+        }
+        EventCmd::SetMap { project, map, json } => {
+            let map = std::path::absolute(&map)
+                .map_err(|e| Failure::Error(format!("{}: {e}", map.display())))?;
+            let args = serde_json::json!({ "map": map.display().to_string() });
+            let value = run_tool(lang, &project, "set_event_map", args)?;
+            if json {
+                return print_json(&value);
+            }
+            say(
+                lang,
+                "cli-event-set-map-done",
+                &[(
+                    "map",
+                    v(value["map"].as_str().unwrap_or_default().to_owned()),
+                )],
             );
         }
         EventCmd::Set {

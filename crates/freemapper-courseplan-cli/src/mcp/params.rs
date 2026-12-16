@@ -740,6 +740,13 @@ pub(super) struct TransformEvent {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(super) struct SetEventMap {
+    pub(super) project: String,
+    pub(super) map: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(super) struct SetEventDetails {
     pub(super) project: String,
     pub(super) date: Option<String>,

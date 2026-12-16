@@ -86,6 +86,7 @@ const CLI_FOR_TOOL: &[(&str, &str)] = &[
     ("set_rule_profile", "event profile"),
     ("set_start_window", "event start-window"),
     ("transform_event", "event transform"),
+    ("set_event_map", "event set-map"),
     ("set_event_details", "event set"),
 ];
 

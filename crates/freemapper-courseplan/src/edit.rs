@@ -162,6 +162,22 @@ pub enum EditError {
     /// The event has no control and no special object, so there is nothing to move, scale or rotate.
     #[error("the event has no control and no special object, so there is nothing to transform")]
     NothingToTransform,
+    /// The new map has another scale than the old one (ADR 0128).
+    #[error(
+        "the new map is drawn for 1:{new}, the event for 1:{old}; a map of another scale cannot take the event over"
+    )]
+    MapScaleDiffers { old: u32, new: u32 },
+    /// A position of the event lies outside the new map (ADR 0128).
+    #[error(
+        "{id} at ({:.1}, {:.1}) lies outside the new map, which spans ({:.1}, {:.1}) to ({:.1}, {:.1})",
+        at.x, at.y, min.x, min.y, max.x, max.y
+    )]
+    OutsideNewMap {
+        id: String,
+        at: MapPoint,
+        min: MapPoint,
+        max: MapPoint,
+    },
     /// The object has no extent (one point), so rotating or stretching it needs a pivot.
     #[error("special object {id} has no extent; give a pivot to rotate or stretch it")]
     NoExtent { id: String },

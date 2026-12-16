@@ -1792,6 +1792,14 @@ impl CoursePlanServer {
         reply(self.transform_event_op(req))
     }
 
+    #[tool(description = "Point the event at another map file")]
+    async fn set_event_map(
+        &self,
+        Parameters(req): Parameters<SetEventMap>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.set_event_map_op(req))
+    }
+
     #[tool(description = "Set the date and the organizer")]
     async fn set_event_details(
         &self,
@@ -3481,6 +3489,26 @@ impl CoursePlanServer {
         self.edit_or_preview(&req.project, dry_run, run)
     }
 
+    fn set_event_map_op(&self, req: SetEventMap) -> Answer {
+        let map = resolve_map(&self.lang, &req.map)?;
+        self.edit(&req.project, |file| {
+            use freemapper_courseplan::event_map::{MapInfo, set_event_map};
+            let info = |doc: &MapDocument| MapInfo {
+                scale_denominator: doc.georef.scale_denominator,
+                extent: MapIndex::from_document(doc).extent(),
+            };
+            let old = info(&self.read_map(file)?);
+            let new_doc = read_map_file(&map).map_err(|e| map_error(&self.lang, &map, e))?;
+            freemapper_courseplan::init::check_forest_support(&new_doc, &map)
+                .map_err(|e| init_error(&self.lang, e))?;
+            let stored = freemapper_courseplan::init::link_from_project(&file.path, &map)
+                .unwrap_or_else(|| map.clone());
+            set_event_map(&mut file.event, &old, &info(&new_doc), stored.clone())
+                .map_err(|e| self.refused(e))?;
+            Ok(json!({ "map": stored.display().to_string() }))
+        })
+    }
+
     fn init_event_op(&self, req: InitEvent) -> Answer {
         let map = resolve_map(&self.lang, &req.map)?;
         let project = match &req.project {
@@ -3610,6 +3638,9 @@ pub(crate) const EDITOR_REPORTS: [(&str, &str); 4] = [
 ///
 /// `set_control_value` is in [`EDITOR_TOOLS`] for the dispatch but has no control in the page on purpose: it is a
 /// repair tool, because the value of a score control follows its code; to change a value, the page changes the code.
+///
+/// `set_event_map` is not in the editor: it takes a file path, which a browser page cannot give, and the person rarely
+/// changes the map (ADR 0128).
 #[cfg(test)]
 pub(crate) const EDITOR_EXCLUDED: &[&str] = &[
     "check_update",
@@ -3632,6 +3663,7 @@ pub(crate) const EDITOR_EXCLUDED: &[&str] = &[
     "score_suggest",
     "score_length",
     "check",
+    "set_event_map",
 ];
 
 thread_local! {
@@ -3753,6 +3785,7 @@ impl CoursePlanServer {
             "set_rule_profile" => run!(SetRuleProfile, set_rule_profile_op),
             "set_start_window" => run!(SetStartWindow, set_start_window_op),
             "transform_event" => run!(TransformEvent, transform_event_op),
+            "set_event_map" => run!(SetEventMap, set_event_map_op),
             "set_event_details" => run!(SetEventDetails, set_event_details_op),
             "init_event" => run!(InitEvent, init_event_op),
             _ => Err(OpError::UnknownTool),
@@ -4295,7 +4328,7 @@ mod tests {
         for lang in available() {
             let server = CoursePlanServer::new(lang.clone());
             let tools = server.tool_router.list_all();
-            assert_eq!(tools.len(), 73);
+            assert_eq!(tools.len(), 74);
             let mut seen = 0;
             for tool in &tools {
                 let id = format!("mcp-tool-{}", tool.name.replace('_', "-"));
