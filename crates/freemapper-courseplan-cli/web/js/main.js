@@ -97,7 +97,7 @@ function treeGroups() {
       id: "courses",
       label: t("editor-tree-courses"),
       items: [
-        ...event.courses.map((c) => ({ key: `course:${c.name}`, label: c.name })),
+        ...event.courses.map((c) => ({ key: `course:${c.name}`, label: c.name, icon: c.kind })),
         { key: "action:new-course", label: t("editor-tree-new-course") },
         { key: "action:new-score-course", label: t("editor-tree-new-score-course") },
       ],
@@ -117,6 +117,7 @@ function treeGroups() {
         { key: "all", label: t("editor-tree-all-controls") },
         ...event.controls.map((c) => ({
           key: `control:${c.code}`,
+          icon: c.kind,
           label: c.kind === "crossing_point" ? `${c.code} (${crossing})`
             : c.kind && c.kind !== "control" ? `${c.code} (${overlay.kindLabel(c.kind)})` : String(c.code),
         })),
@@ -125,7 +126,7 @@ function treeGroups() {
     {
       id: "specials",
       label: t("editor-tree-specials"),
-      items: event.specials.map((s) => ({ key: `special:${s.id}`, label: `${s.id} (${overlay.kindLabel(s.kind)})` })),
+      items: event.specials.map((s) => ({ key: `special:${s.id}`, label: `${s.id} (${overlay.kindLabel(s.kind)})`, icon: s.kind })),
     },
   ];
 }

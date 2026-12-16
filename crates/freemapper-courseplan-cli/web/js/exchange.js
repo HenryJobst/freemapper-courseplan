@@ -123,6 +123,9 @@ function openExport() {
   const link = hooks.link();
   document.getElementById("export-linked-file").textContent = link ? link.split(/[\\/]/).pop() : "–";
   document.getElementById("export-linked").disabled = !link;
+  // The one primary action of the dialog: the linked file when there is one.
+  document.getElementById("export-linked").classList.toggle("primary", !!link);
+  document.getElementById("export-download").classList.toggle("primary", !link);
   show(document.getElementById("export-no-link"), !link);
   show(document.getElementById("export-linked-note"), !!link);
   show(document.getElementById("export-error"), false);

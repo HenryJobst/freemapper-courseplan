@@ -857,8 +857,8 @@ Eine halbe Sekunde nach jeder Änderung führt der Editor dieselbe Prüfung aus 
 
 *Die Befundschublade, geöffnet mit einem Klick auf die Zahlen in der Statusleiste. Sie listet die offenen Befunde der ganzen Veranstaltung und unter „Nicht geprüft“ die Regeln, die nicht liefen, jeweils mit dem Grund. Karte: Remo Madella, MOO Challenge Berlin 2025, siehe examples/rummelsburger-bucht/ATTRIBUTION.txt.*
 
-- Die Statusleiste zählt Fehler, Warnungen und Hinweise der ganzen Veranstaltung. Jede Zahl hat ein Zeichen (Kreuz,
-  Dreieck, „i“) und eine Farbe. Ein Klick auf die Zahlen öffnet die Schublade: alle offenen Befunde, die akzeptierten
+- Die Statusleiste zählt Fehler, Warnungen und Hinweise der ganzen Veranstaltung. Jede Zahl hat ein Piktogramm (ein
+  Quadrat mit Kreuz, Ausrufezeichen oder „i“) und eine Farbe. Ein Klick auf die Zahlen öffnet die Schublade: alle offenen Befunde, die akzeptierten
   mit ihren Begründungen und unter „Nicht geprüft“ die Regeln, die nicht liefen, mit dem Grund.
 - Das Feld rechts listet die Befunde des gewählten Postens, der Strecke oder der Bahn. Ein Klick auf einen Befund wählt
   seine Stelle und zeigt sie in der Karte.

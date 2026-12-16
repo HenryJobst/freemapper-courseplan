@@ -6,6 +6,10 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+### Changed
+
+- The editor and the start page have the suite's new look, as freemapper-print does: flat colour, the orange of the control flag for the selection and the one main action, a pictogram before every tree row and every finding, a dark title bar, light and dark. The map stays light in the dark scheme too. Purple is left only as the course overprint on the map; marks on the map are blue (ADR 0132).
+
 ## [0.28.0] - 2026-12-16
 
 ### Added

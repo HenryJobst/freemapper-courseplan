@@ -190,9 +190,7 @@ function el(name, className, text = null) {
 
 function badge(severity) {
   const box = el("span", `sev-badge sev-${severity}`);
-  const icon = el("span", "", status.SEVERITY_ICON[severity] ?? "");
-  icon.setAttribute("aria-hidden", "true");
-  box.append(icon, el("span", "", ` ${t(`editor-severity-${severity}`)}`));
+  box.append(status.severityIcon(), el("span", "", ` ${t(`editor-severity-${severity}`)}`));
   return box;
 }
 

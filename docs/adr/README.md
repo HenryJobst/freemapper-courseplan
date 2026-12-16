@@ -174,3 +174,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0128](0128-change-the-map-file.md) | Change the map file of an event | Accepted | 2026-12-16 |
 | [0129](0129-map-exchange-and-map-issue-as-course-stops.md) | Map exchange and map issue point as course stops | Accepted | 2026-12-16 |
 | [0130](0130-layer-order-and-selection-of-special-objects.md) | Layer order and selection of special objects | Accepted | 2026-12-16 |
+| [0132](0132-signage-look-for-the-editor-and-the-start-page.md) | The signage look for the editor and the start page | Accepted | 2026-12-17 |
