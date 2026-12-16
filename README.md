@@ -132,7 +132,7 @@ Prüfregel und Quelle. Eingebaut sind das Profil `wkb-2026` (Wettkampfbestimmung
 --overlay nor-bb-2021` wählt sie. Eine gewollte Ausnahme trägt `finding accept <Projekt> <Prüfregel> --note TEXT` mit
 Begründung ein, `finding remove` nimmt sie zurück, und `check --all` zeigt auch die akzeptierten Befunde, die
 Ausnahmen, zu denen kein Befund mehr passt, und die übersprungenen Prüfregeln. `event start-window` und `class set`
-tragen Startfenster, Regelkategorien und erwartete Starter nach, die manche Prüfungen brauchen. Das Handbuch erklärt
+tragen Startfenster, Regelkategorien und erwartete Starter nach, die manche Prüfungen brauchen. `event transform` verschiebt, skaliert und dreht alle Positionen eines Events auf einmal, `event set-map` tauscht die Kartendatei bei gleichem Maßstab. Das Handbuch erklärt
 es in [Kapitel 8](docs/manual/de.md#8-prüfen-hinweise-lesen-ausnahmen-begründen), und der KI-Assistent hat dafür die
 Werkzeuge `check`, `accept_finding`, `remove_accepted_finding`, `set_rule_profile`, `set_start_window` und
 `set_class`. Mannschafts- und Staffelbahnen prüft das Programm noch nicht. Die Routenanalyse

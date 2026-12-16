@@ -130,7 +130,7 @@ severity, place, rule and source. The built-in profile is `wkb-2026` (competitio
 wkb-2026 --overlay nor-bb-2021` selects them. `finding accept <project> <rule> --note TEXT` records an intended
 exception with its reason, `finding remove` takes it back, and `check --all` also lists the accepted findings, the
 exceptions that match no finding any more and the skipped rules. `event start-window` and `class set` add the start
-window, rule categories and expected starters that some checks need. Chapter 8 of the
+window, rule categories and expected starters that some checks need. `event transform` moves, scales and rotates every position of an event at once, and `event set-map` swaps the map file at the same scale. Chapter 8 of the
 [user manual](docs/manual/en.md#8-checking-reading-findings-giving-reasons-for-exceptions) explains it, and the AI
 assistant has the tools `check`, `accept_finding`, `remove_accepted_finding`, `set_rule_profile`,
 `set_start_window` and `set_class` for it. The program does not check team or relay courses yet. The route analysis is
