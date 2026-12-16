@@ -2594,3 +2594,5 @@ mcp-param-order-special-front = Put the object on top of all others; give exactl
 mcp-param-order-special-back = Put the object below all others
 mcp-param-order-special-to = Layer position counted from the back, starting at 1
 editor-op-order-special = Change layer order
+editor-op-move-specials = Move selection
+editor-op-remove-specials = Delete selection

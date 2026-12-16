@@ -2547,6 +2547,26 @@ impl CoursePlanServer {
         })
     }
 
+    /// The editor's move of a selection: all or nothing, one write (ADR 0130).
+    fn move_specials_op(&self, req: MoveSpecials) -> Answer {
+        let ids: Vec<String> = req.ids.into_iter().map(|n| n.0).collect();
+        self.edit(&req.project, |file| {
+            let extent = self.extent(file)?;
+            edit::move_specials(&mut file.event, extent, &ids, req.dx, req.dy)
+                .map_err(|e| self.refused(e))?;
+            Ok(json!({ "ids": ids }))
+        })
+    }
+
+    /// The editor's delete of a selection: all or nothing, one write (ADR 0130).
+    fn remove_specials_op(&self, req: RemoveSpecials) -> Answer {
+        let ids: Vec<String> = req.ids.into_iter().map(|n| n.0).collect();
+        self.edit(&req.project, |file| {
+            edit::remove_specials(&mut file.event, &ids).map_err(|e| self.refused(e))?;
+            Ok(json!({ "ids": ids }))
+        })
+    }
+
     fn order_special_op(&self, req: OrderSpecial) -> Answer {
         let order = match (flag(req.front), flag(req.back), req.to) {
             (true, false, None) => edit::SpecialOrder::Front,
@@ -3780,7 +3800,7 @@ pub(crate) fn tool_names() -> Vec<String> {
 }
 
 /// Operations only the editor runs: they are no MCP tools and no CLI commands (ADR 0069).
-pub(crate) const EDITOR_ONLY: &[&str] = &["score_apply_draft"];
+pub(crate) const EDITOR_ONLY: &[&str] = &["score_apply_draft", "move_specials", "remove_specials"];
 
 /// The report tools by the name the editor's dialog asks for (`GET api/report/{kind}`).
 pub(crate) const EDITOR_REPORTS: [(&str, &str); 4] = [
@@ -3902,6 +3922,8 @@ impl CoursePlanServer {
             "set_line_appearance" => run!(SetLineAppearance, set_line_appearance_op),
             "move_special" => run!(MoveSpecial, move_special_op),
             "order_special" => run!(OrderSpecial, order_special_op),
+            "move_specials" => run!(MoveSpecials, move_specials_op),
+            "remove_specials" => run!(RemoveSpecials, remove_specials_op),
             "rotate_special" => run!(RotateSpecial, rotate_special_op),
             "stretch_special" => run!(StretchSpecial, stretch_special_op),
             "add_class" => run!(AddClass, add_class_op),

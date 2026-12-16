@@ -2586,3 +2586,5 @@ mcp-param-order-special-front = Das Objekt über alle anderen legen; genau eines
 mcp-param-order-special-back = Das Objekt unter alle anderen legen
 mcp-param-order-special-to = Ebene von hinten gezählt, ab 1
 editor-op-order-special = Ebenenfolge ändern
+editor-op-move-specials = Auswahl verschieben
+editor-op-remove-specials = Auswahl löschen
