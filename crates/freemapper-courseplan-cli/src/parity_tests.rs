@@ -50,6 +50,7 @@ const CLI_FOR_TOOL: &[(&str, &str)] = &[
     ("set_text_style", "special text-style"),
     ("set_line_appearance", "special line-style"),
     ("move_special", "special move"),
+    ("order_special", "special order"),
     ("rotate_special", "special rotate"),
     ("stretch_special", "special stretch"),
     ("remove_special", "special remove"),

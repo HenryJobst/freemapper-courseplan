@@ -1430,6 +1430,14 @@ impl CoursePlanServer {
         reply(self.move_special_op(req))
     }
 
+    #[tool(description = "Move a special object in the layer order")]
+    async fn order_special(
+        &self,
+        Parameters(req): Parameters<OrderSpecial>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.order_special_op(req))
+    }
+
     #[tool(description = "Rotate a special object")]
     async fn rotate_special(
         &self,
@@ -2536,6 +2544,20 @@ impl CoursePlanServer {
             edit::move_special(&mut file.event, extent, &req.id.0, req.dx, req.dy)
                 .map_err(|e| self.refused(e))?;
             Ok(Self::transform_answer(file, &req.id.0))
+        })
+    }
+
+    fn order_special_op(&self, req: OrderSpecial) -> Answer {
+        let order = match (flag(req.front), flag(req.back), req.to) {
+            (true, false, None) => edit::SpecialOrder::Front,
+            (false, true, None) => edit::SpecialOrder::Back,
+            (false, false, Some(n)) => edit::SpecialOrder::To(n),
+            _ => return Err(text(&self.lang, "mcp-error-order-special-args", &[])),
+        };
+        self.edit(&req.project, |file| {
+            let answer = edit::order_special(&mut file.event, &req.id.0, order)
+                .map_err(|e| self.refused(e))?;
+            Ok(json!({ "id": req.id.0, "position": answer.position, "count": answer.count }))
         })
     }
 
@@ -3687,6 +3709,7 @@ impl CoursePlanServer {
 /// arguments besides the project.
 pub(crate) const EDITOR_TOOLS: &[&str] = &[
     "move_special",
+    "order_special",
     "rotate_special",
     "stretch_special",
     "set_circle_gaps",
@@ -3878,6 +3901,7 @@ impl CoursePlanServer {
             "set_text_style" => run!(SetTextStyle, set_text_style_op),
             "set_line_appearance" => run!(SetLineAppearance, set_line_appearance_op),
             "move_special" => run!(MoveSpecial, move_special_op),
+            "order_special" => run!(OrderSpecial, order_special_op),
             "rotate_special" => run!(RotateSpecial, rotate_special_op),
             "stretch_special" => run!(StretchSpecial, stretch_special_op),
             "add_class" => run!(AddClass, add_class_op),

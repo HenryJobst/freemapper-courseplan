@@ -469,6 +469,16 @@ pub(super) struct MoveSpecial {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(super) struct OrderSpecial {
+    pub(super) project: String,
+    pub(super) id: Name,
+    pub(super) front: Option<bool>,
+    pub(super) back: Option<bool>,
+    pub(super) to: Option<usize>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(super) struct RotateSpecial {
     pub(super) project: String,
     pub(super) id: Name,

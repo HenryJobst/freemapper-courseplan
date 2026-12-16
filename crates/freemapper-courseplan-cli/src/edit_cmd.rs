@@ -278,6 +278,22 @@ pub enum SpecialCmd {
         #[arg(long)]
         json: bool,
     },
+    /// Move a special object in the layer order
+    #[command(group(
+        ArgGroup::new("place").required(true).args(["front", "back", "to"])
+    ))]
+    Order {
+        project: PathBuf,
+        id: String,
+        #[arg(long)]
+        front: bool,
+        #[arg(long)]
+        back: bool,
+        #[arg(long, value_name = "N")]
+        to: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Rotate a special object
     Rotate {
         project: PathBuf,
@@ -1543,6 +1559,38 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
                 lang,
                 "cli-edit-special-moved",
                 &[("id", v(id)), ("dx", v(fmt(by.x))), ("dy", v(fmt(by.y)))],
+            );
+        }
+        SpecialCmd::Order {
+            project,
+            id,
+            front,
+            back,
+            to,
+            json,
+        } => {
+            let mut args = serde_json::json!({ "id": id });
+            if front {
+                args["front"] = serde_json::json!(true);
+            }
+            if back {
+                args["back"] = serde_json::json!(true);
+            }
+            if let Some(n) = to {
+                args["to"] = serde_json::json!(parse_count(lang, &n)?);
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "order_special", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            say(
+                lang,
+                "cli-edit-special-ordered",
+                &[
+                    ("id", v(id)),
+                    ("position", v(value["position"].to_string())),
+                    ("count", v(value["count"].to_string())),
+                ],
             );
         }
         SpecialCmd::Rotate {

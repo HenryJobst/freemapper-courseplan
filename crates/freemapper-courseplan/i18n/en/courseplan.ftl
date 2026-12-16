@@ -2578,3 +2578,19 @@ editor-prop-exchange-flip = The map is turned over
 editor-prop-exchange-remove = Remove map exchange
 editor-prop-issue-remove = Remove map issue point
 editor-status-passage-changed = Map exchange or map issue point changed.
+
+# Layer order of special objects (ADR 0130)
+cli-edit-special-ordered = special object { $id } is now at layer position { $position } of { $count }
+cli-help-special-order = Move a special object in the layer order: to the front, to the back or to a position
+cli-arg-special-order-id = Id of the special object; not a start or finish
+cli-arg-special-order-front = Put the object on top of all others
+cli-arg-special-order-back = Put the object below all others
+cli-arg-special-order-to = Layer position from the back, 1 is the lowest
+cli-arg-special-order-json = Print the answer of the MCP tool as JSON
+mcp-error-order-special-args = give exactly one of front as true, back as true, or to as a layer position
+mcp-tool-order-special = Move a special object in the layer order, which decides what lies on top in Purple Pen: front, back, or to a 1-based position counted from the back. Start and finish have no layer. Answers id, position and count.
+mcp-param-order-special-id = Id of the special object; not a start or finish
+mcp-param-order-special-front = Put the object on top of all others; give exactly one of front, back, to
+mcp-param-order-special-back = Put the object below all others
+mcp-param-order-special-to = Layer position counted from the back, starting at 1
+editor-op-order-special = Change layer order

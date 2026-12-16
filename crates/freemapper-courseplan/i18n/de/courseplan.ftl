@@ -2570,3 +2570,19 @@ editor-prop-exchange-flip = Die Karte wird gewendet
 editor-prop-exchange-remove = Kartenwechsel entfernen
 editor-prop-issue-remove = Kartenausgabe entfernen
 editor-status-passage-changed = Kartenwechsel oder Kartenausgabe geändert.
+
+# Layer order of special objects (ADR 0130)
+cli-edit-special-ordered = Sonderobjekt { $id } liegt jetzt auf Ebene { $position } von { $count }
+cli-help-special-order = Ein Sonderobjekt in der Ebenenfolge verschieben: nach vorn, nach hinten oder auf eine Ebene
+cli-arg-special-order-id = ID des Sonderobjekts; kein Start und kein Ziel
+cli-arg-special-order-front = Das Objekt über alle anderen legen
+cli-arg-special-order-back = Das Objekt unter alle anderen legen
+cli-arg-special-order-to = Ebene von hinten gezählt, 1 ist die unterste
+cli-arg-special-order-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+mcp-error-order-special-args = Gib genau eines von front mit true, back mit true oder to mit einer Ebene an
+mcp-tool-order-special = Ein Sonderobjekt in der Ebenenfolge verschieben, die in Purple Pen bestimmt, was oben liegt: nach vorn, nach hinten oder auf eine Ebene ab 1, von hinten gezählt. Start und Ziel haben keine Ebene. Antwortet mit id, position und count.
+mcp-param-order-special-id = ID des Sonderobjekts; kein Start und kein Ziel
+mcp-param-order-special-front = Das Objekt über alle anderen legen; genau eines von front, back, to angeben
+mcp-param-order-special-back = Das Objekt unter alle anderen legen
+mcp-param-order-special-to = Ebene von hinten gezählt, ab 1
+editor-op-order-special = Ebenenfolge ändern
