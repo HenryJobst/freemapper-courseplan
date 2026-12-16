@@ -555,7 +555,9 @@ pub enum CourseCmd {
     },
     /// Add or remove a map issue point of a course
     #[command(group(
-        ArgGroup::new("place").required(true).args(["from_start", "after"])
+        ArgGroup::new("place")
+            .required(true)
+            .args(["before_start", "after_start", "after"])
     ))]
     #[command(group(
         ArgGroup::new("mode").required(true).args(["at", "remove"])
@@ -564,7 +566,9 @@ pub enum CourseCmd {
         project: PathBuf,
         name: String,
         #[arg(long)]
-        from_start: bool,
+        before_start: bool,
+        #[arg(long)]
+        after_start: bool,
         #[arg(long, value_name = "N")]
         after: Option<String>,
         #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
@@ -2096,14 +2100,21 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
         CourseCmd::Issue {
             project,
             name,
-            from_start,
+            before_start,
+            after_start,
             after,
             at,
             remove,
             json,
         } => {
             let mut args = serde_json::json!({ "name": name });
-            place_args(lang, &mut args, from_start, after.as_deref())?;
+            if before_start {
+                args["before_start"] = serde_json::json!(true);
+            }
+            if after_start {
+                args["after_start"] = serde_json::json!(true);
+            }
+            place_args(lang, &mut args, false, after.as_deref())?;
             if let Some(at) = &at {
                 let p = parse_point(lang, at)?;
                 args["at"] = serde_json::json!({ "x": p.x, "y": p.y });
@@ -2115,7 +2126,7 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
             if json {
                 return crate::query_cmd::print_json(&value);
             }
-            say_stop_change(lang, &name, &value);
+            say_issue_change(lang, &name, &value);
         }
         CourseCmd::Gap {
             project,
@@ -2451,7 +2462,24 @@ fn place_args(
     Ok(())
 }
 
-/// The confirmation line of `course exchange` and `course issue`.
+/// The confirmation line of `course issue`.
+fn say_issue_change(lang: &Lang, name: &str, value: &serde_json::Value) {
+    let word = |key: &str| value[key].as_str().unwrap_or_default().to_owned();
+    let after = value["after"].as_u64().unwrap_or_default().to_string();
+    say(
+        lang,
+        "cli-edit-course-issue",
+        &[
+            ("name", v(name)),
+            ("action", v(word("action"))),
+            ("code", v(word("code"))),
+            ("place", v(word("place"))),
+            ("after", v(after)),
+        ],
+    );
+}
+
+/// The confirmation line of `course exchange`.
 fn say_stop_change(lang: &Lang, name: &str, value: &serde_json::Value) {
     let action = value["action"].as_str().unwrap_or_default().to_owned();
     let code = value["code"].as_str().unwrap_or_default().to_owned();

@@ -867,6 +867,30 @@ pub enum CourseKind {
     },
 }
 
+/// The map issue point before the start of an individual or score course (ADR 0131): the point where the
+/// map is handed out, as Purple Pen places it. The leg from it to the start is always a marked route. It
+/// names a control of kind [`ControlKind::MapIssue`] and is no part of the course length.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IssueLead {
+    pub code: ControlCode,
+    /// Bends of the leg from the map issue point to the start.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bends: Vec<MapPoint>,
+    /// Parts of that leg that are not drawn.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub leg_gaps: Vec<LegGap>,
+}
+
+impl IssueLead {
+    pub fn new(code: ControlCode) -> IssueLead {
+        IssueLead {
+            code,
+            bends: Vec::new(),
+            leg_gaps: Vec::new(),
+        }
+    }
+}
+
 /// The part of the map a course sheet shows: corners in map millimetres, y down.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PrintArea {
@@ -969,6 +993,9 @@ pub struct Course {
     pub start: String,
     /// Id of the finish special object.
     pub finish: String,
+    /// The map issue point before the start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map_issue: Option<IssueLead>,
     /// Bends of the leg from the start to the first control.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub start_bends: Vec<MapPoint>,
@@ -1539,6 +1566,7 @@ mod tests {
             first_control_number: 1,
             score_column: Default::default(),
             start_flag_part: None,
+            map_issue: None,
         };
         let event = Event {
             format: FORMAT_VERSION,
@@ -1940,6 +1968,7 @@ controls = [
             first_control_number: 1,
             score_column: Default::default(),
             start_flag_part: None,
+            map_issue: None,
         };
         assert_eq!(got, want);
     }

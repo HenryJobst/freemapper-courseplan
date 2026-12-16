@@ -3,7 +3,8 @@
 //! Tests of the event audit checks. Maps are 1:4000 sprint maps, so one map mm is 4 m.
 
 use freemapper_courseplan_model::{
-    AcceptedFinding, ControlKind, Course, CourseKind, Event, LegRef, RelayPart, ScoreControl,
+    AcceptedFinding, ControlKind, Course, CourseKind, Event, IssueLead, LegRef, RelayPart,
+    ScoreControl,
 };
 
 use super::super::testing::*;
@@ -347,4 +348,15 @@ fn a_control_repeated_through_a_crossing_point_is_reported_and_can_be_accepted()
         crate::edit::remove_accepted_finding(&mut e, &accepted.key()).unwrap();
         assert_eq!(e.accepted_findings, [], "{after}");
     }
+}
+
+#[test]
+fn a_map_issue_point_before_the_start_is_a_used_control() {
+    let mut e = event(
+        &[("31", 10.0, 10.0), ("ISSUE1", 50.0, 10.0)],
+        vec![course("A", &["31"])],
+    );
+    e.controls[1].kind = ControlKind::MapIssue;
+    e.courses[0].map_issue = Some(IssueLead::new(code("ISSUE1")));
+    assert_eq!(audit(&e, "unused_control"), []);
 }

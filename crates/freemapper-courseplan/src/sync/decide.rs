@@ -214,6 +214,7 @@ pub fn conflict_key(o: &FieldOutcome, v: &Views, m: &Matching) -> String {
             let name = course(id);
             match field {
                 CourseField::Name => format!("course/{name}/name"),
+                CourseField::Lead => format!("course/{name}/map_issue"),
                 CourseField::Stops => format!("course/{name}/stops"),
                 CourseField::Climb => format!("course/{name}/climb"),
                 CourseField::PrintScale => format!("course/{name}/print_scale"),
@@ -351,6 +352,17 @@ fn render_value(value: &FieldValue, v: &Views, m: &Matching) -> String {
         }
         FieldValue::TextBox { text, size_cm } => {
             format!("\"{text}\", {:.2} mm", *size_cm as f64 / 100.0)
+        }
+        FieldValue::Lead(None, ..) => "none".to_owned(),
+        FieldValue::Lead(Some(id), bends, gaps) => {
+            let mut s = stop_name(*id, v, m);
+            if !bends.is_empty() {
+                s.push_str(&format!(", bends {} mm", pts(bends)));
+            }
+            for (from, to) in gaps {
+                s.push_str(&format!(", gap {} to {} mm", mm(*from), mm(*to)));
+            }
+            s
         }
         FieldValue::Stops(ids) => ids
             .iter()
@@ -605,6 +617,7 @@ mod tests {
             first_control_number: 1,
             score_column: Default::default(),
             start_flag_part: None,
+            map_issue: None,
         };
         let import = PpenImport {
             controls: vec![],

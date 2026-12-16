@@ -585,37 +585,50 @@ Druck und seine Vorschau zeichnen sie nicht, und das IOF-XML enthält sie nicht.
 
 ### Kartenwechsel und Kartenausgabe
 
-Ein Kartenwechsel ist die Stelle, an der die Läufer die Karte wechseln. Eine Kartenausgabe ist die Stelle, an der mitten in
-einer Bahn eine Karte ausgegeben wird. Beide sind Punkte der Bahn wie eine Querungsstelle: Sie haben eine Position, keine
-Nummer und keinen Kreis, und eine Strecke über sie läuft in den Berichten weiter. Die Strecke in einen Kartenwechsel ist
-abgeflaggt, wie in Purple Pen. Ein Kartenwechsel kann die Karte wenden (Kartenwende, Beschreibung 15.6).
+Ein Kartenwechsel ist die Stelle, an der die Läufer die Karte wechseln. Eine Kartenausgabe ist die Stelle, an der sie
+die Karte bekommen. Beide haben eine Position, keine Nummer und keinen Kreis. Die Strecke in einen Kartenwechsel ist
+abgeflaggt, wie in Purple Pen. Ein Kartenwechsel kann die Karte wenden (Kartenwende, Beschreibung 15.6) und braucht
+keine Kartenausgabe.
+
+Die Kartenausgabe gehört zum Start. Eine Bahn hat höchstens eine, an einer von zwei Stellen:
+
+- **Vor dem Start**, wie in Purple Pen. Die Strecke von der Ausgabe zum Start ist eine Pflichtstrecke und zählt nicht zur
+  Bahnlänge. Einzel- und Score-Bahnen können sie haben.
+- **Direkt nach dem Start**, zwischen Start und erstem Posten. Beide Strecken zählen wie alle anderen. Nur
+  Einzelbahnen können sie haben.
 
 Den Kartenwechsel gibt es in zwei Formen: als eigenen Punkt mit dem Code `XCHG1`, `XCHG2` und so weiter, oder als normalen
-Posten, der zugleich Kartenwechsel ist. Im Editor wählen Sie eine Strecke und drücken „Kartenwechsel auf dieser Strecke“
-oder „Kartenausgabe auf dieser Strecke“. Der Punkt erscheint in der Mitte der Strecke und lässt sich wie ein Posten
-ziehen. Ein gewählter normaler Posten hat das Feld „Kartenwechsel hier“ und, wenn es gesetzt ist, „Die Karte wird
-gewendet“. Ein gewählter Wechselpunkt hat dasselbe Feld und „Kartenwechsel entfernen“, eine Kartenausgabe
-„Kartenausgabe entfernen“.
+Posten, der zugleich Kartenwechsel ist. Im Editor wählen Sie eine Strecke und drücken „Kartenwechsel auf dieser
+Strecke“. Die Strecke vom Start hat außerdem „Kartenausgabe vor dem Start“ und „Kartenausgabe nach dem Start“; das Panel
+einer Score-Bahn hat die erste. Ein neuer Punkt lässt sich wie ein Posten ziehen. Ein gewählter normaler Posten hat das
+Feld „Kartenwechsel hier“ und, wenn es gesetzt ist, „Die Karte wird gewendet“. Ein gewählter Wechselpunkt hat dasselbe
+Feld und „Kartenwechsel entfernen“, eine Kartenausgabe „Kartenausgabe entfernen“.
 
-Auf der Kommandozeile zählt `--after N` die Positionen ab 1 wie auf der Karte, und `--from-start` meint die Strecke vom Start:
+Auf der Kommandozeile zählt `--after N` die Positionen ab 1 wie auf der Karte. `--from-start` meint beim Kartenwechsel
+die Strecke vom Start; bei der Kartenausgabe nennen `--before-start` und `--after-start` ihre Stelle:
 
 ```sh
 freemapper-courseplan course exchange halle.courseplan.toml Kurz --after 1 --at 70,55 --flip
 freemapper-courseplan course exchange halle.courseplan.toml Kurz --after 2 --flip
 freemapper-courseplan course exchange halle.courseplan.toml Kurz --after 2 --unmark
 freemapper-courseplan course exchange halle.courseplan.toml Kurz --after 2 --remove
-freemapper-courseplan course issue halle.courseplan.toml Kurz --from-start --at 45,60
+freemapper-courseplan course issue halle.courseplan.toml Kurz --before-start --at 45,60
+freemapper-courseplan course issue halle.courseplan.toml Kurz --before-start --remove
+freemapper-courseplan course issue halle.courseplan.toml Mittel --after-start --at 45,60
 ```
 
-Mit `--at` entsteht ein neuer Punkt auf der Strecke; ihre Knickpunkte gehen auf die Seite des Punkts, auf der sie liegen,
-und die Lücken dieser Strecke entfallen, was die Antwort sagt. Ohne `--at` macht `course exchange` den Punkt bei `--after`
-zum Kartenwechsel (ein normaler Posten) oder setzt seine Kartenwende (ein Wechselpunkt). `--remove` löscht einen Punkt und
-verbindet seine beiden Strecken. Der Assistent nutzt `set_map_exchange` und `set_map_issue`.
+Mit `--at` entsteht ein neuer Punkt. Auf einer Strecke gehen die Knickpunkte auf die Seite des Punkts, auf der sie
+liegen, und die Lücken dieser Strecke entfallen, was die Antwort sagt. Eine Kartenausgabe vor dem Start ändert keine
+Strecke der Bahn. Ohne `--at` macht `course exchange` den Punkt bei `--after` zum Kartenwechsel (ein normaler Posten)
+oder setzt seine Kartenwende (ein Wechselpunkt). `--remove` löscht einen Punkt. Eine ältere Projektdatei kann eine
+Kartenausgabe weiter hinten in der Bahn enthalten; sie wird weiter geladen, und `course issue --after N --remove`
+entfernt sie. Neu anlegen lässt sich dort keine. Der Assistent nutzt `set_map_exchange` und `set_map_issue`.
 
-IOF XML kennt solche Punkte nicht; der Export lässt beide weg und behält die Länge der Strecke. Der Purple-Pen-Export
-schreibt einen Kartenwechsel immer. Eine Kartenausgabe schreibt er nur in eine Datei, die sie schon hat; jeder andere
-Export lässt sie mit einem Hinweis weg, und die Strecke läuft daran vorbei. Eine Kartenausgabe an erster Stelle einer
-Bahn in einer `.ppen` bleibt der Start. Die Entscheidungen stehen in ADR 0129.
+IOF XML kennt solche Punkte nicht; der Export lässt beide weg und behält die Länge der Strecken, die zählen. Der
+Purple-Pen-Export schreibt einen Kartenwechsel immer. Eine Kartenausgabe schreibt er nur in eine Datei, die sie schon
+hat; jeder andere Export lässt sie mit einem Hinweis weg. Beim Import einer `.ppen` behält eine Bahn, die mit einer
+Kartenausgabe beginnt, ihren Start. Knickpunkte und Lücken der Strecke vor dem Start kommen aus Purple Pen; courseplan
+behält sie, hat aber keinen Befehl, der sie ändert. Die Entscheidungen stehen in ADR 0129 und ADR 0131.
 
 ### Lücken in Kreisen und Strecken
 
@@ -1410,7 +1423,7 @@ Bahndaten außerhalb der Grenzen aus der Tabelle unter „Bahndaten“ entfallen
 Teilabflaggung an einem Punkt, der kein Knickpunkt ist. Passermarken, optionale Querungen, vorübergehende Baustellen, Bilder und Beschreibungsflächen kommen als Sonderobjekte an. Ein Bild, dessen Daten nicht im genannten Format vorliegen, entfällt mit einem Hinweis.
 Ein Stück mit weniger als zwei Orten kommt als Hinweis. Eine Baustelle oder Weißfläche mit mehreren Ringen wird zu einem
 Objekt je Ring. Ein Text behält seine obere linke Ecke, Schrifthöhe, Schrift, Fett, Kursiv, Box und Farbe; eine Linie
-behält Art, Farbe, Breite, Abstand und Strich. Ein Kartenwechsel und eine Kartenausgabe mitten in einer Bahn kommen als Punkte der Bahn an, mit der Kartenwende. Gleiche Bahnnamen bekommen eine Nummer. Der Abstand einer Nummer zum Kreis
+behält Art, Farbe, Breite, Abstand und Strich. Ein Kartenwechsel kommt als Punkt der Bahn an, mit der Kartenwende, eine Kartenausgabe vor oder direkt nach dem Start. Gleiche Bahnnamen bekommen eine Nummer. Der Abstand einer Nummer zum Kreis
 ist nur ungefähr richtig, die Richtung stimmt. Ein Symbol ohne Gegenstück im Standard 2024, etwa die Funkstelle,
 fehlt in der Beschreibung und steht im Hinweis.
 
@@ -1428,7 +1441,7 @@ Der Export schreibt die Einzel- und Score-Bahnen als Purple-Pen-Event. Gibt es d
 Stelle: Was das Projekt nicht kennt, bleibt stehen.
 Bahndaten und Teilabflaggungen schreibt der Export. Eine Bahn, die neu in die Datei kommt, übernimmt die
 Teilabflaggung einer Strecke, die sie mit einer anderen Bahn teilt, weil Purple Pen nur eine Fassung einer Strecke
-hält. Kreis- und Streckenlücken schreibt der Export; Kartenwechsel schreibt er als Punkte der Bahn, eine Kartenausgabe nur in eine Datei, die sie schon hat. Die Lücken, die Purple Pen selbst berechnet, wo
+hält. Kreis- und Streckenlücken schreibt der Export; Kartenwechsel schreibt er als Punkte der Bahn, eine Kartenausgabe (vor oder nach dem Start) nur in eine Datei, die sie schon hat. Die Lücken, die Purple Pen selbst berechnet, wo
 eine Strecke eine andere kreuzt oder sich Kreise berühren, speichert das Programm nicht, und Purple Pen zeichnet sie
 neu. Nur Zeilen, die sich unterscheiden, werden neu
 geschrieben. Mit `--new` entsteht die Datei neu, und die alte geht verloren. Ohne vorhandene Datei legt der Export

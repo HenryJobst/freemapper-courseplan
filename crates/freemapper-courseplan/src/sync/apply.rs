@@ -11,8 +11,8 @@ use std::collections::{HashMap, HashSet};
 
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlCode, ControlDescription, Course, CourseControl, CourseKind, Event,
-    FlagKind, FlagPart, LegGap, MapPoint, NumberPlacement, ScoreControl, Side, SpecialObject,
-    validate,
+    FlagKind, FlagPart, IssueLead, LegGap, MapPoint, NumberPlacement, ScoreControl, Side,
+    SpecialObject, validate,
 };
 
 use super::SyncError;
@@ -795,6 +795,15 @@ impl<'a> Ctx<'a> {
         {
             course.finish = n;
         }
+        course.map_issue = theirs.map_issue.as_ref().and_then(|lead| {
+            let i = self.theirs_by_code.get(&lead.code.0).copied()?;
+            let cid = self.t_ctl[i]?;
+            let code = ControlCode(self.need_control(cid, &name)?);
+            Some(IssueLead {
+                code,
+                ..lead.clone()
+            })
+        });
         if let CourseKind::Individual { controls } = &mut course.kind {
             // What each stop shows in Purple Pen: its own placement, else the control's.
             let mut out = Vec::new();
@@ -859,6 +868,7 @@ impl<'a> Ctx<'a> {
             .courses
             .iter()
             .find(|c| match &c.kind {
+                _ if c.map_issue.as_ref().is_some_and(|l| l.code.0 == code) => true,
                 CourseKind::Individual { controls } => uses(controls),
                 CourseKind::Team {
                     mandatory, free, ..
@@ -1084,6 +1094,32 @@ impl Ctx<'_> {
         }
     }
 
+    /// Takes the map issue points before the start that Purple Pen's side won (ADR 0131). Runs after the new
+    /// controls of the file are in the project.
+    fn set_taken_leads(&mut self, outcomes: &[FieldOutcome], take: &[bool]) {
+        for (o, &t) in outcomes.iter().zip(take) {
+            let FieldKey::Course(cid, CourseField::Lead) = o.key else {
+                continue;
+            };
+            let Some(FieldValue::Lead(point, bends, gaps)) = winner(o, t).filter(|_| t) else {
+                continue;
+            };
+            let Some(name) = self.co[cid].clone() else {
+                continue;
+            };
+            let lead = point
+                .and_then(|id| self.need_control(id, &name))
+                .map(|code| IssueLead {
+                    code: ControlCode(code),
+                    bends: map_points(bends),
+                    leg_gaps: leg_gaps_of(gaps),
+                });
+            if let Some(ci) = self.course_idx(&name) {
+                self.ev.courses[ci].map_issue = lead;
+            }
+        }
+    }
+
     /// Adds the courses new in Purple Pen, or put back by a conflict, whose side was taken.
     fn add_taken_courses(&mut self, outcomes: &[FieldOutcome], take: &[bool]) {
         let (v, m) = (self.v, self.m);
@@ -1157,6 +1193,7 @@ pub fn apply(
     cx.set_new_special_courses();
 
     cx.set_taken_stops(outcomes, &take);
+    cx.set_taken_leads(outcomes, &take);
     for (o, &t) in outcomes.iter().zip(&take) {
         if let (FieldKey::SpecialOrder, true, Some(FieldValue::Stops(list))) = (o.key, t, &o.theirs)
         {
@@ -1582,6 +1619,7 @@ mod tests {
             first_control_number: 1,
             score_column: Default::default(),
             start_flag_part: None,
+            map_issue: None,
         }
     }
 

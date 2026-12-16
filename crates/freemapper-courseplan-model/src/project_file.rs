@@ -142,6 +142,11 @@ pub enum ModelError {
         code: String,
         flip: bool,
     },
+    /// The map issue point before the start names a control of another kind (ADR 0131).
+    #[error(
+        "course {course}: the map issue point {code} before the start is not a map issue control"
+    )]
+    BadIssueLead { course: String, code: String },
     #[error("project file format {0} is newer than this program supports")]
     UnsupportedFormat(u32),
     /// `table` is a dotted path such as `courses[0]` or `controls[2].description`, empty for
@@ -362,7 +367,7 @@ fn tidy(table: &mut Table) {
         // Leg references and flag parts are short; the format writes them inline, as
         // `{ course = "A", after = 3 }`.
         if (key.get() == "legs" && matches!(item, Item::ArrayOfTables(_)))
-            || (matches!(key.get(), "flag_part" | "start_flag_part")
+            || (matches!(key.get(), "flag_part" | "start_flag_part" | "map_issue")
                 && matches!(item, Item::Table(_)))
         {
             item.make_value();
@@ -485,13 +490,16 @@ fn omitted_when_empty(path: &str, key: &str) -> bool {
         | "hide_from_reports"
         | "first_control_number" => element_of("courses"),
         "description" | "kind" => element_of("controls"),
+        "map_issue" => element_of("courses"),
         "courses" => element_of("specials"),
         "controls" | "legs" => element_of("accepted_findings"),
         "rule_overlays" => path == "event",
         "decisions" => path == "sync",
         "links" => element_of("courses"),
         "bends" | "taped" | "circle_gaps" | "leg_gaps" => {
-            path.starts_with("courses[") && path.contains('.') && path.ends_with(']')
+            path.starts_with("courses[")
+                && path.contains('.')
+                && (path.ends_with(']') || path.ends_with(".map_issue"))
         }
         _ => false,
     }

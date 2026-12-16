@@ -193,6 +193,7 @@ pub(crate) fn course(name: &str, codes: &[&str]) -> Course {
         first_control_number: 1,
         score_column: Default::default(),
         start_flag_part: None,
+        map_issue: None,
     }
 }
 

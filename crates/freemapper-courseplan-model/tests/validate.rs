@@ -4,8 +4,8 @@
 
 use freemapper_courseplan_model::{
     ControlCode, Course, CourseControl, CourseDataError, CourseKind, Event, FlagKind, FlagPart,
-    FlagPartError, Flagging, LOAD_MAX, MAX_CODE_CHARS, MAX_NAME_CHARS, MapPoint, ModelError,
-    SECONDARY_TITLE_MAX_CHARS, SECONDARY_TITLE_MAX_LINES, ScoreSettings,
+    FlagPartError, Flagging, IssueLead, LOAD_MAX, MAX_CODE_CHARS, MAX_NAME_CHARS, MapPoint,
+    ModelError, SECONDARY_TITLE_MAX_CHARS, SECONDARY_TITLE_MAX_LINES, ScoreSettings,
     check_first_control_number, check_length_override, check_load, normalise_secondary_title,
     validate,
 };
@@ -974,5 +974,41 @@ fn a_course_without_the_new_keys_saves_without_them() {
     assert!(
         !text.contains("exchange") && !text.contains("flip"),
         "{text}"
+    );
+}
+
+// ADR 0131: the map issue point before the start.
+
+/// The base event with a map issue control `ISSUE1` as the lead of course A.
+fn with_lead() -> Event {
+    let mut e =
+        event("\n[[controls]]\ncode = \"ISSUE1\"\nkind = \"map_issue\"\nmap_mm = [5.0, 5.0]\n");
+    e.courses[0].map_issue = Some(IssueLead::new(ControlCode("ISSUE1".to_owned())));
+    e
+}
+
+#[test]
+fn a_map_issue_before_the_start_validates_and_round_trips() {
+    let e = with_lead();
+    assert_eq!(validate(&e), vec![]);
+    let text = toml::to_string(&e).unwrap();
+    let back: Event = toml::from_str(&text).unwrap();
+    assert_eq!(back.courses[0].map_issue, e.courses[0].map_issue);
+}
+
+#[test]
+fn a_lead_must_name_a_known_map_issue_control() {
+    let mut e = with_lead();
+    e.courses[0].map_issue = Some(IssueLead::new(ControlCode("31".to_owned())));
+    assert!(
+        validate(&e)
+            .iter()
+            .any(|m| matches!(m, ModelError::BadIssueLead { code, .. } if code == "31"))
+    );
+    e.courses[0].map_issue = Some(IssueLead::new(ControlCode("ISSUE9".to_owned())));
+    assert!(
+        validate(&e)
+            .iter()
+            .any(|m| matches!(m, ModelError::UnknownControl { code, .. } if code.0 == "ISSUE9"))
     );
 }
