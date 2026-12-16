@@ -242,6 +242,7 @@ freemapper-courseplan score course set halle.courseplan.toml Score45 --penalty 6
 - Ohne `--penalty` speichert die Bahn keinen Abzug und nimmt den Standard: den höchsten Postenwert der Bahn,
   mindestens den höchsten Wert der Veranstaltung, damit sich eine Minute zu viel nie lohnt. Der Standard folgt den
   Posten. `score course set --penalty N` speichert eine eigene Zahl, `--no-penalty` kehrt zum Standard zurück.
+- `score course set --column a|b|h|none` wählt die Spalte der Postenbeschreibung, in der die Punkte der Posten stehen; Vorgabe ist A, `none` zeigt dort keine Punkte. Purple Pen und freemapper-print lesen dieselbe Einstellung (`score-column`), das Score-Panel des Editors hat sie als Liste, und `sync` trägt sie in beide Richtungen (ADR 0126).
 - Wer den Code eines Postens ändert (`control code`), gibt ihm den Wert des neuen Codes. Ein Code ohne Wert lässt
   den alten Wert stehen, und `check` meldet den Unterschied.
 - Eine Verbindung nennt zwei Posten, die der Läufer direkt nacheinander anlaufen muss, in beliebiger Richtung. Wer

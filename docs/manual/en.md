@@ -230,6 +230,7 @@ freemapper-courseplan score course set hall.courseplan.toml Score45 --penalty 6
 - Without `--penalty` the course stores no penalty and uses the default: the highest control value of the course, at
   least the highest value of the event, so a minute over never pays off. The default follows the controls.
   `score course set --penalty N` stores your own number, and `--no-penalty` goes back to the default.
+- `score course set --column a|b|h|none` chooses the column of the control description that shows the points of the controls; A is the default, `none` shows no points there. Purple Pen and freemapper-print read the same setting (`score-column`), the Score panel of the editor has it as a list, and `sync` carries it both ways (ADR 0126).
 - Changing a control's code (`control code`) gives it the value of the new code. A code that carries no value keeps
   the old value, and `check` reports the difference.
 - A link names two controls that the runner has to visit directly one after the other, in either direction. A runner

@@ -59,6 +59,8 @@ pub enum CourseField {
     Load,
     HideFromReports,
     FirstNumber,
+    /// The description column of a score course that shows its points (ADR 0126); only score courses.
+    ScoreColumn,
     /// The shown number placement of the `visit`-th (1-based) stop at `control`.
     Number {
         control: usize,
@@ -453,6 +455,10 @@ fn course_fields(
         FieldValue::Scale(Some(c.first_control_number)),
     );
     if let CourseKind::Score { controls, .. } = &c.kind {
+        out.insert(
+            key(CourseField::ScoreColumn),
+            FieldValue::Look(c.score_column.name().to_owned()),
+        );
         // A `.ppen` holds a score course as its stops; the rest is the project's alone (ADR 0120).
         let mut chain = vec![side.special_identity(&c.start)];
         chain.extend(controls.iter().map(|sc| {
@@ -768,6 +774,7 @@ mod tests {
             load: None,
             hide_from_reports: false,
             first_control_number: 1,
+            score_column: Default::default(),
             start_flag_part: None,
         }
     }

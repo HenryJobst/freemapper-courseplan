@@ -707,6 +707,47 @@ pub enum FlagKind {
     Middle,
 }
 
+/// The column of the control description that shows the points of a score course's controls (ADR 0126).
+/// The default is column A, which is freemapper-print's default too.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScoreColumn {
+    #[default]
+    A,
+    B,
+    H,
+    /// The points are not shown in the description.
+    None,
+}
+
+impl ScoreColumn {
+    /// The word of the command line and of MCP.
+    pub fn name(self) -> &'static str {
+        match self {
+            ScoreColumn::A => "a",
+            ScoreColumn::B => "b",
+            ScoreColumn::H => "h",
+            ScoreColumn::None => "none",
+        }
+    }
+
+    /// The reverse of [`ScoreColumn::name`], ignoring case.
+    pub fn parse(word: &str) -> Option<ScoreColumn> {
+        [
+            ScoreColumn::A,
+            ScoreColumn::B,
+            ScoreColumn::H,
+            ScoreColumn::None,
+        ]
+        .into_iter()
+        .find(|c| c.name().eq_ignore_ascii_case(word))
+    }
+}
+
+fn is_default_score_column(column: &ScoreColumn) -> bool {
+    *column == ScoreColumn::default()
+}
+
 /// A partial flagging of a leg.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -943,6 +984,9 @@ pub struct Course {
         skip_serializing_if = "is_default_first_control_number"
     )]
     pub first_control_number: u32,
+    /// For a score course: the description column that shows the points of its controls.
+    #[serde(default, skip_serializing_if = "is_default_score_column")]
+    pub score_column: ScoreColumn,
     /// Purple Pen's id of the course (`course/@id`), kept by the `.ppen` import as a second key
     /// for the sync.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1466,6 +1510,7 @@ mod tests {
             load: None,
             hide_from_reports: false,
             first_control_number: 1,
+            score_column: Default::default(),
             start_flag_part: None,
         };
         let event = Event {
@@ -1860,6 +1905,7 @@ controls = [
             load: None,
             hide_from_reports: false,
             first_control_number: 1,
+            score_column: Default::default(),
             start_flag_part: None,
         };
         assert_eq!(got, want);

@@ -874,6 +874,7 @@ impl CoursePlanServer {
                 name,
                 Some(w.time_limit_min),
                 edit::PenaltyChange::Keep,
+                None,
             )
             .map_err(refused)?;
             for code in w.leftovers {

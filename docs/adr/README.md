@@ -169,3 +169,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0123](0123-check-reports-the-print-layout.md) | `check` reports the print layout | Accepted | 2026-12-15 |
 | [0124](0124-print-names-features-an-old-print-cannot-draw.md) | `print` names what an old freemapper-print cannot draw | Accepted | 2026-12-15 |
 | [0125](0125-one-workflow-and-the-registry-reaches-agents-md.md) | One workflow in AGENTS.md, and the registry reaches it | Accepted | 2026-12-15 |
+| [0126](0126-score-column-is-a-setting.md) | The points column of a score course is a setting | Accepted | 2026-12-16 |

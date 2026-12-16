@@ -813,6 +813,8 @@ pub(super) struct SetScoreCourseDetails {
     pub(super) time_limit_min: Option<u32>,
     pub(super) penalty_per_min: Option<u32>,
     pub(super) no_penalty: Option<bool>,
+    /// The description column that shows the points: a, b, h or none.
+    pub(super) score_column: Option<String>,
 }
 
 /// A candidate site to reject or to take back.

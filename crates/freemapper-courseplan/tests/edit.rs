@@ -63,6 +63,7 @@ fn course(name: &str, kind: CourseKind) -> Course {
         load: None,
         hide_from_reports: false,
         first_control_number: 1,
+        score_column: Default::default(),
         start_flag_part: None,
     }
 }
@@ -1939,11 +1940,11 @@ fn default_penalty_is_the_highest_value() {
     );
     // Setting a penalty stores it; no penalty goes back to the default.
     assert_eq!(
-        set_score_course_details(&mut e, "Sc", None, PenaltyChange::Set(3)),
+        set_score_course_details(&mut e, "Sc", None, PenaltyChange::Set(3), None),
         Ok(limits(45, 3, false))
     );
     assert_eq!(
-        set_score_course_details(&mut e, "Sc", None, PenaltyChange::Default),
+        set_score_course_details(&mut e, "Sc", None, PenaltyChange::Default, None),
         Ok(limits(45, 9, true))
     );
     assert_eq!(score_of(&e, "Sc").1, None);
@@ -2172,19 +2173,19 @@ fn score_settings_and_details_are_checked_and_stored() {
     ));
     assert_eq!(e, before);
     assert_eq!(
-        set_score_course_details(&mut e, "Sc", Some(60), PenaltyChange::Set(4)),
+        set_score_course_details(&mut e, "Sc", Some(60), PenaltyChange::Set(4), None),
         Ok(limits(60, 4, false))
     );
     assert_eq!(
-        set_score_course_details(&mut e, "Sc", None, PenaltyChange::Set(6)),
+        set_score_course_details(&mut e, "Sc", None, PenaltyChange::Set(6), None),
         Ok(limits(60, 6, false))
     );
     assert_eq!(
-        set_score_course_details(&mut e, "Sc", Some(0), PenaltyChange::Keep),
+        set_score_course_details(&mut e, "Sc", Some(0), PenaltyChange::Keep, None),
         Err(EditError::BadTimeLimit)
     );
     assert_eq!(
-        set_score_course_details(&mut e, "A", Some(30), PenaltyChange::Keep),
+        set_score_course_details(&mut e, "A", Some(30), PenaltyChange::Keep, None),
         Err(EditError::NotScoreCourse { course: "A".into() })
     );
 }

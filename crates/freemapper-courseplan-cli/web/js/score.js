@@ -372,6 +372,22 @@ export function panel(host, state, course) {
     if (box.checked) ctx.runOp("set_score_course_details", { name, no_penalty: true });
     else penalty.focus();
   });
+  // The description column that shows the points of the controls (ADR 0126).
+  const columnTerm = node("dt");
+  columnTerm.append(node("label", { for: "score-column" }, t("editor-score-column")));
+  const columnDetail = node("dd");
+  const select = node("select", { id: "score-column" });
+  const shownColumn = course.column ?? course.score?.column ?? "a";
+  for (const word of ["a", "b", "h", "none"]) {
+    const option = node("option", { value: word }, word === "none" ? t("editor-score-column-none") : word.toUpperCase());
+    if (word === shownColumn) option.selected = true;
+    select.append(option);
+  }
+  select.disabled = working;
+  select.addEventListener("change", () =>
+    ctx.runOp("set_score_course_details", { name, score_column: select.value }));
+  columnDetail.append(select);
+  fields.append(columnTerm, columnDetail);
   section.append(fields);
 
   section.append(node("h4", {}, t("editor-score-controls")));

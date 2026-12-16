@@ -10,6 +10,7 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ### Added
 
+- The column of the control description that shows the points of a score course is a setting now: `score course set --column a|b|h|none`, the MCP tool `set_score_course_details` with `score_column`, and a list in the Score panel of the editor. It goes to Purple Pen and freemapper-print and comes back with `import` and `sync` (ADR 0126).
 - `AGENTS.md` describes one workflow from the map to the PDFs (map, `init`, courses, `check`, `print`, exchange) and names the parts of the other two programs. Two new tests keep it true: every MCP tool and every CLI command must be named in it (ADR 0125).
 - `print` warns when the installed freemapper-print is too old to draw something your courses use: a first control number other than 1 (needs 0.19.0), the points of a score course or a partly flagged leg (0.20.0). The warning names both versions; the PDFs are still made (ADR 0124).
 - `check` also tells which courses print at a scale that the layout of freemapper-print has no sheet for, in a group "print" (CLI) or the field `print` (MCP, `--json`). The notes are no findings: they do not change the counts or the exit code (ADR 0123).

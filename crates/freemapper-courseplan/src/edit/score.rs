@@ -180,6 +180,7 @@ pub fn add_score_course(
             load: None,
             hide_from_reports: false,
             first_control_number: 1,
+            score_column: Default::default(),
             start_flag_part: None,
         });
         let course = e.courses.last().expect("just added");
@@ -361,6 +362,7 @@ pub fn set_score_course_details(
     name: &str,
     time_limit_min: Option<u32>,
     penalty: PenaltyChange,
+    column: Option<freemapper_courseplan_model::ScoreColumn>,
 ) -> Result<ScoreLimits, EditError> {
     if time_limit_min == Some(0) {
         return Err(EditError::BadTimeLimit);
@@ -376,6 +378,9 @@ pub fn set_score_course_details(
             PenaltyChange::Keep => {}
             PenaltyChange::Set(v) => *stored = Some(v),
             PenaltyChange::Default => *stored = None,
+        }
+        if let Some(column) = column {
+            course.score_column = column;
         }
         Ok(limits_of(&course.kind, &settings).expect("a score course"))
     })

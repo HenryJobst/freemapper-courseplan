@@ -221,6 +221,7 @@ pub fn conflict_key(o: &FieldOutcome, v: &Views, m: &Matching) -> String {
                 CourseField::Load => format!("course/{name}/load"),
                 CourseField::HideFromReports => format!("course/{name}/hide_from_reports"),
                 CourseField::FirstNumber => format!("course/{name}/first_control_number"),
+                CourseField::ScoreColumn => format!("course/{name}/score_column"),
                 CourseField::Number { control: c, visit } if visit > 1 => {
                     format!("course/{name}/number/{}#{visit}", control(c))
                 }
@@ -583,6 +584,7 @@ mod tests {
             load: None,
             hide_from_reports: false,
             first_control_number: 1,
+            score_column: Default::default(),
             start_flag_part: None,
         };
         let import = PpenImport {
