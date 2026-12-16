@@ -154,7 +154,7 @@ score courses, the program names in a note. `import` replaces a project that alr
 
 `freemapper-courseplan export <project> --ppen <file>` writes the individual and score courses as a Purple Pen event (time limit, penalty and links of score courses stay in the project, and a note says so); the AI
 assistant has the tool `export_ppen`. It changes an existing file in place and leaves alone what the project does not
-know, such as map exchange; with `--new` it writes the file from scratch. It never deletes anything and
+know, such as print areas and relay settings; with `--new` it writes the file from scratch. It never deletes anything and
 reports what is in the file but not in the project. The writer is `freemapper-course` in freemapper-core. The example
 [`rummelsburg-sprint.ppen`](examples/rummelsburger-bucht/rummelsburg-sprint.ppen) is such an export. **This file has
 not been opened in Purple Pen yet.** An export of an earlier example (Lübeck old town) opened in Purple Pen 4.0 without

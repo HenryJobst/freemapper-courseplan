@@ -157,7 +157,7 @@ mit Inhalt ersetzt `import` nur mit `--replace`; Kategorien und akzeptierte Befu
 
 `freemapper-courseplan export <Projekt> --ppen <Datei>` schreibt die Einzel- und Score-Bahnen als Purple-Pen-Event (Zeitlimit, Abzug und Pflichtverbindungen der Score-Bahnen bleiben im Projekt, ein Hinweis sagt das); der
 KI-Assistent hat dafür das Werkzeug `export_ppen`. Eine vorhandene Datei ändert der Export an Ort und Stelle und
-lässt stehen, was das Projekt nicht kennt, etwa Kartenwechsel; mit `--new` schreibt er sie neu.
+lässt stehen, was das Projekt nicht kennt, etwa Druckbereiche und Relay-Einstellungen; mit `--new` schreibt er sie neu.
 Er löscht nie etwas und meldet, was in der Datei steht und im Projekt fehlt. Den Schreiber liefert `freemapper-course`
 in freemapper-core. Das Beispiel [`rummelsburg-sprint.ppen`](examples/rummelsburger-bucht/rummelsburg-sprint.ppen) ist ein
 Export. **Diese Datei ist in Purple Pen noch nicht geöffnet worden.** Der Export eines früheren Beispiels (Lübecker
