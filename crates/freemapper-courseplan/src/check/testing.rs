@@ -156,6 +156,8 @@ pub(crate) fn pt(x: f64, y: f64) -> MapPoint {
 
 pub(crate) fn course_control(s: &str) -> CourseControl {
     CourseControl {
+        exchange: false,
+        flip: false,
         circle_gaps: Vec::new(),
         leg_gaps: Vec::new(),
         code: code(s),

@@ -64,6 +64,10 @@ error-course-data-length-out-of-range = die Längenangabe liegt nicht zwischen 1
 error-course-data-load-too-large = die Teilnehmerzahl ist größer als { $max }
 error-course-data-first-number-out-of-range = die erste Postennummer liegt nicht zwischen 1 und 9999
 error-model-bad-flag-part = Bahn { $course } hat eine ungültige Abflaggung auf der Strecke nach Position { $after }: { $reason }
+error-model-bad-exchange = Bahn { $course } hat einen ungültigen Kartenwechsel bei { $code }: { $flip ->
+    [flip] eine Kartenwende braucht einen Kartenwechsel
+   *[mark] nur ein normaler Posten kann die Kartenwechsel-Marke tragen
+}
 error-flag-part-no-such-bend = ihr Knickpunkt ist kein Knickpunkt der Strecke
 error-flag-part-with-taped = die Strecke ist schon als Ganzes abgeflaggt
 error-model-bad-gap = Bahn { $course } hat eine ungültige Lücke bei { $site }: { $reason }
@@ -233,11 +237,15 @@ check-distance-min = { $first_kind ->
         [start] Start
         [finish] Ziel
         [crossing] Querungsstelle
+        [exchange] Kartenwechsel
+        [issue] Kartenausgabe
        *[control] Posten
     } { $first } und { $second_kind ->
         [start] Start
         [finish] Ziel
         [crossing] Querungsstelle
+        [exchange] Kartenwechsel
+        [issue] Kartenausgabe
        *[control] Posten
     } { $second } liegen { $metres } m auseinander, gefordert sind mindestens { $limit } m
 check-distance-similar = Posten { $first } und { $second } stehen an ähnlichen Objekten ({ $first_symbol }, { $second_symbol }) und liegen { $metres } m auseinander, gefordert sind mindestens { $limit } m
@@ -245,18 +253,24 @@ check-map-edge = { $kind ->
         [start] Start
         [finish] Ziel
         [crossing] Querungsstelle
+        [exchange] Kartenwechsel
+        [issue] Kartenausgabe
        *[control] Posten
     } { $id } liegt { $metres } m vom Kartenrand entfernt, gefordert sind mindestens { $limit } m
 check-inside-map = { $kind ->
         [start] Start
         [finish] Ziel
         [crossing] Querungsstelle
+        [exchange] Kartenwechsel
+        [issue] Kartenausgabe
        *[control] Posten
     } { $id } liegt bei { $x }, { $y } mm auf der Karte außerhalb der kartierten Fläche: das nächste Kartenobjekt, Symbol { $symbol }, ist { $metres } m entfernt, erlaubt sind höchstens { $limit } m
 check-map-margin = { $kind ->
         [start] Start
         [finish] Ziel
         [crossing] Querungsstelle
+        [exchange] Kartenwechsel
+        [issue] Kartenausgabe
        *[control] Posten
     } { $id } bei { $x }, { $y } mm ist { $metres } m vom Rand der kartierten Fläche entfernt, verlangt sind mindestens { $limit } m
 check-control-dead-end = Posten { $id } liegt { $bound ->
@@ -269,12 +283,16 @@ check-leg-through-control = { $metres ->
             [start] den Start
             [finish] das Ziel
             [crossing] die Querungsstelle
+            [exchange] den Kartenwechsel
+            [issue] die Kartenausgabe
            *[control] den Posten
         } { $stop }
        *[other] Die Strecke führt { $metres } m { $stop_kind ->
             [start] am Start
             [finish] am Ziel
             [crossing] an der Querungsstelle
+            [exchange] am Kartenwechsel
+            [issue] an der Kartenausgabe
            *[control] am Posten
         } { $stop } vorbei, innerhalb des Kreisradius von { $limit } m
     }
@@ -282,6 +300,8 @@ check-control-in-forbidden-special = Posten { $code } steht im Sperrgebiet { $id
 check-control-in-forbidden-map = Posten { $code } steht in einer Kartenfläche mit dem Sperrgebiet-Symbol { $symbol }, bei { $x }, { $y } mm auf der Karte
 check-acute-angle = Die Strecken { $stop_kind ->
         [crossing] an der Querungsstelle
+        [exchange] am Kartenwechsel
+        [issue] an der Kartenausgabe
        *[control] am Posten
     } { $stop } bilden einen Winkel von { $degrees }°, gefordert sind mindestens { $limit }°
 check-straight-angle = Die Strecken am Posten { $stop } bilden einen Winkel von { $degrees }°, erwünscht sind höchstens { $limit }°
@@ -329,6 +349,8 @@ check-audit-score-repeated-control = Score-Bahn { $course } führt diese Codes m
 check-audit-reversed-leg = Bahn { $there } läuft von Posten { $first } zu Posten { $second }, Bahn { $back } läuft die Strecke andersherum
 check-audit-unused-control = { $kind ->
     [crossing] Querungsstelle
+    [exchange] Kartenwechsel
+    [issue] Kartenausgabe
    *[control] Posten
 } { $code } liegt auf keiner Bahn
 check-audit-empty-column-d = Spalte D der Beschreibung von Posten { $code } ist leer
@@ -972,6 +994,8 @@ word-sync-value-yes = ja
 word-sync-value-no = nein
 word-sync-kind-control = Posten
 word-sync-kind-crossing-point = Querungsstelle
+word-sync-kind-map-exchange = Kartenwechsel
+word-sync-kind-map-issue-point = Kartenausgabe
 word-sync-kind-start = Start
 word-sync-kind-finish = Ziel
 error-sync-no-link = { $path } hat keine Verknüpfung mit einer Purple-Pen-Datei. Verknüpfe sie zuerst mit export --ppen DATEI oder import --ppen DATEI

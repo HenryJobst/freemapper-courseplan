@@ -690,6 +690,8 @@ impl<'a> Ctx<'a> {
                 .cloned()
                 .unwrap_or_default();
             out.push(CourseControl {
+                exchange: false,
+                flip: false,
                 circle_gaps,
                 leg_gaps,
                 code: ControlCode(code.clone()),
@@ -1490,6 +1492,8 @@ mod tests {
                 controls: codes
                     .iter()
                     .map(|c| CourseControl {
+                        exchange: false,
+                        flip: false,
                         circle_gaps: Vec::new(),
                         leg_gaps: Vec::new(),
                         code: ControlCode((*c).to_owned()),
@@ -1783,6 +1787,8 @@ mod tests {
         team.kind = CourseKind::Team {
             team_size: 2,
             mandatory: vec![CourseControl {
+                exchange: false,
+                flip: false,
                 circle_gaps: Vec::new(),
                 leg_gaps: Vec::new(),
                 code: ControlCode("31".to_owned()),

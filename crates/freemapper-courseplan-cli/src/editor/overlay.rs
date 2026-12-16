@@ -210,6 +210,8 @@ fn control_kind(kind: &ControlKind) -> &'static str {
     match kind {
         ControlKind::Control => "control",
         ControlKind::CrossingPoint => "crossing_point",
+        ControlKind::MapExchange => "map_exchange",
+        ControlKind::MapIssue => "map_issue",
     }
 }
 
@@ -394,7 +396,7 @@ pub(crate) fn overlay(
         let crossing = event
             .controls
             .iter()
-            .any(|c| c.code == stop.code && c.kind == ControlKind::CrossingPoint);
+            .any(|c| c.code == stop.code && c.kind.ends_no_leg());
         if crossing { 0.0 } else { circle_r }
     };
 

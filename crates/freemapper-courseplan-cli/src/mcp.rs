@@ -199,6 +199,8 @@ fn control_json(c: &Control) -> Value {
         "kind": match c.kind {
             ControlKind::Control => "control",
             ControlKind::CrossingPoint => "crossing_point",
+            ControlKind::MapExchange => "map_exchange",
+            ControlKind::MapIssue => "map_issue",
         },
         "map_mm": pt(&c.map_mm),
         "description": serde_json::to_value(&c.description).unwrap_or(Value::Null),

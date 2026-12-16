@@ -884,13 +884,13 @@ fn renumber_plan(
     let crossing: std::collections::HashSet<&ControlCode> = event
         .controls
         .iter()
-        .filter(|c| c.kind == ControlKind::CrossingPoint)
+        .filter(|c| c.kind.ends_no_leg())
         .map(|c| &c.code)
         .collect();
     for control in event
         .controls
         .iter()
-        .filter(|c| c.kind != ControlKind::CrossingPoint)
+        .filter(|c| c.kind.is_control())
     {
         let blocked: Vec<String> = event
             .courses
@@ -1707,6 +1707,8 @@ pub fn set_course_controls(
                 previous
                     .map(|(_, c)| c.clone())
                     .unwrap_or_else(|| CourseControl {
+                        exchange: false,
+                        flip: false,
                         circle_gaps: Vec::new(),
                         leg_gaps: Vec::new(),
                         code: code.clone(),
@@ -1973,7 +1975,7 @@ pub fn set_circle_gaps(
                     .clone();
                 if e.controls
                     .iter()
-                    .any(|c| c.code == code && c.kind == ControlKind::CrossingPoint)
+                    .any(|c| c.code == code && c.kind.ends_no_leg())
                 {
                     return Err(EditError::NoCircleGaps { code: code.0 });
                 }
@@ -2297,7 +2299,7 @@ fn fill_leg_ends(event: &Event, legs: &mut [LegRef], merged: bool) -> Result<(),
                         event
                             .controls
                             .iter()
-                            .any(|c| c.kind == ControlKind::CrossingPoint && c.code == stop.code)
+                            .any(|c| c.kind.ends_no_leg() && c.code == stop.code)
                     })
         };
         while passes(after) {
@@ -2796,6 +2798,8 @@ mod tests {
 
     fn cc(s: &str) -> CourseControl {
         CourseControl {
+            exchange: false,
+            flip: false,
             circle_gaps: Vec::new(),
             leg_gaps: Vec::new(),
             code: code(s),

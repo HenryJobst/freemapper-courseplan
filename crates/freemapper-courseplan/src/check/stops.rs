@@ -15,6 +15,8 @@ pub(super) enum StopKind {
     Start,
     Control,
     CrossingPoint,
+    MapExchange,
+    MapIssue,
     Finish,
 }
 
@@ -24,6 +26,8 @@ impl StopKind {
             StopKind::Start => "start",
             StopKind::Control => "control",
             StopKind::CrossingPoint => "crossing",
+            StopKind::MapExchange => "exchange",
+            StopKind::MapIssue => "issue",
             StopKind::Finish => "finish",
         }
     }
@@ -48,6 +52,8 @@ pub(super) fn course_stops(ctx: &CheckContext<'_>, course: &CourseContext<'_>) -
         } else {
             match ctx.control(&ControlCode(leg.from.clone())).map(|c| &c.kind) {
                 Some(ControlKind::CrossingPoint) => StopKind::CrossingPoint,
+                Some(ControlKind::MapExchange) => StopKind::MapExchange,
+                Some(ControlKind::MapIssue) => StopKind::MapIssue,
                 _ => StopKind::Control,
             }
         };

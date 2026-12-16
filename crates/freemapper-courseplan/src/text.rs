@@ -399,6 +399,15 @@ impl Localize for ModelError {
                     ("reason", v(course_data_reason(lang, reason))),
                 ],
             ),
+            ModelError::BadExchange { course, code, flip } => text(
+                lang,
+                "error-model-bad-exchange",
+                &[
+                    ("course", v(course)),
+                    ("code", v(code)),
+                    ("flip", v(if *flip { "flip" } else { "mark" })),
+                ],
+            ),
             ModelError::BadFlagPart {
                 course,
                 after,
@@ -909,7 +918,7 @@ impl Localize for SyncNote {
 }
 
 /// The words of a rendered sync value that a front end translates.
-const SYNC_WORDS: [&str; 9] = [
+const SYNC_WORDS: [&str; 11] = [
     "deleted",
     "none",
     "empty",
@@ -917,6 +926,8 @@ const SYNC_WORDS: [&str; 9] = [
     "no",
     "control",
     "crossing point",
+    "map exchange",
+    "map issue point",
     "start",
     "finish",
 ];
@@ -1998,6 +2009,8 @@ mod tests {
         for kind in [
             KindWord::Control,
             KindWord::CrossingPoint,
+            KindWord::MapExchange,
+            KindWord::MapIssue,
             KindWord::Start,
             KindWord::Finish,
         ] {

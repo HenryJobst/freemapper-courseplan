@@ -22,6 +22,8 @@ fn pt(x: f64, y: f64) -> MapPoint {
 
 fn cc(s: &str) -> CourseControl {
     CourseControl {
+        exchange: false,
+        flip: false,
         circle_gaps: Vec::new(),
         leg_gaps: Vec::new(),
         code: code(s),
@@ -359,12 +361,16 @@ fn set_course_controls_keeps_data_per_visit() {
     };
     *controls = vec![
         CourseControl {
+            exchange: false,
+            flip: false,
             bends: b1.clone(),
             number: number(10.0),
             ..cc("31")
         },
         cc("32"),
         CourseControl {
+            exchange: false,
+            flip: false,
             bends: b2.clone(),
             taped: true,
             number: number(20.0),
@@ -786,10 +792,14 @@ fn bent_course() -> Event {
     course.kind = CourseKind::Individual {
         controls: vec![
             CourseControl {
+                exchange: false,
+                flip: false,
                 bends: vec![pt(15.0, 5.0)],
                 ..cc("31")
             },
             CourseControl {
+                exchange: false,
+                flip: false,
                 bends: vec![pt(25.0, 5.0)],
                 taped: true,
                 number: Some(NumberPlacement {
@@ -799,6 +809,8 @@ fn bent_course() -> Event {
                 ..cc("32")
             },
             CourseControl {
+                exchange: false,
+                flip: false,
                 bends: vec![pt(35.0, 5.0)],
                 ..cc("33")
             },

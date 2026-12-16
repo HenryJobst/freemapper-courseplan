@@ -64,6 +64,10 @@ error-course-data-length-out-of-range = the length override is not between 1 and
 error-course-data-load-too-large = the load is more than { $max }
 error-course-data-first-number-out-of-range = the first control number is not between 1 and 9999
 error-model-bad-flag-part = course { $course } has invalid flagging on the leg after position { $after }: { $reason }
+error-model-bad-exchange = course { $course } has an invalid map exchange at { $code }: { $flip ->
+    [flip] a flip needs a map exchange
+   *[mark] only a normal control can carry the exchange mark
+}
 error-flag-part-no-such-bend = its bend is not a bend of the leg
 error-flag-part-with-taped = the leg is a marked route as a whole
 error-model-bad-gap = course { $course } has an invalid gap at { $site }: { $reason }
@@ -233,11 +237,15 @@ check-distance-min = { $first_kind ->
         [start] start
         [finish] finish
         [crossing] crossing point
+        [exchange] map exchange
+        [issue] map issue point
        *[control] control
     } { $first } and { $second_kind ->
         [start] start
         [finish] finish
         [crossing] crossing point
+        [exchange] map exchange
+        [issue] map issue point
        *[control] control
     } { $second } are { $metres } m apart, at least { $limit } m required
 check-distance-similar = controls { $first } and { $second } stand at similar features ({ $first_symbol }, { $second_symbol }) and are { $metres } m apart, at least { $limit } m required
@@ -245,18 +253,24 @@ check-map-edge = { $kind ->
         [start] start
         [finish] finish
         [crossing] crossing point
+        [exchange] map exchange
+        [issue] map issue point
        *[control] control
     } { $id } is { $metres } m from the map edge, at least { $limit } m required
 check-inside-map = { $kind ->
         [start] start
         [finish] finish
         [crossing] crossing point
+        [exchange] map exchange
+        [issue] map issue point
        *[control] control
     } { $id } at { $x }, { $y } mm on the map is outside the mapped area: the nearest map object, symbol { $symbol }, is { $metres } m away, at most { $limit } m allowed
 check-map-margin = { $kind ->
         [start] start
         [finish] finish
         [crossing] crossing point
+        [exchange] map exchange
+        [issue] map issue point
        *[control] control
     } { $id } at { $x }, { $y } mm is { $metres } m from the edge of the mapped area, at least { $limit } m required
 check-control-dead-end = Control { $id } is { $bound ->
@@ -269,12 +283,16 @@ check-leg-through-control = { $metres ->
             [start] start
             [finish] finish
             [crossing] crossing point
+            [exchange] map exchange
+            [issue] map issue point
            *[control] control
         } { $stop }
        *[other] the leg passes { $metres } m from { $stop_kind ->
             [start] start
             [finish] finish
             [crossing] crossing point
+            [exchange] map exchange
+            [issue] map issue point
            *[control] control
         } { $stop }, inside its circle radius of { $limit } m
     }
@@ -282,6 +300,8 @@ check-control-in-forbidden-special = control { $code } stands inside the out-of-
 check-control-in-forbidden-map = control { $code } stands inside a map area with the out-of-bounds symbol { $symbol }, at { $x }, { $y } mm on the map
 check-acute-angle = the legs at { $stop_kind ->
         [crossing] crossing point
+        [exchange] map exchange
+        [issue] map issue point
        *[control] control
     } { $stop } form an angle of { $degrees }°, at least { $limit }° required
 check-straight-angle = the legs at control { $stop } form an angle of { $degrees }°, at most { $limit }° wanted
@@ -329,6 +349,8 @@ check-audit-score-repeated-control = score course { $course } lists these codes 
 check-audit-reversed-leg = course { $there } runs from control { $first } to control { $second }, and course { $back } runs the other way
 check-audit-unused-control = { $kind ->
     [crossing] crossing point
+    [exchange] map exchange
+    [issue] map issue point
    *[control] control
 } { $code } is on no course
 check-audit-empty-column-d = column D of the description of control { $code } is empty
@@ -981,6 +1003,8 @@ word-sync-value-yes = yes
 word-sync-value-no = no
 word-sync-kind-control = control
 word-sync-kind-crossing-point = crossing point
+word-sync-kind-map-exchange = map exchange
+word-sync-kind-map-issue-point = map issue point
 word-sync-kind-start = start
 word-sync-kind-finish = finish
 error-sync-no-link = { $path } has no link to a Purple Pen file. Link it first with export --ppen FILE or import --ppen FILE

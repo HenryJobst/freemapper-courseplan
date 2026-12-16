@@ -181,7 +181,8 @@ fn fitted(
             code: c.code.0.clone(),
             kind: match c.kind {
                 ControlKind::Control => FitKind::Control,
-                ControlKind::CrossingPoint => FitKind::CrossingPoint,
+                ControlKind::CrossingPoint | ControlKind::MapIssue => FitKind::CrossingPoint,
+                ControlKind::MapExchange => FitKind::MapExchange,
             },
             position: Some(coord(&c.map_mm)),
             geo: None,
@@ -412,6 +413,8 @@ mod tests {
         controls.insert(
             1,
             CourseControl {
+                exchange: false,
+                flip: false,
                 circle_gaps: Vec::new(),
                 leg_gaps: Vec::new(),
                 code: ControlCode("X1".into()),

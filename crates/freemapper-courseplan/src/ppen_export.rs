@@ -694,6 +694,8 @@ fn to_raw_in(
             kind: match c.kind {
                 ControlKind::Control => PKind::Control,
                 ControlKind::CrossingPoint => PKind::CrossingPoint,
+                ControlKind::MapExchange => PKind::MapExchange,
+                ControlKind::MapIssue => PKind::Start,
             },
             position: Some(raw_point(&c.map_mm)),
             geo: None,

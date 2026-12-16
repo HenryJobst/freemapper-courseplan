@@ -1709,6 +1709,8 @@ pub fn class(lang: &Lang, cmd: ClassCmd) -> Outcome {
 
 pub fn course_control(code: String) -> CourseControl {
     CourseControl {
+        exchange: false,
+        flip: false,
         circle_gaps: Vec::new(),
         leg_gaps: Vec::new(),
         code: ControlCode(code),

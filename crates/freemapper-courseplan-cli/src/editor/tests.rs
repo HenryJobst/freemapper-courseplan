@@ -485,6 +485,8 @@ mod overlay {
 
     fn stop(code: &str, number: Option<NumberPlacement>) -> CourseControl {
         CourseControl {
+            exchange: false,
+            flip: false,
             circle_gaps: Vec::new(),
             leg_gaps: Vec::new(),
             code: ControlCode(code.to_owned()),
@@ -948,6 +950,8 @@ mod overlay {
         e.courses[0].kind = CourseKind::Individual {
             controls: vec![
                 CourseControl {
+                    exchange: false,
+                    flip: false,
                     bends: vec![p(20.0, -50.0), p(50.123_456, 0.0)],
                     ..stop("31", None)
                 },
@@ -981,6 +985,8 @@ mod overlay {
         e.courses[0].kind = CourseKind::Individual {
             controls: vec![
                 CourseControl {
+                    exchange: false,
+                    flip: false,
                     circle_gaps: vec![CircleGap {
                         start: 30.0,
                         end: 90.0,
@@ -1038,6 +1044,8 @@ mod overlay {
         e.courses[0].kind = CourseKind::Individual {
             controls: vec![
                 CourseControl {
+                    exchange: false,
+                    flip: false,
                     taped: true,
                     ..stop("31", None)
                 },
@@ -1358,6 +1366,8 @@ mod state {
                 planned_print_scale: None,
                 kind: CourseKind::Individual {
                     controls: vec![CourseControl {
+                        exchange: false,
+                        flip: false,
                         circle_gaps: Vec::new(),
                         leg_gaps: Vec::new(),
                         code: ControlCode("31".to_owned()),

@@ -240,6 +240,8 @@ fn team_course_is_reported_not_written() {
     let s = setup();
     let mut ours = s.project.clone();
     let cc = |c: &str| CourseControl {
+        exchange: false,
+        flip: false,
         circle_gaps: Vec::new(),
         leg_gaps: Vec::new(),
         code: ControlCode(c.to_owned()),
@@ -654,6 +656,8 @@ fn set_stops(e: &mut Event, course: &str, codes: &[&str]) {
     *controls = codes
         .iter()
         .map(|c| CourseControl {
+            exchange: false,
+            flip: false,
             circle_gaps: Vec::new(),
             leg_gaps: Vec::new(),
             code: ControlCode((*c).to_owned()),
@@ -1038,6 +1042,8 @@ fn a_number_reset_keeps_the_placement_of_team_and_relay_stops() {
     let import = import_ppen_as(base.as_bytes(), &map, kind).unwrap();
     let mut project = common::valid_event(&import);
     let cc = |code: &str| CourseControl {
+        exchange: false,
+        flip: false,
         circle_gaps: Vec::new(),
         leg_gaps: Vec::new(),
         code: ControlCode(code.to_owned()),
@@ -1363,6 +1369,8 @@ fn setup_two_courses() -> Setup {
         controls: ["32", "35"]
             .iter()
             .map(|c| CourseControl {
+                exchange: false,
+                flip: false,
                 circle_gaps: Vec::new(),
                 leg_gaps: Vec::new(),
                 code: ControlCode((*c).to_owned()),

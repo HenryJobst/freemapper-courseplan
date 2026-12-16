@@ -7,7 +7,7 @@
 //! `docs/glossary.md`.
 
 use freemapper_courseplan_model::{
-    Control, ControlCode, ControlKind, Course, CourseControl, CourseKind, Event, FlagPart,
+    Control, ControlCode, Course, CourseControl, CourseKind, Event, FlagPart,
     MapPoint, SpecialObject,
 };
 
@@ -57,7 +57,7 @@ pub fn merge_at_crossing_points(
         let ends_at_crossing = event
             .controls
             .iter()
-            .any(|c| c.kind == ControlKind::CrossingPoint && c.code.0 == leg.to);
+            .any(|c| c.kind.ends_no_leg() && c.code.0 == leg.to);
         match merged.last_mut() {
             Some((_, last)) if open => {
                 last.to = leg.to;
@@ -185,7 +185,7 @@ pub fn control_numbers(event: &Event, course: &Course) -> Vec<Option<u32>> {
         event
             .controls
             .iter()
-            .any(|c| &c.code == code && c.kind == ControlKind::CrossingPoint)
+            .any(|c| &c.code == code && c.kind.ends_no_leg())
     })
 }
 
@@ -242,6 +242,7 @@ pub fn course_reported_length_m(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use freemapper_courseplan_model::ControlKind;
     use freemapper_courseplan_model::{
         ControlDescription, EventMeta, FORMAT_VERSION, FlagKind, Sources,
     };
@@ -263,6 +264,8 @@ mod tests {
 
     fn cc(code: &str, bends: Vec<MapPoint>) -> CourseControl {
         CourseControl {
+            exchange: false,
+            flip: false,
             circle_gaps: Vec::new(),
             leg_gaps: Vec::new(),
             code: ControlCode(code.to_owned()),

@@ -920,3 +920,55 @@ fn flagging_accessor_reads_all_part_and_none() {
     control.taped = true;
     assert_eq!(control.flagging(), Flagging::All);
 }
+
+// ADR 0129: map exchange and map issue stops.
+
+/// The base event with an exchange control `XCHG1` and the stops of course A given as `(code, exchange, flip)`.
+fn with_exchange(stops: &[(&str, bool, bool)]) -> Event {
+    let mut e = event("\n[[controls]]\ncode = \"XCHG1\"\nkind = \"map_exchange\"\nmap_mm = [15.0, 15.0]\n");
+    let CourseKind::Individual { controls } = &mut e.courses[0].kind else {
+        unreachable!()
+    };
+    *controls = stops
+        .iter()
+        .map(|&(c, exchange, flip)| CourseControl {
+            exchange,
+            flip,
+            ..CourseControl::new(ControlCode(c.to_owned()))
+        })
+        .collect();
+    e
+}
+
+#[test]
+fn map_exchange_control_and_flip_validate() {
+    let e = with_exchange(&[("31", true, true), ("XCHG1", false, true)]);
+    assert_eq!(validate(&e), vec![]);
+}
+
+#[test]
+fn exchange_flag_on_a_map_exchange_control_is_refused() {
+    let e = with_exchange(&[("31", false, false), ("XCHG1", true, false)]);
+    assert!(
+        validate(&e)
+            .iter()
+            .any(|m| matches!(m, ModelError::BadExchange { code, .. } if code == "XCHG1"))
+    );
+}
+
+#[test]
+fn flip_without_exchange_is_refused() {
+    let e = with_exchange(&[("31", false, true)]);
+    assert!(
+        validate(&e)
+            .iter()
+            .any(|m| matches!(m, ModelError::BadExchange { code, .. } if code == "31"))
+    );
+}
+
+#[test]
+fn a_course_without_the_new_keys_saves_without_them() {
+    let e = event("");
+    let text = toml::to_string(&e).unwrap();
+    assert!(!text.contains("exchange") && !text.contains("flip"), "{text}");
+}

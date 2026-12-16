@@ -245,6 +245,8 @@ pub(super) fn unused_control(
             let kind = match control.kind {
                 ControlKind::Control => "control",
                 ControlKind::CrossingPoint => "crossing",
+                ControlKind::MapExchange => "exchange",
+                ControlKind::MapIssue => "issue",
             };
             findings.push(control_finding(
                 run,

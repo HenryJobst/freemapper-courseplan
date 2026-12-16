@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use crate::base64;
 
 use crate::{
-    ControlCode, Course, CourseKind, Event, FORMAT_VERSION, FlagPart, FlagPartError, GapError,
+    ControlCode, ControlKind, Course, CourseKind, Event, FORMAT_VERSION, FlagPart, FlagPartError, GapError,
     LineAppearance, LineKind, MAX_COORD_MM, MapPoint, ModelError, RelayPart, ScoreControl,
     ScoreLink, ScoreSettings, SpecialColor, SpecialObject, TextStyle, check_first_control_number,
     check_length_override, check_load, check_special_text, normalise_circle_gaps,
@@ -189,6 +189,7 @@ pub fn validate(event: &Event) -> Vec<ModelError> {
         check_course_gaps(&mut errors, course);
         check_course_data(&mut errors, course);
         check_flag_parts(&mut errors, course);
+        check_exchanges(&mut errors, event, course);
 
         let mut used: Vec<&ControlCode> = Vec::new();
         match &course.kind {
@@ -304,6 +305,31 @@ fn check_flag_parts(errors: &mut Vec<ModelError>, course: &Course) {
         for (i, c) in controls.iter().enumerate() {
             check(i + 1, c.flag_part, c.bends.len(), c.taped);
         }
+    }
+}
+
+/// `exchange` belongs to a visit of a normal control, and `flip` to a stop that is a map exchange.
+fn check_exchanges(errors: &mut Vec<ModelError>, event: &Event, course: &Course) {
+    let CourseKind::Individual { controls } = &course.kind else {
+        return;
+    };
+    for c in controls {
+        let kind = event
+            .controls
+            .iter()
+            .find(|k| k.code == c.code)
+            .map(|k| k.kind);
+        let flip = match kind {
+            Some(k) if c.exchange && k != ControlKind::Control => false,
+            Some(k) if c.flip && !c.is_exchange(k) => true,
+            None if c.flip && !c.exchange => true,
+            _ => continue,
+        };
+        errors.push(ModelError::BadExchange {
+            course: course.name.clone(),
+            code: c.code.0.clone(),
+            flip,
+        });
     }
 }
 

@@ -7,7 +7,7 @@
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
-use freemapper_courseplan_model::{ControlCode, ControlKind, Course, CourseKind, Event};
+use freemapper_courseplan_model::{ControlCode, Course, CourseKind, Event};
 
 use crate::course::{
     LegGeometry, control_numbers, course_legs, course_length_m, course_reported_length_m,
@@ -123,7 +123,7 @@ fn crossing_points(event: &Event) -> HashSet<&ControlCode> {
     event
         .controls
         .iter()
-        .filter(|c| c.kind == ControlKind::CrossingPoint)
+        .filter(|c| c.kind.ends_no_leg())
         .map(|c| &c.code)
         .collect()
 }
@@ -133,7 +133,7 @@ fn numbered_codes(event: &Event) -> Vec<&ControlCode> {
     let mut codes: Vec<&ControlCode> = event
         .controls
         .iter()
-        .filter(|c| c.kind != ControlKind::CrossingPoint)
+        .filter(|c| c.kind.is_control())
         .map(|c| &c.code)
         .collect();
     codes.sort_by(|a, b| by_code(&a.0, &b.0));

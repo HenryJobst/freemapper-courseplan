@@ -133,6 +133,7 @@ fn plan_course<'a>(
         leg_m: None,
         map_text: None,
     }];
+    let mut carry = 0.0;
     for (i, cc) in controls.iter().enumerate() {
         let control: &Control = event
             .controls
@@ -150,20 +151,27 @@ fn plan_course<'a>(
             };
             (n, offset)
         });
+        // IOF XML has no map exchange and no map issue point: the stop is left out and its leg runs on
+        // into the next stop (ADR 0129).
+        let kind = match control.kind {
+            ControlKind::Control => "Control",
+            ControlKind::CrossingPoint => "CrossingPoint",
+            ControlKind::MapExchange | ControlKind::MapIssue => {
+                carry += leg_m(i).unwrap_or(0.0);
+                continue;
+            }
+        };
         stops.push(Stop {
             code: cc.code.0.clone(),
-            kind: match control.kind {
-                ControlKind::Control => "Control",
-                ControlKind::CrossingPoint => "CrossingPoint",
-            },
-            leg_m: leg_m(i),
+            kind,
+            leg_m: leg_m(i).map(|m| m + std::mem::take(&mut carry)),
             map_text,
         });
     }
     stops.push(Stop {
         code: course.finish.clone(),
         kind: "Finish",
-        leg_m: leg_m(controls.len()),
+        leg_m: leg_m(controls.len()).map(|m| m + carry),
         map_text: None,
     });
     Ok(CourseOut {
@@ -387,6 +395,7 @@ fn write_document(
                         let kind = match control.kind {
                             ControlKind::Control => "Control",
                             ControlKind::CrossingPoint => "CrossingPoint",
+                            ControlKind::MapExchange | ControlKind::MapIssue => continue,
                         };
                         control_element(w, kind, &control.code.0, &control.map_mm, geo)?;
                     }

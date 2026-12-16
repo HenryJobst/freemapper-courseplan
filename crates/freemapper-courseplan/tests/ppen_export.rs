@@ -477,6 +477,8 @@ fn luebeck() -> (Event, MapDocument) {
     ccs(&mut event.courses[0]).insert(
         4,
         CourseControl {
+            exchange: false,
+            flip: false,
             circle_gaps: Vec::new(),
             leg_gaps: Vec::new(),
             code: ControlCode("CP".to_owned()),
@@ -545,7 +547,7 @@ fn numbers(event: &Event, course: &Course) -> Vec<Option<NumberPlacement>> {
                 let c = event.controls.iter().find(|c| c.code == cc.code).unwrap();
                 match c.kind {
                     ControlKind::Control => cc.number.clone().or(c.number.clone()),
-                    ControlKind::CrossingPoint => None,
+                    _ => None,
                 }
             })
             .collect(),
