@@ -6,6 +6,10 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+## [0.28.1] - 2026-12-17
+
+Version 0.28.0 was not published. Its changes are listed below and are part of 0.28.1.
+
 ### Changed
 
 - A map issue point belongs to the start of a course, before it (as in Purple Pen) or directly after it. `course issue` takes `--before-start` or `--after-start` in place of `--from-start`, the MCP tool `set_map_issue` takes `before_start` or `after_start`, and the editor offers both on the leg from the start. A new point further back is refused; one in an older project file still loads and can be removed (ADR 0131).

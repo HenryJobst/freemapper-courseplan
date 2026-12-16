@@ -6,6 +6,10 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+## [0.28.1] - 2026-12-17
+
+Version 0.28.0 wurde nicht veröffentlicht. Ihre Änderungen stehen unten und sind in 0.28.1 enthalten.
+
 ### Geändert
 
 - Die Kartenausgabe gehört zum Start einer Bahn, davor (wie in Purple Pen) oder direkt danach. `course issue` nimmt `--before-start` oder `--after-start` statt `--from-start`, das MCP-Werkzeug `set_map_issue` `before_start` oder `after_start`, und der Editor bietet beides auf der Strecke vom Start an. Weiter hinten lässt sich keine neue anlegen; eine in einer älteren Projektdatei wird weiter geladen und kann entfernt werden (ADR 0131).
