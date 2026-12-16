@@ -6,6 +6,11 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+### Added
+
+- `event transform` moves, scales and rotates every position of an event at once: controls, start and finish, special objects, bends, print areas and rejected sites (`--move DX,DY`, `--scale F`, `--rotate DEG`, `--pivot X,Y`, `--dry-run`). Circle gaps and the direction of control numbers turn with a rotation, leg gaps and text sizes follow a scale. A result off the map changes nothing. The MCP tool is `transform_event`, and the editor has "Move event..." in the Event menu with a preview and one undo step (ADR 0127).
+- `event set-map` (MCP `set_event_map`) points an event at another map file of the same scale. It is refused when the scale differs or a control or special object would lie outside the new map (ADR 0128).
+
 ## [0.27.0] - 2026-12-16
 
 ### Added
