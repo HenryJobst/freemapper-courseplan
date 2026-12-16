@@ -11,6 +11,12 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 - `event transform` moves, scales and rotates every position of an event at once: controls, start and finish, special objects, bends, print areas and rejected sites (`--move DX,DY`, `--scale F`, `--rotate DEG`, `--pivot X,Y`, `--dry-run`). Circle gaps and the direction of control numbers turn with a rotation, leg gaps and text sizes follow a scale. A result off the map changes nothing. The MCP tool is `transform_event`, and the editor has "Move event..." in the Event menu with a preview and one undo step (ADR 0127).
 - `event set-map` (MCP `set_event_map`) points an event at another map file of the same scale. It is refused when the scale differs or a control or special object would lie outside the new map (ADR 0128).
 
+- Map exchange and map issue point are stops of a course now (`course exchange`, `course issue`, MCP `set_map_exchange` and `set_map_issue`, "Map exchange on this leg" in the editor). An exchange is a point of its own or a normal control that is an exchange as well, and it can flip the map. The `.ppen` import and export carry them, `sync` merges them, and the legs on both sides keep their gaps. Before, an exchange became a bend of one leg and its gaps and flip were lost. IOF XML leaves both out. A map issue point is written to a Purple Pen file only when that file has it already; any other export leaves it out with a note (ADR 0129).
+
+### Changed
+
+- A map exchange read from a `.ppen` is no bend any more, so the three import notes about it are gone. An old project that holds such a bend keeps it.
+
 ## [0.27.0] - 2026-12-16
 
 ### Added

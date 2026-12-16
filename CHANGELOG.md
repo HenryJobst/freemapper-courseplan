@@ -11,6 +11,12 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 - `event transform` verschiebt, skaliert und dreht alle Positionen einer Veranstaltung auf einmal: Posten, Start und Ziel, Sonderobjekte, Knickpunkte, Druckbereiche und abgelehnte Standorte (`--move DX,DY`, `--scale F`, `--rotate GRAD`, `--pivot X,Y`, `--dry-run`). Kreislücken und die Richtung der Postennummern drehen mit, Streckenlücken und Textgrößen folgen einem Skalieren. Ein Ergebnis außerhalb der Karte ändert nichts. Das MCP-Werkzeug heißt `transform_event`, und der Editor hat „Veranstaltung verschieben…“ im Menü Veranstaltung, mit Vorschau und einem Rückgängig-Schritt (ADR 0127).
 - `event set-map` (MCP `set_event_map`) lässt eine Veranstaltung auf eine andere Kartendatei gleichen Maßstabs zeigen. Es wird abgelehnt, wenn der Maßstab abweicht oder ein Posten oder Sonderobjekt außerhalb der neuen Karte läge (ADR 0128).
 
+- Kartenwechsel und Kartenausgabe sind jetzt Punkte einer Bahn (`course exchange`, `course issue`, MCP `set_map_exchange` und `set_map_issue`, „Kartenwechsel auf dieser Strecke“ im Editor). Ein Kartenwechsel ist ein eigener Punkt oder ein normaler Posten, der zugleich Kartenwechsel ist, und er kann die Karte wenden. Import und Export der `.ppen` übertragen sie, `sync` gleicht sie ab, und die Strecken auf beiden Seiten behalten ihre Lücken. Vorher wurde ein Kartenwechsel zum Knickpunkt einer Strecke, und Lücken und Kartenwende gingen verloren. IOF XML lässt beide weg. Eine Kartenausgabe schreibt das Programm nur in eine Purple-Pen-Datei, die sie schon hat; jeder andere Export lässt sie mit einem Hinweis weg (ADR 0129).
+
+### Geändert
+
+- Ein Kartenwechsel aus einer `.ppen` ist kein Knickpunkt mehr, deshalb entfallen die drei Importhinweise dazu. Ein altes Projekt mit einem solchen Knickpunkt behält ihn.
+
 ## [0.27.0] - 2026-12-16
 
 ### Hinzugefügt

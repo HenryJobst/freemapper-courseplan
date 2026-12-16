@@ -583,6 +583,40 @@ nutzt `set_leg` mit `flag` und `flag_bend`; dort entfernt `taped: false` auch ei
 Eine Teilabflaggung bleibt in der `.ppen` und bei `sync` erhalten. `check` zählt sie nicht als Pflichtstrecke, der
 Druck und seine Vorschau zeichnen sie nicht, und das IOF-XML enthält sie nicht.
 
+### Kartenwechsel und Kartenausgabe
+
+Ein Kartenwechsel ist die Stelle, an der die Läufer die Karte wechseln. Eine Kartenausgabe ist die Stelle, an der mitten in
+einer Bahn eine Karte ausgegeben wird. Beide sind Punkte der Bahn wie eine Querungsstelle: Sie haben eine Position, keine
+Nummer und keinen Kreis, und eine Strecke über sie läuft in den Berichten weiter. Die Strecke in einen Kartenwechsel ist
+abgeflaggt, wie in Purple Pen. Ein Kartenwechsel kann die Karte wenden (Kartenwende, Beschreibung 15.6).
+
+Den Kartenwechsel gibt es in zwei Formen: als eigenen Punkt mit dem Code `XCHG1`, `XCHG2` und so weiter, oder als normalen
+Posten, der zugleich Kartenwechsel ist. Im Editor wählen Sie eine Strecke und drücken „Kartenwechsel auf dieser Strecke“
+oder „Kartenausgabe auf dieser Strecke“. Der Punkt erscheint in der Mitte der Strecke und lässt sich wie ein Posten
+ziehen. Ein gewählter normaler Posten hat das Feld „Kartenwechsel hier“ und, wenn es gesetzt ist, „Die Karte wird
+gewendet“. Ein gewählter Wechselpunkt hat dasselbe Feld und „Kartenwechsel entfernen“, eine Kartenausgabe
+„Kartenausgabe entfernen“.
+
+Auf der Kommandozeile zählt `--after N` die Positionen ab 1 wie auf der Karte, und `--from-start` meint die Strecke vom Start:
+
+```sh
+freemapper-courseplan course exchange halle.courseplan.toml Kurz --after 1 --at 70,55 --flip
+freemapper-courseplan course exchange halle.courseplan.toml Kurz --after 2 --flip
+freemapper-courseplan course exchange halle.courseplan.toml Kurz --after 2 --unmark
+freemapper-courseplan course exchange halle.courseplan.toml Kurz --after 2 --remove
+freemapper-courseplan course issue halle.courseplan.toml Kurz --from-start --at 45,60
+```
+
+Mit `--at` entsteht ein neuer Punkt auf der Strecke; ihre Knickpunkte gehen auf die Seite des Punkts, auf der sie liegen,
+und die Lücken dieser Strecke entfallen, was die Antwort sagt. Ohne `--at` macht `course exchange` den Punkt bei `--after`
+zum Kartenwechsel (ein normaler Posten) oder setzt seine Kartenwende (ein Wechselpunkt). `--remove` löscht einen Punkt und
+verbindet seine beiden Strecken. Der Assistent nutzt `set_map_exchange` und `set_map_issue`.
+
+IOF XML kennt solche Punkte nicht; der Export lässt beide weg und behält die Länge der Strecke. Der Purple-Pen-Export
+schreibt einen Kartenwechsel immer. Eine Kartenausgabe schreibt er nur in eine Datei, die sie schon hat; jeder andere
+Export lässt sie mit einem Hinweis weg, und die Strecke läuft daran vorbei. Eine Kartenausgabe an erster Stelle einer
+Bahn in einer `.ppen` bleibt der Start. Die Entscheidungen stehen in ADR 0129.
+
 ### Lücken in Kreisen und Strecken
 
 Eine Lücke lässt einen Teil eines Kreises oder einer Strecke ungezeichnet. Die Überlagerung und die Druckvorschau
@@ -1358,13 +1392,12 @@ Liegen die Posten dann nicht auf der Karte, bricht er ab. Ein Sonderobjekt mit e
 entfällt mit einem Hinweis.
 
 Was nicht ankommt, steht nach dem Import als Hinweis auf dem Terminal: Varianten und alternative Posten,
-Score-Bahnen und die Lücken einer Strecke, die über einen Kartenwechsel läuft. Alle anderen Lücken in Kreisen und
-Strecken kommen an.
+und Score-Bahnen. Alle Lücken in Kreisen und Strecken kommen an.
 Bahndaten außerhalb der Grenzen aus der Tabelle unter „Bahndaten“ entfallen mit einem Hinweis, ebenso eine
-Teilabflaggung auf einer Strecke über einen Kartenwechsel oder an einem Punkt, der kein Knickpunkt ist. Passermarken, optionale Querungen, vorübergehende Baustellen, Bilder und Beschreibungsflächen kommen als Sonderobjekte an. Ein Bild, dessen Daten nicht im genannten Format vorliegen, entfällt mit einem Hinweis.
+Teilabflaggung an einem Punkt, der kein Knickpunkt ist. Passermarken, optionale Querungen, vorübergehende Baustellen, Bilder und Beschreibungsflächen kommen als Sonderobjekte an. Ein Bild, dessen Daten nicht im genannten Format vorliegen, entfällt mit einem Hinweis.
 Ein Stück mit weniger als zwei Orten kommt als Hinweis. Eine Baustelle oder Weißfläche mit mehreren Ringen wird zu einem
 Objekt je Ring. Ein Text behält seine obere linke Ecke, Schrifthöhe, Schrift, Fett, Kursiv, Box und Farbe; eine Linie
-behält Art, Farbe, Breite, Abstand und Strich. Ein Kartenwechsel wird zum Knickpunkt. Gleiche Bahnnamen bekommen eine Nummer. Der Abstand einer Nummer zum Kreis
+behält Art, Farbe, Breite, Abstand und Strich. Ein Kartenwechsel und eine Kartenausgabe mitten in einer Bahn kommen als Punkte der Bahn an, mit der Kartenwende. Gleiche Bahnnamen bekommen eine Nummer. Der Abstand einer Nummer zum Kreis
 ist nur ungefähr richtig, die Richtung stimmt. Ein Symbol ohne Gegenstück im Standard 2024, etwa die Funkstelle,
 fehlt in der Beschreibung und steht im Hinweis.
 
@@ -1379,11 +1412,10 @@ freemapper-courseplan export projekt.courseplan.toml --ppen event.ppen --new
 ```
 
 Der Export schreibt die Einzel- und Score-Bahnen als Purple-Pen-Event. Gibt es die Datei schon, ändert er sie an Ort und
-Stelle: Was das Projekt nicht kennt, etwa ein Kartenwechsel, bleibt stehen.
+Stelle: Was das Projekt nicht kennt, bleibt stehen.
 Bahndaten und Teilabflaggungen schreibt der Export. Eine Bahn, die neu in die Datei kommt, übernimmt die
 Teilabflaggung einer Strecke, die sie mit einer anderen Bahn teilt, weil Purple Pen nur eine Fassung einer Strecke
-hält. Kreis- und Streckenlücken schreibt der Export; eine Streckenlücke über einen
-Kartenwechsel bleibt, solange das Projekt diese Strecke nicht anfasst. Die Lücken, die Purple Pen selbst berechnet, wo
+hält. Kreis- und Streckenlücken schreibt der Export; Kartenwechsel schreibt er als Punkte der Bahn, eine Kartenausgabe nur in eine Datei, die sie schon hat. Die Lücken, die Purple Pen selbst berechnet, wo
 eine Strecke eine andere kreuzt oder sich Kreise berühren, speichert das Programm nicht, und Purple Pen zeichnet sie
 neu. Nur Zeilen, die sich unterscheiden, werden neu
 geschrieben. Mit `--new` entsteht die Datei neu, und die alte geht verloren. Ohne vorhandene Datei legt der Export
@@ -1546,7 +1578,7 @@ der `.ppen`, wenn eine Bahn dort ihn noch anläuft, auch wenn das Projekt ihn ge
 Staffelbahnen, Zeitlimit, Abzug und Pflichtverbindungen von Score-Bahnen, abgeflaggte Strecken als Sonderobjekte und verbotene Routen mit mehreren Punkten kommen nie
 nach Purple Pen, und `sync` rührt sie nicht an. Ein Hinweis nennt jede Mannschafts- und Staffelbahn, zum
 Beispiel `Hinweis: nicht nach Purple Pen geschrieben: T ausgelassen: Bahnart Mannschaftsbahn wird nicht nach Purple
-Pen exportiert`. Umgekehrt bleibt in der `.ppen` unverändert, was der Import auslässt, etwa Varianten und die Lücken einer Strecke über einen Kartenwechsel. Ein in Purple Pen umbenannter Posten oder eine umbenannte Bahn wird in akzeptierten Befunden, Strecken und
+Pen exportiert`. Umgekehrt bleibt in der `.ppen` unverändert, was der Import auslässt, etwa Varianten. Ein in Purple Pen umbenannter Posten oder eine umbenannte Bahn wird in akzeptierten Befunden, Strecken und
 den Bahnlisten der Sonderobjekte nachgezogen. Lässt Purple Pen eine Nummernlage automatisch oder setzt sie auf
 automatisch zurück, bleibt sie auch im Projekt automatisch. Entfernt eine Seite eine Strecke, deren Verlauf die andere
 ändert, gewinnt das Entfernen, und ein Hinweis sagt das.
