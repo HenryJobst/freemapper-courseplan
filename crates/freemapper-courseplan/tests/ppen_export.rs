@@ -2632,3 +2632,98 @@ fn a_mark_set_on_a_stop_of_the_linked_file_is_written() {
         file.as_slice()
     );
 }
+
+// ---- layer order of special objects (M3 P3, ADR 0130) ----
+
+use freemapper_courseplan::edit::{SpecialOrder, order_special};
+
+/// The kinds of the `special-object` elements in the order the file holds them.
+fn special_kinds(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|l| l.trim().strip_prefix("<special-object "))
+        .filter_map(|l| l.split("kind=\"").nth(1))
+        .filter_map(|l| l.split('"').next())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn layered_ids(event: &Event) -> Vec<String> {
+    event
+        .specials
+        .iter()
+        .filter(|s| !matches!(s, SpecialObject::Start { .. } | SpecialObject::Finish { .. }))
+        .map(|s| s.id().to_owned())
+        .collect()
+}
+
+#[test]
+fn import_keeps_the_file_order_of_special_objects() {
+    let (file, _map, event) = imported("specials.ppen");
+    let text = String::from_utf8(file).unwrap();
+    let file_ids: Vec<u32> = text
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("<special-object id=\""))
+        .filter_map(|l| l.split('"').next()?.parse().ok())
+        .collect();
+    let project_ids: Vec<u32> = event
+        .specials
+        .iter()
+        .filter(|s| !matches!(s, SpecialObject::Start { .. } | SpecialObject::Finish { .. }))
+        .filter_map(SpecialObject::ppen_id)
+        .collect();
+    assert_eq!(project_ids, file_ids);
+}
+
+#[test]
+fn reorder_reaches_the_linked_file() {
+    let (file, map, mut event) = imported("specials.ppen");
+    let before = special_kinds(&String::from_utf8(file.clone()).unwrap());
+    let first = layered_ids(&event)[0].clone();
+    order_special(&mut event, &first, SpecialOrder::Front).unwrap();
+    let out = export(&event, &map, &file, true);
+    let after = special_kinds(&out.text);
+    let mut expected = before.clone();
+    let moved = expected.remove(0);
+    expected.push(moved);
+    assert_eq!(after, expected);
+}
+
+#[test]
+fn export_import_round_trip_keeps_the_changed_order() {
+    let (file, map, mut event) = imported("specials.ppen");
+    let last = layered_ids(&event).pop().unwrap();
+    order_special(&mut event, &last, SpecialOrder::Back).unwrap();
+    let out = export(&event, &map, &file, true);
+    let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+    let kinds_back: Vec<String> = back
+        .specials
+        .iter()
+        .filter(|s| !matches!(s, SpecialObject::Start { .. } | SpecialObject::Finish { .. }))
+        .map(|s| s.id().to_owned())
+        .collect();
+    // Names are the importer's own; compare the order through the kinds.
+    let kinds = |list: &[SpecialObject]| -> Vec<String> {
+        list.iter()
+            .filter(|s| !matches!(s, SpecialObject::Start { .. } | SpecialObject::Finish { .. }))
+            .map(|s| format!("{:?}", std::mem::discriminant(s)))
+            .collect()
+    };
+    assert_eq!(kinds(&back.specials), kinds(&event.specials));
+    assert_eq!(kinds_back.len(), layered_ids(&event).len());
+}
+
+#[test]
+fn export_from_scratch_writes_the_list_order() {
+    let (_file, map, mut event) = imported("specials.ppen");
+    let first = layered_ids(&event)[0].clone();
+    order_special(&mut event, &first, SpecialOrder::Front).unwrap();
+    let out = export_ppen(&event, &map, target(None, false)).unwrap();
+    let kinds = special_kinds(&out.text);
+    let expected: Vec<String> = {
+        let mut k = special_kinds(&String::from_utf8(bytes("specials.ppen")).unwrap());
+        let moved = k.remove(0);
+        k.push(moved);
+        k
+    };
+    assert_eq!(kinds, expected);
+}

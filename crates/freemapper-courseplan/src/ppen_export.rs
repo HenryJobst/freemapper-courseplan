@@ -454,8 +454,20 @@ pub fn export_ppen_as(
             }
         }
     }
+    // The patch keeps the base file's element order; the layer order of the project goes in afterwards.
+    let text = if target.base.is_some() {
+        let order: Vec<u32> = overlaid
+            .specials
+            .iter()
+            .zip(&written.ids.specials)
+            .map(|(_, id)| *id)
+            .collect();
+        order::special_objects(&written.text, &order)
+    } else {
+        written.text
+    };
     Ok(PpenExport {
-        text: written.text,
+        text,
         ids,
         notes,
         courses: overlaid.event.courses.len(),
@@ -1577,6 +1589,7 @@ fn export_note(control: &str, standard: &str, note: ColumnNote) -> ExportNote {
     }
 }
 
+mod order;
 mod overlay;
 
 #[cfg(test)]
