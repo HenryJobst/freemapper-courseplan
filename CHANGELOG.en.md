@@ -6,6 +6,14 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+### Changed
+
+- A map issue point belongs to the start of a course, before it (as in Purple Pen) or directly after it. `course issue` takes `--before-start` or `--after-start` in place of `--from-start`, the MCP tool `set_map_issue` takes `before_start` or `after_start`, and the editor offers both on the leg from the start. A new point further back is refused; one in an older project file still loads and can be removed (ADR 0131).
+
+### Fixed
+
+- Importing or syncing a Purple Pen course that begins with a map issue point keeps its start. Before, the issue point became the start and the real start a map issue point inside the course. A project imported that way is not repaired by itself: import the `.ppen` again.
+
 ## [0.28.0] - 2026-12-16
 
 ### Added

@@ -8,9 +8,10 @@
 //! never dropped silently; each case becomes an [`ImportNote`].
 //!
 //! - Normal controls and crossing points become [`Control`]s with their code, position, description and
-//!   Purple Pen id. Starts (and map issue points, read as starts) and finishes become start and finish
-//!   special objects named by the code the reader gives them (`STA1`, `FIN1`, …). A separate map exchange
-//!   control has no counterpart: in a course it becomes a bend of the leg through it.
+//!   Purple Pen id. Starts and finishes become start and finish
+//!   special objects named by the code the reader gives them (`STA1`, `FIN1`, …). Map exchange and map issue points are
+//!   controls of their own kind (ADR 0129). A map issue point before the start of a course goes into
+//!   `Course::map_issue`, with the bends and gaps of its leg (ADR 0131).
 //! - Courses: a normal course from a start to a finish becomes an individual course with bends and taped
 //!   legs. Secondary title, course length, load, hiding from reports and first control number are
 //!   taken over; a value outside the project's limits is noted. A leg taped in part keeps the part as
@@ -107,8 +108,8 @@ pub enum ImportNote {
         course: String,
         control: Option<String>,
     },
-    /// A map issue point that is the first stop of a course, imported as its start. One in the middle of a
-    /// course is a stop of kind `MapIssue` (ADR 0129).
+    /// A map issue point with no start behind it in any course that begins there, imported as a start. One
+    /// before or after a start keeps the kind `MapIssue` (ADR 0131).
     MapIssueAsStart { id: String },
     /// A point of the special object lies outside the map's bounding box (grown by the margin the fit
     /// uses for controls), so the object is left out.

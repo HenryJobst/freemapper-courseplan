@@ -479,7 +479,8 @@ const nameDialog = document.getElementById("name-dialog");
 
 function coursesUsing(code) {
   return state.data.event.courses
-    .filter((c) => (c.controls ?? []).some((x) => String(x.code) === String(code)))
+    .filter((c) => (c.controls ?? []).some((x) => String(x.code) === String(code))
+      || String(c.map_issue?.code) === String(code))
     .map((c) => c.name);
 }
 
@@ -814,13 +815,27 @@ async function setFlagging(after, choice, bend) {
   if (done) status.say("editor-status-flagging-changed");
 }
 
-// A map exchange or map issue point (`what`: "exchange" or "issue") in the middle of the leg `after`; one operation,
-// one undo step.
-async function addPassage(what, after) {
+// A map exchange in the middle of the leg `after`; one operation, one undo step.
+async function addPassage(after) {
   const leg = legOf(after);
   if (!leg || busy) return;
-  const body = passage.addBody(state.course, after, passage.middleOf(leg.points));
-  const done = what === "issue" ? await runOp("set_map_issue", body) : await runOp("set_map_exchange", body);
+  const done = await runOp("set_map_exchange", passage.addBody(state.course, after, passage.middleOf(leg.points)));
+  if (done) status.say("editor-status-passage-changed");
+}
+
+// The map issue point before the start or directly after it (`side`: "before" or "after").
+async function addIssue(side) {
+  const leg = legOf(0);
+  const start = state.overlay?.starts[0]?.at;
+  if (busy || !start) return;
+  const at = side === "after" ? passage.middleOf(leg.points) : passage.beforeStart(start, leg?.points[1]);
+  const done = await runOp("set_map_issue", passage.issueBody(state.course, side, at));
+  if (done) status.say("editor-status-passage-changed");
+}
+
+async function removeIssueBeforeStart() {
+  if (busy) return;
+  const done = await runOp("set_map_issue", { name: state.course, before_start: true, remove: true });
   if (done) status.say("editor-status-passage-changed");
 }
 
@@ -1133,6 +1148,8 @@ const propActions = {
   setEvent,
   setFlagging,
   addPassage,
+  addIssue,
+  removeIssueBeforeStart,
   setExchange,
   removeIssue,
   setSpecialCourses,

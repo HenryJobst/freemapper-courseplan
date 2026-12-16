@@ -79,6 +79,9 @@ pub(crate) struct OverlayControl {
     /// The arcs that stay drawn, `[start, end]` degrees; present whenever there are gaps, empty for a whole-circle gap.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub arcs: Option<Vec<[f64; 2]>>,
+    /// The map issue point before the start (ADR 0131): no stop of the course.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub lead: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -186,8 +189,18 @@ pub(crate) struct OverlaySpecial {
     pub columns: Option<u32>,
 }
 
+/// The leg from a map issue point to the start, drawn as a marked route.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub(crate) struct OverlayIssue {
+    /// The pieces from the map issue point to the start triangle, without the leg's gaps.
+    pub pieces: Vec<Vec<MapPoint>>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub(crate) struct CourseOverlay {
+    /// The marked leg from the map issue point before the start, when the course has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub issue: Option<OverlayIssue>,
     pub sizes: Sizes,
     pub controls: Vec<OverlayControl>,
     pub starts: Vec<OverlayStart>,
@@ -475,6 +488,7 @@ pub(crate) fn overlay(
                 flip: stop.flip,
                 gaps: circle_gap_pairs(&stop.circle_gaps),
                 arcs: arcs_of(&stop.circle_gaps),
+                lead: false,
             });
         }
     }
@@ -487,7 +501,11 @@ pub(crate) fn overlay(
     let finishes = finishes_of(event, course);
     let specials = specials_of(event, course);
 
+    let (lead, issue) = lead_of(event, course, print.start_side_mm * factor).unzip();
+    controls.extend(lead);
+
     Ok(CourseOverlay {
+        issue,
         sizes,
         controls,
         starts,
@@ -572,9 +590,13 @@ fn score_overlay(
                 index: None,
                 gaps: Vec::new(),
                 arcs: None,
+                lead: false,
             })
         })
-        .collect();
+        .collect::<Vec<_>>();
+    let start_side = course_symbol_sizes(kind).start_side_mm * factor;
+    let (lead, issue) = lead_of(event, course, start_side).unzip();
+    let controls = controls.into_iter().chain(lead).collect();
     let links = links
         .iter()
         .filter_map(|l| {
@@ -588,6 +610,7 @@ fn score_overlay(
         })
         .collect();
     CourseOverlay {
+        issue,
         sizes,
         controls,
         starts: starts_of(event, course, 90.0),
@@ -597,6 +620,51 @@ fn score_overlay(
         numbers: Vec::new(),
         specials: specials_of(event, course),
     }
+}
+
+/// The map issue point before the start of `course` and its leg to the start triangle of side `start_side`.
+fn lead_of(
+    event: &Event,
+    course: &Course,
+    start_side: f64,
+) -> Option<(OverlayControl, OverlayIssue)> {
+    let lead = course.map_issue.as_ref()?;
+    let control = event.controls.iter().find(|c| c.code == lead.code)?;
+    let start = event.specials.iter().find_map(|s| match s {
+        SpecialObject::Start { id, map_mm, .. } if *id == course.start => Some(map_mm),
+        _ => None,
+    })?;
+    let mut path = vec![control.map_mm.clone()];
+    path.extend(lead.bends.iter().cloned());
+    path.push(start.clone());
+    let end = triangle_radius(start_side);
+    let pieces = if lead.leg_gaps.is_empty() {
+        vec![drawn_part_between(&path, 0.0, end)]
+    } else {
+        let length: f64 = path
+            .windows(2)
+            .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
+            .sum();
+        cut_polyline(&path, 0.0, length - end, &lead.leg_gaps)
+    };
+    Some((
+        OverlayControl {
+            code: control.code.0.clone(),
+            kind: control_kind(&control.kind),
+            at: point(&control.map_mm),
+            angle_deg: None,
+            value: None,
+            index: None,
+            exchange: false,
+            flip: false,
+            gaps: Vec::new(),
+            arcs: None,
+            lead: true,
+        },
+        OverlayIssue {
+            pieces: pieces.iter().map(|piece| points(piece)).collect(),
+        },
+    ))
 }
 
 /// The number boxes of the numbered controls of an individual course.
@@ -691,6 +759,7 @@ fn all_controls(event: &Event, sizes: Sizes) -> CourseOverlay {
         }
     }
     CourseOverlay {
+        issue: None,
         sizes,
         controls: event
             .controls
@@ -706,6 +775,7 @@ fn all_controls(event: &Event, sizes: Sizes) -> CourseOverlay {
                 index: None,
                 gaps: Vec::new(),
                 arcs: None,
+                lead: false,
             })
             .collect(),
         starts,

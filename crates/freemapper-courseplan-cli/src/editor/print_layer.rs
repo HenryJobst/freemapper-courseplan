@@ -211,7 +211,21 @@ fn fitted(
         map_flip: false,
         points: None,
     };
-    let stops = std::iter::once(stop(&start, &[]))
+    // A map issue point before the start leads the stops, with its marked leg (ADR 0131).
+    let lead = course
+        .map_issue
+        .as_ref()
+        .filter(|l| event.controls.iter().any(|c| c.code == l.code));
+    let lead_leg = lead.map(|l| Leg {
+        bends: coords(&l.bends),
+        gaps: l.leg_gaps.iter().map(|g| (g.from, g.to)).collect(),
+        marked_route: true,
+        flag_part: None,
+    });
+    let stops = lead
+        .map(|l| stop(&l.code.0, &[]))
+        .into_iter()
+        .chain(std::iter::once(stop(&start, &[])))
         .chain(visits.iter().map(|v| stop(&v.code.0, &v.circle_gaps)))
         .chain(std::iter::once(stop(&finish, &course.finish_circle_gaps)))
         .collect();
@@ -223,30 +237,27 @@ fn fitted(
         };
         gaps.iter().map(|g| (g.from, g.to)).collect()
     };
-    let fit_legs = legs
-        .iter()
-        .enumerate()
-        .map(|(after, leg)| {
-            let bends = coords(&leg.points[1..leg.points.len().saturating_sub(1).max(1)]);
-            // The renderer draws no partial flagging; it is handed over with the course it belongs to.
-            let flag_part = leg.flag_part.and_then(|part| {
-                Some(LegFlagPart {
-                    kind: match part.kind {
-                        FlagKind::Beginning => LegFlagKind::Beginning,
-                        FlagKind::End => LegFlagKind::End,
-                        FlagKind::Middle => LegFlagKind::IssuePointMiddle,
-                    },
-                    at: *bends.get(usize::from(part.bend))?,
-                })
-            });
-            Leg {
-                bends,
-                gaps: leg_gaps(after),
-                marked_route: leg.taped,
-                flag_part,
-            }
-        })
-        .collect();
+    let course_legs = legs.iter().enumerate().map(|(after, leg)| {
+        let bends = coords(&leg.points[1..leg.points.len().saturating_sub(1).max(1)]);
+        // The renderer draws no partial flagging; it is handed over with the course it belongs to.
+        let flag_part = leg.flag_part.and_then(|part| {
+            Some(LegFlagPart {
+                kind: match part.kind {
+                    FlagKind::Beginning => LegFlagKind::Beginning,
+                    FlagKind::End => LegFlagKind::End,
+                    FlagKind::Middle => LegFlagKind::IssuePointMiddle,
+                },
+                at: *bends.get(usize::from(part.bend))?,
+            })
+        });
+        Leg {
+            bends,
+            gaps: leg_gaps(after),
+            marked_route: leg.taped,
+            flag_part,
+        }
+    });
+    let fit_legs = lead_leg.into_iter().chain(course_legs).collect();
     let fit_course = FitCourse {
         id: None,
         name: course.name.clone(),
@@ -360,7 +371,7 @@ mod tests {
     use crate::editor::overlay::CourseOverlay;
     use crate::editor::render_map::RenderMap;
     use freemapper_courseplan::omap::read::read_map_file;
-    use freemapper_courseplan_model::{ControlCode, CourseControl, ProjectFile};
+    use freemapper_courseplan_model::{ControlCode, CourseControl, IssueLead, ProjectFile};
     use freemapper_render::overprint::number_size;
     use freemapper_render::page::Shape;
 
@@ -929,6 +940,53 @@ mod tests {
         (MapKind::Schoolyard, 1000),
         (MapKind::Forest, 10000),
     ];
+
+    #[test]
+    fn the_leg_from_the_map_issue_point_is_printed_as_a_marked_route() {
+        let dashes_of = |lead: bool| {
+            let s = setup(|event| {
+                if lead {
+                    let start = event
+                        .specials
+                        .iter()
+                        .find_map(|x| match x {
+                            SpecialObject::Start { map_mm, .. } => Some(map_mm.clone()),
+                            _ => None,
+                        })
+                        .unwrap();
+                    event.controls.push(freemapper_courseplan_model::Control {
+                        ppen_id: None,
+                        code: ControlCode("ISSUE1".to_owned()),
+                        kind: freemapper_courseplan_model::ControlKind::MapIssue,
+                        map_mm: MapPoint {
+                            x: start.x - 30.0,
+                            y: start.y,
+                        },
+                        description: Default::default(),
+                        number: None,
+                    });
+                    event.courses[0].map_issue =
+                        Some(IssueLead::new(ControlCode("ISSUE1".to_owned())));
+                }
+            });
+            let name = s.event.courses[0].name.clone();
+            let mapping = s.map.mapping();
+            course_overprint(
+                &s.event,
+                &name,
+                &s.index,
+                s.scale,
+                s.kind,
+                GapRange::DEFAULT,
+                mapping,
+            )
+            .unwrap()
+            .upper
+            .len()
+        };
+        // The dashes of the leg and nothing else move to the upper layer.
+        assert!(dashes_of(true) > dashes_of(false) + 3);
+    }
 
     #[test]
     fn overlay_matches_renderer_overprint() {

@@ -2199,42 +2199,100 @@ fn course_exchange_remove_and_the_text_output() {
 }
 
 #[test]
-fn course_issue_adds_and_removes_and_json_equals_the_mcp_tool() {
+fn course_issue_before_the_start_and_json_equals_the_mcp_tool() {
     let added = parity(
         &[
             "course",
             "issue",
             "{P}",
             "A",
-            "--from-start",
+            "--before-start",
             "--at",
             "-60,-40",
         ],
         "set_map_issue",
-        json!({ "name": "A", "from_start": true, "at": { "x": -60.0, "y": -40.0 } }),
+        json!({ "name": "A", "before_start": true, "at": { "x": -60.0, "y": -40.0 } }),
     );
     assert_eq!(added["code"], "ISSUE1", "{added}");
+    assert_eq!(added["place"], "before_start", "{added}");
+    let removed = parity_after(
+        &[&[
+            "course",
+            "issue",
+            "{P}",
+            "A",
+            "--before-start",
+            "--at",
+            "-60,-40",
+        ]],
+        &["course", "issue", "{P}", "A", "--before-start", "--remove"],
+        "set_map_issue",
+        json!({ "name": "A", "before_start": true, "remove": true }),
+    );
+    assert_eq!(removed["action"], "removed", "{removed}");
+    assert_eq!(removed["code"], "ISSUE1", "{removed}");
+}
+
+#[test]
+fn course_issue_after_the_start_and_json_equals_the_mcp_tool() {
+    let added = parity(
+        &[
+            "course",
+            "issue",
+            "{P}",
+            "A",
+            "--after-start",
+            "--at",
+            "-60,-40",
+        ],
+        "set_map_issue",
+        json!({ "name": "A", "after_start": true, "at": { "x": -60.0, "y": -40.0 } }),
+    );
+    assert_eq!(added["place"], "after_start", "{added}");
+    let removed = parity_after(
+        &[&[
+            "course",
+            "issue",
+            "{P}",
+            "A",
+            "--after-start",
+            "--at",
+            "-60,-40",
+        ]],
+        &["course", "issue", "{P}", "A", "--after-start", "--remove"],
+        "set_map_issue",
+        json!({ "name": "A", "after_start": true, "remove": true }),
+    );
+    assert_eq!(removed["action"], "removed", "{removed}");
+}
+
+#[test]
+fn course_issue_text_output_listing_and_refusals() {
     let e = event();
-    let o = run(&[
-        "course",
-        "issue",
-        s(&e.project),
-        "A",
-        "--from-start",
-        "--at",
-        "-60,-40",
-    ]);
+    let issue = |args: &[&str]| {
+        let mut all = vec!["course", "issue", s(&e.project), "A"];
+        all.extend_from_slice(args);
+        run(&all)
+    };
+    let o = issue(&["--before-start", "--at", "-60,-40"]);
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
-    let o = run(&[
-        "course",
-        "issue",
-        s(&e.project),
-        "A",
-        "--after",
-        "1",
-        "--remove",
-    ]);
-    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert_eq!(out(&o).trim(), "course A: ISSUE1 added before the start");
+    let listed = run(&["list", "courses", s(&e.project), "--json"]);
+    let course = &json_of(&listed)["courses"][0];
+    assert_eq!(course["map_issue"], json!({ "code": "ISSUE1" }), "{course}");
+    let before = read(&e.project);
+    for args in [
+        &["--after-start", "--at", "-60,-40"][..],
+        &["--after", "1", "--at", "-60,-40"],
+        &["--after-start", "--remove"],
+    ] {
+        let o = issue(args);
+        assert_eq!(o.status.code(), Some(1), "{args:?}: {}", err(&o));
+        assert!(err(&o).starts_with("error: "), "{}", err(&o));
+    }
+    assert_eq!(read(&e.project), before);
+    let o = issue(&["--before-start", "--remove"]);
+    assert_eq!(out(&o).trim(), "course A: ISSUE1 removed before the start");
     assert!(!read(&e.project).contains("map_issue"));
 }
 

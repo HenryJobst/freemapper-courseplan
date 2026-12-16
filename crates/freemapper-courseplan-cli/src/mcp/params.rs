@@ -616,7 +616,8 @@ pub(super) struct SetMapExchange {
 pub(super) struct SetMapIssue {
     pub(super) project: String,
     pub(super) name: Name,
-    pub(super) from_start: Option<bool>,
+    pub(super) before_start: Option<bool>,
+    pub(super) after_start: Option<bool>,
     pub(super) after: Option<u32>,
     pub(super) at: Option<Point>,
     pub(super) remove: Option<bool>,

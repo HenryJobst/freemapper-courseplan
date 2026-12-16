@@ -14,6 +14,8 @@
 //! from the paired base object:
 //!
 //! - Controls: the position if it did not move, the description if it did not change.
+//! - Map issue points before a start are taken off the base courses first and put back at the end, the
+//!   base file's stop and leg where the project did not change them (ADR 0131).
 //! - Starts and finishes: the position if it did not move, the description if it did not change.
 //! - Courses: the family; secondary title, course length, load, hiding from reports and the first control
 //!   number each if it is the imported one; the print scale and `CourseObjRatio`, and with

@@ -339,6 +339,37 @@ pub(crate) fn fnv_hex(bytes: &[u8]) -> String {
 }
 
 /// One course for `event_info` and `list_courses`. Only individual courses are measured.
+/// The code of the map issue point at `index` (from 0) of an individual course.
+fn issue_code_at(
+    event: &Event,
+    course: &str,
+    index: usize,
+) -> Result<ControlCode, edit::EditError> {
+    let found = event
+        .courses
+        .iter()
+        .find(|c| c.name == course)
+        .and_then(|c| match &c.kind {
+            CourseKind::Individual { controls } => controls.get(index),
+            _ => None,
+        });
+    // A missing course, course kind or position is left to the removal, which names it.
+    let Some(found) = found else {
+        return Ok(ControlCode(String::new()));
+    };
+    let is_issue = event
+        .controls
+        .iter()
+        .any(|c| c.code == found.code && c.kind == ControlKind::MapIssue);
+    if is_issue {
+        Ok(found.code.clone())
+    } else {
+        Err(edit::EditError::BadStopKind {
+            code: found.code.0.clone(),
+        })
+    }
+}
+
 /// The gaps of an individual course as `{ start_leg, finish_circle, stops }`, only the parts that have any.
 fn gaps_json(course: &Course, controls: &[CourseControl]) -> Option<Value> {
     let pairs = |gaps: &mut dyn Iterator<Item = [f64; 2]>| gaps.collect::<Vec<_>>();
@@ -407,6 +438,18 @@ fn course_json(event: &Event, course: &Course, map_scale: u32, lang: &Lang) -> A
         for (key, value) in values {
             out[key] = value;
         }
+    }
+    if let Some(lead) = &course.map_issue {
+        let mut issue = json!({ "code": lead.code.0 });
+        if !lead.bends.is_empty() {
+            let bends: Vec<[f64; 2]> = lead.bends.iter().map(|p| [p.x, p.y]).collect();
+            issue["bends"] = json!(bends);
+        }
+        if !lead.leg_gaps.is_empty() {
+            let gaps: Vec<[f64; 2]> = lead.leg_gaps.iter().map(|g| [g.from, g.to]).collect();
+            issue["gaps"] = json!(gaps);
+        }
+        out["map_issue"] = issue;
     }
     if let CourseKind::Individual { controls } = &course.kind {
         let measured = course_length_m(event, course, map_scale).map_err(|e| e.localize(lang))?;
@@ -2842,23 +2885,45 @@ impl CoursePlanServer {
     fn set_map_issue_op(&self, req: SetMapIssue) -> Answer {
         self.edit(&req.project, |file| {
             let name = &req.name.0;
-            let place = self.exchange_place(name, req.from_start, req.after)?;
+            let (before, after_start) = (flag(req.before_start), flag(req.after_start));
+            if u8::from(before) + u8::from(after_start) + u8::from(req.after.is_some()) != 1 {
+                return Err(text(&self.lang, "mcp-error-issue-place", &[]));
+            }
             let remove = flag(req.remove);
             if req.at.is_some() == remove {
                 return Err(text(&self.lang, "mcp-error-issue-mode", &[]));
             }
-            let bad_index = |e: edit::EditError| match e {
+            // The position of the point after the start or further back, counted from 0 as the library does.
+            let index = match req.after {
+                Some(n) => self.exchange_place(name, None, Some(n))?,
+                None => None,
+            };
+            let refused = |e: edit::EditError| match e {
                 edit::EditError::BadIndex { .. } => self.refused(edit::EditError::BadIndex {
                     course: name.clone(),
-                    index: req.after.unwrap_or(0) as usize,
+                    index: req.after.unwrap_or(1) as usize,
                 }),
                 other => self.refused(other),
             };
-            let mut answer = json!({ "name": name, "after": req.after.unwrap_or(0) });
-            match (req.at, place) {
-                (Some(at), place) => {
-                    let leg = place.map_or(LegStart::Start, LegStart::After);
-                    let extent = self.extent(file)?;
+            let place = if before {
+                "before_start"
+            } else if after_start {
+                "after_start"
+            } else {
+                "after"
+            };
+            let mut answer = json!({ "name": name, "place": place });
+            if let Some(n) = req.after {
+                answer["after"] = json!(n);
+            }
+            if let Some(at) = req.at {
+                let extent = self.extent(file)?;
+                answer["action"] = json!("added");
+                let code = if before {
+                    edit::add_issue_lead(&mut file.event, extent, name, at.map_point())
+                        .map_err(refused)?
+                } else {
+                    let leg = index.map_or(LegStart::Start, LegStart::After);
                     let added = edit::add_passage(
                         &mut file.event,
                         extent,
@@ -2868,16 +2933,22 @@ impl CoursePlanServer {
                         at.map_point(),
                         false,
                     )
-                    .map_err(bad_index)?;
-                    answer["action"] = json!("added");
-                    answer["code"] = json!(added.code.0);
+                    .map_err(refused)?;
                     answer["gaps_dropped"] = json!(added.gaps_dropped);
-                }
-                (None, Some(index)) => {
-                    edit::remove_passage(&mut file.event, name, index).map_err(bad_index)?;
-                    answer["action"] = json!("removed");
-                }
-                (None, None) => return Err(text(&self.lang, "mcp-error-exchange-place", &[])),
+                    added.code
+                };
+                answer["code"] = json!(code.0);
+            } else {
+                answer["action"] = json!("removed");
+                let code = if before {
+                    edit::remove_issue_lead(&mut file.event, name).map_err(refused)?
+                } else {
+                    let index = index.unwrap_or(0);
+                    let code = issue_code_at(&file.event, name, index).map_err(refused)?;
+                    edit::remove_passage(&mut file.event, name, index).map_err(refused)?;
+                    code
+                };
+                answer["code"] = json!(code.0);
             }
             Ok(answer)
         })
