@@ -1186,12 +1186,54 @@ are the two organizer options. `info` shows both. The IOF XML export writes them
 them for the title block. Purple Pen has no field for either, so the Purple Pen export, import and `sync` do not
 touch them. The decision is ADR 0090.
 
+### Moving the whole event
+
+When the map is redrawn, shifted or turned in Mapper, the courses have to follow. `event transform` changes every
+position at once: controls, start and finish, special objects, bends, the print area of each course and the rejected
+sites of a score search.
+
+```sh
+freemapper-courseplan event transform hall.courseplan.toml --move 12,-4.5
+freemapper-courseplan event transform hall.courseplan.toml --rotate 90 --pivot 150,100
+freemapper-courseplan event transform hall.courseplan.toml --scale 1.02 --dry-run
+```
+
+`--move DX,DY` is in map millimetres, y pointing down. `--scale` takes one factor from 0.01 to 100. `--rotate` takes
+degrees from -360 to 360, clockwise on the paper. Each position is scaled about the pivot, rotated about it and then
+moved. Without `--pivot` the pivot is the centre of all controls and special objects. Give at least one of the first
+three. `--dry-run` prints the box the event would span and writes nothing.
+
+A rotation turns circle gaps and the direction of the control numbers with it. A scale changes the leg gaps and the
+size of texts; circle gaps and the distance of a number from its circle are measured on the printed sheet and stay.
+The print area of a course becomes the box around its four moved corners, so a rotation can make it larger.
+
+The program refuses the whole change, and writes nothing, when one position would lie outside the map, when a text
+would get a size outside 1 to 50 mm, or when you rotate an event that holds an image or a descriptions box (both are
+axis-aligned boxes). Scale in smaller steps or resize the text first. The editor has the same function as "Move
+event..." in the Event menu: it shows the box before you apply it, and one undo takes the move back. The assistant
+tool is `transform_event`. The decision is ADR 0127.
+
+### Changing the map file
+
+`event set-map` points the event at another map of the same scale, for example after the map was saved under a new
+name or redrawn:
+
+```sh
+freemapper-courseplan event set-map hall.courseplan.toml hall-2027.omap
+```
+
+Nothing else changes: courses, classes, accepted findings and the link to a Purple Pen file stay. The program refuses
+a map of another scale, a map that does not hold every control and every point of a special object (the message
+names the first one) and a forest map that is not in ISOM 2017-2. If the new map is shifted against the old one, run `event transform` first; it works while the moved positions still lie on the old map.
+The editor has no entry for it. The assistant tool is `set_event_map`, which takes the new map as an absolute path or
+one starting with `~`. The decision is ADR 0128.
+
 ### With the AI assistant
 
 The assistant has seven tools for this. `check` returns the findings and the counts; with `all: true` it also returns accepted and unmatched exceptions and skipped
 rules, as `check --all` does. `accept_finding` and `remove_accepted_finding` match `finding accept` and `finding remove`,
 `set_rule_profile` matches `event profile`, `set_start_window` and `set_class` match `event start-window` and
-`class set`, and `set_event_details` matches `event set`. Ask it, for example, to check the courses, explain each finding in one sentence and ask you before it
+`class set`, and `set_event_details` matches `event set`, `transform_event` matches `event transform` and `set_event_map` matches `event set-map`. Ask it, for example, to check the courses, explain each finding in one sentence and ask you before it
 accepts one. You write the note or dictate it. The assistant should not invent one.
 
 ### Reports on the courses

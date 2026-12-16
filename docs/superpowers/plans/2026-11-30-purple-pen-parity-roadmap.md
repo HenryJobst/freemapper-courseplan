@@ -132,8 +132,8 @@ C2, C3, C5 share one change: the course becomes a graph, not a list. They get on
 | # | Gap | Size |
 |---|---|---|
 | E1 | OCAD, PDF and bitmap maps (here `.omap` and `.xmap` only) | XL, *decided: yes* |
-| E2 | Change the map file of an event | S |
-| E3 | Move all controls (move, scale, rotate) | S |
+| E2 | Change the map file of an event | S, done (ADR 0128) |
+| E3 | Move all controls (move, scale, rotate) | S, done (ADR 0127) |
 | E4 | Georeference, UTM, grid scale factor handling for GPX and KML | M |
 | E5 | ISOM 2000 and sprint standards beyond ISSprOM 2019 | M, ADR 0092 refuses ISOM 2000 |
 | E6 | Several maps per event or per part | L |

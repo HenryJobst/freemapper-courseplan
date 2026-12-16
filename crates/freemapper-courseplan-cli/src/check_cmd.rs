@@ -94,6 +94,33 @@ pub enum EventCmd {
         #[arg(long)]
         json: bool,
     },
+    /// Move, scale and rotate every position of the event
+    #[command(group(
+        ArgGroup::new("what").required(true).multiple(true)
+            .args(["move_by", "scale", "rotate", "pivot"])
+    ))]
+    Transform {
+        project: PathBuf,
+        #[arg(long = "move", value_name = "DX,DY", allow_hyphen_values = true)]
+        move_by: Option<String>,
+        #[arg(long, allow_hyphen_values = true)]
+        scale: Option<String>,
+        #[arg(long, allow_hyphen_values = true)]
+        rotate: Option<String>,
+        #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
+        pivot: Option<String>,
+        #[arg(long)]
+        dry_run: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Point the event at another map file of the same scale
+    SetMap {
+        project: PathBuf,
+        map: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
     /// Set or remove the date and the organizer
     #[command(group(
         ArgGroup::new("what").required(true).multiple(true)
@@ -602,6 +629,74 @@ pub fn event(lang: &Lang, cmd: EventCmd) -> Outcome {
                 ),
                 None => say(lang, "cli-event-start-window-removed", &[]),
             }
+        }
+        EventCmd::Transform {
+            project,
+            move_by,
+            scale,
+            rotate,
+            pivot,
+            dry_run,
+            json,
+        } => {
+            let mut args = serde_json::json!({ "dry_run": dry_run });
+            if let Some(by) = &move_by {
+                let by = crate::edit_cmd::parse_point(lang, by)?;
+                args["dx"] = by.x.into();
+                args["dy"] = by.y.into();
+            }
+            if let Some(scale) = &scale {
+                args["scale"] = crate::edit_cmd::parse_number(lang, scale)?.into();
+            }
+            if let Some(rotate) = &rotate {
+                args["rotate_deg"] = crate::edit_cmd::parse_number(lang, rotate)?.into();
+            }
+            if let Some(pivot) = &pivot {
+                let pivot = crate::edit_cmd::parse_point(lang, pivot)?;
+                args["pivot"] = serde_json::json!({ "x": pivot.x, "y": pivot.y });
+            }
+            let value = run_tool(lang, &project, "transform_event", args)?;
+            if json {
+                return print_json(&value);
+            }
+            let point = |p: &serde_json::Value| format!("{},{}", p["x"], p["y"]);
+            say(
+                lang,
+                if dry_run {
+                    "cli-event-transform-dry-run"
+                } else {
+                    "cli-event-transform-done"
+                },
+                &[
+                    (
+                        "controls",
+                        FluentValue::from(value["controls"].as_u64().unwrap_or(0)),
+                    ),
+                    (
+                        "specials",
+                        FluentValue::from(value["specials"].as_u64().unwrap_or(0)),
+                    ),
+                    ("min", v(point(&value["extent"]["min"]))),
+                    ("max", v(point(&value["extent"]["max"]))),
+                ],
+            );
+        }
+        EventCmd::SetMap { project, map, json } => {
+            let map = std::path::absolute(&map)
+                .map_err(|e| Failure::Error(format!("{}: {e}", map.display())))?;
+            let args = serde_json::json!({ "map": map.display().to_string() });
+            let value = run_tool(lang, &project, "set_event_map", args)?;
+            if json {
+                return print_json(&value);
+            }
+            say(
+                lang,
+                "cli-event-set-map-done",
+                &[(
+                    "map",
+                    v(value["map"].as_str().unwrap_or_default().to_owned()),
+                )],
+            );
         }
         EventCmd::Set {
             project,

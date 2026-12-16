@@ -1237,6 +1237,25 @@ impl Localize for EditError {
             ),
             EditError::FlatBox { id } => text(lang, "error-edit-flat-box", &[("id", v(id))]),
             EditError::NothingToChange => text(lang, "error-edit-nothing-to-change", &[]),
+            EditError::MapScaleDiffers { old, new } => text(
+                lang,
+                "error-edit-map-scale-differs",
+                &[("old", v(old)), ("new", v(new))],
+            ),
+            EditError::OutsideNewMap { id, at, min, max } => text(
+                lang,
+                "error-edit-outside-new-map",
+                &[
+                    ("id", v(id)),
+                    ("x", v(format!("{:.1}", at.x))),
+                    ("y", v(format!("{:.1}", at.y))),
+                    ("min_x", v(format!("{:.1}", min.x))),
+                    ("min_y", v(format!("{:.1}", min.y))),
+                    ("max_x", v(format!("{:.1}", max.x))),
+                    ("max_y", v(format!("{:.1}", max.y))),
+                ],
+            ),
+            EditError::NothingToTransform => text(lang, "error-edit-nothing-to-transform", &[]),
             EditError::NoExtent { id } => text(lang, "error-edit-no-extent", &[("id", v(id))]),
             EditError::BadTransform(e) => text(
                 lang,
@@ -2375,6 +2394,17 @@ mod tests {
                 id: s("DESCRIPTIONS1"),
             },
             EditError::NoExtent { id: s("S1") },
+            EditError::NothingToTransform,
+            EditError::MapScaleDiffers {
+                old: 10000,
+                new: 15000,
+            },
+            EditError::OutsideNewMap {
+                id: s("31"),
+                at: MapPoint { x: 1.0, y: 2.0 },
+                min: MapPoint { x: 3.0, y: 4.0 },
+                max: MapPoint { x: 5.0, y: 6.0 },
+            },
             EditError::BadTransform(TransformError::NotFinite),
             EditError::BadTransform(TransformError::FactorOutOfRange),
             EditError::BadTransform(TransformError::OutOfRange),

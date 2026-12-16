@@ -853,7 +853,7 @@ fn fmt(x: f64) -> String {
     }
 }
 
-fn parse_number(lang: &Lang, value: &str) -> Result<f64, Failure> {
+pub(crate) fn parse_number(lang: &Lang, value: &str) -> Result<f64, Failure> {
     match value.parse::<f64>() {
         Ok(x) if x.is_finite() => Ok(x),
         _ => Err(Failure::Usage(text(

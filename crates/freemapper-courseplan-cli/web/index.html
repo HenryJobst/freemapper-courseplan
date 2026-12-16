@@ -71,6 +71,7 @@
         <li><button type="button" id="menu-sync" data-text="editor-menu-sync"></button></li>
         <li><button type="button" id="menu-prune" data-text="editor-menu-prune"></button></li>
         <li><button type="button" id="menu-renumber" data-text="editor-menu-renumber"></button></li>
+        <li><button type="button" id="menu-transform" data-text="editor-menu-transform"></button></li>
         <li><button type="button" id="menu-close" data-text="editor-menu-close"></button></li>
       </ul>
     </details>
@@ -118,6 +119,21 @@
     <div class="dialog-buttons">
       <button type="button" id="cleanup-apply" disabled></button>
       <button type="button" id="cleanup-cancel" data-text="editor-cancel" autofocus></button>
+    </div>
+  </dialog>
+  <dialog id="transform-dialog" aria-labelledby="transform-title">
+    <h2 id="transform-title" data-text="editor-transform-title"></h2>
+    <p data-text="editor-transform-intro"></p>
+    <p><label for="transform-dx" data-text="editor-transform-dx"></label> <input id="transform-dx" type="text" inputmode="decimal" size="8">
+      <label for="transform-dy" data-text="editor-transform-dy"></label> <input id="transform-dy" type="text" inputmode="decimal" size="8"></p>
+    <p><label for="transform-scale" data-text="editor-transform-scale"></label> <input id="transform-scale" type="text" inputmode="decimal" size="8" value="1"></p>
+    <p><label for="transform-rotate" data-text="editor-transform-rotate"></label> <input id="transform-rotate" type="text" inputmode="decimal" size="8"></p>
+    <p><label for="transform-pivot-x" data-text="editor-transform-pivot"></label> <input id="transform-pivot-x" type="text" inputmode="decimal" size="8">
+      <input id="transform-pivot-y" type="text" inputmode="decimal" size="8" aria-label="Y"></p>
+    <p id="transform-result" role="status"></p>
+    <div class="dialog-buttons">
+      <button type="button" id="transform-apply" data-text="editor-transform-apply" disabled></button>
+      <button type="button" id="transform-cancel" data-text="editor-cancel" autofocus></button>
     </div>
   </dialog>
   <dialog id="name-dialog" aria-labelledby="name-title">

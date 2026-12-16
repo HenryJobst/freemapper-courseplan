@@ -6,6 +6,11 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- `event transform` verschiebt, skaliert und dreht alle Positionen einer Veranstaltung auf einmal: Posten, Start und Ziel, Sonderobjekte, Knickpunkte, Druckbereiche und abgelehnte Standorte (`--move DX,DY`, `--scale F`, `--rotate GRAD`, `--pivot X,Y`, `--dry-run`). Kreislücken und die Richtung der Postennummern drehen mit, Streckenlücken und Textgrößen folgen einem Skalieren. Ein Ergebnis außerhalb der Karte ändert nichts. Das MCP-Werkzeug heißt `transform_event`, und der Editor hat „Veranstaltung verschieben…“ im Menü Veranstaltung, mit Vorschau und einem Rückgängig-Schritt (ADR 0127).
+- `event set-map` (MCP `set_event_map`) lässt eine Veranstaltung auf eine andere Kartendatei gleichen Maßstabs zeigen. Es wird abgelehnt, wenn der Maßstab abweicht oder ein Posten oder Sonderobjekt außerhalb der neuen Karte läge (ADR 0128).
+
 ## [0.27.0] - 2026-12-16
 
 ### Hinzugefügt

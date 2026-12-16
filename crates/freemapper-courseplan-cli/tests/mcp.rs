@@ -8,7 +8,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use serde_json::{Value, json};
 
-const TOOLS: [&str; 72] = [
+const TOOLS: [&str; 74] = [
     "event_info",
     "list_controls",
     "list_courses",
@@ -78,6 +78,8 @@ const TOOLS: [&str; 72] = [
     "remove_accepted_finding",
     "set_rule_profile",
     "set_start_window",
+    "transform_event",
+    "set_event_map",
     "set_event_details",
     "check_update",
     "install_update",
@@ -2178,7 +2180,7 @@ fn mcp_tool_list_and_count_include_the_three_transforms() {
     let mut session = Session::start();
     let tools = session.request("tools/list", json!({}));
     let listed = tools["tools"].as_array().unwrap();
-    assert_eq!(listed.len(), 72);
+    assert_eq!(listed.len(), 74);
     for (name, needed) in [
         ("move_special", vec!["id", "dx", "dy"]),
         ("rotate_special", vec!["id", "degrees", "pivot"]),

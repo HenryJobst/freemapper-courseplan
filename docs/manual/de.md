@@ -1244,12 +1244,58 @@ schreibt sie als `Event/StartTime/Date` und `Event/Organiser/Name` und lässt ei
 (siehe "Weitergeben" unten). freemapper-print übernimmt sie in den Titelblock. Purple Pen kennt keines von beiden,
 darum fassen Purple-Pen-Export, -Import und `sync` sie nicht an. Die Entscheidung steht in ADR 0090.
 
+### Die ganze Veranstaltung verschieben
+
+Wird die Karte in Mapper neu gezeichnet, verschoben oder gedreht, müssen die Bahnen folgen. `event transform` ändert
+alle Positionen auf einmal: Posten, Start und Ziel, Sonderobjekte, Knickpunkte, den Druckbereich jeder Bahn und die
+abgelehnten Standorte der Score-Suche.
+
+```sh
+freemapper-courseplan event transform halle.courseplan.toml --move 12,-4.5
+freemapper-courseplan event transform halle.courseplan.toml --rotate 90 --pivot 150,100
+freemapper-courseplan event transform halle.courseplan.toml --scale 1.02 --dry-run
+```
+
+`--move DX,DY` gilt in Kartenmillimetern, y zeigt nach unten. `--scale` nimmt einen Faktor von 0,01 bis 100.
+`--rotate` nimmt Grad von -360 bis 360, auf dem Papier im Uhrzeigersinn. Jede Position wird um den Drehpunkt
+skaliert, um ihn gedreht und dann verschoben. Ohne `--pivot` ist der Drehpunkt die Mitte aller Posten und
+Sonderobjekte. Gib mindestens eine der ersten drei Angaben an. `--dry-run` zeigt das Rechteck, das die Veranstaltung
+danach einnähme, und schreibt nichts.
+
+Eine Drehung dreht Kreislücken und die Richtung der Postennummern mit. Ein Skalieren ändert die Streckenlücken und
+die Größe von Texten; Kreislücken und der Abstand einer Nummer vom Kreis werden auf dem gedruckten Blatt gemessen
+und bleiben. Der Druckbereich einer Bahn wird zum Rechteck um seine vier verschobenen Ecken und kann bei einer
+Drehung größer werden.
+
+Das Programm lehnt die ganze Änderung ab und schreibt nichts, wenn eine Position außerhalb der Karte läge, wenn ein
+Text eine Größe außerhalb von 1 bis 50 mm bekäme oder wenn du eine Veranstaltung mit einem Bild oder einem
+Beschreibungsrahmen drehst (beide sind achsenparallele Rahmen). Skaliere dann in kleineren Schritten oder ändere
+zuerst die Textgröße. Der Editor hat dieselbe Funktion als „Veranstaltung verschieben…“ im Menü Veranstaltung: Er
+zeigt das Rechteck vor dem Anwenden, und ein Rückgängig nimmt die Verschiebung zurück. Das Assistenten-Werkzeug heißt
+`transform_event`. Die Entscheidung steht in ADR 0127.
+
+### Die Kartendatei wechseln
+
+`event set-map` lässt die Veranstaltung auf eine andere Karte gleichen Maßstabs zeigen, etwa nachdem die Karte unter
+neuem Namen gespeichert oder neu gezeichnet wurde:
+
+```sh
+freemapper-courseplan event set-map halle.courseplan.toml halle-2027.omap
+```
+
+Sonst ändert sich nichts: Bahnen, Kategorien, akzeptierte Befunde und die Verknüpfung mit einer Purple-Pen-Datei
+bleiben. Das Programm lehnt eine Karte in anderem Maßstab ab, eine Karte, die nicht jeden Posten und jeden Punkt eines
+Sonderobjekts enthält (die Meldung nennt den ersten), und eine Waldkarte, die nicht in ISOM 2017-2 ist. Ist die neue
+Karte gegen die alte verschoben, führe zuerst `event transform` aus; es geht, solange die verschobenen Positionen noch auf der alten Karte liegen. Der Editor hat dafür keinen Eintrag. Das
+Assistenten-Werkzeug heißt `set_event_map` und nimmt die neue Karte als absoluten Pfad oder einen, der mit `~`
+beginnt. Die Entscheidung steht in ADR 0128.
+
 ### Mit dem KI-Assistenten
 
 Der Assistent hat sieben Werkzeuge dafür: `check` liefert die Befunde und die Zahlen; mit `all: true` auch akzeptierte und nicht zugeordnete Ausnahmen und
 übersprungene Prüfregeln, wie `check --all`. `accept_finding` und `remove_accepted_finding` entsprechen `finding accept` und `finding
 remove`, `set_rule_profile` entspricht `event profile`, `set_start_window` und `set_class` entsprechen `event
-start-window` und `class set`, `set_event_details` entspricht `event set`. Bitte ihn zum Beispiel, die Bahnen zu prüfen, jeden Befund in einem Satz zu
+start-window` und `class set`, `set_event_details` entspricht `event set`, `transform_event` entspricht `event transform` und `set_event_map` entspricht `event set-map`. Bitte ihn zum Beispiel, die Bahnen zu prüfen, jeden Befund in einem Satz zu
 erklären und dich zu fragen, bevor er einen akzeptiert. Die Begründung schreibst du oder diktierst sie ihm. Er soll
 sie nicht erfinden.
 

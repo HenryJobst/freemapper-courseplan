@@ -119,6 +119,8 @@ SportSoftware (Auswertung), **ISSprOM**, **ISOM**, **IOF-XML 3.0**, **OOM** wie 
 | Kartenindex | map index | Alle Geländeobjekte einer Karte in Millimetern, abfragbar nach Abstand zu einem Punkt. Blatt-Objekte (`freemapper:source=sheet`) fehlen. | `MapIndex` |
 | Kartenobjekt für Abfragen | map feature | Ein Geländeobjekt im Kartenindex: Symbolnummer, Kartenteil und Geometrie (Punkt, Linie, Fläche). | `MapFeature` |
 | Startfenster | start window | Zeit vom ersten bis zum letzten Start, in ganzen Minuten, mindestens 1; `event start-window` setzt es. Die Startkapazität teilt die erwarteten Starter dadurch. | `start_window_min` |
+| Veranstaltung verschieben | transform event | Alle Positionen der Veranstaltung mit einer Ähnlichkeitsabbildung ändern: um einen Drehpunkt skalieren, um ihn drehen (Grad im Uhrzeigersinn auf dem Papier), dann verschieben. Kreislücken und Nummernlage drehen mit, Streckenlücken folgen dem Maßstab (ADR 0127). | `transform_event` |
+| Kartentausch | map swap | Das Projekt auf eine andere Kartendatei gleichen Maßstabs zeigen lassen, ohne etwas anderes zu ändern (ADR 0128). | `set_event_map` |
 | erster Posten | first control | Der erste Posten einer Bahn nach dem Start. | `first_control` |
 | Sprache | language | Sprache der Programmtexte: `de` oder `en`, gewählt mit `--lang`, `FREEMAPPER_LANG` oder der Systemsprache (ADR 0022). | `Lang` |
 

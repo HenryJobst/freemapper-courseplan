@@ -20,6 +20,7 @@ import * as sync from "./sync.js";
 import * as printing from "./printing.js";
 import * as reports from "./reports.js";
 import * as cleanup from "./cleanup.js";
+import * as moveEvent from "./moveevent.js";
 import * as score from "./score.js";
 
 const POLL_MS = 2000;
@@ -1068,6 +1069,12 @@ cleanup.bind({
   say: (id) => status.say(id),
 });
 
+// Move, scale and rotate the whole event: a dry run first, then one operation (ADR 0127).
+moveEvent.bind({
+  runOp,
+  say: (id) => status.say(id),
+});
+
 const propActions = {
   describe: describeControl,
   describeSpecial,
@@ -1944,7 +1951,7 @@ function bindMapInput() {
       view.panBy(dx * (v.x1 - v.x0) * PAN_STEP, dy * (v.y1 - v.y0) * PAN_STEP);
     },
     help: () => helpDialog.showModal(),
-    dialogOpen: () => confirmDialog.open || swapDialog.open || moveDialog.open || helpDialog.open || nameDialog.open || findings.dialogOpen() || exchange.dialogOpen() || sync.dialogOpen() || cleanup.dialogOpen() || printing.dialogOpen() || reports.dialogOpen(),
+    dialogOpen: () => confirmDialog.open || swapDialog.open || moveDialog.open || helpDialog.open || nameDialog.open || findings.dialogOpen() || exchange.dialogOpen() || sync.dialogOpen() || cleanup.dialogOpen() || moveEvent.dialogOpen() || printing.dialogOpen() || reports.dialogOpen(),
   });
 }
 

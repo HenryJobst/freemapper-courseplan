@@ -31,6 +31,28 @@ pub enum InitError {
     },
 }
 
+/// Refuses a forest map that is not in the symbol set ISOM 2017-2 (ADR 0092). `init` and the change of
+/// the map file of an event (ADR 0128) both ask it.
+pub fn check_forest_support(
+    doc: &crate::omap::MapDocument,
+    map_path: &Path,
+) -> Result<(), InitError> {
+    if map_kind_for_file(doc, map_path) == MapKind::Forest {
+        match forest_symbol_set(doc) {
+            ForestSymbolSet::Isom2017_2 => {}
+            ForestSymbolSet::Isom2000 => {
+                return Err(InitError::ForestSymbolSetNotSupported {
+                    found: doc.symbol_set.name.clone(),
+                });
+            }
+            ForestSymbolSet::Unknown(found) => {
+                return Err(InitError::ForestSymbolSetNotSupported { found });
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Builds the first version of an event for `map_path`.
 ///
 /// The title is `title`, else the `title` key of a `freemapper.toml` next to the map, else the
@@ -46,19 +68,7 @@ pub fn new_event(
         source,
     };
     let doc = read_map_file(map_path).map_err(map_error)?;
-    if map_kind_for_file(&doc, map_path) == MapKind::Forest {
-        match forest_symbol_set(&doc) {
-            ForestSymbolSet::Isom2017_2 => {}
-            ForestSymbolSet::Isom2000 => {
-                return Err(InitError::ForestSymbolSetNotSupported {
-                    found: doc.symbol_set.name.clone(),
-                });
-            }
-            ForestSymbolSet::Unknown(found) => {
-                return Err(InitError::ForestSymbolSetNotSupported { found });
-            }
-        }
-    }
+    check_forest_support(&doc, map_path)?;
     let map_abs = map_path
         .canonicalize()
         .map_err(|e| map_error(OmapError::Io(e)))?;

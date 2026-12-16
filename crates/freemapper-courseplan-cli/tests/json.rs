@@ -2011,3 +2011,112 @@ fn cli_refused_change_exits_1_and_leaves_file_unchanged() {
         "error: special object S1 is a start; this change works on line only",
     );
 }
+
+#[test]
+fn event_transform_moves_a_control_and_json_equals_mcp() {
+    let moved = parity(
+        &[
+            "event",
+            "transform",
+            "{P}",
+            "--move",
+            "0.5,-0.5",
+            "--rotate",
+            "0",
+        ],
+        "transform_event",
+        json!({ "dx": 0.5, "dy": -0.5, "rotate_deg": 0.0, "dry_run": false }),
+    );
+    assert_eq!(moved["dry_run"], false, "{moved}");
+    assert!(moved["controls"].as_u64().unwrap() > 0, "{moved}");
+    assert!(moved["extent"]["min"]["x"].is_number(), "{moved}");
+    parity(
+        &[
+            "event",
+            "transform",
+            "{P}",
+            "--scale",
+            "1.01",
+            "--rotate",
+            "5",
+            "--pivot",
+            "100,100",
+        ],
+        "transform_event",
+        json!({ "scale": 1.01, "rotate_deg": 5.0, "pivot": { "x": 100.0, "y": 100.0 }, "dry_run": false }),
+    );
+}
+
+#[test]
+fn event_transform_dry_run_writes_nothing() {
+    let e = event();
+    let before = read(&e.project);
+    let o = run(&[
+        "event",
+        "transform",
+        s(&e.project),
+        "--move",
+        "1,1",
+        "--dry-run",
+    ]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert!(out(&o).contains("dry run"), "{}", out(&o));
+    assert_eq!(read(&e.project), before);
+    let o = run(&["event", "transform", s(&e.project), "--move", "1,1"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert_ne!(read(&e.project), before);
+}
+
+#[test]
+fn event_transform_refused_off_map_exits_1_and_keeps_file() {
+    let e = event();
+    let before = read(&e.project);
+    let o = run(&["event", "transform", s(&e.project), "--move", "50000,0"]);
+    assert_eq!(o.status.code(), Some(1), "{}", err(&o));
+    assert!(err(&o).starts_with("error: point"), "{}", err(&o));
+    assert_eq!(read(&e.project), before);
+}
+
+#[test]
+fn event_set_map_json_is_the_mcp_answer_and_keeps_the_project_valid() {
+    let (a, b) = (event(), event());
+    for e in [&a, &b] {
+        std::fs::copy(e.dir.join("luebeck.omap"), e.dir.join("other.omap")).unwrap();
+    }
+    let cli = run(&[
+        "event",
+        "set-map",
+        s(&a.project),
+        s(&a.dir.join("other.omap")),
+        "--json",
+    ]);
+    assert_eq!(cli.status.code(), Some(0), "{}", err(&cli));
+    let via_mcp = mcp(
+        "set_event_map",
+        json!({ "project": s(&b.project), "map": s(&b.dir.join("other.omap")) }),
+    );
+    let answer = json_of(&cli);
+    assert_eq!(answer["ok"], true, "{answer}");
+    assert_eq!(answer, via_mcp);
+    assert_eq!(answer["map"], "other.omap");
+    assert_eq!(read(&a.project), read(&b.project));
+    assert!(read(&a.project).contains("other.omap"));
+    // The project still checks against the new map.
+    let o = run(&["info", s(&a.project)]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+}
+
+#[test]
+fn event_set_map_refuses_a_file_that_is_no_map_and_keeps_the_project() {
+    let e = event();
+    let before = read(&e.project);
+    std::fs::write(e.dir.join("note.txt"), "x").unwrap();
+    let o = run(&[
+        "event",
+        "set-map",
+        s(&e.project),
+        s(&e.dir.join("note.txt")),
+    ]);
+    assert_ne!(o.status.code(), Some(0));
+    assert_eq!(read(&e.project), before);
+}
