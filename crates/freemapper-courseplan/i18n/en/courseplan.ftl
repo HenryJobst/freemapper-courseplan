@@ -154,6 +154,7 @@ error-edit-nothing-to-change = nothing to change; give at least one value
 error-course-data = course { $course }: invalid course data: { $reason }
 error-flag-bend-out-of-range = course { $course }: the flagging names bend { $bend }, but the number of bends on the leg is { $bends }
 error-not-for-score-course = course { $course } is a score course; it takes no { $what }
+error-edit-nothing-to-transform = the event has no control and no special object, so there is nothing to transform
 error-edit-no-extent = special object { $id } has no extent; give a pivot to rotate or stretch it
 error-transform-out-of-range = a position would lie more than 100000 mm from the origin
 error-transform-not-finite = a number is not finite
@@ -2457,3 +2458,19 @@ cli-help-score-draft-exit-codes =
     Exit code 0: the draft is in the bands, or near them within the tolerance. The deviation is named.
     Exit code 1: the draft misses a band beyond the tolerance, or the draft was refused, for example because the start cannot be reached. Each miss is named.
     Exit code 2: wrong call, for example an unknown option.
+cli-help-event-transform = Move, scale and rotate every position of the event at once: controls, start, finish, special objects, bends, print areas and rejected sites. Order: scale about the pivot, rotate about the pivot, then move. A result off the map is refused and nothing is written
+cli-arg-event-transform-move-by = Distance as DX,DY in map millimetres, y pointing down
+cli-arg-event-transform-scale = Scale factor for both axes, 0.01 to 100
+cli-arg-event-transform-rotate = Angle in degrees, clockwise on the paper, from -360 to 360
+cli-arg-event-transform-pivot = Pivot of scale and rotation as X,Y in map millimetres [default: centre of all controls and special objects]
+cli-arg-event-transform-dry-run = Report the new extent and change nothing
+cli-arg-event-transform-json = Print the answer of the MCP tool as JSON
+cli-event-transform-done = transformed { $controls } controls and { $specials } special objects; they now span { $min } to { $max }
+cli-event-transform-dry-run = dry run, nothing written: { $controls } controls and { $specials } special objects would span { $min } to { $max }
+mcp-tool-transform-event = Move, scale and rotate every position of the event at once: controls, start, finish, special objects, bends, print areas and rejected sites. Each point is scaled about the pivot, rotated about the pivot, then moved by dx and dy. Circle gaps and the direction of number placements turn with the rotation, leg gaps and text sizes follow the scale. The call is refused when any result lies off the map or the event has an image or descriptions box and a rotation is asked for; nothing is written then. With dry_run it only reports. Returns dry_run, controls, specials and extent, the box around all controls and special objects afterwards.
+mcp-param-transform-event-dx = Distance along x in map millimetres [default: 0]
+mcp-param-transform-event-dy = Distance along y in map millimetres, pointing down [default: 0]
+mcp-param-transform-event-scale = Scale factor for both axes, 0.01 to 100 [default: 1]
+mcp-param-transform-event-rotate-deg = Angle in degrees, clockwise on the paper, from -360 to 360 [default: 0]
+mcp-param-transform-event-pivot = Pivot of scale and rotation in map millimetres [default: centre of all controls and special objects]
+mcp-param-transform-event-dry-run = Report the new extent and write nothing [default: false]

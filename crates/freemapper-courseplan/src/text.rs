@@ -1237,6 +1237,7 @@ impl Localize for EditError {
             ),
             EditError::FlatBox { id } => text(lang, "error-edit-flat-box", &[("id", v(id))]),
             EditError::NothingToChange => text(lang, "error-edit-nothing-to-change", &[]),
+            EditError::NothingToTransform => text(lang, "error-edit-nothing-to-transform", &[]),
             EditError::NoExtent { id } => text(lang, "error-edit-no-extent", &[("id", v(id))]),
             EditError::BadTransform(e) => text(
                 lang,
@@ -2375,6 +2376,7 @@ mod tests {
                 id: s("DESCRIPTIONS1"),
             },
             EditError::NoExtent { id: s("S1") },
+            EditError::NothingToTransform,
             EditError::BadTransform(TransformError::NotFinite),
             EditError::BadTransform(TransformError::FactorOutOfRange),
             EditError::BadTransform(TransformError::OutOfRange),

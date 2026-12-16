@@ -159,6 +159,9 @@ pub enum EditError {
     /// A change that names nothing to change.
     #[error("nothing to change; give at least one value")]
     NothingToChange,
+    /// The event has no control and no special object, so there is nothing to move, scale or rotate.
+    #[error("the event has no control and no special object, so there is nothing to transform")]
+    NothingToTransform,
     /// The object has no extent (one point), so rotating or stretching it needs a pivot.
     #[error("special object {id} has no extent; give a pivot to rotate or stretch it")]
     NoExtent { id: String },
@@ -438,7 +441,10 @@ pub(crate) fn apply<T>(
     Ok(out)
 }
 
-fn check_inside(extent: &Option<(MapPoint, MapPoint)>, at: &MapPoint) -> Result<(), EditError> {
+pub(crate) fn check_inside(
+    extent: &Option<(MapPoint, MapPoint)>,
+    at: &MapPoint,
+) -> Result<(), EditError> {
     if let Some((min, max)) = extent
         && !(min.x <= at.x && at.x <= max.x && min.y <= at.y && at.y <= max.y)
     {
@@ -1393,7 +1399,7 @@ fn transform_special(
 
 /// What a rotation or stretch changes besides the points.
 #[derive(Clone, Copy)]
-enum Extra {
+pub(crate) enum Extra {
     None,
     Rotate(f64),
     Stretch(f64, f64),
@@ -1403,7 +1409,7 @@ fn round_to(value: f64, per_unit: f64) -> f64 {
     (value * per_unit).round() / per_unit
 }
 
-fn apply_extra(special: &mut SpecialObject, extra: Extra) -> Result<(), EditError> {
+pub(crate) fn apply_extra(special: &mut SpecialObject, extra: Extra) -> Result<(), EditError> {
     match (extra, special) {
         (
             Extra::Rotate(degrees),

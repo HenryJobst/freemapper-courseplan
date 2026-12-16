@@ -154,6 +154,7 @@ error-edit-nothing-to-change = Es gibt nichts zu ändern. Gib mindestens einen W
 error-course-data = Bahn { $course }: ungültige Bahndaten: { $reason }
 error-flag-bend-out-of-range = Bahn { $course }: Die Abflaggung nennt Knickpunkt { $bend }, aber die Anzahl der Knickpunkte der Strecke ist { $bends }
 error-not-for-score-course = Bahn { $course } ist eine Score-Bahn. Sie hat keine { $what }
+error-edit-nothing-to-transform = Das Ereignis hat weder Posten noch Sonderobjekt, also gibt es nichts zu verschieben
 error-edit-no-extent = Das Sonderobjekt { $id } hat keine Ausdehnung; gib einen Drehpunkt an, um es zu drehen oder zu strecken
 error-transform-out-of-range = eine Position läge mehr als 100000 mm vom Ursprung entfernt
 error-transform-not-finite = eine Zahl ist nicht endlich
@@ -2449,3 +2450,19 @@ cli-help-score-draft-exit-codes =
     Exit-Code 0: der Entwurf liegt in den Bändern oder innerhalb der Toleranz nahe daran. Die Abweichung wird genannt.
     Exit-Code 1: der Entwurf verfehlt ein Band über die Toleranz hinaus, oder er wurde abgelehnt, etwa weil der Start nicht erreichbar ist. Jedes Verfehlen wird genannt.
     Exit-Code 2: falscher Aufruf, etwa eine unbekannte Option.
+cli-help-event-transform = Alle Positionen des Ereignisses auf einmal verschieben, skalieren und drehen: Posten, Start, Ziel, Sonderobjekte, Knickpunkte, Druckbereiche und abgelehnte Standorte. Reihenfolge: um den Drehpunkt skalieren, um den Drehpunkt drehen, dann verschieben. Ein Ergebnis außerhalb der Karte wird abgelehnt, dann wird nichts geschrieben
+cli-arg-event-transform-move-by = Strecke als DX,DY in Kartenmillimetern, y zeigt nach unten
+cli-arg-event-transform-scale = Skalierfaktor für beide Achsen, 0,01 bis 100
+cli-arg-event-transform-rotate = Winkel in Grad, auf dem Papier im Uhrzeigersinn, von -360 bis 360
+cli-arg-event-transform-pivot = Drehpunkt für Skalieren und Drehen als X,Y in Kartenmillimetern [Standard: Mitte aller Posten und Sonderobjekte]
+cli-arg-event-transform-dry-run = Die neue Ausdehnung melden und nichts ändern
+cli-arg-event-transform-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-event-transform-done = { $controls } Posten und { $specials } Sonderobjekte angepasst; sie reichen jetzt von { $min } bis { $max }
+cli-event-transform-dry-run = Probelauf, nichts geschrieben: { $controls } Posten und { $specials } Sonderobjekte würden von { $min } bis { $max } reichen
+mcp-tool-transform-event = Alle Positionen des Ereignisses auf einmal verschieben, skalieren und drehen: Posten, Start, Ziel, Sonderobjekte, Knickpunkte, Druckbereiche und abgelehnte Standorte. Jeder Punkt wird um den Drehpunkt skaliert, um den Drehpunkt gedreht und dann um dx und dy verschoben. Kreislücken und die Richtung der Nummernlage drehen mit, Streckenlücken und Textgrößen folgen dem Maßstab. Der Aufruf wird abgelehnt, wenn ein Ergebnis außerhalb der Karte liegt oder das Ereignis ein Bild oder einen Beschreibungsrahmen hat und eine Drehung verlangt ist; dann wird nichts geschrieben. Mit dry_run wird nur berichtet. Antwortet mit dry_run, controls, specials und extent, dem Rechteck um alle Posten und Sonderobjekte danach.
+mcp-param-transform-event-dx = Strecke längs x in Kartenmillimetern [Standard: 0]
+mcp-param-transform-event-dy = Strecke längs y in Kartenmillimetern, zeigt nach unten [Standard: 0]
+mcp-param-transform-event-scale = Skalierfaktor für beide Achsen, 0,01 bis 100 [Standard: 1]
+mcp-param-transform-event-rotate-deg = Winkel in Grad, auf dem Papier im Uhrzeigersinn, von -360 bis 360 [Standard: 0]
+mcp-param-transform-event-pivot = Drehpunkt für Skalieren und Drehen in Kartenmillimetern [Standard: Mitte aller Posten und Sonderobjekte]
+mcp-param-transform-event-dry-run = Die neue Ausdehnung melden und nichts schreiben [Standard: false]
