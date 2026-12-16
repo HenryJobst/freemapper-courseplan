@@ -142,6 +142,10 @@ error-edit-start-window-zero = Das Startfenster muss mindestens 1 Minute lang se
 error-edit-too-many-bends = Eine Strecke der Bahn { $course } darf höchstens { $limit } Knickpunkte haben
 error-edit-blank-rule-category = Die Regelkategorie der Kategorie { $name } ist leer; gib eine an oder entferne sie
 error-gap = Die Bahn { $course } kann diese Lücken nicht übernehmen: { $reason }
+error-edit-bad-stop-kind = { $code ->
+    [] es lässt sich nur ein Kartenwechsel oder eine Kartenausgabe hinzufügen
+   *[other] der Punkt { $code } hat nicht die Art, auf die sich diese Änderung bezieht
+}
 error-no-circle-gaps = Kontrolle { $code } ist eine Querungsstelle und hat keine Kreislücken
 error-edit-blank-organizer = Der Veranstalter ist leer; gib einen Namen an oder entferne ihn
 error-edit-bad-symbol = Das Symbol { $id } passt nicht in Spalte { $column } einer Kontrollbeschreibung; wähle ein Symbol, das diese Spalte anbietet

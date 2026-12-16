@@ -7,8 +7,8 @@
 //! `docs/glossary.md`.
 
 use freemapper_courseplan_model::{
-    Control, ControlCode, Course, CourseControl, CourseKind, Event, FlagPart,
-    MapPoint, SpecialObject,
+    Control, ControlCode, Course, CourseControl, CourseKind, Event, FlagPart, MapPoint,
+    SpecialObject,
 };
 
 /// Why a course cannot be measured.

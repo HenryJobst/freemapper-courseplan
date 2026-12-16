@@ -114,7 +114,13 @@ pub(super) fn min_distance(
     let Some(limit) = number(run, "metres", skipped) else {
         return;
     };
-    let keep = |kind| kind != StopKind::Finish;
+    // A map exchange or map issue point is no control: it has no flag to keep apart (ADR 0129).
+    let keep = |kind| {
+        !matches!(
+            kind,
+            StopKind::Finish | StopKind::MapExchange | StopKind::MapIssue
+        )
+    };
     let own = stops_of(ctx, run.courses.iter().copied(), keep);
     let of_event = stops_of(ctx, &ctx.courses, keep);
     for (a, b) in pairs(&of_event, &own_ids(&own)) {

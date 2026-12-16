@@ -8,11 +8,11 @@ use std::collections::{HashMap, HashSet};
 use crate::base64;
 
 use crate::{
-    ControlCode, ControlKind, Course, CourseKind, Event, FORMAT_VERSION, FlagPart, FlagPartError, GapError,
-    LineAppearance, LineKind, MAX_COORD_MM, MapPoint, ModelError, RelayPart, ScoreControl,
-    ScoreLink, ScoreSettings, SpecialColor, SpecialObject, TextStyle, check_first_control_number,
-    check_length_override, check_load, check_special_text, normalise_circle_gaps,
-    normalise_leg_gaps, normalise_secondary_title,
+    ControlCode, ControlKind, Course, CourseKind, Event, FORMAT_VERSION, FlagPart, FlagPartError,
+    GapError, LineAppearance, LineKind, MAX_COORD_MM, MapPoint, ModelError, RelayPart,
+    ScoreControl, ScoreLink, ScoreSettings, SpecialColor, SpecialObject, TextStyle,
+    check_first_control_number, check_length_override, check_load, check_special_text,
+    normalise_circle_gaps, normalise_leg_gaps, normalise_secondary_title,
 };
 
 /// Longest control code or special object id, in characters (the limit of freemapper-course).

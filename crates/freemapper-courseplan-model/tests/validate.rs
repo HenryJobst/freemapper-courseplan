@@ -925,7 +925,8 @@ fn flagging_accessor_reads_all_part_and_none() {
 
 /// The base event with an exchange control `XCHG1` and the stops of course A given as `(code, exchange, flip)`.
 fn with_exchange(stops: &[(&str, bool, bool)]) -> Event {
-    let mut e = event("\n[[controls]]\ncode = \"XCHG1\"\nkind = \"map_exchange\"\nmap_mm = [15.0, 15.0]\n");
+    let mut e =
+        event("\n[[controls]]\ncode = \"XCHG1\"\nkind = \"map_exchange\"\nmap_mm = [15.0, 15.0]\n");
     let CourseKind::Individual { controls } = &mut e.courses[0].kind else {
         unreachable!()
     };
@@ -970,5 +971,8 @@ fn flip_without_exchange_is_refused() {
 fn a_course_without_the_new_keys_saves_without_them() {
     let e = event("");
     let text = toml::to_string(&e).unwrap();
-    assert!(!text.contains("exchange") && !text.contains("flip"), "{text}");
+    assert!(
+        !text.contains("exchange") && !text.contains("flip"),
+        "{text}"
+    );
 }

@@ -142,6 +142,10 @@ error-edit-start-window-zero = the start window must be at least 1 minute
 error-edit-too-many-bends = a leg of course { $course } may have at most { $limit } bends
 error-edit-blank-rule-category = the rule category of class { $name } is empty; give a category or clear it
 error-gap = course { $course } cannot take these gaps: { $reason }
+error-edit-bad-stop-kind = { $code ->
+    [] only a map exchange or a map issue point can be added
+   *[other] the stop { $code } is not of a kind this change works on
+}
 error-no-circle-gaps = { $code } is a crossing point and has no circle gaps
 error-edit-blank-organizer = the organizer is empty; give a name or clear it
 error-edit-bad-symbol = symbol { $id } cannot be used in column { $column } of a control description; pick a symbol that column offers

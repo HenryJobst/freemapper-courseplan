@@ -1142,6 +1142,9 @@ impl Localize for EditError {
             EditError::NotSupported { course } => {
                 text(lang, "error-edit-not-supported", &[("course", v(course))])
             }
+            EditError::BadStopKind { code } => {
+                text(lang, "error-edit-bad-stop-kind", &[("code", v(code))])
+            }
             EditError::BadIndex { course, index } => text(
                 lang,
                 "error-edit-bad-index",

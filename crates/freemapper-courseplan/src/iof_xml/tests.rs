@@ -603,7 +603,9 @@ fn kind_of(event: &Event, code: &str) -> freemapper_course::ControlKind {
     {
         ControlKind::Control => K::Control,
         ControlKind::CrossingPoint => K::CrossingPoint,
-        ControlKind::MapExchange | ControlKind::MapIssue => unreachable!("IOF XML has no such stop"),
+        ControlKind::MapExchange | ControlKind::MapIssue => {
+            unreachable!("IOF XML has no such stop")
+        }
     }
 }
 

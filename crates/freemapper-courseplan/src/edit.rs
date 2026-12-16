@@ -112,6 +112,10 @@ pub enum EditError {
     /// the CLI and the MCP server pass the position counted from 1, as the user gave it.
     #[error("course {course} has no control at position {index}")]
     BadIndex { course: String, index: usize },
+    /// The stop is not of a kind the change works on (a map exchange, a map issue point or a normal
+    /// control); `code` is empty when the kind asked for is the problem.
+    #[error("{}", bad_stop_kind_text(code))]
+    BadStopKind { code: String },
     /// Removing the course would empty the course list of these special objects, and an empty
     /// list means all courses (ruling R5, amended).
     #[error("{}", cover_all_text(course, specials))]
@@ -265,6 +269,14 @@ pub enum EditError {
     /// The rule profile or an overlay cannot be loaded.
     #[error(transparent)]
     Rules(#[from] RulesError),
+}
+
+fn bad_stop_kind_text(code: &str) -> String {
+    if code.is_empty() {
+        "only a map exchange or a map issue point can be added".to_owned()
+    } else {
+        format!("the stop {code} is not of a kind this change works on")
+    }
 }
 
 fn cover_all_text(course: &str, specials: &[String]) -> String {
@@ -887,11 +899,7 @@ fn renumber_plan(
         .filter(|c| c.kind.ends_no_leg())
         .map(|c| &c.code)
         .collect();
-    for control in event
-        .controls
-        .iter()
-        .filter(|c| c.kind.is_control())
-    {
+    for control in event.controls.iter().filter(|c| c.kind.is_control()) {
         let blocked: Vec<String> = event
             .courses
             .iter()
@@ -1724,6 +1732,289 @@ pub fn set_course_controls(
         let new_ids = stop_ids(course);
         let dropped = remap_accepted_legs(e, name, &old_ids, &new_ids);
         Ok(StopsEdit { cleared, dropped })
+    })
+}
+
+/// A map exchange or map issue point that [`add_passage`] made.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddedPassage {
+    /// The code of the new control (`XCHG1`, `ISSUE1`, ...).
+    pub code: ControlCode,
+    /// The leg the point split had gaps, and they were dropped: a gap is a distance along one leg.
+    pub gaps_dropped: bool,
+}
+
+/// The position of the stop at `index` of an individual course: 0 is the start, `k` the control `k - 1`,
+/// the last one the finish.
+fn stop_point(event: &Event, course: &Course, index: usize) -> Option<MapPoint> {
+    let CourseKind::Individual { controls } = &course.kind else {
+        return None;
+    };
+    let special = |id: &str| {
+        event
+            .specials
+            .iter()
+            .find(|s| s.id() == id)
+            .and_then(|s| match s {
+                SpecialObject::Start { map_mm, .. } | SpecialObject::Finish { map_mm, .. } => {
+                    Some(map_mm.clone())
+                }
+                _ => None,
+            })
+    };
+    match index {
+        0 => special(&course.start),
+        i if i == controls.len() + 1 => special(&course.finish),
+        i => {
+            let code = &controls.get(i - 1)?.code;
+            event
+                .controls
+                .iter()
+                .find(|c| &c.code == code)
+                .map(|c| c.map_mm.clone())
+        }
+    }
+}
+
+/// The squared distance of `p` from the segment `a` to `b`.
+fn segment_distance_sq(p: &MapPoint, a: &MapPoint, b: &MapPoint) -> f64 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let len_sq = dx * dx + dy * dy;
+    let t = if len_sq == 0.0 {
+        0.0
+    } else {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / len_sq).clamp(0.0, 1.0)
+    };
+    let (qx, qy) = (a.x + t * dx, a.y + t * dy);
+    (p.x - qx).powi(2) + (p.y - qy).powi(2)
+}
+
+/// The lowest free code `<prefix><n>` among control codes and special object ids.
+fn next_passage_code(event: &Event, prefix: &str) -> ControlCode {
+    let taken = |code: &str| {
+        event.controls.iter().any(|c| c.code.0 == code)
+            || event.specials.iter().any(|s| s.id() == code)
+    };
+    let n = (1u32..)
+        .find(|n| !taken(&format!("{prefix}{n}")))
+        .unwrap_or(1);
+    ControlCode(format!("{prefix}{n}"))
+}
+
+fn bad_stop_kind(code: &ControlCode) -> EditError {
+    EditError::BadStopKind {
+        code: code.0.clone(),
+    }
+}
+
+/// Adds a map exchange or a map issue point (`kind`) to an individual course, on the leg that leaves `leg`,
+/// at `at` (ADR 0129). The point becomes a control of its own (`XCHG<n>`, `ISSUE<n>`) and a stop of the
+/// course. The bends of the split leg go to the side of the point they lie on, a taped leg stays taped on
+/// both sides, and gaps of that leg are dropped. `flip` turns the map at an exchange.
+pub fn add_passage(
+    event: &mut Event,
+    extent: Option<(MapPoint, MapPoint)>,
+    name: &str,
+    leg: LegStart,
+    kind: ControlKind,
+    at: MapPoint,
+    flip: bool,
+) -> Result<AddedPassage, EditError> {
+    apply(event, |e| {
+        let prefix = match kind {
+            ControlKind::MapExchange => "XCHG",
+            ControlKind::MapIssue => "ISSUE",
+            _ => {
+                return Err(EditError::BadStopKind {
+                    code: String::new(),
+                });
+            }
+        };
+        if flip && kind != ControlKind::MapExchange {
+            return Err(EditError::BadStopKind {
+                code: String::new(),
+            });
+        }
+        check_inside(&extent, &at)?;
+        individual_mut(course_mut(e, name)?)?;
+        let code = next_passage_code(e, prefix);
+        let index = match leg {
+            LegStart::Start => 0,
+            LegStart::After(i) => i + 1,
+        };
+        let course = course_mut(e, name)?;
+        let course_name = course.name.clone();
+        let count = individual_mut(course)?.len();
+        if index > count {
+            return Err(EditError::BadIndex {
+                course: course_name,
+                index: index - 1,
+            });
+        }
+        let old_ids = stop_ids(course_mut(e, name)?);
+        let snapshot = course_mut(e, name)?.clone();
+        let from = stop_point(e, &snapshot, index);
+        let to = stop_point(e, &snapshot, index + 1);
+        let course = course_mut(e, name)?;
+        let (bends, taped, flag_part, gaps_dropped) = match leg {
+            LegStart::Start => (
+                std::mem::take(&mut course.start_bends),
+                std::mem::take(&mut course.start_taped),
+                course.start_flag_part.take(),
+                !std::mem::take(&mut course.start_leg_gaps).is_empty(),
+            ),
+            LegStart::After(i) => {
+                let cc = &mut individual_mut(course)?[i];
+                (
+                    std::mem::take(&mut cc.bends),
+                    std::mem::take(&mut cc.taped),
+                    cc.flag_part.take(),
+                    !std::mem::take(&mut cc.leg_gaps).is_empty(),
+                )
+            }
+        };
+        // The point splits the polyline at the segment nearest to it.
+        let mut path: Vec<MapPoint> = Vec::new();
+        let has_from = from.is_some();
+        path.extend(from);
+        path.extend(bends.iter().cloned());
+        path.extend(to);
+        let split = if path.len() < 2 {
+            0
+        } else {
+            let offset = usize::from(has_from);
+            let near = (0..path.len() - 1)
+                .min_by(|&a, &b| {
+                    segment_distance_sq(&at, &path[a], &path[a + 1])
+                        .total_cmp(&segment_distance_sq(&at, &path[b], &path[b + 1]))
+                })
+                .unwrap_or(0);
+            // `near` counts segments of the full path; the bends before it stay on the first leg.
+            (near + 1).saturating_sub(offset).min(bends.len())
+        };
+        let (first, second) = bends.split_at(split);
+        let part = |kept: Option<FlagPart>, range: std::ops::Range<usize>| {
+            kept.filter(|p| range.contains(&usize::from(p.bend)))
+                .map(|p| FlagPart {
+                    bend: p.bend - u16::try_from(range.start).unwrap_or(0),
+                    ..p
+                })
+        };
+        let first_part = part(flag_part, 0..first.len());
+        let second_part = part(flag_part, split..bends.len());
+        let mut new = CourseControl::new(code.clone());
+        new.flip = flip;
+        new.bends = second.to_vec();
+        new.taped = taped;
+        new.flag_part = second_part;
+        let course = course_mut(e, name)?;
+        match leg {
+            LegStart::Start => {
+                course.start_bends = first.to_vec();
+                course.start_taped = taped;
+                course.start_flag_part = first_part;
+            }
+            LegStart::After(i) => {
+                let cc = &mut individual_mut(course)?[i];
+                cc.bends = first.to_vec();
+                cc.taped = taped;
+                cc.flag_part = first_part;
+            }
+        }
+        individual_mut(course)?.insert(index, new);
+        e.controls.push(Control {
+            ppen_id: None,
+            code: code.clone(),
+            kind,
+            map_mm: at,
+            description: ControlDescription::default(),
+            number: None,
+        });
+        let new_ids = stop_ids(course_mut(e, name)?);
+        remap_accepted_legs(e, name, &old_ids, &new_ids);
+        Ok(AddedPassage { code, gaps_dropped })
+    })
+}
+
+/// Removes the map exchange or map issue stop at `index` (0-based, into the controls) of an individual
+/// course and joins the two legs around it: the bends of both stay, a leg stays taped only when both were,
+/// partial flagging and gaps of the two legs are dropped. The control goes with it when no course uses it.
+pub fn remove_passage(event: &mut Event, name: &str, index: usize) -> Result<(), EditError> {
+    apply(event, |e| {
+        let course = course_mut(e, name)?;
+        let course_name = course.name.clone();
+        let code = individual_mut(course)?
+            .get(index)
+            .ok_or(EditError::BadIndex {
+                course: course_name,
+                index,
+            })?
+            .code
+            .clone();
+        let passage =
+            e.controls.iter().find(|c| c.code == code).is_some_and(|c| {
+                matches!(c.kind, ControlKind::MapExchange | ControlKind::MapIssue)
+            });
+        if !passage {
+            return Err(bad_stop_kind(&code));
+        }
+        let old_ids = stop_ids(course_mut(e, name)?);
+        let course = course_mut(e, name)?;
+        let removed = individual_mut(course)?.remove(index);
+        if index == 0 {
+            course.start_bends.extend(removed.bends);
+            course.start_taped &= removed.taped;
+            course.start_flag_part = None;
+            course.start_leg_gaps.clear();
+        } else {
+            let prev = &mut individual_mut(course)?[index - 1];
+            prev.bends.extend(removed.bends);
+            prev.taped &= removed.taped;
+            prev.flag_part = None;
+            prev.leg_gaps.clear();
+        }
+        let new_ids = stop_ids(course_mut(e, name)?);
+        remap_accepted_legs(e, name, &old_ids, &new_ids);
+        if !e.courses.iter().any(|c| course_kind_uses(&c.kind, &code)) {
+            e.controls.retain(|c| c.code != code);
+        }
+        Ok(())
+    })
+}
+
+/// Sets or clears the map exchange mark of the stop at `index` (0-based, into the controls) of an
+/// individual course. `Some(flip)` makes a normal control a map exchange too, or sets the flip of a map
+/// exchange control; `None` clears the mark and the flip. A crossing point or map issue point refuses.
+pub fn set_stop_exchange(
+    event: &mut Event,
+    name: &str,
+    index: usize,
+    mark: Option<bool>,
+) -> Result<(), EditError> {
+    apply(event, |e| {
+        let course = course_mut(e, name)?;
+        let course_name = course.name.clone();
+        let code = individual_mut(course)?
+            .get(index)
+            .ok_or(EditError::BadIndex {
+                course: course_name,
+                index,
+            })?
+            .code
+            .clone();
+        let kind = e
+            .controls
+            .iter()
+            .find(|c| c.code == code)
+            .map(|c| c.kind)
+            .ok_or_else(|| not_found("control", code.0.clone()))?;
+        if !matches!(kind, ControlKind::Control | ControlKind::MapExchange) {
+            return Err(bad_stop_kind(&code));
+        }
+        let cc = &mut individual_mut(course_mut(e, name)?)?[index];
+        cc.exchange = mark.is_some() && kind == ControlKind::Control;
+        cc.flip = mark == Some(true);
+        Ok(())
     })
 }
 

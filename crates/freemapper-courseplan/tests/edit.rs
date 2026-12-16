@@ -5280,3 +5280,227 @@ mod s3b {
         assert_eq!(e, before);
     }
 }
+
+// ADR 0129: map exchange and map issue stops.
+
+fn lane() -> Event {
+    // Course A runs S1 (0,0) - 31 (10,0) - 32 (30,0) - F1 (40,0).
+    let mut e = event();
+    e.controls[0].map_mm = pt(10.0, 0.0);
+    e.controls[1].map_mm = pt(30.0, 0.0);
+    e.specials[1] = SpecialObject::Finish {
+        id: "F1".to_owned(),
+        ppen_id: None,
+        map_mm: pt(40.0, 0.0),
+        description: Default::default(),
+    };
+    e
+}
+
+fn a_stops(e: &Event) -> Vec<String> {
+    match &e.courses[0].kind {
+        CourseKind::Individual { controls } => controls.iter().map(|c| c.code.0.clone()).collect(),
+        _ => unreachable!(),
+    }
+}
+
+fn a_controls(e: &mut Event) -> &mut Vec<CourseControl> {
+    match &mut e.courses[0].kind {
+        CourseKind::Individual { controls } => controls,
+        _ => unreachable!(),
+    }
+}
+
+#[test]
+fn add_exchange_between_two_controls_inserts_a_stop_and_splits_the_bends() {
+    let mut e = lane();
+    a_controls(&mut e)[0].bends = vec![pt(15.0, 5.0), pt(25.0, 5.0)];
+    a_controls(&mut e)[0].taped = true;
+    let added = add_passage(
+        &mut e,
+        None,
+        "A",
+        LegStart::After(0),
+        ControlKind::MapExchange,
+        pt(20.0, 6.0),
+        true,
+    )
+    .unwrap();
+    assert_eq!(added.code.0, "XCHG1");
+    assert_eq!(a_stops(&e), ["31", "XCHG1", "32"]);
+    let x = e.controls.iter().find(|c| c.code.0 == "XCHG1").unwrap();
+    assert_eq!(x.kind, ControlKind::MapExchange);
+    assert_eq!(x.map_mm, pt(20.0, 6.0));
+    let stops = a_controls(&mut e).clone();
+    assert!(stops[1].flip && !stops[1].exchange);
+    assert_eq!(stops[0].bends, vec![pt(15.0, 5.0)]);
+    assert_eq!(stops[1].bends, vec![pt(25.0, 5.0)]);
+    assert!(stops[0].taped && stops[1].taped);
+}
+
+#[test]
+fn add_exchange_after_the_start_and_after_the_last_control() {
+    let mut e = lane();
+    add_passage(
+        &mut e,
+        None,
+        "A",
+        LegStart::Start,
+        ControlKind::MapExchange,
+        pt(5.0, 0.0),
+        false,
+    )
+    .unwrap();
+    add_passage(
+        &mut e,
+        None,
+        "A",
+        LegStart::After(2),
+        ControlKind::MapExchange,
+        pt(35.0, 0.0),
+        false,
+    )
+    .unwrap();
+    assert_eq!(a_stops(&e), ["XCHG1", "31", "32", "XCHG2"]);
+}
+
+#[test]
+fn add_exchange_off_the_map_changes_nothing() {
+    let mut e = lane();
+    let before = e.clone();
+    let extent = Some((pt(0.0, 0.0), pt(50.0, 50.0)));
+    let err = add_passage(
+        &mut e,
+        extent,
+        "A",
+        LegStart::Start,
+        ControlKind::MapExchange,
+        pt(90.0, 0.0),
+        false,
+    )
+    .unwrap_err();
+    assert!(matches!(err, EditError::OutsideMap { .. }), "{err}");
+    assert_eq!(e, before);
+}
+
+#[test]
+fn add_passage_refuses_other_kinds_and_other_courses() {
+    let mut e = lane();
+    let err = add_passage(
+        &mut e,
+        None,
+        "A",
+        LegStart::Start,
+        ControlKind::Control,
+        pt(5.0, 0.0),
+        false,
+    )
+    .unwrap_err();
+    assert!(matches!(err, EditError::BadStopKind { .. }), "{err}");
+    e.courses.push(course(
+        "S",
+        CourseKind::Score {
+            controls: vec![],
+            time_limit_min: 30,
+            penalty_per_min: None,
+            links: vec![],
+        },
+    ));
+    let err = add_passage(
+        &mut e,
+        None,
+        "S",
+        LegStart::Start,
+        ControlKind::MapExchange,
+        pt(5.0, 0.0),
+        false,
+    )
+    .unwrap_err();
+    assert!(matches!(err, EditError::ScoreCourse { .. }), "{err}");
+}
+
+#[test]
+fn add_issue_after_the_start_gets_an_issue_code() {
+    let mut e = lane();
+    let added = add_passage(
+        &mut e,
+        None,
+        "A",
+        LegStart::Start,
+        ControlKind::MapIssue,
+        pt(2.0, 0.0),
+        false,
+    )
+    .unwrap();
+    assert_eq!(added.code.0, "ISSUE1");
+    assert_eq!(a_stops(&e), ["ISSUE1", "31", "32"]);
+}
+
+#[test]
+fn mark_exchange_at_a_normal_control_sets_exchange_and_flip() {
+    let mut e = lane();
+    set_stop_exchange(&mut e, "A", 1, Some(true)).unwrap();
+    let stops = a_controls(&mut e).clone();
+    assert!(stops[1].exchange && stops[1].flip);
+    set_stop_exchange(&mut e, "A", 1, None).unwrap();
+    let stops = a_controls(&mut e).clone();
+    assert!(!stops[1].exchange && !stops[1].flip);
+}
+
+#[test]
+fn mark_on_a_crossing_point_is_refused_and_flip_goes_on_an_exchange_control() {
+    let mut e = lane();
+    e.controls[0].kind = ControlKind::CrossingPoint;
+    let err = set_stop_exchange(&mut e, "A", 0, Some(false)).unwrap_err();
+    assert!(matches!(err, EditError::BadStopKind { .. }), "{err}");
+    let mut e = lane();
+    add_passage(
+        &mut e,
+        None,
+        "A",
+        LegStart::Start,
+        ControlKind::MapExchange,
+        pt(5.0, 0.0),
+        false,
+    )
+    .unwrap();
+    set_stop_exchange(&mut e, "A", 0, Some(true)).unwrap();
+    assert!(a_controls(&mut e)[0].flip && !a_controls(&mut e)[0].exchange);
+}
+
+#[test]
+fn remove_passage_merges_the_legs_and_drops_the_unused_control() {
+    let mut e = lane();
+    a_controls(&mut e)[0].bends = vec![pt(15.0, 5.0), pt(25.0, 5.0)];
+    add_passage(
+        &mut e,
+        None,
+        "A",
+        LegStart::After(0),
+        ControlKind::MapExchange,
+        pt(20.0, 6.0),
+        false,
+    )
+    .unwrap();
+    remove_passage(&mut e, "A", 1).unwrap();
+    assert_eq!(a_stops(&e), ["31", "32"]);
+    assert_eq!(
+        a_controls(&mut e)[0].bends,
+        vec![pt(15.0, 5.0), pt(25.0, 5.0)]
+    );
+    assert!(
+        e.controls
+            .iter()
+            .all(|c| c.kind != ControlKind::MapExchange)
+    );
+    let err = remove_passage(&mut e, "A", 0).unwrap_err();
+    assert!(matches!(err, EditError::BadStopKind { .. }), "{err}");
+}
+
+#[test]
+fn old_calls_still_leave_exchange_flags_alone() {
+    let mut e = lane();
+    set_stop_exchange(&mut e, "A", 0, Some(true)).unwrap();
+    set_course_controls(&mut e, "A", &[code("31"), code("32"), code("33")]).unwrap();
+    assert!(a_controls(&mut e)[0].exchange);
+}
