@@ -3086,6 +3086,58 @@ mod ops {
     }
 
     #[tokio::test]
+    async fn transform_event_through_the_op_endpoint_is_one_undo_step() {
+        let (_dir, path, app, first) = setup().await;
+        let (status, added) = op(
+            &app,
+            "add_control",
+            first["revision"].as_str().unwrap(),
+            json!({"at": centre(&first)}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{added}");
+        let before = std::fs::read(&path).unwrap();
+        // A dry run answers and writes nothing.
+        let (status, preview) = op(
+            &app,
+            "transform_event",
+            added["revision"].as_str().unwrap(),
+            json!({"dx": 1.0, "dy": 2.0, "dry_run": true}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{preview}");
+        assert_eq!(preview["result"]["dry_run"], true, "{preview}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        let (status, moved) = op(
+            &app,
+            "transform_event",
+            added["revision"].as_str().unwrap(),
+            json!({"dx": 1.0, "dy": 2.0}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{moved}");
+        assert_ne!(std::fs::read(&path).unwrap(), before);
+        let (status, undone) = history(&app, "undo", moved["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK, "{undone}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    #[tokio::test]
+    async fn transform_event_off_the_map_is_refused_and_writes_nothing() {
+        let (_dir, path, app, first) = setup().await;
+        let before = std::fs::read(&path).unwrap();
+        let (status, refused) = op(
+            &app,
+            "transform_event",
+            first["revision"].as_str().unwrap(),
+            json!({"dx": 50000.0}),
+        )
+        .await;
+        assert_ne!(status, StatusCode::OK, "{refused}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    #[tokio::test]
     async fn rotate_special_through_the_op_endpoint() {
         let (_dir, _path, app, first) = setup().await;
         let (_, added) = op(
