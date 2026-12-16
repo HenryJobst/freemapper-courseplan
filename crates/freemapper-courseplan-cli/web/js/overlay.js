@@ -35,6 +35,7 @@ export function kindLabel(kind) {
 }
 
 function isSelected(selection, kind, id) {
+  if (selection?.ids && kind === "special") return selection.ids.includes(String(id));
   return selection != null && selection.kind === kind && String(selection.id) === String(id);
 }
 

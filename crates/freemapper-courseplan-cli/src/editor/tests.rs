@@ -3033,6 +3033,73 @@ mod ops {
         );
     }
 
+    /// The text of an embedded asset, as the page's own scripts are checked (no browser harness here).
+    fn asset(name: &str) -> String {
+        embedded_texts()
+            .into_iter()
+            .find(|(n, _)| n == name)
+            .unwrap_or_else(|| panic!("{name}"))
+            .1
+    }
+
+    #[test]
+    fn page_has_shift_click_selection() {
+        let main = asset("js/main.js");
+        let start = main.find("function selectDrawn").expect("selectDrawn");
+        let body = &main[start..];
+        let body = &body[..body.find("\nasync function ").unwrap_or(body.len())];
+        assert!(body.contains("shift") && body.contains("toggleSpecial"), "{body}");
+        let selection = asset("js/selection.js");
+        for name in ["export function toggle", "export function moveBody", "export function orderBody"] {
+            assert!(selection.contains(name), "{name}");
+        }
+        assert!(
+            main.contains("finished.target, finished.at, evt.shiftKey"),
+            "the release passes the shift key on"
+        );
+    }
+
+    #[test]
+    fn page_runs_the_selection_and_order_operations() {
+        let main = asset("js/main.js");
+        for call in [
+            "runOp(\"move_specials\"",
+            "runOp(\"remove_specials\"",
+            "runOp(\"order_special\"",
+        ] {
+            assert!(main.contains(call), "{call}");
+        }
+        assert!(main.contains("orderSpecial"), "the properties panel has the buttons' action");
+        let props = asset("js/props.js");
+        for id in ["editor-prop-bring-front", "editor-prop-send-back", "editor-prop-delete-selection"] {
+            assert!(props.contains(id), "{id}");
+        }
+    }
+
+    #[test]
+    fn overlay_marks_every_selected_special() {
+        let overlay = asset("js/overlay.js");
+        assert!(overlay.contains("selection.ids"), "the halo follows the whole selection");
+    }
+
+    #[test]
+    fn the_selection_texts_exist_in_both_languages() {
+        let ids = editor_ids();
+        for id in [
+            "editor-prop-selection",
+            "editor-prop-bring-front",
+            "editor-prop-send-back",
+            "editor-prop-order-one",
+            "editor-prop-delete-selection",
+            "editor-status-order-changed",
+            "editor-status-selection-moved",
+            "editor-status-selection-deleted",
+            "editor-key-multi-select",
+        ] {
+            assert!(ids.contains(id), "{id}");
+        }
+    }
+
     #[test]
     fn the_panel_is_inert_in_print_preview() {
         // The page's own scripts are checked as text (the repository has no browser harness): the preview

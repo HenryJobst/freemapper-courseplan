@@ -9,6 +9,7 @@ export const SHORTCUTS = [
   { keys: "Delete, Backspace", text: "editor-key-delete" },
   { keys: "Esc", text: "editor-key-cancel" },
   { keys: "Alt+↑, Alt+↓", text: "editor-key-move-stop" },
+  { keys: "Shift+click", text: "editor-key-multi-select" },
   { keys: "V", text: "editor-key-select-tool" },
   { keys: "C", text: "editor-key-control-tool" },
   { keys: "S", text: "editor-key-special-tool" },
