@@ -1392,7 +1392,10 @@ pub struct OrderAnswer {
 }
 
 fn has_layer(s: &SpecialObject) -> bool {
-    !matches!(s, SpecialObject::Start { .. } | SpecialObject::Finish { .. })
+    !matches!(
+        s,
+        SpecialObject::Start { .. } | SpecialObject::Finish { .. }
+    )
 }
 
 /// Moves a special object in the layer order. The layer order is the list order of the special objects, back

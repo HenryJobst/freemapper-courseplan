@@ -2277,7 +2277,10 @@ fn special_order_json_equals_the_mcp_tool() {
         "order_special",
         json!({ "id": "B1", "front": true }),
     );
-    assert_eq!((front["position"].clone(), front["count"].clone()), (json!(3), json!(3)));
+    assert_eq!(
+        (front["position"].clone(), front["count"].clone()),
+        (json!(3), json!(3))
+    );
     let back = parity_after(
         setup,
         &["special", "order", "{P}", "B3", "--back"],

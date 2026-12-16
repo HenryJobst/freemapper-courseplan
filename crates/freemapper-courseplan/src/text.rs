@@ -1551,6 +1551,7 @@ mod tests {
             "size",
             "bytes",
             "dx",
+            "position",
             "dy",
             "fx",
             "fy",

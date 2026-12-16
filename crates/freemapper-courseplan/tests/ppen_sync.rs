@@ -3246,7 +3246,12 @@ mod order {
     fn layered(e: &Event) -> Vec<String> {
         e.specials
             .iter()
-            .filter(|s| !matches!(s, SpecialObject::Start { .. } | SpecialObject::Finish { .. }))
+            .filter(|s| {
+                !matches!(
+                    s,
+                    SpecialObject::Start { .. } | SpecialObject::Finish { .. }
+                )
+            })
             .map(|s| s.id().to_owned())
             .collect()
     }
@@ -3265,7 +3270,11 @@ mod order {
     fn to_the_end(text: &str, id: u32) -> String {
         let block = element(text, id);
         let without = text.replacen(&block, "", 1);
-        without.replacen("</course-scribe-event>", &format!("{block}</course-scribe-event>"), 1)
+        without.replacen(
+            "</course-scribe-event>",
+            &format!("{block}</course-scribe-event>"),
+            1,
+        )
     }
 
     #[test]
@@ -3288,7 +3297,12 @@ mod order {
         let theirs = f.base.replace("<text>Hello</text>", "<text>Hi</text>");
         let (merged, _, _, _) = ready(run(&f, &ours, &theirs, &[]));
         assert_eq!(layered(&merged), layered(&ours));
-        assert!(merged.specials.iter().any(|s| matches!(s, SpecialObject::Text { text, .. } if text == "Hi")));
+        assert!(
+            merged
+                .specials
+                .iter()
+                .any(|s| matches!(s, SpecialObject::Text { text, .. } if text == "Hi"))
+        );
     }
 
     #[test]
@@ -3312,9 +3326,11 @@ mod order {
         let first = layered(&ours)[0].clone();
         order_special(&mut ours, &first, SpecialOrder::Front).unwrap();
         let new = "  <special-object id=\"99\" kind=\"registration-mark\">\n    <location x=\"60\" y=\"50\" />\n    <courses all=\"true\" />\n  </special-object>\n";
-        let theirs = f
-            .base
-            .replacen("</course-scribe-event>", &format!("{new}</course-scribe-event>"), 1);
+        let theirs = f.base.replacen(
+            "</course-scribe-event>",
+            &format!("{new}</course-scribe-event>"),
+            1,
+        );
         let (merged, _, _, _) = ready(run(&f, &ours, &theirs, &[]));
         let ids = layered(&merged);
         assert_eq!(ids.len(), layered(&ours).len() + 1);

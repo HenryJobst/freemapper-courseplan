@@ -1628,7 +1628,10 @@ fn order_special_answers_position_and_count_and_refuses_two_choices() {
         "order_special",
         json!({ "project": project, "id": "A", "front": true }),
     );
-    assert_eq!((answer["position"].clone(), answer["count"].clone()), (json!(3), json!(3)));
+    assert_eq!(
+        (answer["position"].clone(), answer["count"].clone()),
+        (json!(3), json!(3))
+    );
     session.refused(
         "order_special",
         json!({ "project": project, "id": "A", "front": true, "back": true }),

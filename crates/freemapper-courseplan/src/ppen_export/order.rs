@@ -28,9 +28,8 @@ pub(super) fn special_objects(text: &str, order: &[u32]) -> String {
             else {
                 return text.to_owned();
             };
-            if t.trim_end().ends_with("/>") && !t.contains("</special-object>") {
-                blocks.push((i, i, id));
-            } else if t.contains("</special-object>") {
+            // An element on one line (self-closing or closed at the end), or the first line of a longer one.
+            if t.trim_end().ends_with("/>") || t.contains("</special-object>") {
                 blocks.push((i, i, id));
             } else {
                 open = Some((i, id));

@@ -31,7 +31,7 @@
 ## Global Constraints
 
 - Strict TDD: every test is written, run and seen to fail before its code.
-- Fluent texts in `en` and `de` in the same commit (curly braces are syntax); glossary rows and ADR 0130 first; bilingual manual and both changelogs under Unreleased; both READMEs; parity tests green (`parity_tests.rs`; AGENTS.md tables in step; tool count 76).
+- Fluent texts in `en` and `de` in the same commit (curly braces are syntax); glossary rows and ADR 0130 first; bilingual manual and both changelogs under Unreleased; both READMEs; parity tests green (`parity_tests.rs`; AGENTS.md tables in step; tool count 77).
 - `FORMAT_VERSION` stays 1; a file saved before and after this change is byte-identical unless the order was changed.
 - `--json` of `special order` equals the MCP answer of `order_special`.
 
@@ -57,6 +57,11 @@
 - [ ] **Step 3: implement** the functions and error texts (`edit-error-no-layer`, `edit-error-order-out-of-range`, `edit-error-bad-selection`) in both languages.
 - [ ] **Step 4: PASS**, plus `cargo test -p freemapper-courseplan text::tests::catalogs_have_no_problems`.
 - [ ] **Step 5: commit** `feat(edit): layer order of special objects and batch edits of a selection`.
+
+## Deviations found while building
+
+- The core patch writer keeps the base file's element order, so a reorder did not reach a linked file. `ppen_export/order.rs` moves the `special-object` elements into the project's order after the patch (no core change).
+- The tool count is 77, not 76 (the plan counted from the P2 text).
 
 ## Task 2: the order through the Purple Pen file
 
@@ -87,7 +92,7 @@
 - Produces: MCP `order_special { id, front?, back?, to? }`, one of the three; answer `{ ok, id, position, count }`, equal to the CLI `--json`.
 - Changes: `EDITOR_TOOLS` gains `order_special`.
 
-- [ ] **Step 1: tests (red).** `special_order_json_equals_the_mcp_tool` (all three forms); `special_order_without_a_choice_is_a_usage_error`; `special_order_to_out_of_range_exits_1_and_keeps_the_file`; `special_order_of_a_start_exits_1`; `mcp_order_special_rejects_two_choices`; the parity registry (`CLI_FOR_TOOL` row `order_special` to `special order`; the AGENTS.md tables fail until they name the command and the tool; tool count 75 to 76).
+- [ ] **Step 1: tests (red).** `special_order_json_equals_the_mcp_tool` (all three forms); `special_order_without_a_choice_is_a_usage_error`; `special_order_to_out_of_range_exits_1_and_keeps_the_file`; `special_order_of_a_start_exits_1`; `mcp_order_special_rejects_two_choices`; the parity registry (`CLI_FOR_TOOL` row `order_special` to `special order`; the AGENTS.md tables fail until they name the command and the tool; tool count 76 to 77).
 - [ ] **Step 2: FAIL. Step 3: implement. Step 4: PASS** (`cargo test -p freemapper-courseplan-cli --bin freemapper-courseplan`, `--test json`, `--test mcp`, `--test mcp_ops`). **Step 5: commit** `feat(cli): special order and the MCP tool order_special`.
 
 ## Task 5: editor server, overlay order and the two selection operations
@@ -103,9 +108,9 @@
 
 **Interfaces (JS):**
 - `selection.js`: `toggle(ids, id) -> ids` (add or remove), `isMulti(ids) -> bool`, `shiftBody(ids, dx, dy) -> { ids, dx, dy }`, `reorderBody(id, "front"|"back") -> { id, front: true }`.
-- `state.multi`: array of special ids, empty when not in use; `state.selection` stays the primary (last clicked) object, so the single panels and the tree work.
+- A selection of several objects is `state.selection = { kind: "special", id (the last picked), ids: [...] }`, so the tree and the single-object panels keep working with `id`.
 
-- [ ] **Step 1: tests (red).** Static tests in `editor/tests.rs` as the existing page tests do: `page_has_shift_click_selection` (main.js mentions `shiftKey` in the select path and `state.multi`), `page_runs_selection_ops` (`move_specials`, `remove_specials`, `order_special` appear as `runOp` names, which the parity test also reads), `overlay_marks_every_selected_special` (overlay.js `isSelected` takes the multi list), `index_and_css_have_the_buttons`, `every_new_text_key_exists_in_both_languages`. The e2e test `selection.test.mjs` (Node, not in CI, ADR 0105): shift-click two specials, drag one, both moved, one undo; Delete removes both, one undo; front and back buttons change the drawn order (`data-id` order of `.special` nodes).
+- [ ] **Step 1: tests (red).** Static tests in `editor/tests.rs` as the existing page tests do: `page_has_shift_click_selection` (main.js passes `evt.shiftKey` to `selectDrawn`, which toggles), `page_runs_selection_ops` (`move_specials`, `remove_specials`, `order_special` appear as `runOp` names, which the parity test also reads), `overlay_marks_every_selected_special` (overlay.js `isSelected` takes the multi list), `index_and_css_have_the_buttons`, `every_new_text_key_exists_in_both_languages`. The e2e test `selection.test.mjs` (Node, not in CI, ADR 0105): shift-click two specials, drag one, both moved, one undo; Delete removes both, one undo; front and back buttons change the drawn order (`data-id` order of `.special` nodes).
 - [ ] **Step 2: run, FAIL** (`cargo test -p freemapper-courseplan-cli --bin freemapper-courseplan editor::tests::page_`).
 - [ ] **Step 3: implement.** `selectDrawn(target, at, shift)`: with shift and a special node, `toggle`; without shift `state.multi = []`. `specialPress` also accepts a press on any member of `state.multi`; `dropSpecial` sends `move_specials` when `state.multi.length > 1`, else `move_special` as before; `requestDelete` sends `remove_specials` for a multi selection; `Escape` clears the multi selection; buttons "Bring to front" and "Send to back" in the properties of one special object run `order_special` (one operation). With a multi selection they are disabled and the panel says why (`editor-prop-order-one`): ordering a group needs a rule for the relative order of its members, which the design does not ask for *(Claude's call)*.
 - [ ] **Step 4: PASS**; run the e2e test by hand if `FREEMAPPER_PRINT` and Node are at hand, else list it as unverified. **Step 5: commit** `feat(editor): select several special objects and change their order`.

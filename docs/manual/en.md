@@ -771,6 +771,7 @@ freemapper-courseplan special add project.courseplan.toml --kind temporary-const
 freemapper-courseplan special add project.courseplan.toml --kind image --from 10,10 --to 40,30 --file plan.png
 freemapper-courseplan special add project.courseplan.toml --kind descriptions --from 100,10 --to 130,60 --columns 8
 freemapper-courseplan special move project.courseplan.toml B1 --by 2,-1.5
+freemapper-courseplan special order project.courseplan.toml B1 --front
 freemapper-courseplan special rotate project.courseplan.toml B1 --degrees 15
 freemapper-courseplan special stretch project.courseplan.toml B1 --factor-x 1.2 --factor-y 1
 ```
@@ -783,6 +784,18 @@ knows `boundary`, `line`, `white_out`, `text`, `registration_mark`, `optional_cr
 `TEMPCON1`, `IMAGE1`, `DESCRIPTIONS1`). `--color` is `black`, `purple`, `lower_purple` or `cmyk:C,M,Y,K` with four
 numbers from 0 to 1. A box width needs a box height. A gap belongs to double and dashed lines only, a dash to dashed
 lines only, and the program names the kind when you mix them up.
+
+Special objects overlap, and the order in the list decides which lies on top, as in a Purple Pen file. `special order
+ID --front` puts an object on top of all others, `--back` below all others, and `--to N` at position N counted from the
+back (1 is the lowest); the assistant tool is `order_special`. A start or finish has no position of its own and is
+refused. `list specials` shows the objects back to front. The `.ppen` export writes the order, and
+`sync` merges a reordering from either side; when both sides reorder differently, the conflict is called
+`special/order`. Purple Pen 4.0 has not been checked for whether it draws in file order.
+
+In the editor, a click on a special object selects it, and Shift plus click adds another one or takes it out of the
+selection. Dragging one of the selected objects moves all of them, Delete removes all of them, and Esc keeps only the
+last one picked. Each of these is one undo step. A single object has the buttons "Bring to front" and "Send to back" in
+its properties; with several selected they are off. Controls are selected one at a time.
 
 An image comes only from a file. The command line (`--file`) and the assistant tool (`file`, an absolute path or one
 starting with `~`) read it, check that it is a PNG, JPEG, GIF or BMP of at most 6 MiB and store it in the project

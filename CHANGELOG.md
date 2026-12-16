@@ -13,6 +13,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 - Kartenwechsel und Kartenausgabe sind jetzt Punkte einer Bahn (`course exchange`, `course issue`, MCP `set_map_exchange` und `set_map_issue`, „Kartenwechsel auf dieser Strecke“ im Editor). Ein Kartenwechsel ist ein eigener Punkt oder ein normaler Posten, der zugleich Kartenwechsel ist, und er kann die Karte wenden. Import und Export der `.ppen` übertragen sie, `sync` gleicht sie ab, und die Strecken auf beiden Seiten behalten ihre Lücken. Vorher wurde ein Kartenwechsel zum Knickpunkt einer Strecke, und Lücken und Kartenwende gingen verloren. IOF XML lässt beide weg. Eine Kartenausgabe schreibt das Programm nur in eine Purple-Pen-Datei, die sie schon hat; jeder andere Export lässt sie mit einem Hinweis weg (ADR 0129).
 
+- Die Ebenenfolge der Sonderobjekte: `special order ID --front|--back|--to N` und das MCP-Werkzeug `order_special` legen fest, welches Objekt oben liegt. Die Reihenfolge ist die Listenreihenfolge, wie in einer Purple-Pen-Datei; der Export in die `.ppen` schreibt sie, und `sync` gleicht eine Umordnung von beiden Seiten ab (Konfliktschlüssel `special/order`). Im Editor wählt Umschalt plus Klick mehrere Sonderobjekte; Verschieben und Löschen der Auswahl ist je ein Rückgängig-Schritt. Ein einzelnes Objekt hat die Knöpfe „Nach vorn“ und „Nach hinten“ (ADR 0130).
+
 ### Geändert
 
 - Ein Kartenwechsel aus einer `.ppen` ist kein Knickpunkt mehr, deshalb entfallen die drei Importhinweise dazu. Ein altes Projekt mit einem solchen Knickpunkt behält ihn.

@@ -3048,9 +3048,16 @@ mod ops {
         let start = main.find("function selectDrawn").expect("selectDrawn");
         let body = &main[start..];
         let body = &body[..body.find("\nasync function ").unwrap_or(body.len())];
-        assert!(body.contains("shift") && body.contains("toggleSpecial"), "{body}");
+        assert!(
+            body.contains("shift") && body.contains("toggleSpecial"),
+            "{body}"
+        );
         let selection = asset("js/selection.js");
-        for name in ["export function toggle", "export function moveBody", "export function orderBody"] {
+        for name in [
+            "export function toggle",
+            "export function moveBody",
+            "export function orderBody",
+        ] {
             assert!(selection.contains(name), "{name}");
         }
         assert!(
@@ -3069,9 +3076,16 @@ mod ops {
         ] {
             assert!(main.contains(call), "{call}");
         }
-        assert!(main.contains("orderSpecial"), "the properties panel has the buttons' action");
+        assert!(
+            main.contains("orderSpecial"),
+            "the properties panel has the buttons' action"
+        );
         let props = asset("js/props.js");
-        for id in ["editor-prop-bring-front", "editor-prop-send-back", "editor-prop-delete-selection"] {
+        for id in [
+            "editor-prop-bring-front",
+            "editor-prop-send-back",
+            "editor-prop-delete-selection",
+        ] {
             assert!(props.contains(id), "{id}");
         }
     }
@@ -3079,7 +3093,10 @@ mod ops {
     #[test]
     fn overlay_marks_every_selected_special() {
         let overlay = asset("js/overlay.js");
-        assert!(overlay.contains("selection.ids"), "the halo follows the whole selection");
+        assert!(
+            overlay.contains("selection.ids"),
+            "the halo follows the whole selection"
+        );
     }
 
     #[test]

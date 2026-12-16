@@ -73,7 +73,7 @@ Tell the person these limits before you start:
   ask for it. Without an `id` each kind numbers its own: `REGMARK<n>`, `OPTCROSS<n>`, `TEMPCON<n>`, `IMAGE<n>`,
   `DESCRIPTIONS<n>`, `BOUNDARY<n>`, `LINE<n>`, `WHITEOUT<n>`, `TEXT<n>`. A temporary construction blocks no score site and
   `check` has no rule for the new kinds. The print preview of the editor whitens the map under a white-out; the print
-  through freemapper-print masks white-outs itself. The editor moves a special object by dragging and rotates and
+  through freemapper-print masks white-outs itself. The layer order of special objects is their list order (`special order`, `order_special`; ADR 0130); the editor has buttons for it and selects several special objects with Shift plus click, and moving or deleting that selection is one undo step (two editor-only operations, no MCP tools). The editor moves a special object by dragging and rotates and
   stretches it by numbers about its centre; it has no pivot field, disables both for an object of one point, and
   refuses rotation of an image or a descriptions box and stretching of a registration mark. It draws the new kinds and
   has a "Look" block for texts and lines, with no handles. The CLI and MCP take a pivot.

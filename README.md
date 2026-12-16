@@ -6,9 +6,9 @@
 <!-- badges:start -->
 [![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-courseplan?label=Version)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-courseplan/badges/downloads.json)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-courseplan?label=Commits)](https://github.com/HenryJobst/freemapper-courseplan/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-courseplan/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-courseplan/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-2222-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-105k%2B-blue)](crates) [![Testbudget](https://img.shields.io/badge/Testbudget-15_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-2257-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-105k%2B-blue)](crates) [![Testbudget](https://img.shields.io/badge/Testbudget-15_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
-[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-129-blue)](docs/adr/README.md) [![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-blue)](LICENSE)
+[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-130-blue)](docs/adr/README.md) [![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
 
 <!-- claude-cost:start -->
@@ -132,7 +132,7 @@ Prüfregel und Quelle. Eingebaut sind das Profil `wkb-2026` (Wettkampfbestimmung
 --overlay nor-bb-2021` wählt sie. Eine gewollte Ausnahme trägt `finding accept <Projekt> <Prüfregel> --note TEXT` mit
 Begründung ein, `finding remove` nimmt sie zurück, und `check --all` zeigt auch die akzeptierten Befunde, die
 Ausnahmen, zu denen kein Befund mehr passt, und die übersprungenen Prüfregeln. `event start-window` und `class set`
-tragen Startfenster, Regelkategorien und erwartete Starter nach, die manche Prüfungen brauchen. `event transform` verschiebt, skaliert und dreht alle Positionen eines Events auf einmal, `event set-map` tauscht die Kartendatei bei gleichem Maßstab. `course exchange` und `course issue` setzen einen Kartenwechsel oder eine Kartenausgabe in eine Bahn. Das Handbuch erklärt
+tragen Startfenster, Regelkategorien und erwartete Starter nach, die manche Prüfungen brauchen. `event transform` verschiebt, skaliert und dreht alle Positionen eines Events auf einmal, `event set-map` tauscht die Kartendatei bei gleichem Maßstab. `course exchange` und `course issue` setzen einen Kartenwechsel oder eine Kartenausgabe in eine Bahn. `special order` legt fest, welches Sonderobjekt oben liegt, und der Editor wählt mit Umschalt plus Klick mehrere Sonderobjekte. Das Handbuch erklärt
 es in [Kapitel 8](docs/manual/de.md#8-prüfen-hinweise-lesen-ausnahmen-begründen), und der KI-Assistent hat dafür die
 Werkzeuge `check`, `accept_finding`, `remove_accepted_finding`, `set_rule_profile`, `set_start_window` und
 `set_class`. Mannschafts- und Staffelbahnen prüft das Programm noch nicht. Die Routenanalyse

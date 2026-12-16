@@ -2651,7 +2651,12 @@ fn layered_ids(event: &Event) -> Vec<String> {
     event
         .specials
         .iter()
-        .filter(|s| !matches!(s, SpecialObject::Start { .. } | SpecialObject::Finish { .. }))
+        .filter(|s| {
+            !matches!(
+                s,
+                SpecialObject::Start { .. } | SpecialObject::Finish { .. }
+            )
+        })
         .map(|s| s.id().to_owned())
         .collect()
 }
@@ -2668,7 +2673,12 @@ fn import_keeps_the_file_order_of_special_objects() {
     let project_ids: Vec<u32> = event
         .specials
         .iter()
-        .filter(|s| !matches!(s, SpecialObject::Start { .. } | SpecialObject::Finish { .. }))
+        .filter(|s| {
+            !matches!(
+                s,
+                SpecialObject::Start { .. } | SpecialObject::Finish { .. }
+            )
+        })
         .filter_map(SpecialObject::ppen_id)
         .collect();
     assert_eq!(project_ids, file_ids);
@@ -2698,13 +2708,23 @@ fn export_import_round_trip_keeps_the_changed_order() {
     let kinds_back: Vec<String> = back
         .specials
         .iter()
-        .filter(|s| !matches!(s, SpecialObject::Start { .. } | SpecialObject::Finish { .. }))
+        .filter(|s| {
+            !matches!(
+                s,
+                SpecialObject::Start { .. } | SpecialObject::Finish { .. }
+            )
+        })
         .map(|s| s.id().to_owned())
         .collect();
     // Names are the importer's own; compare the order through the kinds.
     let kinds = |list: &[SpecialObject]| -> Vec<String> {
         list.iter()
-            .filter(|s| !matches!(s, SpecialObject::Start { .. } | SpecialObject::Finish { .. }))
+            .filter(|s| {
+                !matches!(
+                    s,
+                    SpecialObject::Start { .. } | SpecialObject::Finish { .. }
+                )
+            })
             .map(|s| format!("{:?}", std::mem::discriminant(s)))
             .collect()
     };
