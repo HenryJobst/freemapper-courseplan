@@ -2254,3 +2254,71 @@ fn course_exchange_off_the_map_exits_1_and_keeps_the_file() {
     assert_eq!(o.status.code(), Some(1), "{}", err(&o));
     assert_eq!(read(&e.project), before);
 }
+
+#[test]
+fn special_order_json_equals_the_mcp_tool() {
+    let setup: &[&[&str]] = &[
+        &[
+            "special", "add", "{P}", "--kind", "boundary", "--id", "B1", "--point", "1,1",
+            "--point", "2,2",
+        ],
+        &[
+            "special", "add", "{P}", "--kind", "boundary", "--id", "B2", "--point", "1,1",
+            "--point", "2,2",
+        ],
+        &[
+            "special", "add", "{P}", "--kind", "boundary", "--id", "B3", "--point", "1,1",
+            "--point", "2,2",
+        ],
+    ];
+    let front = parity_after(
+        setup,
+        &["special", "order", "{P}", "B1", "--front"],
+        "order_special",
+        json!({ "id": "B1", "front": true }),
+    );
+    assert_eq!(
+        (front["position"].clone(), front["count"].clone()),
+        (json!(3), json!(3))
+    );
+    let back = parity_after(
+        setup,
+        &["special", "order", "{P}", "B3", "--back"],
+        "order_special",
+        json!({ "id": "B3", "back": true }),
+    );
+    assert_eq!(back["position"], 1);
+    let to = parity_after(
+        setup,
+        &["special", "order", "{P}", "B3", "--to", "2"],
+        "order_special",
+        json!({ "id": "B3", "to": 2 }),
+    );
+    assert_eq!(to["position"], 2);
+}
+
+#[test]
+fn special_order_without_a_choice_or_with_two_is_a_usage_error() {
+    for args in [
+        &["special", "order", "{P}", "S1"][..],
+        &["special", "order", "{P}", "S1", "--front", "--back"][..],
+        &["special", "order", "{P}", "S1", "--front", "--to", "1"][..],
+    ] {
+        let (code, _, _) = text_of(args);
+        assert_eq!(code, 2, "{args:?}");
+    }
+}
+
+#[test]
+fn special_order_refusals_exit_1_and_keep_the_file() {
+    refused(
+        &["special", "order", "{P}", "S1", "--front"],
+        1,
+        "error: special object S1 is a start or finish and has no layer",
+    );
+    refused(
+        &["special", "order", "{P}", "nope", "--back"],
+        1,
+        "error: there is no special object nope",
+    );
+}

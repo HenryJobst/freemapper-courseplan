@@ -3033,6 +3033,90 @@ mod ops {
         );
     }
 
+    /// The text of an embedded asset, as the page's own scripts are checked (no browser harness here).
+    fn asset(name: &str) -> String {
+        embedded_texts()
+            .into_iter()
+            .find(|(n, _)| n == name)
+            .unwrap_or_else(|| panic!("{name}"))
+            .1
+    }
+
+    #[test]
+    fn page_has_shift_click_selection() {
+        let main = asset("js/main.js");
+        let start = main.find("function selectDrawn").expect("selectDrawn");
+        let body = &main[start..];
+        let body = &body[..body.find("\nasync function ").unwrap_or(body.len())];
+        assert!(
+            body.contains("shift") && body.contains("toggleSpecial"),
+            "{body}"
+        );
+        let selection = asset("js/selection.js");
+        for name in [
+            "export function toggle",
+            "export function moveBody",
+            "export function orderBody",
+        ] {
+            assert!(selection.contains(name), "{name}");
+        }
+        assert!(
+            main.contains("finished.target, finished.at, evt.shiftKey"),
+            "the release passes the shift key on"
+        );
+    }
+
+    #[test]
+    fn page_runs_the_selection_and_order_operations() {
+        let main = asset("js/main.js");
+        for call in [
+            "runOp(\"move_specials\"",
+            "runOp(\"remove_specials\"",
+            "runOp(\"order_special\"",
+        ] {
+            assert!(main.contains(call), "{call}");
+        }
+        assert!(
+            main.contains("orderSpecial"),
+            "the properties panel has the buttons' action"
+        );
+        let props = asset("js/props.js");
+        for id in [
+            "editor-prop-bring-front",
+            "editor-prop-send-back",
+            "editor-prop-delete-selection",
+        ] {
+            assert!(props.contains(id), "{id}");
+        }
+    }
+
+    #[test]
+    fn overlay_marks_every_selected_special() {
+        let overlay = asset("js/overlay.js");
+        assert!(
+            overlay.contains("selection.ids"),
+            "the halo follows the whole selection"
+        );
+    }
+
+    #[test]
+    fn the_selection_texts_exist_in_both_languages() {
+        let ids = editor_ids();
+        for id in [
+            "editor-prop-selection",
+            "editor-prop-bring-front",
+            "editor-prop-send-back",
+            "editor-prop-order-one",
+            "editor-prop-delete-selection",
+            "editor-status-order-changed",
+            "editor-status-selection-moved",
+            "editor-status-selection-deleted",
+            "editor-key-multi-select",
+        ] {
+            assert!(ids.contains(id), "{id}");
+        }
+    }
+
     #[test]
     fn the_panel_is_inert_in_print_preview() {
         // The page's own scripts are checked as text (the repository has no browser harness): the preview
@@ -3167,6 +3251,127 @@ mod ops {
         assert_eq!(status, StatusCode::OK, "{undone}");
         assert_eq!(std::fs::read(&path).unwrap(), before);
         assert_eq!(first_special_points(&app).await, start);
+    }
+
+    /// Adds boundaries `b1`, `b2`, `b3` left to right of the map's centre; answers the last revision.
+    async fn three_boundaries(app: &axum::Router, first: &Value) -> String {
+        let c = centre(first);
+        let (x, y) = (c["x"].as_f64().unwrap(), c["y"].as_f64().unwrap());
+        let mut revision = first["revision"].as_str().unwrap().to_owned();
+        for (i, id) in ["b1", "b2", "b3"].into_iter().enumerate() {
+            let dx = 10.0 * i as f64;
+            let (status, added) = op(
+                app,
+                "add_special",
+                &revision,
+                json!({"kind": "boundary", "id": id,
+                       "points": [{"x": x + dx, "y": y}, {"x": x + dx + 4.0, "y": y}]}),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{added}");
+            revision = added["revision"].as_str().unwrap().to_owned();
+        }
+        revision
+    }
+
+    async fn overlay_special_ids(app: &axum::Router) -> Vec<String> {
+        let (status, body) = get(app, "/tok/api/overlay").await;
+        assert_eq!(status, StatusCode::OK);
+        body["specials"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["id"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn order_special_through_the_op_endpoint_is_one_undo_step() {
+        let (_dir, path, app, first) = setup().await;
+        let revision = three_boundaries(&app, &first).await;
+        assert_eq!(overlay_special_ids(&app).await, ["b1", "b2", "b3"]);
+        let before = std::fs::read(&path).unwrap();
+        let (status, ordered) = op(
+            &app,
+            "order_special",
+            &revision,
+            json!({"id": "b1", "front": true}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{ordered}");
+        // The overlay draws in list order, so the object moved to the front is listed last.
+        assert_eq!(overlay_special_ids(&app).await, ["b2", "b3", "b1"]);
+        let (status, undone) = history(&app, "undo", ordered["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK, "{undone}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert_eq!(overlay_special_ids(&app).await, ["b1", "b2", "b3"]);
+    }
+
+    #[tokio::test]
+    async fn move_specials_through_the_op_endpoint_is_one_undo_step() {
+        let (_dir, path, app, first) = setup().await;
+        let revision = three_boundaries(&app, &first).await;
+        let before = std::fs::read(&path).unwrap();
+        let start = first_special_points(&app).await;
+        let third_before = state(&app).await["event"]["specials"][2]["points"][0].clone();
+        let (status, moved) = op(
+            &app,
+            "move_specials",
+            &revision,
+            json!({"ids": ["b1", "b2"], "dx": 1.5, "dy": 0.5}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{moved}");
+        let now = first_special_points(&app).await;
+        assert_eq!(now[0], (start[0].0 + 1.5, start[0].1 + 0.5));
+        let shown = state(&app).await;
+        assert_eq!(shown["event"]["specials"][2]["points"][0], third_before);
+        let (status, undone) = history(&app, "undo", moved["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK, "{undone}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    #[tokio::test]
+    async fn move_specials_off_the_map_is_refused_and_writes_nothing() {
+        let (_dir, path, app, first) = setup().await;
+        let revision = three_boundaries(&app, &first).await;
+        let before = std::fs::read(&path).unwrap();
+        let (status, refused) = op(
+            &app,
+            "move_specials",
+            &revision,
+            json!({"ids": ["b1", "b2"], "dx": 1.0e6, "dy": 0.0}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    #[tokio::test]
+    async fn remove_specials_through_the_op_endpoint_is_one_undo_step() {
+        let (_dir, path, app, first) = setup().await;
+        let revision = three_boundaries(&app, &first).await;
+        let before = std::fs::read(&path).unwrap();
+        let (status, removed) = op(
+            &app,
+            "remove_specials",
+            &revision,
+            json!({"ids": ["b1", "b3"]}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{removed}");
+        assert_eq!(overlay_special_ids(&app).await, ["b2"]);
+        let (status, undone) = history(&app, "undo", removed["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK, "{undone}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    #[test]
+    fn the_selection_operations_are_editor_only() {
+        assert!(!crate::mcp::tool_names().contains(&"move_specials".to_owned()));
+        assert!(!crate::mcp::tool_names().contains(&"remove_specials".to_owned()));
+        assert!(crate::mcp::EDITOR_ONLY.contains(&"move_specials"));
+        assert!(crate::mcp::EDITOR_ONLY.contains(&"remove_specials"));
     }
 
     #[tokio::test]

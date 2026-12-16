@@ -133,6 +133,9 @@ error-edit-special-would-cover-all-courses = { $count ->
    *[other] Bahn { $course } ist die einzige Bahn von { $specials }; ohne sie gälten diese Sonderobjekte für alle Bahnen. Ordne sie zuerst einer anderen Bahn zu oder lösche sie
 }
 error-edit-start-or-finish-has-no-courses = Sonderobjekt { $id } ist ein Start oder Ziel; jede Bahn nennt ihren Start und ihr Ziel selbst
+error-edit-no-layer = Sonderobjekt { $id } ist ein Start oder Ziel und hat keine Ebene
+error-edit-order-out-of-range = Die Ebene { $to } liegt außerhalb von 1 bis { $count }
+error-edit-bad-selection = Die Auswahl ist leer oder nennt ein Sonderobjekt zweimal
 error-edit-unknown-rule = Prüfregel { $name } ist im Regelprofil { $id } nicht aktiv
 error-edit-finding-needs-place = Befunde der Prüfregel { $name } sitzen an { $places }; nenne diesen Ort
 error-edit-finding-has-one-place = Ein Befund der Prüfregel { $name } hat einen Ort: gib eine Bahn, Posten oder Strecken einer Bahn an
@@ -2567,3 +2570,30 @@ editor-prop-exchange-flip = Die Karte wird gewendet
 editor-prop-exchange-remove = Kartenwechsel entfernen
 editor-prop-issue-remove = Kartenausgabe entfernen
 editor-status-passage-changed = Kartenwechsel oder Kartenausgabe geändert.
+
+# Layer order of special objects (ADR 0130)
+cli-edit-special-ordered = Sonderobjekt { $id } liegt jetzt auf Ebene { $position } von { $count }
+cli-help-special-order = Ein Sonderobjekt in der Ebenenfolge verschieben: nach vorn, nach hinten oder auf eine Ebene
+cli-arg-special-order-id = ID des Sonderobjekts; kein Start und kein Ziel
+cli-arg-special-order-front = Das Objekt über alle anderen legen
+cli-arg-special-order-back = Das Objekt unter alle anderen legen
+cli-arg-special-order-to = Ebene von hinten gezählt, 1 ist die unterste
+cli-arg-special-order-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+mcp-error-order-special-args = Gib genau eines von front mit true, back mit true oder to mit einer Ebene an
+mcp-tool-order-special = Ein Sonderobjekt in der Ebenenfolge verschieben, die in Purple Pen bestimmt, was oben liegt: nach vorn, nach hinten oder auf eine Ebene ab 1, von hinten gezählt. Start und Ziel haben keine Ebene. Antwortet mit id, position und count.
+mcp-param-order-special-id = ID des Sonderobjekts; kein Start und kein Ziel
+mcp-param-order-special-front = Das Objekt über alle anderen legen; genau eines von front, back, to angeben
+mcp-param-order-special-back = Das Objekt unter alle anderen legen
+mcp-param-order-special-to = Ebene von hinten gezählt, ab 1
+editor-op-order-special = Ebenenfolge ändern
+editor-op-move-specials = Auswahl verschieben
+editor-op-remove-specials = Auswahl löschen
+editor-prop-selection = Gewählte Objekte
+editor-prop-bring-front = Nach vorn
+editor-prop-send-back = Nach hinten
+editor-prop-order-one = Die Reihenfolge ändert sich für ein Objekt nach dem anderen. Wähle ein einzelnes Objekt.
+editor-prop-delete-selection = Gewählte Objekte löschen
+editor-status-order-changed = Ebenenfolge geändert.
+editor-status-selection-moved = Gewählte Objekte verschoben.
+editor-status-selection-deleted = Gewählte Objekte gelöscht.
+editor-key-multi-select = Ein Sonderobjekt zur Auswahl hinzufügen oder aus ihr nehmen

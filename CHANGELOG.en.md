@@ -13,6 +13,8 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 - Map exchange and map issue point are stops of a course now (`course exchange`, `course issue`, MCP `set_map_exchange` and `set_map_issue`, "Map exchange on this leg" in the editor). An exchange is a point of its own or a normal control that is an exchange as well, and it can flip the map. The `.ppen` import and export carry them, `sync` merges them, and the legs on both sides keep their gaps. Before, an exchange became a bend of one leg and its gaps and flip were lost. IOF XML leaves both out. A map issue point is written to a Purple Pen file only when that file has it already; any other export leaves it out with a note (ADR 0129).
 
+- The layer order of special objects: `special order ID --front|--back|--to N` and the MCP tool `order_special` say which object lies on top. The order is the list order, as in a Purple Pen file; the `.ppen` export writes it, and `sync` merges a reordering from either side (conflict key `special/order`). In the editor, Shift plus click selects several special objects, and moving or deleting them is one undo step each. A single object has "Bring to front" and "Send to back" buttons (ADR 0130).
+
 ### Changed
 
 - A map exchange read from a `.ppen` is no bend any more, so the three import notes about it are gone. An old project that holds such a bend keeps it.

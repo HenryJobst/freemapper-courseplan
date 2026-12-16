@@ -1430,6 +1430,14 @@ impl CoursePlanServer {
         reply(self.move_special_op(req))
     }
 
+    #[tool(description = "Move a special object in the layer order")]
+    async fn order_special(
+        &self,
+        Parameters(req): Parameters<OrderSpecial>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.order_special_op(req))
+    }
+
     #[tool(description = "Rotate a special object")]
     async fn rotate_special(
         &self,
@@ -2536,6 +2544,40 @@ impl CoursePlanServer {
             edit::move_special(&mut file.event, extent, &req.id.0, req.dx, req.dy)
                 .map_err(|e| self.refused(e))?;
             Ok(Self::transform_answer(file, &req.id.0))
+        })
+    }
+
+    /// The editor's move of a selection: all or nothing, one write (ADR 0130).
+    fn move_specials_op(&self, req: MoveSpecials) -> Answer {
+        let ids: Vec<String> = req.ids.into_iter().map(|n| n.0).collect();
+        self.edit(&req.project, |file| {
+            let extent = self.extent(file)?;
+            edit::move_specials(&mut file.event, extent, &ids, req.dx, req.dy)
+                .map_err(|e| self.refused(e))?;
+            Ok(json!({ "ids": ids }))
+        })
+    }
+
+    /// The editor's delete of a selection: all or nothing, one write (ADR 0130).
+    fn remove_specials_op(&self, req: RemoveSpecials) -> Answer {
+        let ids: Vec<String> = req.ids.into_iter().map(|n| n.0).collect();
+        self.edit(&req.project, |file| {
+            edit::remove_specials(&mut file.event, &ids).map_err(|e| self.refused(e))?;
+            Ok(json!({ "ids": ids }))
+        })
+    }
+
+    fn order_special_op(&self, req: OrderSpecial) -> Answer {
+        let order = match (flag(req.front), flag(req.back), req.to) {
+            (true, false, None) => edit::SpecialOrder::Front,
+            (false, true, None) => edit::SpecialOrder::Back,
+            (false, false, Some(n)) => edit::SpecialOrder::To(n),
+            _ => return Err(text(&self.lang, "mcp-error-order-special-args", &[])),
+        };
+        self.edit(&req.project, |file| {
+            let answer = edit::order_special(&mut file.event, &req.id.0, order)
+                .map_err(|e| self.refused(e))?;
+            Ok(json!({ "id": req.id.0, "position": answer.position, "count": answer.count }))
         })
     }
 
@@ -3687,6 +3729,7 @@ impl CoursePlanServer {
 /// arguments besides the project.
 pub(crate) const EDITOR_TOOLS: &[&str] = &[
     "move_special",
+    "order_special",
     "rotate_special",
     "stretch_special",
     "set_circle_gaps",
@@ -3757,7 +3800,7 @@ pub(crate) fn tool_names() -> Vec<String> {
 }
 
 /// Operations only the editor runs: they are no MCP tools and no CLI commands (ADR 0069).
-pub(crate) const EDITOR_ONLY: &[&str] = &["score_apply_draft"];
+pub(crate) const EDITOR_ONLY: &[&str] = &["score_apply_draft", "move_specials", "remove_specials"];
 
 /// The report tools by the name the editor's dialog asks for (`GET api/report/{kind}`).
 pub(crate) const EDITOR_REPORTS: [(&str, &str); 4] = [
@@ -3878,6 +3921,9 @@ impl CoursePlanServer {
             "set_text_style" => run!(SetTextStyle, set_text_style_op),
             "set_line_appearance" => run!(SetLineAppearance, set_line_appearance_op),
             "move_special" => run!(MoveSpecial, move_special_op),
+            "order_special" => run!(OrderSpecial, order_special_op),
+            "move_specials" => run!(MoveSpecials, move_specials_op),
+            "remove_specials" => run!(RemoveSpecials, remove_specials_op),
             "rotate_special" => run!(RotateSpecial, rotate_special_op),
             "stretch_special" => run!(StretchSpecial, stretch_special_op),
             "add_class" => run!(AddClass, add_class_op),
@@ -4465,7 +4511,7 @@ mod tests {
         for lang in available() {
             let server = CoursePlanServer::new(lang.clone());
             let tools = server.tool_router.list_all();
-            assert_eq!(tools.len(), 76);
+            assert_eq!(tools.len(), 77);
             let mut seen = 0;
             for tool in &tools {
                 let id = format!("mcp-tool-{}", tool.name.replace('_', "-"));

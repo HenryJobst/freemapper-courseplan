@@ -806,6 +806,7 @@ freemapper-courseplan special add projekt.courseplan.toml --kind temporary-const
 freemapper-courseplan special add projekt.courseplan.toml --kind image --from 10,10 --to 40,30 --file plan.png
 freemapper-courseplan special add projekt.courseplan.toml --kind descriptions --from 100,10 --to 130,60 --columns 8
 freemapper-courseplan special move projekt.courseplan.toml B1 --by 2,-1.5
+freemapper-courseplan special order projekt.courseplan.toml B1 --front
 freemapper-courseplan special rotate projekt.courseplan.toml B1 --degrees 15
 freemapper-courseplan special stretch projekt.courseplan.toml B1 --factor-x 1.2 --factor-y 1
 ```
@@ -819,6 +820,18 @@ freie der Art (`REGMARK1`, `OPTCROSS1`, `TEMPCON1`, `IMAGE1`, `DESCRIPTIONS1`). 
 `lower_purple` oder `cmyk:C,M,Y,K` mit vier Zahlen von 0 bis 1. Eine Boxbreite braucht eine Boxhöhe. Ein Abstand gehört
 nur zu doppelten und gestrichelten Linien, ein Strich nur zu gestrichelten, und das Programm nennt die Art, wenn du das
 verwechselst.
+
+Sonderobjekte überlagern sich, und die Reihenfolge in der Liste bestimmt, welches oben liegt, wie in einer Purple-Pen-Datei.
+`special order ID --front` legt ein Objekt über alle anderen, `--back` unter alle anderen und `--to N` auf Position N, von
+hinten gezählt (1 ist die unterste); das Werkzeug für Assistenten heißt `order_special`. Ein Start oder Ziel hat keine
+eigene Ebene und wird abgelehnt. `list specials` zeigt die Objekte von hinten nach vorn. Der Export in die `.ppen` schreibt
+die Reihenfolge, und `sync` gleicht eine Umordnung von beiden Seiten ab; ordnen beide Seiten verschieden um, heißt der
+Konflikt `special/order`. Ob Purple Pen 4.0 in Dateireihenfolge zeichnet, ist nicht geprüft.
+
+Im Editor wählt ein Klick ein Sonderobjekt, und Umschalt plus Klick nimmt ein weiteres dazu oder wieder heraus. Zieht man
+eines der gewählten Objekte, wandern alle mit, Entf löscht alle, und Esc lässt nur das zuletzt gewählte stehen. Jeder dieser
+Schritte lässt sich mit einem Klick zurücknehmen. Ein einzelnes Objekt hat in den Eigenschaften die Knöpfe „Nach vorn“ und
+„Nach hinten“; bei mehreren gewählten sind sie aus. Posten wählt man einzeln.
 
 Ein Bild kommt nur aus einer Datei. Die Kommandozeile (`--file`) und das Assistentenwerkzeug (`file`, ein absoluter Pfad
 oder einer mit `~`) lesen sie, prüfen, dass es ein PNG, JPEG, GIF oder BMP von höchstens 6 MiB ist, und legen sie in

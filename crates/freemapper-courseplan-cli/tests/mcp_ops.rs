@@ -1612,3 +1612,28 @@ fn mcp_tool_descriptions_exist_in_de_and_en() {
         }
     }
 }
+
+#[test]
+fn order_special_answers_position_and_count_and_refuses_two_choices() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    for (id, fx) in [("A", 0.3), ("B", 0.5), ("C", 0.7)] {
+        session.ok(
+            "add_special",
+            json!({ "project": project, "kind": "line", "id": id,
+                    "points": [point(&extent, fx, 0.5), point(&extent, fx + 0.05, 0.5)] }),
+        );
+    }
+    let answer = session.ok(
+        "order_special",
+        json!({ "project": project, "id": "A", "front": true }),
+    );
+    assert_eq!(
+        (answer["position"].clone(), answer["count"].clone()),
+        (json!(3), json!(3))
+    );
+    session.refused(
+        "order_special",
+        json!({ "project": project, "id": "A", "front": true, "back": true }),
+    );
+}

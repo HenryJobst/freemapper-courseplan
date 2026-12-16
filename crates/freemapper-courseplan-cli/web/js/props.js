@@ -10,6 +10,7 @@ import * as score from "./score.js";
 import * as transform from "./transform.js";
 import * as passage from "./passage.js";
 import * as specialsBody from "./specials.js";
+import { idsOf, isMulti } from "./selection.js";
 import { canTurn } from "./specials.js";
 import {
   MAX_NAME_CHARS, nameProblem, courseFields, courseDataFields, stopList, courseDuplicateButton, courseRemoveButton, classPanel, eventPanel,
@@ -575,6 +576,41 @@ function transformPanel(host, special, actions) {
   host.append(group);
 }
 
+// "Bring to front" and "send to back" of one special object; with a selection of several they are off and say why.
+function orderButtons(host, id, actions, enabled) {
+  const group = document.createElement("div");
+  group.className = "prop-order";
+  for (const [where, text] of [["front", "editor-prop-bring-front"], ["back", "editor-prop-send-back"]]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.id = `prop-order-${where}`;
+    button.textContent = t(text);
+    button.disabled = !enabled;
+    button.addEventListener("click", () => actions.orderSpecial(id, where));
+    group.append(button);
+  }
+  if (!enabled) {
+    const hint = document.createElement("p");
+    hint.className = "hint";
+    hint.textContent = t("editor-prop-order-one");
+    group.append(hint);
+  }
+  host.append(group);
+}
+
+// Several special objects selected: their number, the order buttons (off) and one delete button.
+function selectionRows(host, list, selection, actions) {
+  row(list, "editor-prop-selection", idsOf(selection).length);
+  host.append(list);
+  orderButtons(host, selection.id, actions, false);
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.id = "prop-delete";
+  remove.textContent = t("editor-prop-delete-selection");
+  remove.addEventListener("click", () => actions.remove());
+  host.append(remove);
+}
+
 // A selected special object: id, kind, position, the courses as check boxes (none ticked: all courses; start and
 // finish have no course list), rotate and stretch fields and the delete button. Dragging the selected object on the
 // map moves it.
@@ -634,6 +670,7 @@ function specialRows(host, list, state, id, actions) {
       { describe: actions.describeSpecial },
     );
   }
+  if (special.kind !== "start" && special.kind !== "finish") orderButtons(host, special.id, actions, true);
   const remove = document.createElement("button");
   remove.type = "button";
   remove.id = "prop-delete";
@@ -645,7 +682,7 @@ function specialRows(host, list, state, id, actions) {
 // Fills `host` for the selection { kind, id, course? }, or the empty hint without one.
 export function show(host, state, selection, overlay, actions) {
   // A field with text typed but not committed keeps it: nothing is rebuilt under the cursor.
-  const key = selection ? `${selection.kind}:${selection.id}` : "";
+  const key = selection ? `${selection.kind}:${selection.id}${selection.ids ? `+${selection.ids.length}` : ""}` : "";
   const active = document.activeElement;
   if (state && selection && host.dataset.key === key && host.contains(active) && active.dataset?.dirty) return;
   host.dataset.key = key;
@@ -669,7 +706,10 @@ export function show(host, state, selection, overlay, actions) {
     case "leg":
     case "leg-gap":
     case "bend": legRows(host, list, state, selection, overlay, actions); break;
-    case "special": specialRows(host, list, state, selection.id, actions); break;
+    case "special":
+      if (isMulti(selection)) selectionRows(host, list, selection, actions);
+      else specialRows(host, list, state, selection.id, actions);
+      break;
     case "class": classPanel(host, list, state, selection.id, actions); break;
     case "event": eventPanel(host, list, state, actions); break;
     case "number": {

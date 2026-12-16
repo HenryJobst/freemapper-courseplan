@@ -193,6 +193,7 @@ pub fn conflict_key(o: &FieldOutcome, v: &Views, m: &Matching) -> String {
             }
         }
         // The identity of a special object's own field is its index among the special objects.
+        FieldKey::SpecialOrder => "special/order".to_owned(),
         FieldKey::Special(id) => format!("special/{}", escape(&special_name(id, v, m))),
         FieldKey::SpecialText(id) => format!("special/{}/text", escape(&special_name(id, v, m))),
         FieldKey::SpecialLook(id, field) => format!(

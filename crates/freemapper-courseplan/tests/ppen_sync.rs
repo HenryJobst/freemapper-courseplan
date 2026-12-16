@@ -3203,3 +3203,146 @@ fn the_same_mark_on_both_sides_is_no_conflict() {
     let (project, _, _, _) = ready(s.run(&ours, &theirs, &[]));
     assert!(first_stop(&project, "A", 0).flip);
 }
+
+// ---- layer order of special objects (M3 P3, ADR 0130) ----
+
+mod order {
+    use super::*;
+    use common::{bytes, frame_map, valid_event};
+    use freemapper_courseplan::edit::{SpecialOrder, order_special};
+    use freemapper_courseplan::map::map_kind;
+    use freemapper_courseplan::ppen_import::import_ppen;
+    use freemapper_courseplan_model::SpecialObject;
+
+    struct Fx {
+        map: MapDocument,
+        base: String,
+        project: Event,
+    }
+
+    fn fx() -> Fx {
+        let file = bytes("specials.ppen");
+        let map = frame_map(&file);
+        let project = valid_event(&import_ppen(&file, &map).unwrap());
+        Fx {
+            map,
+            base: String::from_utf8(file).unwrap(),
+            project,
+        }
+    }
+
+    fn run(f: &Fx, ours: &Event, theirs: &str, take: &[Take]) -> Result<SyncPlan, SyncError> {
+        sync_ppen(SyncInput {
+            project: ours,
+            base: Some(f.base.as_bytes()),
+            theirs: theirs.as_bytes(),
+            map: &f.map,
+            kind: map_kind(&f.map),
+            take,
+            base_note: None,
+        })
+    }
+
+    fn layered(e: &Event) -> Vec<String> {
+        e.specials
+            .iter()
+            .filter(|s| {
+                !matches!(
+                    s,
+                    SpecialObject::Start { .. } | SpecialObject::Finish { .. }
+                )
+            })
+            .map(|s| s.id().to_owned())
+            .collect()
+    }
+
+    /// The element of the special object with Purple Pen id `id`, with its line ending.
+    fn element(text: &str, id: u32) -> String {
+        let start = text
+            .find(&format!("  <special-object id=\"{id}\""))
+            .unwrap();
+        let close = start + text[start..].find("</special-object>").unwrap();
+        let end = close + text[close..].find('\n').unwrap() + 1;
+        text[start..end].to_owned()
+    }
+
+    /// `text` with element `id` moved behind all the others.
+    fn to_the_end(text: &str, id: u32) -> String {
+        let block = element(text, id);
+        let without = text.replacen(&block, "", 1);
+        without.replacen(
+            "</course-scribe-event>",
+            &format!("{block}</course-scribe-event>"),
+            1,
+        )
+    }
+
+    #[test]
+    fn a_reorder_in_purple_pen_arrives_in_the_project() {
+        let f = fx();
+        let theirs = to_the_end(&f.base, 10);
+        let (merged, _, _, _) = ready(run(&f, &f.project, &theirs, &[]));
+        let mut expected = layered(&f.project);
+        let first = expected.remove(0);
+        expected.push(first);
+        assert_eq!(layered(&merged), expected);
+    }
+
+    #[test]
+    fn a_reorder_in_the_project_survives_a_sync_that_changes_something_else() {
+        let f = fx();
+        let mut ours = f.project.clone();
+        let first = layered(&ours)[0].clone();
+        order_special(&mut ours, &first, SpecialOrder::Front).unwrap();
+        let theirs = f.base.replace("<text>Hello</text>", "<text>Hi</text>");
+        let (merged, _, _, _) = ready(run(&f, &ours, &theirs, &[]));
+        assert_eq!(layered(&merged), layered(&ours));
+        assert!(
+            merged
+                .specials
+                .iter()
+                .any(|s| matches!(s, SpecialObject::Text { text, .. } if text == "Hi"))
+        );
+    }
+
+    #[test]
+    fn reorder_on_both_sides_differently_is_one_conflict_special_order() {
+        let f = fx();
+        let mut ours = f.project.clone();
+        let first = layered(&ours)[0].clone();
+        order_special(&mut ours, &first, SpecialOrder::Front).unwrap();
+        let theirs = to_the_end(&f.base, 11);
+        let SyncPlan::Conflicts(report) = run(&f, &ours, &theirs, &[]).unwrap() else {
+            panic!("no conflict")
+        };
+        assert_eq!(report.conflicts.len(), 1, "{:?}", report.conflicts);
+        assert_eq!(report.conflicts[0].key, "special/order");
+    }
+
+    #[test]
+    fn reorder_in_the_project_and_a_new_special_in_purple_pen_merge_without_a_conflict() {
+        let f = fx();
+        let mut ours = f.project.clone();
+        let first = layered(&ours)[0].clone();
+        order_special(&mut ours, &first, SpecialOrder::Front).unwrap();
+        let new = "  <special-object id=\"99\" kind=\"registration-mark\">\n    <location x=\"60\" y=\"50\" />\n    <courses all=\"true\" />\n  </special-object>\n";
+        let theirs = f.base.replacen(
+            "</course-scribe-event>",
+            &format!("{new}</course-scribe-event>"),
+            1,
+        );
+        let (merged, _, _, _) = ready(run(&f, &ours, &theirs, &[]));
+        let ids = layered(&merged);
+        assert_eq!(ids.len(), layered(&ours).len() + 1);
+        assert_eq!(&ids[..ids.len() - 1], layered(&ours).as_slice());
+    }
+
+    #[test]
+    fn sync_after_import_reports_no_difference() {
+        let f = fx();
+        let (merged, ppen, _, report) = ready(run(&f, &f.project, &f.base, &[]));
+        assert!(report.changes.is_empty(), "{:?}", report.changes);
+        assert!(ppen.is_none());
+        assert_eq!(layered(&merged), layered(&f.project));
+    }
+}

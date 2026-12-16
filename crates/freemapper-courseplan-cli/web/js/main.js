@@ -13,6 +13,7 @@ import * as coursedata from "./coursedata.js";
 import * as gaps from "./gaps.js";
 import * as numbers from "./numbers.js";
 import * as specials from "./specials.js";
+import * as multi from "./selection.js";
 import * as transform from "./transform.js";
 import * as findings from "./findings.js";
 import * as exchange from "./exchange.js";
@@ -521,7 +522,8 @@ function requestDelete() {
     return;
   }
   if (selected?.kind === "special" && !busy) {
-    removeSpecial(selected.id);
+    if (multi.isMulti(selected)) removeSpecials(multi.idsOf(selected));
+    else removeSpecial(selected.id);
     return;
   }
   if (selected?.kind === "bend") {
@@ -672,6 +674,16 @@ async function removeSpecial(id) {
   const done = await runOp("remove_special", { id });
   if (!done) return;
   status.say("editor-status-special-deleted");
+}
+
+async function removeSpecials(ids) {
+  const done = await runOp("remove_specials", multi.removeBody(ids));
+  if (done) status.say("editor-status-selection-deleted");
+}
+
+async function orderSpecial(id, where) {
+  const done = await runOp("order_special", multi.orderBody(id, where));
+  if (done) status.say("editor-status-order-changed");
 }
 
 async function setSpecialText(id, text, size) {
@@ -1115,6 +1127,7 @@ const propActions = {
   removeCourse,
   setClass,
   removeClass,
+  orderSpecial,
   setProfile,
   setWindow,
   setEvent,
@@ -1305,8 +1318,13 @@ function selectLegAt(at) {
 }
 
 // A click on a symbol selects it; the tree follows when the symbol is a control or a special object.
-function selectDrawn(target, at) {
+function selectDrawn(target, at, shift = false) {
   const node = target.closest("[data-kind]");
+  // Shift adds a special object to the selection or takes it out; any other click starts a new selection.
+  if (shift && node?.dataset.kind === "special") {
+    toggleSpecial(node.dataset.id);
+    return;
+  }
   if (node?.dataset.kind === "number") {
     state.selection = { kind: "number", id: node.dataset.id, course: state.course, index: Number(node.dataset.id) };
     redraw();
@@ -1328,6 +1346,14 @@ function selectDrawn(target, at) {
   }
 }
 
+// Shift-click on a special object: the selection grows or shrinks by it (ADR 0130).
+function toggleSpecial(id) {
+  const ids = multi.toggle(multi.idsOf(state.selection), id);
+  state.selection = multi.selectionOf(ids);
+  state.treeKey = ids.length > 0 ? `special:${ids[ids.length - 1]}` : state.course ? `course:${state.course}` : "all";
+  redraw();
+}
+
 async function loadState(announce) {
   const answer = await get("api/state");
   if (answer.ok && answer.data?.revision) state.revision = answer.data.revision;
@@ -1347,6 +1373,9 @@ async function loadState(announce) {
     state.course = null;
     state.selection = null;
     state.treeKey = "all";
+  }
+  if (state.selection?.kind === "special" && state.selection.ids) {
+    state.selection = multi.selectionOf(state.selection.ids.filter((id) => state.data.event.specials.some((s) => s.id === id)));
   }
   if (state.selection?.kind === "special" && !state.data.event.specials.some((s) => s.id === state.selection.id)) {
     state.selection = null;
@@ -1474,8 +1503,10 @@ function putSpecialPoints(found, points) {
 
 // Puts a dragged object back where it was.
 function restoreSpecial(drag) {
-  const found = specialEntry(drag.id);
-  if (found) putSpecialPoints(found, drag.orig);
+  for (const member of drag.group) {
+    const found = specialEntry(member.id);
+    if (found) putSpecialPoints(found, member.orig);
+  }
 }
 
 const gapOwner = (g) => (g.kind === "circle" ? controlAt(g.code) : legOf(g.after));
@@ -1694,25 +1725,39 @@ tools.onChange((name) => {
   showOverlay();
 });
 
-// The drag candidate for a press at `at` on `target`, when the press is on the selected special object.
+// Whether a press at `at` is on the special object `id`.
+function onSpecial(id, at) {
+  const found = specialEntry(id);
+  if (!found) return false;
+  const shape = { box: "line" }[specials.info(found.kind)?.shape] ?? specials.info(found.kind)?.shape ?? "point";
+  return transform.hits(found.points, shape, at, state.overlay.sizes.circle_r);
+}
+
+// The drag candidate for a press at `at` on `target`, when the press is on a selected special object. With
+// several selected, dragging any of them moves all.
 function specialPress(target, at) {
   const sel = state.selection;
   if (sel?.kind !== "special") return null;
-  const found = specialEntry(sel.id);
-  if (!found) return null;
-  const onNode = target.closest?.("[data-kind='special']")?.dataset.id === sel.id;
-  const shape = { box: "line" }[specials.info(found.kind)?.shape] ?? specials.info(found.kind)?.shape ?? "point";
-  const tol = state.overlay.sizes.circle_r;
-  if (!onNode && !transform.hits(found.points, shape, at, tol)) return null;
-  return { id: sel.id, start: at, orig: found.points.map((p) => [...p]), moved: false };
+  const ids = multi.idsOf(sel);
+  const nodeId = target.closest?.("[data-kind='special']")?.dataset.id;
+  const primary = ids.includes(nodeId) ? nodeId : ids.find((id) => onSpecial(id, at));
+  if (!primary) return null;
+  const group = ids
+    .map((id) => ({ id, found: specialEntry(id) }))
+    .filter((m) => m.found)
+    .map((m) => ({ id: m.id, orig: m.found.points.map((p) => [...p]) }));
+  const orig = group.find((m) => m.id === primary)?.orig;
+  if (!orig) return null;
+  return { id: primary, start: at, orig, group, moved: false };
 }
 
 // The pointer moved with the selected object in hand: the overlay shows it translated, nothing is sent yet.
 function dragSpecial(at) {
-  const found = specialEntry(specialDrag.id);
-  if (!found) return;
   specialDrag.moved = true;
-  putSpecialPoints(found, transform.shifted(specialDrag.orig, at[0] - specialDrag.start[0], at[1] - specialDrag.start[1]));
+  for (const member of specialDrag.group) {
+    const found = specialEntry(member.id);
+    if (found) putSpecialPoints(found, transform.shifted(member.orig, at[0] - specialDrag.start[0], at[1] - specialDrag.start[1]));
+  }
   showOverlay();
 }
 
@@ -1727,9 +1772,12 @@ async function dropSpecial(done) {
     showOverlay();
     return;
   }
-  const answer = await runOp("move_special", transform.moveBody(done.id, dx, dy));
+  const several = done.group.length > 1;
+  const answer = several
+    ? await runOp("move_specials", multi.moveBody(done.group.map((m) => m.id), dx, dy))
+    : await runOp("move_special", transform.moveBody(done.id, dx, dy));
   if (answer) {
-    status.say("editor-status-special-moved");
+    status.say(several ? "editor-status-selection-moved" : "editor-status-special-moved");
   } else {
     restoreSpecial(done);
     showOverlay();
@@ -1919,7 +1967,7 @@ function bindMapInput() {
     if (tool === "course") courseClick(finished.at);
     else if (tool === "special") specialClick(finished.at);
     else if (tool !== "select" && !hitControl(finished.at)) placeControl(finished.at, tool === "crossing");
-    else selectDrawn(finished.target, finished.at);
+    else selectDrawn(finished.target, finished.at, evt.shiftKey);
   });
   // A cancelled touch or a lost capture ends the press like a release, without selecting or moving anything.
   const abandon = () => {
@@ -1961,6 +2009,11 @@ function bindMapInput() {
         cancelDrag();
         press = null;
       } else if (!dropDraft() && !dropPendingLeg()) {
+        if (multi.isMulti(state.selection)) {
+          state.selection = { kind: "special", id: state.selection.id };
+          redraw();
+          return;
+        }
         tools.setTool("select");
       }
     },

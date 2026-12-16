@@ -467,6 +467,33 @@ pub(super) struct MoveSpecial {
     pub(super) dy: f64,
 }
 
+/// The editor's selection operations (ADR 0130); no MCP tools.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct MoveSpecials {
+    pub(super) project: String,
+    pub(super) ids: Vec<Name>,
+    pub(super) dx: f64,
+    pub(super) dy: f64,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RemoveSpecials {
+    pub(super) project: String,
+    pub(super) ids: Vec<Name>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct OrderSpecial {
+    pub(super) project: String,
+    pub(super) id: Name,
+    pub(super) front: Option<bool>,
+    pub(super) back: Option<bool>,
+    pub(super) to: Option<usize>,
+}
+
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RotateSpecial {

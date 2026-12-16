@@ -133,6 +133,9 @@ error-edit-special-would-cover-all-courses = { $count ->
    *[other] course { $course } is the only course of { $specials }; without it, they would apply to all courses. Assign them to another course first or remove them
 }
 error-edit-start-or-finish-has-no-courses = special object { $id } is a start or finish; each course names its start and finish itself
+error-edit-no-layer = special object { $id } is a start or finish and has no layer
+error-edit-order-out-of-range = layer position { $to } is outside 1 to { $count }
+error-edit-bad-selection = the selection is empty or names a special object twice
 error-edit-unknown-rule = rule { $name } is not an active rule of rule profile { $id }
 error-edit-finding-needs-place = findings of rule { $name } sit at { $places }; name that place
 error-edit-finding-has-one-place = a finding of rule { $name } has one place: give a course, controls or legs of one course
@@ -2575,3 +2578,30 @@ editor-prop-exchange-flip = The map is turned over
 editor-prop-exchange-remove = Remove map exchange
 editor-prop-issue-remove = Remove map issue point
 editor-status-passage-changed = Map exchange or map issue point changed.
+
+# Layer order of special objects (ADR 0130)
+cli-edit-special-ordered = special object { $id } is now at layer position { $position } of { $count }
+cli-help-special-order = Move a special object in the layer order: to the front, to the back or to a position
+cli-arg-special-order-id = Id of the special object; not a start or finish
+cli-arg-special-order-front = Put the object on top of all others
+cli-arg-special-order-back = Put the object below all others
+cli-arg-special-order-to = Layer position from the back, 1 is the lowest
+cli-arg-special-order-json = Print the answer of the MCP tool as JSON
+mcp-error-order-special-args = give exactly one of front as true, back as true, or to as a layer position
+mcp-tool-order-special = Move a special object in the layer order, which decides what lies on top in Purple Pen: front, back, or to a 1-based position counted from the back. Start and finish have no layer. Answers id, position and count.
+mcp-param-order-special-id = Id of the special object; not a start or finish
+mcp-param-order-special-front = Put the object on top of all others; give exactly one of front, back, to
+mcp-param-order-special-back = Put the object below all others
+mcp-param-order-special-to = Layer position counted from the back, starting at 1
+editor-op-order-special = Change layer order
+editor-op-move-specials = Move selection
+editor-op-remove-specials = Delete selection
+editor-prop-selection = Selected objects
+editor-prop-bring-front = Bring to front
+editor-prop-send-back = Send to back
+editor-prop-order-one = The order changes one object at a time. Select a single object.
+editor-prop-delete-selection = Delete selected objects
+editor-status-order-changed = Layer order changed.
+editor-status-selection-moved = Selected objects moved.
+editor-status-selection-deleted = Selected objects deleted.
+editor-key-multi-select = Add or remove a special object from the selection
