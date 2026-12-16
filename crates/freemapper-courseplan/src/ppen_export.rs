@@ -498,6 +498,12 @@ fn without_unwritable_issue_points(
     out.controls.retain(|c| !gone.contains(&c.code));
     for course in &mut out.courses {
         let name = course.name.clone();
+        if let Some(lead) = course.map_issue.take_if(|l| gone.contains(&l.code)) {
+            notes.push(ExportNote::MapIssueNotWritten {
+                course: name.clone(),
+                control: lead.code.0,
+            });
+        }
         let Course {
             start_bends,
             start_taped,
@@ -694,6 +700,9 @@ fn rename(event: &Event, renames: &HashMap<String, String>) -> Event {
     for c in &mut out.courses {
         name(&mut c.start);
         name(&mut c.finish);
+        if let Some(lead) = &mut c.map_issue {
+            name(&mut lead.code.0);
+        }
         if let CourseKind::Individual { controls } = &mut c.kind {
             for cc in controls {
                 name(&mut cc.code.0);

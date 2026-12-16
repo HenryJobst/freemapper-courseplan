@@ -2739,6 +2739,7 @@ impl CoursePlanServer {
                 first_control_number: 1,
                 score_column: Default::default(),
                 start_flag_part: None,
+                map_issue: None,
             };
             edit::add_course(&mut file.event, course).map_err(|e| self.refused(e))?;
             Ok(json!({ "name": req.name.0 }))

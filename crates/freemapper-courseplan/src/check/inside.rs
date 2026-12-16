@@ -19,7 +19,7 @@
 
 use freemapper_courseplan_model::MapPoint;
 
-use super::stops::{Stop, StopKind, stops_of};
+use super::stops::{Stop, StopKind, add_lead_stops, stops_of};
 use super::{
     ArgValue, CheckContext, Finding, Location, RuleRun, SKIP_NO_MAP_EXTENT, Skipped, number,
     symbol_matches, value_number,
@@ -146,6 +146,9 @@ pub fn stops_off_map(
             .map(|c| &c.map_mm)
     };
     for course in courses {
+        if let Some(lead) = &course.map_issue {
+            note(&lead.code.0, control(&lead.code.0));
+        }
         note(&course.start, special(&course.start));
         let codes: Vec<&str> = match &course.kind {
             CourseKind::Individual { controls } => {
@@ -232,6 +235,9 @@ fn stops_to_test(ctx: &CheckContext<'_>, run: &RuleRun<'_>) -> Vec<Stop> {
         }
         add(&score.course.finish, StopKind::Finish, &score.finish);
     }
+    let courses = run.courses.iter().map(|c| c.course);
+    let scores = ctx.score_courses.iter().map(|s| s.course);
+    add_lead_stops(ctx, courses.chain(scores), &mut stops);
     stops
 }
 

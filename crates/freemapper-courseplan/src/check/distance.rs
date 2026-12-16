@@ -15,7 +15,7 @@ use std::collections::HashSet;
 use freemapper_courseplan_model::{AcceptedFinding, ControlCode, MapPoint};
 
 use super::geometry::{distance, drawn_part};
-use super::stops::{Stop, StopKind, stops_of};
+use super::stops::{Stop, StopKind, add_lead_stops, stops_of};
 use super::{
     ArgValue, Args, CheckContext, Finding, Location, RuleRun, SKIP_NEEDS_ROUTE_ANALYSIS,
     SKIP_NO_MAP_EXTENT, Skipped, below, number, symbol_matches,
@@ -251,7 +251,9 @@ pub(super) fn map_edge(
         skipped.push(run.skipped(Location::Event, SKIP_NO_MAP_EXTENT, Vec::new()));
         return;
     };
-    for stop in stops_of(ctx, run.courses.iter().copied(), |_| true) {
+    let mut stops = stops_of(ctx, run.courses.iter().copied(), |_| true);
+    add_lead_stops(ctx, run.courses.iter().map(|c| c.course), &mut stops);
+    for stop in stops {
         let p = &stop.at;
         let inside = (p.x - min.x)
             .min(max.x - p.x)

@@ -5,6 +5,7 @@
 mod common;
 
 use common::purple_pen::{luebeck_map, purple_pen_saves, root};
+use common::valid_event;
 use freemapper_courseplan::map::MapKind;
 use freemapper_courseplan::omap::MapDocument;
 use freemapper_courseplan::ppen_export::{
@@ -15,8 +16,9 @@ use freemapper_courseplan::sync::base::{BaseState, base_state, fnv1a64};
 use freemapper_courseplan::sync::decide::Take;
 use freemapper_courseplan::sync::{SyncError, SyncInput, SyncPlan, sync_ppen};
 use freemapper_courseplan_model::{
-    CircleGap, ControlCode, Course, CourseControl, CourseKind, Event, FlagKind, FlagPart, LegGap,
-    LineAppearance, LineKind, MapPoint, ProjectFile, Side, SpecialColor, SyncState, TextStyle,
+    CircleGap, ControlCode, ControlKind, Course, CourseControl, CourseKind, Event, FlagKind,
+    FlagPart, LegGap, LineAppearance, LineKind, MapPoint, ProjectFile, Side, SpecialColor,
+    SyncState, TextStyle,
 };
 use std::path::{Path, PathBuf};
 
@@ -275,6 +277,7 @@ fn team_course_is_reported_not_written() {
         first_control_number: 1,
         score_column: Default::default(),
         start_flag_part: None,
+        map_issue: None,
     });
     let (project, ppen, _, report) = ready(s.run(&ours, &s.base, &[]));
     assert!(report.notes.iter().any(|n| matches!(
@@ -3345,4 +3348,169 @@ mod order {
         assert!(ppen.is_none());
         assert_eq!(layered(&merged), layered(&f.project));
     }
+}
+
+// ADR 0131: the map issue point before the start.
+
+/// `base` with a map issue point before the start of its first course, as Purple Pen writes it.
+fn lead_in_file(base: &str) -> String {
+    let after = |marker: &str| {
+        let at = base.find(marker).unwrap() + marker.len();
+        base[at..].split('"').next().unwrap().to_owned()
+    };
+    let first = after("<first course-control=\"");
+    let location = {
+        let at = base.find("<location ").unwrap();
+        base[at..].split("/>").next().unwrap().to_owned()
+    };
+    let eol = if base.contains("\r\n") { "\r\n" } else { "\n" };
+    let control = format!(
+        "<control id=\"900\" kind=\"map-issue\">{eol}    {location}/>{eol}    <description box=\"all\" iof-2004-ref=\"13.6\" />{eol}  </control>{eol}  "
+    );
+    let course_control = format!(
+        "<course-control id=\"900\" control=\"900\">{eol}    <next course-control=\"{first}\" />{eol}  </course-control>{eol}  "
+    );
+    base.replacen(
+        &format!("<first course-control=\"{first}\" />"),
+        "<first course-control=\"900\" />",
+        1,
+    )
+    .replacen("<course id=", &format!("{control}<course id="), 1)
+    .replacen(
+        "<course-control id=",
+        &format!("{course_control}<course-control id="),
+        1,
+    )
+}
+
+/// The course of the project that has the map issue point before its start.
+fn with_lead(e: &Event) -> &Course {
+    e.courses
+        .iter()
+        .find(|c| c.map_issue.is_some())
+        .expect("a course with a map issue point")
+}
+
+/// The course named like the one of `lead`, to change.
+fn lead_course(e: &mut Event) -> &mut Course {
+    e.courses
+        .iter_mut()
+        .find(|c| c.map_issue.is_some())
+        .unwrap()
+}
+
+/// A project and a base file that both have the map issue point.
+fn setup_with_lead() -> Setup {
+    let mut s = setup();
+    let theirs = lead_in_file(&s.base);
+    let (project, _, base, _) = ready(s.run(&s.project, &theirs, &[]));
+    s.project = project;
+    s.base = base;
+    assert!(with_lead(&s.project).map_issue.is_some());
+    s
+}
+
+#[test]
+fn a_map_issue_point_added_in_purple_pen_arrives_before_the_start() {
+    let s = setup();
+    let theirs = lead_in_file(&s.base);
+    let (project, _, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    assert!(report.conflicts.is_empty());
+    let course = with_lead(&project);
+    let before = s
+        .project
+        .courses
+        .iter()
+        .find(|c| c.name == course.name)
+        .unwrap();
+    assert_eq!(course.start, before.start);
+    assert_eq!(course.kind, before.kind);
+    let code = &course.map_issue.as_ref().unwrap().code;
+    assert!(
+        project
+            .controls
+            .iter()
+            .any(|c| &c.code == code && c.kind == ControlKind::MapIssue)
+    );
+}
+
+#[test]
+fn a_synced_map_issue_point_stays_without_changes() {
+    let s = setup_with_lead();
+    let (project, ppen, _, report) = ready(s.run(&s.project, &s.base, &[]));
+    assert!(ppen.is_none());
+    assert!(report.changes.is_empty(), "{:?}", report.changes);
+    assert_eq!(project.courses, s.project.courses);
+}
+
+#[test]
+fn sync_takes_a_moved_map_issue_point_and_its_bends() {
+    let s = setup_with_lead();
+    let code = with_lead(&s.project).map_issue.clone().unwrap().code;
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            control(e, &code.0).map_mm.x += 1.0;
+            let bend = MapPoint {
+                x: control(e, &code.0).map_mm.x + 2.0,
+                y: control(e, &code.0).map_mm.y,
+            };
+            lead_course(e).map_issue.as_mut().unwrap().bends = vec![bend];
+        },
+        false,
+    );
+    let (project, _, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    assert!(report.conflicts.is_empty());
+    let at = |e: &Event| e.controls.iter().find(|c| c.code == code).unwrap().map_mm.x;
+    assert!((at(&project) - at(&s.project) - 1.0).abs() < 1e-3);
+    let lead = with_lead(&project).map_issue.as_ref().unwrap();
+    assert_eq!(lead.bends.len(), 1);
+}
+
+#[test]
+fn a_map_issue_point_removed_on_either_side_goes() {
+    let s = setup_with_lead();
+    // In Purple Pen.
+    let theirs = purple_pen_saves(&s.base, |e| lead_course(e).map_issue = None, false);
+    let (project, _, _, _) = ready(s.run(&s.project, &theirs, &[]));
+    assert!(project.courses.iter().all(|c| c.map_issue.is_none()));
+    // In the project.
+    let mut ours = s.project.clone();
+    lead_course(&mut ours).map_issue = None;
+    let (_, ppen, _, _) = ready(s.run(&ours, &s.base, &[]));
+    let ppen = ppen.expect("the file changes");
+    let back = valid_event(&import_ppen_as(ppen.as_bytes(), &s.map, s.kind).unwrap());
+    assert!(back.courses.iter().all(|c| c.map_issue.is_none()), "{ppen}");
+}
+
+#[test]
+fn two_changes_of_the_map_issue_leg_conflict() {
+    let s = setup_with_lead();
+    let code = with_lead(&s.project).map_issue.clone().unwrap().code;
+    let at = s
+        .project
+        .controls
+        .iter()
+        .find(|c| c.code == code)
+        .unwrap()
+        .map_mm
+        .clone();
+    let bend = |dx: f64| MapPoint {
+        x: at.x + dx,
+        y: at.y,
+    };
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| lead_course(e).map_issue.as_mut().unwrap().bends = vec![bend(2.0)],
+        false,
+    );
+    let mut ours = s.project.clone();
+    lead_course(&mut ours).map_issue.as_mut().unwrap().bends = vec![bend(3.0)];
+    let SyncPlan::Conflicts(report) = s.run(&ours, &theirs, &[]).unwrap() else {
+        panic!("no conflict")
+    };
+    assert_eq!(report.conflicts.len(), 1, "{:?}", report.conflicts);
+    let c = &report.conflicts[0];
+    assert!(c.key.ends_with("/map_issue"), "{}", c.key);
+    assert_ne!(c.ours, c.theirs);
 }

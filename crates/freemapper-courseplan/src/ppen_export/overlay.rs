@@ -534,6 +534,8 @@ pub(super) fn overlay(
     import: &PpenImport,
     frame: &Frame,
 ) -> Result<Overlaid, PpenExportError> {
+    let (stripped, leads) = without_leads(base, &Sides::new(base, import, frame.linked));
+    let base = &stripped;
     let sides = Sides::new(base, import, frame.linked);
     let (origins, course_names, special_ids) = origins(project, &mapped);
     let mut event = mapped.event;
@@ -734,6 +736,29 @@ pub(super) fn overlay(
         }
     }
 
+    // The map issue points before the start go back in front of their courses (ADR 0131).
+    let mut shared: HashMap<(&str, &str), &Lead> = HashMap::new();
+    for imported in &import.courses {
+        if let Some(lead) = &imported.map_issue
+            && let Some(base) = sides.base_course(imported).and_then(|bi| leads.get(&bi))
+        {
+            shared
+                .entry((lead.code.0.as_str(), imported.start.as_str()))
+                .or_insert(base);
+        }
+    }
+    for (ci, out) in event.courses.iter_mut().enumerate() {
+        let p = by_name[course_names[ci].as_str()];
+        let imported = sides.import_course(p);
+        let base = imported
+            .and_then(|i| sides.base_course(i))
+            .and_then(|bi| leads.get(&bi));
+        if let Some(lead) = lead_of(project, p, imported, base, &shared) {
+            out.stops.insert(0, lead.stop);
+            out.legs.insert(0, lead.leg);
+        }
+    }
+
     Ok(Overlaid {
         event,
         controls: origins,
@@ -797,6 +822,108 @@ fn share_legs(
             };
         }
     }
+}
+
+/// The stop of a map issue point before the start and the leg from it (ADR 0131).
+#[derive(Clone)]
+struct Lead {
+    stop: Stop,
+    leg: Leg<RawPoint>,
+}
+
+/// The base event with the map issue points before the start taken off their courses, and what was taken
+/// off, by the index of the base course. The rest of the overlay works on courses that begin at their start.
+fn without_leads(base: &RawEvent, sides: &Sides<'_>) -> (RawEvent, HashMap<usize, Lead>) {
+    let mut out = base.clone();
+    let mut leads = HashMap::new();
+    for imported in &sides.import.courses {
+        let Some(lead) = &imported.map_issue else {
+            continue;
+        };
+        let Some(bi) = sides.base_course(imported) else {
+            continue;
+        };
+        let course = &mut out.courses[bi];
+        let first = course.stops.first().map(|s| s.control.as_str());
+        if first == Some(lead.code.0.as_str()) && !course.legs.is_empty() {
+            let stop = course.stops.remove(0);
+            let leg = course.legs.remove(0);
+            leads.insert(bi, Lead { stop, leg });
+        }
+    }
+    (out, leads)
+}
+
+/// The position of a start or a map issue point of the project.
+fn position_of<'a>(project: &'a Event, id: &str) -> Option<&'a MapPoint> {
+    project
+        .specials
+        .iter()
+        .find(|s| s.id() == id)
+        .and_then(start_at)
+        .or_else(|| {
+            project
+                .controls
+                .iter()
+                .find(|c| c.code.0 == id)
+                .map(|c| &c.map_mm)
+        })
+}
+
+/// The stop and leg of the project course's map issue point before the start: the base file's where the
+/// project holds what the import made of them.
+fn lead_of(
+    project: &Event,
+    p: &Course,
+    imported: Option<&Course>,
+    base: Option<&Lead>,
+    shared: &HashMap<(&str, &str), &Lead>,
+) -> Option<Lead> {
+    let lead = p.map_issue.as_ref()?;
+    let base = base.filter(|b| b.stop.control == lead.code.0).or_else(|| {
+        shared
+            .get(&(lead.code.0.as_str(), p.start.as_str()))
+            .copied()
+    });
+    let was = imported.and_then(|i| i.map_issue.as_ref());
+    let same_bends = was.is_some_and(|w| w.bends == lead.bends);
+    if let (Some(base), Some(was)) = (base, was)
+        && same_bends
+        && same_leg_gaps(&was.leg_gaps, &lead.leg_gaps)
+    {
+        return Some(base.clone());
+    }
+    let mut path: Vec<MapPoint> = Vec::new();
+    path.extend(position_of(project, &lead.code.0).cloned());
+    path.extend(lead.bends.iter().cloned());
+    path.extend(position_of(project, &p.start).cloned());
+    let length = path
+        .windows(2)
+        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
+        .sum();
+    let mut leg = Leg {
+        bends: super::raw_points(&lead.bends),
+        gaps: super::file_leg_gaps(&lead.leg_gaps, Some(length)),
+        marked_route: true,
+        flag_part: None,
+    };
+    // The base file's own bend points where the bends did not move.
+    if let Some(base) = base.filter(|_| same_bends) {
+        leg.bends.clone_from(&base.leg.bends);
+    }
+    let stop = base.map_or_else(
+        || Stop {
+            control: lead.code.0.clone(),
+            kind: None,
+            number: None,
+            number_text_at: None,
+            circle_gaps: Vec::new(),
+            map_flip: false,
+            points: None,
+        },
+        |b| b.stop.clone(),
+    );
+    Some(Lead { stop, leg })
 }
 
 /// The course controls of an individual course by code, every visit in course order.

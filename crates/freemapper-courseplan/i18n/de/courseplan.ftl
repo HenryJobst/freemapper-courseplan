@@ -64,6 +64,7 @@ error-course-data-length-out-of-range = die Längenangabe liegt nicht zwischen 1
 error-course-data-load-too-large = die Teilnehmerzahl ist größer als { $max }
 error-course-data-first-number-out-of-range = die erste Postennummer liegt nicht zwischen 1 und 9999
 error-model-bad-flag-part = Bahn { $course } hat eine ungültige Abflaggung auf der Strecke nach Position { $after }: { $reason }
+error-model-bad-issue-lead = Bahn { $course }: { $code } vor dem Start ist keine Kartenausgabe
 error-model-bad-exchange = Bahn { $course } hat einen ungültigen Kartenwechsel bei { $code }: { $flip ->
     [flip] eine Kartenwende braucht einen Kartenwechsel
    *[mark] nur ein normaler Posten kann die Kartenwechsel-Marke tragen
@@ -145,6 +146,9 @@ error-edit-start-window-zero = Das Startfenster muss mindestens 1 Minute lang se
 error-edit-too-many-bends = Eine Strecke der Bahn { $course } darf höchstens { $limit } Knickpunkte haben
 error-edit-blank-rule-category = Die Regelkategorie der Kategorie { $name } ist leer; gib eine an oder entferne sie
 error-gap = Die Bahn { $course } kann diese Lücken nicht übernehmen: { $reason }
+error-edit-map-issue-twice = Bahn { $course } hat schon eine Kartenausgabe
+error-edit-map-issue-not-at-start = die Kartenausgabe gehört zum Start der Bahn { $course }: davor oder direkt danach
+error-edit-no-map-issue-before-start = Bahn { $course } hat keine Kartenausgabe vor dem Start
 error-edit-bad-stop-kind = { $which ->
     [add] es lässt sich nur ein Kartenwechsel oder eine Kartenausgabe hinzufügen
    *[stop] der Punkt { $code } hat nicht die Art, auf die sich diese Änderung bezieht

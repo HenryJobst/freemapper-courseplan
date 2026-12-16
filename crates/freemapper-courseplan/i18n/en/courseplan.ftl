@@ -64,6 +64,7 @@ error-course-data-length-out-of-range = the length override is not between 1 and
 error-course-data-load-too-large = the load is more than { $max }
 error-course-data-first-number-out-of-range = the first control number is not between 1 and 9999
 error-model-bad-flag-part = course { $course } has invalid flagging on the leg after position { $after }: { $reason }
+error-model-bad-issue-lead = course { $course }: { $code } before the start is not a map issue point
 error-model-bad-exchange = course { $course } has an invalid map exchange at { $code }: { $flip ->
     [flip] a flip needs a map exchange
    *[mark] only a normal control can carry the exchange mark
@@ -145,6 +146,9 @@ error-edit-start-window-zero = the start window must be at least 1 minute
 error-edit-too-many-bends = a leg of course { $course } may have at most { $limit } bends
 error-edit-blank-rule-category = the rule category of class { $name } is empty; give a category or clear it
 error-gap = course { $course } cannot take these gaps: { $reason }
+error-edit-map-issue-twice = course { $course } already has a map issue point
+error-edit-map-issue-not-at-start = a map issue point belongs to the start of course { $course }: before it or directly after it
+error-edit-no-map-issue-before-start = course { $course } has no map issue point before its start
 error-edit-bad-stop-kind = { $which ->
     [add] only a map exchange or a map issue point can be added
    *[stop] the stop { $code } is not of a kind this change works on

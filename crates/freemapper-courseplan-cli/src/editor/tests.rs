@@ -563,6 +563,7 @@ mod overlay {
                 first_control_number: 1,
                 score_column: Default::default(),
                 start_flag_part: None,
+                map_issue: None,
             }],
             accepted_findings: vec![],
             sync: None,
@@ -1384,6 +1385,7 @@ mod state {
                 first_control_number: 1,
                 score_column: Default::default(),
                 start_flag_part: None,
+                map_issue: None,
             }];
         })
     }
@@ -1666,6 +1668,7 @@ mod state {
                 first_control_number: 1,
                 score_column: Default::default(),
                 start_flag_part: None,
+                map_issue: None,
             }];
         });
         let (status, _, body) = raw(
