@@ -66,10 +66,30 @@ function circleOrArcs(cx, cy, r, arcs, width, parent) {
   return el("path", { d: arcPath(cx, cy, r, arcs), "stroke-width": width, fill: "none", class: "arcs" }, parent);
 }
 
+// A map exchange: two triangles tip to tip, as a bow tie; a flip adds a ring around them.
+function exchangeSymbol(at, r, width, flip, parent) {
+  const [x, y] = at;
+  const h = r * 0.6;
+  el("path", {
+    d: `M${x - h},${y - h}L${x},${y}L${x - h},${y + h}ZM${x + h},${y - h}L${x},${y}L${x + h},${y + h}Z`,
+    "stroke-width": width,
+    fill: "none",
+  }, parent);
+  if (flip) el("circle", { cx: x, cy: y, r: r * 1.1, "stroke-width": width, fill: "none" }, parent);
+}
+
 function drawControl(c, o, selection, parent, halos) {
   const r = o.sizes.circle_r;
   const group = el("g", { class: "sym" }, parent);
-  if (c.kind === "crossing_point") {
+  if (c.kind === "map_exchange") {
+    exchangeSymbol(c.at, r, o.sizes.line, c.flip === true, group);
+    el("circle", { cx: c.at[0], cy: c.at[1], r, class: "hit" }, group);
+  } else if (c.kind === "map_issue") {
+    // A map issue point: a diamond.
+    const [x, y] = c.at;
+    el("path", { d: `M${x},${y - r}L${x + r},${y}L${x},${y + r}L${x - r},${y}Z`, "stroke-width": o.sizes.line, fill: "none" }, group);
+    el("circle", { cx: x, cy: y, r, class: "hit" }, group);
+  } else if (c.kind === "crossing_point") {
     // As the print draws it (ISSprOM 710.1): two lines curving outwards on either side of the way through,
     // which runs along the course (angle_deg, 0 east, counter-clockwise on the paper). Without a course there
     // is no way through, so the symbol lies along east.
@@ -85,6 +105,8 @@ function drawControl(c, o, selection, parent, halos) {
     el("circle", { cx: c.at[0], cy: c.at[1], r, class: "hit" }, group);
   } else {
     circleOrArcs(c.at[0], c.at[1], r, c.arcs, o.sizes.line, group);
+    // A normal control that is a map exchange too: the bow tie sits beside the circle.
+    if (c.exchange) exchangeSymbol([c.at[0] + r * 1.9, c.at[1] - r * 1.9], r * 0.8, o.sizes.line, c.flip === true, group);
   }
   return tag(group, "control", c.code, selection, halos, () =>
     el("circle", { cx: c.at[0], cy: c.at[1], r: r * 1.5, class: "halo", "stroke-width": o.sizes.line * 1.5 }));

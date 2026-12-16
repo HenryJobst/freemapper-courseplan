@@ -8,6 +8,7 @@ import * as numbers from "./numbers.js";
 import * as describe from "./describe.js";
 import * as score from "./score.js";
 import * as transform from "./transform.js";
+import * as passage from "./passage.js";
 import * as specialsBody from "./specials.js";
 import { canTurn } from "./specials.js";
 import {
@@ -254,7 +255,9 @@ function controlRows(host, list, state, code, actions, overlay) {
   host.append(remove);
   // Gaps belong to a stop of a course: the overlay of the drawn course names it (`index`).
   const drawn = overlay?.controls.find((c) => c.code === String(code) && c.index != null);
-  if (drawn && control.kind !== "crossing_point") gapPanel(host, drawn, true, actions);
+  const isControl = (control.kind ?? "control") === "control";
+  if (drawn && isControl) gapPanel(host, drawn, true, actions);
+  passage.stopPanel(host, control.kind ?? "control", drawn, actions);
   // A crossing point has no control description. The map objects at the control sit right after the D picker.
   const nearElements = () => {
     const heading = document.createElement("h4");
@@ -265,7 +268,7 @@ function controlRows(host, list, state, code, actions, overlay) {
     return [heading, near];
   };
   const nearList = (after) => after.after(...nearElements());
-  if (control.kind !== "crossing_point") {
+  if (isControl) {
     describe.panel(host, control, actions, nearList);
   } else {
     host.append(...nearElements());
@@ -346,6 +349,7 @@ function legRows(host, list, state, selection, overlay, actions) {
   // The list is in the page when the panel is built, so the gaps follow below it.
   host.append(list);
   gapPanel(host, leg, false, actions);
+  passage.legPanel(host, leg, actions);
 }
 
 // The words and the size of a text special object, with "Apply": one set_special_text.

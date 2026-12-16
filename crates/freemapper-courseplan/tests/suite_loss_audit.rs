@@ -8,7 +8,7 @@ mod common;
 
 use common::event_diff::{diff_events, diff_styles};
 use common::{bytes, frame_map, valid_event};
-use freemapper_course::{ControlKind, Description, RawEvent, Stop, read_ppen, read_ppen_styled};
+use freemapper_course::{Description, RawEvent, Stop, read_ppen, read_ppen_styled};
 use freemapper_courseplan::omap::MapDocument;
 use freemapper_courseplan::ppen_export::{Deletions, ExportNote, PpenExport, Target, export_ppen};
 use freemapper_courseplan::ppen_import::{ImportNote, import_ppen};
@@ -135,12 +135,11 @@ fn fixtures_survive_import_and_export_onto_their_own_file() {
 /// and `the_known_gap_list_is_the_adr_table` keeps both equal. The first six are found by the tests of this
 /// file. The last three are what freemapper-print does with a field (its ADRs 0033 and 0037 and its
 /// changelog) and are only listed.
-const KNOWN_GAPS: [(&str, &str); 10] = [
+const KNOWN_GAPS: [(&str, &str); 9] = [
     ("gap-score-course", "courseplan"),
     ("gap-score-points-from-code", "courseplan"),
     ("gap-team-relay-course", "courseplan"),
     ("gap-import-skipped-courses", "courseplan"),
-    ("gap-map-exchange", "courseplan"),
     ("gap-description-standard", "courseplan"),
     ("gap-circle-gap-precision", "courseplan"),
     ("gap-print-first-number", "print"),
@@ -336,13 +335,6 @@ fn gap_ids(name: &str) -> Vec<&'static str> {
                 "{name}: {entry}: {da:?} {db:?}"
             );
             gap("gap-description-standard")
-        } else if let Some(code) = entry
-            .strip_prefix("control ")
-            .and_then(|e| e.strip_suffix(" missing"))
-        {
-            let control = a.controls.iter().find(|c| c.code == code).unwrap();
-            assert_eq!(control.kind, ControlKind::MapExchange, "{name}: {entry}");
-            gap("gap-map-exchange")
         } else if let Some(course) = entry
             .strip_prefix("course ")
             .and_then(|e| e.strip_suffix(" missing"))
@@ -359,36 +351,7 @@ fn gap_ids(name: &str) -> Vec<&'static str> {
             .and_then(|e| e.rsplit_once('.'))
         {
             let (ca, cb) = (course_of(&a, course), course_of(&b, course));
-            let exchange = |code: &str| {
-                a.controls
-                    .iter()
-                    .any(|c| c.code == code && c.kind == ControlKind::MapExchange)
-            };
-            if ca
-                .stops
-                .iter()
-                .any(|s| s.kind == Some(ControlKind::MapExchange) || exchange(&s.control))
-            {
-                // Map exchange: the stops of exchange controls go, and the exchange kind and map flip of a stop.
-                let wanted: Vec<Stop> = ca
-                    .stops
-                    .iter()
-                    .filter(|s| !exchange(&s.control))
-                    .map(|s| Stop {
-                        kind: s.kind.filter(|k| *k != ControlKind::MapExchange),
-                        map_flip: s.map_flip && s.kind != Some(ControlKind::MapExchange),
-                        ..s.clone()
-                    })
-                    .collect();
-                assert!(
-                    wanted.len() == cb.stops.len()
-                        && wanted.iter().zip(&cb.stops).all(|(x, y)| stop_equal(x, y)),
-                    "{name}: {entry}"
-                );
-                assert_eq!(cb.legs.len() + 1, cb.stops.len(), "{name}: {entry}");
-                assert!(["stops", "legs"].contains(&field), "{name}: {entry}");
-                gap("gap-map-exchange")
-            } else if ca.kind == freemapper_course::CourseKind::Score
+            if ca.kind == freemapper_course::CourseKind::Score
                 && ca.stops.len() == cb.stops.len()
                 && ca.stops.iter().zip(&cb.stops).all(|(x, y)| {
                     stop_equal(
@@ -430,10 +393,7 @@ fn gap_ids(name: &str) -> Vec<&'static str> {
 #[test]
 fn a_new_ppen_file_shows_exactly_the_known_gaps() {
     let expected: [(&str, &[&str]); 7] = [
-        (
-            "sampleevent8.ppen",
-            &["gap-description-standard", "gap-map-exchange"],
-        ),
+        ("sampleevent8.ppen", &["gap-description-standard"]),
         (
             "specials.ppen",
             &["gap-circle-gap-precision", "gap-description-standard"],

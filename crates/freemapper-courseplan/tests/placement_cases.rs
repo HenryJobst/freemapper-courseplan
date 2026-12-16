@@ -249,6 +249,8 @@ fn event_of(stops: &[Stop], start: Pt, finish: Pt, start_bends: &[Pt]) -> Event 
                     .iter()
                     .enumerate()
                     .map(|(i, s)| CourseControl {
+                        exchange: false,
+                        flip: false,
                         circle_gaps: Vec::new(),
                         leg_gaps: Vec::new(),
                         code: code(i),

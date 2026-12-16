@@ -65,6 +65,8 @@ const CLI_FOR_TOOL: &[(&str, &str)] = &[
     ("duplicate_course", "course duplicate"),
     ("remove_course", "course remove"),
     ("set_leg", "course leg"),
+    ("set_map_exchange", "course exchange"),
+    ("set_map_issue", "course issue"),
     ("set_circle_gaps", "course gap"),
     ("set_leg_gaps", "course gap"),
     ("set_course_details", "course set"),

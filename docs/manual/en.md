@@ -559,6 +559,39 @@ and `flag_bend`, where `taped: false` removes a partial flagging too.
 A partial flagging is kept in the `.ppen` and by `sync`. `check` does not count it as a marked route, the print and
 its preview do not draw it, and the IOF XML does not carry it.
 
+### Map exchange and map issue point
+
+A map exchange is the place where runners change maps; a map issue point is the place where a map is handed out in the
+middle of a course. Both are stops of the course, like a crossing point: they have a position, no number and no circle,
+and a leg that runs through one goes on in the reports. The leg into a map exchange is taped, as in Purple Pen. A
+map exchange can turn the map over (a flip, description 15.6).
+
+A map exchange comes in two forms. It can be a point of its own, with the code `XCHG1`, `XCHG2` and so on, or it can
+be a normal control that is also a map exchange. In the editor, choose a leg and press "Map exchange on this leg" or
+"Map issue point on this leg". The point appears in the middle of the leg and can be dragged like any control. A chosen
+normal control has the box "Map exchange here" and, once ticked, "The map is turned over". A chosen exchange point has
+the same flip box and "Remove map exchange"; an issue point has "Remove map issue point".
+
+On the command line, `--after N` counts the positions from 1 as on the map, and `--from-start` names the leg from the start:
+
+```sh
+freemapper-courseplan course exchange hall.courseplan.toml Short --after 1 --at 70,55 --flip
+freemapper-courseplan course exchange hall.courseplan.toml Short --after 2 --flip
+freemapper-courseplan course exchange hall.courseplan.toml Short --after 2 --unmark
+freemapper-courseplan course exchange hall.courseplan.toml Short --after 2 --remove
+freemapper-courseplan course issue hall.courseplan.toml Short --from-start --at 45,60
+```
+
+With `--at` a new point is made on the leg and its bends go to the side of the point they lie on; the gaps of that leg
+are dropped, and the answer says so. Without `--at`, `course exchange` marks the stop at `--after` as an exchange (a
+normal control) or sets its flip (an exchange point). `--remove` deletes a point and joins its two legs. The assistant
+uses `set_map_exchange` and `set_map_issue`.
+
+IOF XML has no such stop, so the export leaves both out and keeps the length of the leg. The Purple Pen export writes
+a map exchange always. It writes a map issue point only into a file that already has it; any other export leaves
+the point out with a note and the leg runs past it. A map issue point that is the first stop of a course in a `.ppen`
+is still read as the start. The decisions are in ADR 0129.
+
 ### Gaps in circles and legs
 
 A gap leaves part of a circle or a leg undrawn. The overlay and the print preview draw the cut.
@@ -1291,12 +1324,12 @@ aid and water points, boundaries, lines, white-outs and texts. Purple Pen counts
 the map, the import stops. A special object with a point outside the map is left out and noted.
 
 What does not arrive is listed as notes on the terminal after the import: variations and alternative controls,
-score courses, and the gaps of a leg that runs across a map exchange. All other gaps in circles and legs arrive.
+and score courses. All gaps in circles and legs arrive.
 Course data outside the limits of the table under "Course data" is left out and noted, and so is a partial flagging
-on a leg that runs across a map exchange or whose point is no bend. Registration marks, optional crossing points, temporary constructions, images and
+on a leg whose point is no bend. Registration marks, optional crossing points, temporary constructions, images and
 descriptions boxes arrive as special objects. A piece with fewer than two locations arrives as a note, and so does an image whose data is not in the format the file names. A temporary
 construction or white-out with several rings becomes one object per ring. A text keeps its top-left corner, font
-height, typeface, bold, italic, box and colour; a line keeps its kind, colour, width, gap and dash. A map exchange becomes a bend. Courses with equal names get a number. The distance of a number from its circle is
+height, typeface, bold, italic, box and colour; a line keeps its kind, colour, width, gap and dash. A map exchange and a map issue point in the middle of a course arrive as stops of the course, with the flip. Courses with equal names get a number. The distance of a number from its circle is
 only approximate, the direction is exact. A symbol with no counterpart in the 2024 standard, such as the radio
 control, is missing from the description and named in the note.
 
@@ -1311,10 +1344,10 @@ freemapper-courseplan export project.courseplan.toml --ppen event.ppen --new
 ```
 
 The export writes the individual and score courses as a Purple Pen event. If the file exists, the export changes it in place.
-What the project does not know, such as a map exchange, stays.
+What the project does not know stays.
 Course data and partial flagging are written. A course that is new to the file takes the partial flagging of a leg it
-shares with another course, because Purple Pen keeps one version of a leg. Circle gaps and leg gaps are written; a leg gap across a map exchange stays as long as the
-project leaves that leg alone. The gaps that Purple Pen computes itself, where one leg crosses another or circles
+shares with another course, because Purple Pen keeps one version of a leg. Circle gaps and leg gaps are written. Map exchanges are written as stops; a map issue point is
+written only into a file that has it already. The gaps that Purple Pen computes itself, where one leg crosses another or circles
 touch, are not stored, and Purple Pen draws them again. Only lines that differ are rewritten. With `--new` the file is written from scratch and
 the old one is lost. If there is no file, the export creates it, with descriptions in the 2018 standard. An existing
 event keeps its standard.
@@ -1469,7 +1502,7 @@ a note says so.
 courses, the time limit, penalty and links of score courses, marked routes in special objects and forbidden routes with several points never reach Purple Pen, and
 `sync` never touches them. A note names each team and relay course, for example `note: not written to Purple
 Pen: left out T: team courses are not exported to Purple Pen`. The reverse also holds: what the import skips, such as
-variations and the gaps of a leg across a map exchange, stays in the `.ppen` as it is. A renamed control or course in Purple Pen is carried
+variations, stays in the `.ppen` as it is. A renamed control or course in Purple Pen is carried
 along into accepted findings, legs and the course lists of special objects. If Purple Pen leaves a number position
 automatic or resets it to automatic, that stays automatic in the project. If one side removes a leg while the other
 bends it, the removal wins and a note says so.

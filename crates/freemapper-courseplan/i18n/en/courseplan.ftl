@@ -64,6 +64,10 @@ error-course-data-length-out-of-range = the length override is not between 1 and
 error-course-data-load-too-large = the load is more than { $max }
 error-course-data-first-number-out-of-range = the first control number is not between 1 and 9999
 error-model-bad-flag-part = course { $course } has invalid flagging on the leg after position { $after }: { $reason }
+error-model-bad-exchange = course { $course } has an invalid map exchange at { $code }: { $flip ->
+    [flip] a flip needs a map exchange
+   *[mark] only a normal control can carry the exchange mark
+}
 error-flag-part-no-such-bend = its bend is not a bend of the leg
 error-flag-part-with-taped = the leg is a marked route as a whole
 error-model-bad-gap = course { $course } has an invalid gap at { $site }: { $reason }
@@ -138,6 +142,10 @@ error-edit-start-window-zero = the start window must be at least 1 minute
 error-edit-too-many-bends = a leg of course { $course } may have at most { $limit } bends
 error-edit-blank-rule-category = the rule category of class { $name } is empty; give a category or clear it
 error-gap = course { $course } cannot take these gaps: { $reason }
+error-edit-bad-stop-kind = { $which ->
+    [add] only a map exchange or a map issue point can be added
+   *[stop] the stop { $code } is not of a kind this change works on
+}
 error-no-circle-gaps = { $code } is a crossing point and has no circle gaps
 error-edit-blank-organizer = the organizer is empty; give a name or clear it
 error-edit-bad-symbol = symbol { $id } cannot be used in column { $column } of a control description; pick a symbol that column offers
@@ -233,11 +241,15 @@ check-distance-min = { $first_kind ->
         [start] start
         [finish] finish
         [crossing] crossing point
+        [exchange] map exchange
+        [issue] map issue point
        *[control] control
     } { $first } and { $second_kind ->
         [start] start
         [finish] finish
         [crossing] crossing point
+        [exchange] map exchange
+        [issue] map issue point
        *[control] control
     } { $second } are { $metres } m apart, at least { $limit } m required
 check-distance-similar = controls { $first } and { $second } stand at similar features ({ $first_symbol }, { $second_symbol }) and are { $metres } m apart, at least { $limit } m required
@@ -245,18 +257,24 @@ check-map-edge = { $kind ->
         [start] start
         [finish] finish
         [crossing] crossing point
+        [exchange] map exchange
+        [issue] map issue point
        *[control] control
     } { $id } is { $metres } m from the map edge, at least { $limit } m required
 check-inside-map = { $kind ->
         [start] start
         [finish] finish
         [crossing] crossing point
+        [exchange] map exchange
+        [issue] map issue point
        *[control] control
     } { $id } at { $x }, { $y } mm on the map is outside the mapped area: the nearest map object, symbol { $symbol }, is { $metres } m away, at most { $limit } m allowed
 check-map-margin = { $kind ->
         [start] start
         [finish] finish
         [crossing] crossing point
+        [exchange] map exchange
+        [issue] map issue point
        *[control] control
     } { $id } at { $x }, { $y } mm is { $metres } m from the edge of the mapped area, at least { $limit } m required
 check-control-dead-end = Control { $id } is { $bound ->
@@ -269,12 +287,16 @@ check-leg-through-control = { $metres ->
             [start] start
             [finish] finish
             [crossing] crossing point
+            [exchange] map exchange
+            [issue] map issue point
            *[control] control
         } { $stop }
        *[other] the leg passes { $metres } m from { $stop_kind ->
             [start] start
             [finish] finish
             [crossing] crossing point
+            [exchange] map exchange
+            [issue] map issue point
            *[control] control
         } { $stop }, inside its circle radius of { $limit } m
     }
@@ -282,6 +304,8 @@ check-control-in-forbidden-special = control { $code } stands inside the out-of-
 check-control-in-forbidden-map = control { $code } stands inside a map area with the out-of-bounds symbol { $symbol }, at { $x }, { $y } mm on the map
 check-acute-angle = the legs at { $stop_kind ->
         [crossing] crossing point
+        [exchange] map exchange
+        [issue] map issue point
        *[control] control
     } { $stop } form an angle of { $degrees }°, at least { $limit }° required
 check-straight-angle = the legs at control { $stop } form an angle of { $degrees }°, at most { $limit }° wanted
@@ -329,6 +353,8 @@ check-audit-score-repeated-control = score course { $course } lists these codes 
 check-audit-reversed-leg = course { $there } runs from control { $first } to control { $second }, and course { $back } runs the other way
 check-audit-unused-control = { $kind ->
     [crossing] crossing point
+    [exchange] map exchange
+    [issue] map issue point
    *[control] control
 } { $code } is on no course
 check-audit-empty-column-d = column D of the description of control { $code } is empty
@@ -851,7 +877,6 @@ mcp-error-sync-ppen-invalid = The Purple Pen file { $path } cannot be synced. It
 mcp-error-sync-invalid = The merged project would not be valid, so nothing was written. Run the sync on the command line to see the details.
 import-ppen-note-unknown-element = not known and left out: { $what }
 import-ppen-note-skipped = course { $course } is left out: { $why }
-import-ppen-note-leg-gaps-exchange = course { $course }: the gaps of the legs at map exchange { $control } are not kept, because the exchange became a bend of one leg
 import-ppen-note-gaps-limited = course { $course }: a circle or a leg had more than { $limit } gaps; the rest are left out
 import-ppen-note-unmapped-symbol = control { $control }, column { $column }: symbol { $id } does not exist in the 2024 standard and is left out
 import-ppen-note-number-into-circle = control { $control }: the number touches the circle or reaches into it; the editors want a gap above 0, so the placement is kept as the file has it
@@ -859,11 +884,10 @@ import-ppen-note-fit-scale-unchecked = the event states no map scale, so it was 
 import-ppen-note-fit-orientation-assumed = the positions fit the map with y up and with y down; y up was used, so check the positions
 import-ppen-note-fit-axis-against-format = the y axis in the project goes against the file format; the sheet may print mirrored
 import-ppen-note-fit-other = the fit to the map reported something that has no text in this program
-import-ppen-note-map-exchange = course { $course }: map exchange { $control } became a bend of the leg
-import-ppen-note-map-exchange-at-control = course { $course }: the map exchange at control { $control } is not kept
 export-ppen-note-course-data-adopted = course { $course }: taken over from the Purple Pen file into the project: { $field }
 export-ppen-note-description-adopted = control, start or finish { $control }: taken over from the Purple Pen file into the project: { $field }
 export-ppen-note-description-removed = control, start or finish { $control }: the project lacks what the Purple Pen file has there ({ $field }), so writing the file removes it
+export-ppen-note-map-issue-not-written = course { $course }: map issue point { $control } is not written, because only a Purple Pen file that already has the point can hold it; the leg runs past it
 export-ppen-note-leg-gaps-dropped = course { $course }, leg { $from } to { $to }: the bends differ from the Purple Pen file, so the gaps the file has on this leg are dropped
 export-ppen-note-circle-gaps-removed = course { $course }: the project does not have the circle gaps the Purple Pen file has at { $control }, so writing the file removes them
 export-ppen-note-leg-gaps-removed = course { $course }, leg { $from } to { $to }: the project does not have the gaps the Purple Pen file has on this leg, so writing the file removes them
@@ -981,6 +1005,8 @@ word-sync-value-yes = yes
 word-sync-value-no = no
 word-sync-kind-control = control
 word-sync-kind-crossing-point = crossing point
+word-sync-kind-map-exchange = map exchange
+word-sync-kind-map-issue-point = map issue point
 word-sync-kind-start = start
 word-sync-kind-finish = finish
 error-sync-no-link = { $path } has no link to a Purple Pen file. Link it first with export --ppen FILE or import --ppen FILE
@@ -2497,3 +2523,55 @@ cli-arg-event-set-map-json = Print the answer of the MCP tool as JSON
 cli-event-set-map-done = the event now uses the map { $map }
 mcp-tool-set-event-map = Point the event at another map file (.omap or .xmap, an absolute path or one starting with ~) of the same scale, for example after the map was redrawn. Nothing else changes, and the link to a Purple Pen file keeps its path. Refused, with nothing written, when the scale of the new map differs, when a control or a point of a special object lies outside it (the error names the first one), or when it is a forest map outside ISOM 2017-2. Returns map, the path as stored relative to the project file. Ask the person before you call it.
 mcp-param-set-event-map-map = The new map file, an absolute path or one starting with ~
+cli-help-course-exchange = Add, mark or remove a map exchange of an individual course
+cli-help-course-issue = Add or remove a map issue point of an individual course
+cli-arg-course-exchange-from-start = The exchange goes on the leg from the start to the first control
+cli-arg-course-exchange-after = The exchange goes on the leg after this position, or this stop is marked, unmarked or removed; counted from 1 as on the map, crossing points count as positions
+cli-arg-course-exchange-at = Add a new map exchange point at X,Y in map millimetres. Without it the stop at --after becomes an exchange (a normal control) or gets the flip (an exchange point)
+cli-arg-course-exchange-flip = The exchange turns the map over
+cli-arg-course-exchange-unmark = Take the exchange mark and the flip away from the stop at --after
+cli-arg-course-exchange-remove = Remove the map exchange point at --after and join the two legs
+cli-arg-course-exchange-json = Print the answer of the MCP tool as JSON
+cli-arg-course-issue-from-start = The map issue point goes on the leg from the start to the first control
+cli-arg-course-issue-after = The point goes on the leg after this position, or the point at this position is removed; counted from 1 as on the map, crossing points count as positions
+cli-arg-course-issue-at = Add a new map issue point at X,Y in map millimetres
+cli-arg-course-issue-remove = Remove the map issue point at --after and join the two legs
+cli-arg-course-issue-json = Print the answer of the MCP tool as JSON
+cli-edit-course-stop = { $action ->
+    [added] course { $name }: added { $code } after position { $place }{ $flip ->
+        [yes] , with a flip
+       *[no] {""}
+    }
+    [marked] course { $name }: position { $place } is a map exchange{ $flip ->
+        [yes] , with a flip
+       *[no] {""}
+    }
+    [unmarked] course { $name }: position { $place } is no map exchange any more
+   *[removed] course { $name }: removed the stop at position { $place }
+}
+mcp-error-exchange-mode = give at most one of at, unmark and remove
+mcp-error-exchange-place = unmark and remove, and a mark without at, need after: the position of the stop
+mcp-error-issue-mode = give either at (add a point) or remove, not both and not neither
+mcp-tool-set-map-exchange = Add, mark or remove a map exchange of an individual course. With at (a position in map millimetres) a new exchange point, a control of its own with the code XCHG1, XCHG2 and so on, is put on the leg from the start (from_start) or after a position (after, counted from 1 as on the map, crossing points included); the bends of that leg go to the side of the point they lie on, and the gaps of the leg are dropped. Without at, after names the stop: it becomes a map exchange (a normal control) or gets the flip (an exchange point). unmark takes the mark and the flip away, remove deletes an exchange point and joins its two legs. flip turns the map over at the exchange. The leg into an exchange is a marked route. Returns action (added, marked, unmarked or removed), code for an added point, flip and, when gaps went, gaps_dropped.
+mcp-tool-set-map-issue = Add or remove a map issue point of an individual course. With at (a position in map millimetres) a new point, a control of its own with the code ISSUE1, ISSUE2 and so on, is put on the leg from the start (from_start) or after a position (after, counted from 1 as on the map, crossing points included); the bends of that leg go to the side of the point they lie on, and its gaps are dropped. With remove, after names the point to delete; its two legs join. The Purple Pen export writes a point only into a file that has it already; any other export leaves it out and says so. Returns action (added or removed), code for an added point and, when gaps went, gaps_dropped.
+mcp-param-set-map-exchange-from-start = The exchange goes on the leg from the start to the first control [default: false]
+mcp-param-set-map-exchange-after = The exchange goes on the leg after this position, or this stop is marked, unmarked or removed; counted from 1 as on the map, crossing points count as positions
+mcp-param-set-map-exchange-at = Position of a new map exchange point in map millimetres, y pointing down [default: none, which marks the stop at after]
+mcp-param-set-map-exchange-flip = The exchange turns the map over [default: false]
+mcp-param-set-map-exchange-unmark = Take the exchange mark and the flip away from the stop at after [default: false]
+mcp-param-set-map-exchange-remove = Remove the exchange point at after and join its two legs [default: false]
+mcp-param-set-map-issue-from-start = The point goes on the leg from the start to the first control [default: false]
+mcp-param-set-map-issue-after = The point goes on the leg after this position, or the point at this position is removed; counted from 1 as on the map, crossing points count as positions
+mcp-param-set-map-issue-at = Position of a new map issue point in map millimetres, y pointing down [default: none]
+mcp-param-set-map-issue-remove = Remove the map issue point at after and join its two legs [default: false]
+editor-op-set-map-exchange = Change map exchange
+editor-op-set-map-issue = Change map issue point
+editor-kind-map-exchange = Map exchange
+editor-kind-map-issue = Map issue point
+editor-prop-exchange-add = Map exchange on this leg
+editor-prop-issue-add = Map issue point on this leg
+editor-prop-exchange-mark = Map exchange here
+editor-prop-exchange-flip = The map is turned over
+editor-prop-exchange-remove = Remove map exchange
+editor-prop-issue-remove = Remove map issue point
+editor-status-passage-changed = Map exchange or map issue point changed.

@@ -52,10 +52,16 @@ fn quantize(points: &[MapPoint]) -> Shape {
 }
 
 fn control_item(c: &Control) -> Item {
-    let crossing = c.kind == ControlKind::CrossingPoint;
+    // A crossing point, a map exchange and a map issue point have no code of their own in the file.
+    let crossing = !c.kind.is_control();
     Item {
         id: c.ppen_id,
-        class: u8::from(crossing),
+        class: match c.kind {
+            ControlKind::Control => 0,
+            ControlKind::CrossingPoint => 1,
+            ControlKind::MapExchange => 2,
+            ControlKind::MapIssue => 3,
+        },
         name: c.code.0.clone(),
         shape: quantize(std::slice::from_ref(&c.map_mm)),
         by_shape: crossing,

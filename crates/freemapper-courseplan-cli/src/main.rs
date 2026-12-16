@@ -36,7 +36,7 @@ use freemapper_courseplan::omap::read::read_map_file;
 use freemapper_courseplan::text::{
     FluentValue, Lang, Localize, available, detect_lang, parse_lang_arg, text,
 };
-use freemapper_courseplan_model::{ControlKind, Course, CourseKind, ProjectFile};
+use freemapper_courseplan_model::{Course, CourseKind, ProjectFile};
 use query_cmd::{ListCmd, MapCmd, ReportCmd};
 use score_cmd::ScoreCmd;
 
@@ -1003,7 +1003,7 @@ fn info(lang: &Lang, path: &Path) -> Result<(), String> {
     let crossings = event
         .controls
         .iter()
-        .filter(|c| c.kind == ControlKind::CrossingPoint)
+        .filter(|c| !c.kind.is_control())
         .count();
     line(
         "cli-info-controls",

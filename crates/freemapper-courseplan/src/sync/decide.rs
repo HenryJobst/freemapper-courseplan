@@ -235,6 +235,18 @@ pub fn conflict_key(o: &FieldOutcome, v: &Views, m: &Matching) -> String {
                     format!("course/{name}/circle-gaps/{}", control(c))
                 }
                 CourseField::FinishCircleGaps => format!("course/{name}/finish-circle-gaps"),
+                CourseField::Exchange { control: c, visit } if visit > 1 => {
+                    format!("course/{name}/exchange/{}#{visit}", control(c))
+                }
+                CourseField::Exchange { control: c, .. } => {
+                    format!("course/{name}/exchange/{}", control(c))
+                }
+                CourseField::Flip { control: c, visit } if visit > 1 => {
+                    format!("course/{name}/flip/{}#{visit}", control(c))
+                }
+                CourseField::Flip { control: c, .. } => {
+                    format!("course/{name}/flip/{}", control(c))
+                }
             }
         }
         FieldKey::Leg(a, b) => format!(
@@ -284,6 +296,8 @@ fn scale(s: Option<u32>) -> String {
 pub enum KindWord {
     Control,
     CrossingPoint,
+    MapExchange,
+    MapIssue,
     Start,
     Finish,
 }
@@ -293,6 +307,8 @@ impl KindWord {
         match kind {
             ControlKind::Control => KindWord::Control,
             ControlKind::CrossingPoint => KindWord::CrossingPoint,
+            ControlKind::MapExchange => KindWord::MapExchange,
+            ControlKind::MapIssue => KindWord::MapIssue,
         }
     }
 
@@ -300,6 +316,8 @@ impl KindWord {
         match self {
             KindWord::Control => "control",
             KindWord::CrossingPoint => "crossing point",
+            KindWord::MapExchange => "map exchange",
+            KindWord::MapIssue => "map issue point",
             KindWord::Start => "start",
             KindWord::Finish => "finish",
         }

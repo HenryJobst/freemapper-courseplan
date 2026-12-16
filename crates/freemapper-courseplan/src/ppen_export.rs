@@ -75,9 +75,9 @@ use freemapper_course::{
     TextStyle as CoreText,
 };
 use freemapper_courseplan_model::{
-    CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course, CourseKind, Event,
-    FlagKind, FlagPart, LegGap, LineKind, MapPoint, NumberPlacement, SpecialColor, SpecialObject,
-    clip_leg_gaps, normalise_circle_gaps, normalise_leg_gaps,
+    CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course, CourseControl,
+    CourseKind, Event, FlagKind, FlagPart, LegGap, LineKind, MapPoint, NumberPlacement,
+    SpecialColor, SpecialObject, clip_leg_gaps, normalise_circle_gaps, normalise_leg_gaps,
 };
 
 pub use freemapper_course::Deletions;
@@ -193,6 +193,9 @@ pub enum ExportNote {
     },
     /// The linked file a new file replaces could not be read, so nothing was taken over from it.
     LinkedFileNotRead,
+    /// A map issue point of the course is left out, and the leg runs past it. The writer of freemapper-core
+    /// writes a map issue point only into a file that already has it (ADR 0129).
+    MapIssueNotWritten { course: String, control: String },
     /// An object of the base file the project does not mention, kept as it was. An export deletes
     /// nothing.
     Kept(KeptObject),
@@ -289,6 +292,18 @@ pub fn export_ppen_as(
     target: Target<'_>,
 ) -> Result<PpenExport, PpenExportError> {
     let map_scale = map.georef.scale_denominator;
+    // A map issue point goes into a file only where the base file has it (core cannot write one from scratch).
+    let base_starts: HashSet<String> = match target.base {
+        Some(bytes) => crate::ppen_import::read(bytes)?
+            .controls
+            .into_iter()
+            .filter(|c| c.kind == PKind::Start)
+            .map(|c| c.code)
+            .collect(),
+        None => HashSet::new(),
+    };
+    let (event, issue_notes) = without_unwritable_issue_points(event, &base_starts);
+    let event = &event;
     // Project names of starts, finishes and crossing points paired by their order, by the base file's name.
     let mut back: HashMap<String, String> = HashMap::new();
     let (overlaid, written, mut notes, inherited) = match target.base {
@@ -365,6 +380,7 @@ pub fn export_ppen_as(
         }
     };
 
+    notes.extend(issue_notes);
     for note in &written.notes {
         notes.push(match note.clone() {
             WriteNote::FlaggingImplied { course, from, to } => {
@@ -397,7 +413,6 @@ pub fn export_ppen_as(
         match origin {
             overlay::Origin::Control(code) => ids.controls.push((code.clone(), *id)),
             overlay::Origin::Special(s) => ids.specials.push((s.clone(), *id)),
-            overlay::Origin::Base => {}
         }
     }
     ids.courses = overlaid
@@ -445,6 +460,71 @@ pub fn export_ppen_as(
         notes,
         courses: overlaid.event.courses.len(),
     })
+}
+
+/// `event` without the map issue points that the export cannot write, and a note for each course stop that
+/// went. A map issue point is written when the export patches a file that has a start-kind control of that
+/// code (the reader gives a map issue point as a start, and core's writer keeps it one there); the course
+/// keeps one leg across any other, with the bends of both legs.
+fn without_unwritable_issue_points(
+    event: &Event,
+    base_starts: &HashSet<String>,
+) -> (Event, Vec<ExportNote>) {
+    let unwritable =
+        |c: &Control| c.kind == ControlKind::MapIssue && !base_starts.contains(&c.code.0);
+    let gone: HashSet<ControlCode> = event
+        .controls
+        .iter()
+        .filter(|c| unwritable(c))
+        .map(|c| c.code.clone())
+        .collect();
+    if gone.is_empty() {
+        return (event.clone(), Vec::new());
+    }
+    let mut out = event.clone();
+    let mut notes = Vec::new();
+    out.controls.retain(|c| !gone.contains(&c.code));
+    for course in &mut out.courses {
+        let name = course.name.clone();
+        let Course {
+            start_bends,
+            start_taped,
+            start_flag_part,
+            start_leg_gaps,
+            kind,
+            ..
+        } = course;
+        let CourseKind::Individual { controls } = kind else {
+            continue;
+        };
+        let mut kept: Vec<CourseControl> = Vec::with_capacity(controls.len());
+        for cc in controls.drain(..) {
+            if !gone.contains(&cc.code) {
+                kept.push(cc);
+                continue;
+            }
+            notes.push(ExportNote::MapIssueNotWritten {
+                course: name.clone(),
+                control: cc.code.0.clone(),
+            });
+            match kept.last_mut() {
+                Some(prev) => {
+                    prev.bends.extend(cc.bends);
+                    prev.taped &= cc.taped;
+                    prev.flag_part = None;
+                    prev.leg_gaps.clear();
+                }
+                None => {
+                    start_bends.extend(cc.bends);
+                    *start_taped &= cc.taped;
+                    *start_flag_part = None;
+                    start_leg_gaps.clear();
+                }
+            }
+        }
+        *controls = kept;
+    }
+    (out, notes)
 }
 
 /// Puts the Purple Pen ids the export assigned into `event`, and the flag parts its courses took over;
@@ -694,6 +774,8 @@ fn to_raw_in(
             kind: match c.kind {
                 ControlKind::Control => PKind::Control,
                 ControlKind::CrossingPoint => PKind::CrossingPoint,
+                ControlKind::MapExchange => PKind::MapExchange,
+                ControlKind::MapIssue => PKind::Start,
             },
             position: Some(raw_point(&c.map_mm)),
             geo: None,
@@ -1034,6 +1116,15 @@ fn raw_course(
         map_flip: false,
         points: None,
     };
+    // A map exchange at a normal control is a stop kind; at a map exchange control the control says it.
+    let course_stop = |cc: &CourseControl, number_text_at| {
+        let mut s = stop(&cc.code.0, number_text_at, &cc.circle_gaps);
+        if cc.exchange {
+            s.kind = Some(PKind::MapExchange);
+        }
+        s.map_flip = cc.flip;
+        s
+    };
     let leg_gaps = |k: usize, gaps: &[LegGap]| file_leg_gaps(gaps, lengths.get(k).copied());
     let mut stops = vec![stop(&course.start, None, &[])];
     let mut legs = vec![Leg {
@@ -1060,7 +1151,7 @@ fn raw_course(
                 .or(control.number.as_ref())
                 .map(|p| file_offset(p, kind, number, ratio))
         });
-        stops.push(stop(&cc.code.0, offset, &cc.circle_gaps));
+        stops.push(course_stop(cc, offset));
         legs.push(Leg {
             bends: raw_points(&cc.bends),
             gaps: leg_gaps(k + 1, &cc.leg_gaps),

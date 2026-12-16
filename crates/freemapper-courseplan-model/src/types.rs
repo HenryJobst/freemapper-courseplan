@@ -128,19 +128,30 @@ impl ControlDescription {
     }
 }
 
-/// What a [`Control`] is. A crossing point is listed in the sequence of a course but gets no number
-/// (IOF XML `CrossingPoint`).
+/// What a [`Control`] is. A crossing point, a map exchange and a map issue point are listed in the
+/// sequence of a course but get no number and no circle (IOF XML `CrossingPoint`; the other two are
+/// Purple Pen's, ADR 0129).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ControlKind {
     #[default]
     Control,
     CrossingPoint,
+    /// A point where the runner changes the map (Purple Pen `map-exchange`).
+    MapExchange,
+    /// A point where the map is issued, in the middle of a course (Purple Pen `map-issue`).
+    MapIssue,
 }
 
 impl ControlKind {
-    fn is_control(&self) -> bool {
+    /// A normal control: numbered, with a circle.
+    pub fn is_control(&self) -> bool {
         *self == ControlKind::Control
+    }
+
+    /// A stop that lies inside a leg for lengths and reports: it ends no leg.
+    pub fn ends_no_leg(self) -> bool {
+        self != ControlKind::Control
     }
 }
 
@@ -673,6 +684,13 @@ pub struct CourseControl {
     /// Parts of the leg leaving this control that are not drawn.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub leg_gaps: Vec<LegGap>,
+    /// This visit of a normal control is a map exchange as well (Purple Pen `map-exchange` at a normal
+    /// control, ADR 0129).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub exchange: bool,
+    /// The map exchange of this stop turns the map over; only where the stop is an exchange.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub flip: bool,
 }
 
 impl CourseControl {
@@ -686,7 +704,14 @@ impl CourseControl {
             flag_part: None,
             circle_gaps: Vec::new(),
             leg_gaps: Vec::new(),
+            exchange: false,
+            flip: false,
         }
+    }
+
+    /// The stop is a map exchange: `exchange` is set, or its control is of kind `MapExchange`.
+    pub fn is_exchange(&self, kind: ControlKind) -> bool {
+        self.exchange || kind == ControlKind::MapExchange
     }
 
     /// What is taped of the leg leaving this control.
@@ -1408,6 +1433,8 @@ mod tests {
 
     fn cc(s: &str) -> CourseControl {
         CourseControl {
+            exchange: false,
+            flip: false,
             circle_gaps: Vec::new(),
             leg_gaps: Vec::new(),
             code: code(s),
@@ -1580,6 +1607,8 @@ mod tests {
                     "A",
                     CourseKind::Individual {
                         controls: vec![CourseControl {
+                            exchange: false,
+                            flip: false,
                             bends: vec![MapPoint { x: 20.0, y: -30.0 }],
                             taped: true,
                             ..cc("31")
@@ -1878,6 +1907,8 @@ controls = [
             kind: CourseKind::Individual {
                 controls: vec![
                     CourseControl {
+                        exchange: false,
+                        flip: false,
                         circle_gaps: Vec::new(),
                         leg_gaps: Vec::new(),
                         code: code("31"),
@@ -1890,6 +1921,8 @@ controls = [
                         flag_part: None,
                     },
                     CourseControl {
+                        exchange: false,
+                        flip: false,
                         circle_gaps: Vec::new(),
                         leg_gaps: Vec::new(),
                         code: code("32"),

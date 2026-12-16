@@ -745,3 +745,14 @@ fn sheet_objects_never_trigger_a_finding() {
         r.findings
     );
 }
+
+#[test]
+fn a_map_exchange_is_no_control_for_the_minimum_distance() {
+    let mut e = event(
+        &[("31", 50.0, 0.0), ("32", 52.0, 0.0), ("33", 90.0, 0.0)],
+        vec![course("A", &["31", "32", "33"])],
+    );
+    e.controls[1].kind = freemapper_courseplan_model::ControlKind::MapExchange;
+    let r = report(&e, &map(4000, vec![]), vec![min_rule()]);
+    assert!(r.findings.is_empty(), "{:?}", r.findings);
+}

@@ -64,6 +64,10 @@ error-course-data-length-out-of-range = die Längenangabe liegt nicht zwischen 1
 error-course-data-load-too-large = die Teilnehmerzahl ist größer als { $max }
 error-course-data-first-number-out-of-range = die erste Postennummer liegt nicht zwischen 1 und 9999
 error-model-bad-flag-part = Bahn { $course } hat eine ungültige Abflaggung auf der Strecke nach Position { $after }: { $reason }
+error-model-bad-exchange = Bahn { $course } hat einen ungültigen Kartenwechsel bei { $code }: { $flip ->
+    [flip] eine Kartenwende braucht einen Kartenwechsel
+   *[mark] nur ein normaler Posten kann die Kartenwechsel-Marke tragen
+}
 error-flag-part-no-such-bend = ihr Knickpunkt ist kein Knickpunkt der Strecke
 error-flag-part-with-taped = die Strecke ist schon als Ganzes abgeflaggt
 error-model-bad-gap = Bahn { $course } hat eine ungültige Lücke bei { $site }: { $reason }
@@ -138,6 +142,10 @@ error-edit-start-window-zero = Das Startfenster muss mindestens 1 Minute lang se
 error-edit-too-many-bends = Eine Strecke der Bahn { $course } darf höchstens { $limit } Knickpunkte haben
 error-edit-blank-rule-category = Die Regelkategorie der Kategorie { $name } ist leer; gib eine an oder entferne sie
 error-gap = Die Bahn { $course } kann diese Lücken nicht übernehmen: { $reason }
+error-edit-bad-stop-kind = { $which ->
+    [add] es lässt sich nur ein Kartenwechsel oder eine Kartenausgabe hinzufügen
+   *[stop] der Punkt { $code } hat nicht die Art, auf die sich diese Änderung bezieht
+}
 error-no-circle-gaps = Kontrolle { $code } ist eine Querungsstelle und hat keine Kreislücken
 error-edit-blank-organizer = Der Veranstalter ist leer; gib einen Namen an oder entferne ihn
 error-edit-bad-symbol = Das Symbol { $id } passt nicht in Spalte { $column } einer Kontrollbeschreibung; wähle ein Symbol, das diese Spalte anbietet
@@ -233,11 +241,15 @@ check-distance-min = { $first_kind ->
         [start] Start
         [finish] Ziel
         [crossing] Querungsstelle
+        [exchange] Kartenwechsel
+        [issue] Kartenausgabe
        *[control] Posten
     } { $first } und { $second_kind ->
         [start] Start
         [finish] Ziel
         [crossing] Querungsstelle
+        [exchange] Kartenwechsel
+        [issue] Kartenausgabe
        *[control] Posten
     } { $second } liegen { $metres } m auseinander, gefordert sind mindestens { $limit } m
 check-distance-similar = Posten { $first } und { $second } stehen an ähnlichen Objekten ({ $first_symbol }, { $second_symbol }) und liegen { $metres } m auseinander, gefordert sind mindestens { $limit } m
@@ -245,18 +257,24 @@ check-map-edge = { $kind ->
         [start] Start
         [finish] Ziel
         [crossing] Querungsstelle
+        [exchange] Kartenwechsel
+        [issue] Kartenausgabe
        *[control] Posten
     } { $id } liegt { $metres } m vom Kartenrand entfernt, gefordert sind mindestens { $limit } m
 check-inside-map = { $kind ->
         [start] Start
         [finish] Ziel
         [crossing] Querungsstelle
+        [exchange] Kartenwechsel
+        [issue] Kartenausgabe
        *[control] Posten
     } { $id } liegt bei { $x }, { $y } mm auf der Karte außerhalb der kartierten Fläche: das nächste Kartenobjekt, Symbol { $symbol }, ist { $metres } m entfernt, erlaubt sind höchstens { $limit } m
 check-map-margin = { $kind ->
         [start] Start
         [finish] Ziel
         [crossing] Querungsstelle
+        [exchange] Kartenwechsel
+        [issue] Kartenausgabe
        *[control] Posten
     } { $id } bei { $x }, { $y } mm ist { $metres } m vom Rand der kartierten Fläche entfernt, verlangt sind mindestens { $limit } m
 check-control-dead-end = Posten { $id } liegt { $bound ->
@@ -269,12 +287,16 @@ check-leg-through-control = { $metres ->
             [start] den Start
             [finish] das Ziel
             [crossing] die Querungsstelle
+            [exchange] den Kartenwechsel
+            [issue] die Kartenausgabe
            *[control] den Posten
         } { $stop }
        *[other] Die Strecke führt { $metres } m { $stop_kind ->
             [start] am Start
             [finish] am Ziel
             [crossing] an der Querungsstelle
+            [exchange] am Kartenwechsel
+            [issue] an der Kartenausgabe
            *[control] am Posten
         } { $stop } vorbei, innerhalb des Kreisradius von { $limit } m
     }
@@ -282,6 +304,8 @@ check-control-in-forbidden-special = Posten { $code } steht im Sperrgebiet { $id
 check-control-in-forbidden-map = Posten { $code } steht in einer Kartenfläche mit dem Sperrgebiet-Symbol { $symbol }, bei { $x }, { $y } mm auf der Karte
 check-acute-angle = Die Strecken { $stop_kind ->
         [crossing] an der Querungsstelle
+        [exchange] am Kartenwechsel
+        [issue] an der Kartenausgabe
        *[control] am Posten
     } { $stop } bilden einen Winkel von { $degrees }°, gefordert sind mindestens { $limit }°
 check-straight-angle = Die Strecken am Posten { $stop } bilden einen Winkel von { $degrees }°, erwünscht sind höchstens { $limit }°
@@ -329,6 +353,8 @@ check-audit-score-repeated-control = Score-Bahn { $course } führt diese Codes m
 check-audit-reversed-leg = Bahn { $there } läuft von Posten { $first } zu Posten { $second }, Bahn { $back } läuft die Strecke andersherum
 check-audit-unused-control = { $kind ->
     [crossing] Querungsstelle
+    [exchange] Kartenwechsel
+    [issue] Kartenausgabe
    *[control] Posten
 } { $code } liegt auf keiner Bahn
 check-audit-empty-column-d = Spalte D der Beschreibung von Posten { $code } ist leer
@@ -842,7 +868,6 @@ mcp-error-sync-ppen-invalid = Die Purple-Pen-Datei { $path } lässt sich nicht a
 mcp-error-sync-invalid = Das zusammengeführte Projekt wäre ungültig, deshalb wurde nichts geschrieben. Führe den Abgleich auf der Kommandozeile aus, um die Einzelheiten zu sehen.
 import-ppen-note-unknown-element = unbekannt und ausgelassen: { $what }
 import-ppen-note-skipped = Bahn { $course } ausgelassen: { $why }
-import-ppen-note-leg-gaps-exchange = Bahn { $course }: die Lücken der Strecken am Kartenwechsel { $control } entfallen, weil der Kartenwechsel zu einem Knickpunkt einer Strecke wurde
 import-ppen-note-gaps-limited = Bahn { $course }: ein Kreis oder eine Strecke hatte mehr als { $limit } Lücken; die übrigen entfallen
 import-ppen-note-unmapped-symbol = Posten { $control }, Spalte { $column }: Symbol { $id } gibt es im Standard 2024 nicht und wird ausgelassen
 import-ppen-note-number-into-circle = Posten { $control }: die Nummer berührt den Kreis oder reicht hinein; die Editoren verlangen einen Abstand über 0, die Platzierung bleibt wie in der Datei
@@ -850,11 +875,10 @@ import-ppen-note-fit-scale-unchecked = das Event nennt keinen Kartenmaßstab und
 import-ppen-note-fit-orientation-assumed = die Positionen passen mit y nach oben und mit y nach unten auf die Karte; es gilt y nach oben, prüfe die Positionen daher
 import-ppen-note-fit-axis-against-format = die y-Achse im Projekt widerspricht dem Dateiformat; das Blatt kann gespiegelt gedruckt werden
 import-ppen-note-fit-other = die Anpassung an die Karte meldet etwas, wofür dieses Programm keinen Text hat
-import-ppen-note-map-exchange = Bahn { $course }: der Kartenwechsel { $control } wurde zu einem Knickpunkt der Strecke
-import-ppen-note-map-exchange-at-control = Bahn { $course }: der Kartenwechsel am Posten { $control } wird nicht übernommen
 export-ppen-note-course-data-adopted = Bahn { $course }: aus der Purple-Pen-Datei ins Projekt übernommen: { $field }
 export-ppen-note-description-adopted = Posten, Start oder Ziel { $control }: aus der Purple-Pen-Datei ins Projekt übernommen: { $field }
 export-ppen-note-description-removed = Posten, Start oder Ziel { $control }: dem Projekt fehlt, was die Purple-Pen-Datei dort hat ({ $field }), deshalb entfernt das Schreiben der Datei diese Angabe
+export-ppen-note-map-issue-not-written = Bahn { $course }: die Kartenausgabe { $control } wird nicht geschrieben, weil nur eine Purple-Pen-Datei, die den Punkt schon hat, eine Kartenausgabe aufnehmen kann; die Strecke läuft daran vorbei
 export-ppen-note-leg-gaps-dropped = Bahn { $course }, Strecke { $from } nach { $to }: die Knickpunkte weichen von der Purple-Pen-Datei ab, deshalb entfallen die Lücken, die die Datei auf dieser Strecke hat
 export-ppen-note-circle-gaps-removed = Bahn { $course }: das Projekt hat die Kreislücken nicht, die die Purple-Pen-Datei bei { $control } hat, deshalb entfernt das Schreiben der Datei sie
 export-ppen-note-leg-gaps-removed = Bahn { $course }, Strecke { $from } nach { $to }: das Projekt hat die Lücken nicht, die die Purple-Pen-Datei auf dieser Strecke hat, deshalb entfernt das Schreiben der Datei sie
@@ -972,6 +996,8 @@ word-sync-value-yes = ja
 word-sync-value-no = nein
 word-sync-kind-control = Posten
 word-sync-kind-crossing-point = Querungsstelle
+word-sync-kind-map-exchange = Kartenwechsel
+word-sync-kind-map-issue-point = Kartenausgabe
 word-sync-kind-start = Start
 word-sync-kind-finish = Ziel
 error-sync-no-link = { $path } hat keine Verknüpfung mit einer Purple-Pen-Datei. Verknüpfe sie zuerst mit export --ppen DATEI oder import --ppen DATEI
@@ -2489,3 +2515,55 @@ cli-arg-event-set-map-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
 cli-event-set-map-done = die Veranstaltung nutzt jetzt die Karte { $map }
 mcp-tool-set-event-map = Die Veranstaltung auf eine andere Kartendatei (.omap oder .xmap, ein absoluter Pfad oder einer mit ~) gleichen Maßstabs zeigen lassen, etwa nachdem die Karte neu gezeichnet wurde. Sonst ändert sich nichts, und die Verknüpfung mit einer Purple-Pen-Datei behält ihren Pfad. Abgelehnt, ohne etwas zu schreiben, wenn der Maßstab der neuen Karte abweicht, ein Posten oder ein Punkt eines Sonderobjekts außerhalb liegt (der Fehler nennt den ersten) oder es eine Waldkarte außerhalb von ISOM 2017-2 ist. Antwortet mit map, dem Pfad relativ zur Projektdatei, wie er gespeichert ist. Frag die Person vor dem Aufruf.
 mcp-param-set-event-map-map = Die neue Kartendatei, ein absoluter Pfad oder einer mit ~
+cli-help-course-exchange = Einen Kartenwechsel einer Einzelbahn hinzufügen, markieren oder entfernen
+cli-help-course-issue = Eine Kartenausgabe einer Einzelbahn hinzufügen oder entfernen
+cli-arg-course-exchange-from-start = Der Kartenwechsel kommt auf die Strecke vom Start zum ersten Posten
+cli-arg-course-exchange-after = Der Kartenwechsel kommt auf die Strecke nach dieser Position, oder dieser Punkt wird markiert, entmarkiert oder entfernt; gezählt ab 1 wie auf der Karte, Querungsstellen zählen als Positionen
+cli-arg-course-exchange-at = Einen neuen Kartenwechsel bei X,Y in Kartenmillimetern anlegen. Ohne diese Angabe wird der Punkt bei --after zum Kartenwechsel (ein normaler Posten) oder bekommt die Kartenwende (ein Wechselpunkt)
+cli-arg-course-exchange-flip = Der Kartenwechsel dreht die Karte um
+cli-arg-course-exchange-unmark = Die Kartenwechsel-Marke und die Kartenwende vom Punkt bei --after nehmen
+cli-arg-course-exchange-remove = Den Kartenwechsel bei --after entfernen und die beiden Strecken verbinden
+cli-arg-course-exchange-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-course-issue-from-start = Die Kartenausgabe kommt auf die Strecke vom Start zum ersten Posten
+cli-arg-course-issue-after = Die Kartenausgabe kommt auf die Strecke nach dieser Position, oder die Kartenausgabe an dieser Position wird entfernt; gezählt ab 1 wie auf der Karte, Querungsstellen zählen als Positionen
+cli-arg-course-issue-at = Eine neue Kartenausgabe bei X,Y in Kartenmillimetern anlegen
+cli-arg-course-issue-remove = Die Kartenausgabe bei --after entfernen und die beiden Strecken verbinden
+cli-arg-course-issue-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-edit-course-stop = { $action ->
+    [added] Bahn { $name }: { $code } nach Position { $place } angelegt{ $flip ->
+        [yes] , mit Kartenwende
+       *[no] {""}
+    }
+    [marked] Bahn { $name }: Position { $place } ist ein Kartenwechsel{ $flip ->
+        [yes] , mit Kartenwende
+       *[no] {""}
+    }
+    [unmarked] Bahn { $name }: Position { $place } ist kein Kartenwechsel mehr
+   *[removed] Bahn { $name }: den Punkt an Position { $place } entfernt
+}
+mcp-error-exchange-mode = höchstens eines von at, unmark und remove angeben
+mcp-error-exchange-place = unmark und remove sowie eine Markierung ohne at brauchen after: die Position des Punkts
+mcp-error-issue-mode = entweder at (Kartenausgabe anlegen) oder remove angeben, nicht beides und nicht keines
+mcp-tool-set-map-exchange = Einen Kartenwechsel einer Einzelbahn hinzufügen, markieren oder entfernen. Mit at (eine Position in Kartenmillimetern) kommt ein neuer Wechselpunkt, ein eigener Posten mit dem Code XCHG1, XCHG2 und so weiter, auf die Strecke vom Start (from_start) oder nach einer Position (after, gezählt ab 1 wie auf der Karte, Querungsstellen eingeschlossen); die Knickpunkte dieser Strecke gehen auf die Seite des Punkts, auf der sie liegen, und die Lücken der Strecke entfallen. Ohne at nennt after den Punkt: er wird zum Kartenwechsel (ein normaler Posten) oder bekommt die Kartenwende (ein Wechselpunkt). unmark nimmt Marke und Kartenwende weg, remove löscht einen Wechselpunkt und verbindet seine beiden Strecken. flip dreht die Karte am Wechsel um. Die Strecke in einen Kartenwechsel ist eine Pflichtstrecke. Gibt action (added, marked, unmarked oder removed), code für einen angelegten Punkt, flip und, wenn Lücken entfielen, gaps_dropped zurück.
+mcp-tool-set-map-issue = Eine Kartenausgabe einer Einzelbahn hinzufügen oder entfernen. Mit at (eine Position in Kartenmillimetern) kommt eine neue Kartenausgabe, ein eigener Posten mit dem Code ISSUE1, ISSUE2 und so weiter, auf die Strecke vom Start (from_start) oder nach einer Position (after, gezählt ab 1 wie auf der Karte, Querungsstellen eingeschlossen); die Knickpunkte dieser Strecke gehen auf die Seite des Punkts, auf der sie liegen, und ihre Lücken entfallen. Mit remove nennt after den Punkt, der gelöscht wird; seine beiden Strecken werden verbunden. Der Purple-Pen-Export schreibt eine Kartenausgabe nur in eine Datei, die sie schon hat; jeder andere Export lässt sie weg und sagt es. Gibt action (added oder removed), code für einen angelegten Punkt und, wenn Lücken entfielen, gaps_dropped zurück.
+mcp-param-set-map-exchange-from-start = Der Kartenwechsel kommt auf die Strecke vom Start zum ersten Posten [Standard: false]
+mcp-param-set-map-exchange-after = Der Kartenwechsel kommt auf die Strecke nach dieser Position, oder dieser Punkt wird markiert, entmarkiert oder entfernt; gezählt ab 1 wie auf der Karte, Querungsstellen zählen als Positionen
+mcp-param-set-map-exchange-at = Position eines neuen Wechselpunkts in Kartenmillimetern, y zeigt nach unten [Standard: keine, dann wird der Punkt bei after markiert]
+mcp-param-set-map-exchange-flip = Der Kartenwechsel dreht die Karte um [Standard: false]
+mcp-param-set-map-exchange-unmark = Marke und Kartenwende vom Punkt bei after nehmen [Standard: false]
+mcp-param-set-map-exchange-remove = Den Wechselpunkt bei after entfernen und seine beiden Strecken verbinden [Standard: false]
+mcp-param-set-map-issue-from-start = Die Kartenausgabe kommt auf die Strecke vom Start zum ersten Posten [Standard: false]
+mcp-param-set-map-issue-after = Die Kartenausgabe kommt auf die Strecke nach dieser Position, oder die Kartenausgabe an dieser Position wird entfernt; gezählt ab 1 wie auf der Karte, Querungsstellen zählen als Positionen
+mcp-param-set-map-issue-at = Position einer neuen Kartenausgabe in Kartenmillimetern, y zeigt nach unten [Standard: keine]
+mcp-param-set-map-issue-remove = Die Kartenausgabe bei after entfernen und ihre beiden Strecken verbinden [Standard: false]
+editor-op-set-map-exchange = Kartenwechsel ändern
+editor-op-set-map-issue = Kartenausgabe ändern
+editor-kind-map-exchange = Kartenwechsel
+editor-kind-map-issue = Kartenausgabe
+editor-prop-exchange-add = Kartenwechsel auf dieser Strecke
+editor-prop-issue-add = Kartenausgabe auf dieser Strecke
+editor-prop-exchange-mark = Kartenwechsel hier
+editor-prop-exchange-flip = Die Karte wird gewendet
+editor-prop-exchange-remove = Kartenwechsel entfernen
+editor-prop-issue-remove = Kartenausgabe entfernen
+editor-status-passage-changed = Kartenwechsel oder Kartenausgabe geändert.

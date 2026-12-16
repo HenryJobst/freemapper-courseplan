@@ -477,6 +477,8 @@ fn luebeck() -> (Event, MapDocument) {
     ccs(&mut event.courses[0]).insert(
         4,
         CourseControl {
+            exchange: false,
+            flip: false,
             circle_gaps: Vec::new(),
             leg_gaps: Vec::new(),
             code: ControlCode("CP".to_owned()),
@@ -545,7 +547,7 @@ fn numbers(event: &Event, course: &Course) -> Vec<Option<NumberPlacement>> {
                 let c = event.controls.iter().find(|c| c.code == cc.code).unwrap();
                 match c.kind {
                     ControlKind::Control => cc.number.clone().or(c.number.clone()),
-                    ControlKind::CrossingPoint => None,
+                    _ => None,
                 }
             })
             .collect(),
@@ -787,9 +789,9 @@ fn gaps_over_the_copy_limit_still_give_circle_gap_limit() {
 }
 
 #[test]
-fn a_pair_visited_twice_keeps_its_map_exchange() {
+fn a_pair_visited_twice_keeps_its_map_exchange_stop() {
     // Exchanges runs 47, map exchange 81, 71. The crafted file goes on 71, 47, 71, 77, so the pair 47 to
-    // 71 comes twice: once through the map exchange and once straight.
+    // 71 comes twice: once through the map exchange (a stop of its own) and once straight.
     let text = String::from_utf8(bytes("sampleevent8.ppen")).unwrap();
     let old = "  <course-control id=\"307\" control=\"71\">\r\n    <next course-control=\"308\" />\r\n  </course-control>\r\n";
     let new = concat!(
@@ -807,7 +809,9 @@ fn a_pair_visited_twice_keeps_its_map_exchange() {
         CourseKind::Individual { controls } => controls.iter().map(|c| c.code.0.as_str()).collect(),
         other => panic!("{other:?}"),
     };
-    let at = codes.windows(4).position(|w| w == ["47", "71", "47", "71"]);
+    let at = codes
+        .windows(5)
+        .position(|w| w == ["47", "XCHG1", "71", "47", "71"]);
     assert!(at.is_some(), "{codes:?}");
     course.climb_m = Some(20);
     let out = export(&event, &map, file.as_bytes(), false);
@@ -2499,4 +2503,132 @@ fn a_line_reset_to_the_default_look_is_written_onto_a_file_with_another_look() {
     *appearance = None;
     let out = export(&event, &map, &file, true);
     assert!(!out.text.contains("line-kind=\"double\""), "{}", out.text);
+}
+
+// ADR 0129: map exchange and map issue stops.
+
+#[test]
+fn a_new_file_gets_the_exchange_control_the_stop_kind_and_the_flip() {
+    let (_, map, event) = imported("sampleevent8.ppen");
+    let out = export_ppen(&event, &map, target(None, false)).unwrap();
+    let raw = read(&out.text);
+    let exchanges = raw.courses.iter().find(|c| c.name == "Exchanges").unwrap();
+    let kind_of = |code: &str| raw.controls.iter().find(|c| c.code == code).unwrap().kind;
+    assert!(
+        exchanges
+            .stops
+            .iter()
+            .any(|s| kind_of(&s.control) == freemapper_course::ControlKind::MapExchange)
+    );
+    let stop = |code: &str| exchanges.stops.iter().find(|s| s.control == code).unwrap();
+    assert_eq!(
+        stop("41").kind,
+        Some(freemapper_course::ControlKind::MapExchange)
+    );
+    assert!(!stop("41").map_flip);
+    assert!(stop("75").map_flip);
+    assert!(out.text.contains("map-exchange=\"true\""));
+}
+
+#[test]
+fn a_leg_into_an_added_exchange_is_written_taped_without_a_note() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    freemapper_courseplan::edit::add_passage(
+        &mut event,
+        None,
+        "Short",
+        freemapper_courseplan::edit::LegStart::After(0),
+        ControlKind::MapExchange,
+        MapPoint {
+            x: 100.0,
+            y: -115.0,
+        },
+        false,
+    )
+    .unwrap();
+    let out = export(&event, &map, &file, true);
+    assert!(
+        out.notes
+            .iter()
+            .all(|n| !matches!(n, ExportNote::FlaggingImplied { .. })),
+        "{:?}",
+        out.notes
+    );
+    let raw = read(&out.text);
+    let course = raw.courses.iter().find(|c| c.name == "Short").unwrap();
+    assert_eq!(course.stops.len(), 5);
+    assert!(course.legs[1].marked_route);
+}
+
+/// Lincoln Park with a map issue point between the start and the first control.
+fn with_map_issue() -> Vec<u8> {
+    let text = String::from_utf8(bytes("lincoln-park.ppen")).unwrap();
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let control = format!(
+        "  <control id=\"7\" kind=\"map-issue\">{eol}    <location x=\"138\" y=\"50\" />{eol}    <description box=\"all\" iof-2004-ref=\"13.6\" />{eol}  </control>{eol}"
+    );
+    let text = text.replacen(
+        "  <course id=\"1\"",
+        &format!("{control}  <course id=\"1\""),
+        1,
+    );
+    let old = format!(
+        "  <course-control id=\"1\" control=\"1\">{eol}    <next course-control=\"2\" />{eol}  </course-control>{eol}"
+    );
+    let new = format!(
+        "  <course-control id=\"1\" control=\"1\">{eol}    <next course-control=\"7\" />{eol}  </course-control>{eol}  <course-control id=\"7\" control=\"7\">{eol}    <next course-control=\"2\" />{eol}  </course-control>{eol}"
+    );
+    assert!(text.contains(&old));
+    text.replace(&old, &new).into_bytes()
+}
+
+#[test]
+fn a_map_issue_point_is_kept_in_its_own_file_and_left_out_of_a_new_one() {
+    let file = with_map_issue();
+    let map = frame_map(&file);
+    let import = import_ppen(&file, &map).unwrap();
+    let event = valid_event(&import);
+    let issue = event
+        .controls
+        .iter()
+        .find(|c| c.kind == ControlKind::MapIssue)
+        .expect("a map issue control");
+    let code = issue.code.clone();
+    // Onto its own file: byte identical, the point stays a map issue point.
+    for linked in [true, false] {
+        let out = export(&event, &map, &file, linked);
+        assert_eq!(out.text.as_bytes(), file.as_slice(), "linked {linked}");
+    }
+    // Into a new file: left out with a note, and the leg runs on.
+    let out = export_ppen(&event, &map, target(None, false)).unwrap();
+    assert!(!out.text.contains("map-issue"), "{}", out.text);
+    assert!(
+        out.notes.iter().any(|n| matches!(n,
+            ExportNote::MapIssueNotWritten { control, .. } if *control == code.0)),
+        "{:?}",
+        out.notes
+    );
+    let raw = read(&out.text);
+    let course = raw.courses.iter().find(|c| c.name == "Short").unwrap();
+    assert_eq!(course.stops.len(), 4);
+}
+
+#[test]
+fn a_mark_set_on_a_stop_of_the_linked_file_is_written() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    freemapper_courseplan::edit::set_stop_exchange(&mut event, "Short", 0, Some(true)).unwrap();
+    let out = export(&event, &map, &file, true);
+    let raw = read(&out.text);
+    let course = raw.courses.iter().find(|c| c.name == "Short").unwrap();
+    assert_eq!(
+        course.stops[1].kind,
+        Some(freemapper_course::ControlKind::MapExchange)
+    );
+    assert!(course.stops[1].map_flip);
+    // Taking the mark away again gives the file back byte for byte.
+    freemapper_courseplan::edit::set_stop_exchange(&mut event, "Short", 0, None).unwrap();
+    assert_eq!(
+        export(&event, &map, &file, true).text.as_bytes(),
+        file.as_slice()
+    );
 }

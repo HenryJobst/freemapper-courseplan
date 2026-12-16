@@ -27,6 +27,8 @@ fn ctrl(code: &str, x: f64, y: f64, kind: ControlKind) -> Control {
 
 fn cc(code: &str) -> CourseControl {
     CourseControl {
+        exchange: false,
+        flip: false,
         circle_gaps: Vec::new(),
         leg_gaps: Vec::new(),
         code: ControlCode(code.to_owned()),
@@ -601,6 +603,9 @@ fn kind_of(event: &Event, code: &str) -> freemapper_course::ControlKind {
     {
         ControlKind::Control => K::Control,
         ControlKind::CrossingPoint => K::CrossingPoint,
+        ControlKind::MapExchange | ControlKind::MapIssue => {
+            unreachable!("IOF XML has no such stop")
+        }
     }
 }
 

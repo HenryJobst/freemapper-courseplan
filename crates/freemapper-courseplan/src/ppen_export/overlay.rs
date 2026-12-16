@@ -18,9 +18,8 @@
 //! - Courses: the family; secondary title, course length, load, hiding from reports and the first control
 //!   number each if it is the imported one; the print scale and `CourseObjRatio`, and with
 //!   them each number offset whose placement and sequence number did not change, when the planned print
-//!   scale is the imported one; the climb if it is the imported one; per stop its map exchange and map
-//!   flip. A leg whose bends, tape and flag part did not change is the base file's, with its gaps and with
-//!   the map exchange controls the import turned into bends. A leg whose bends did not change but whose
+//!   scale is the imported one; the climb if it is the imported one. A leg whose bends, tape and flag
+//!   part did not change is the base file's, with its gaps. A leg whose bends did not change but whose
 //!   tape, flag part or gaps did keeps the base leg and takes the project's: what changed comes from the project, what did not, from the file.
 //! - Circle gaps belong to a control and a scale in Purple Pen, shared by every course. A stop whose gaps
 //!   are the ones the import made of its visit gets the base file's gaps of its control at the scale its
@@ -33,14 +32,14 @@
 //!   text or line is handed to the writer separately, by `styles_to_raw`, and the writer rewrites only the
 //!   parts of it that differ).
 //!
-//! Map exchange controls that a course of the event visits are taken from the base file, since the project
-//! has none.
+//! A map exchange or map issue stop is a stop of the project like any other (ADR 0129), so its control and its
+//! kind, flip and legs come from the project.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use freemapper_course::{
-    Control as PControl, ControlKind as PKind, Course as PCourse, ItemScaling, Leg, LegFlagPart,
-    RawEvent, RawPoint, Special, Stop,
+    Control as PControl, Course as PCourse, ItemScaling, Leg, LegFlagPart, RawEvent, RawPoint,
+    Special, Stop,
 };
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlCode, ControlKind, Course, CourseControl, CourseKind, Event,
@@ -81,8 +80,6 @@ pub(super) enum Origin {
     Control(ControlCode),
     /// A start or finish of the project, by its id.
     Special(String),
-    /// The base file only (a map exchange control a course visits).
-    Base,
 }
 
 /// The project's event on the base file, with the origin of each control, course and special object.
@@ -259,12 +256,6 @@ impl<'a> Sides<'a> {
         }
         .copied()
     }
-
-    fn base_kind(&self, code: &str) -> Option<PKind> {
-        self.base_control_by_code
-            .get(code)
-            .map(|&i| self.base.controls[i].kind)
-    }
 }
 
 /// One leg of an imported course in the base file: the bends and tape the import gave it, and the base
@@ -302,16 +293,13 @@ fn leg_of<'a>(course: &'a Course, ccs: &'a [CourseControl], k: usize) -> LegData
 /// The legs of an imported course, by pair of stops, as the base course `b` has them; empty when the
 /// two do not line up.
 fn segments<'a>(
-    sides: &Sides<'a>,
     imported: &'a Course,
     b: &'a PCourse<RawPoint>,
 ) -> Vec<(String, String, Segment<'a>)> {
     let CourseKind::Individual { controls: ccs } = &imported.kind else {
         return Vec::new();
     };
-    let at: Vec<usize> = (0..b.stops.len())
-        .filter(|&i| sides.base_kind(&b.stops[i].control) != Some(PKind::MapExchange))
-        .collect();
+    let at: Vec<usize> = (0..b.stops.len()).collect();
     let codes: Vec<&str> = std::iter::once(imported.start.as_str())
         .chain(ccs.iter().map(|c| c.code.0.as_str()))
         .chain(std::iter::once(imported.finish.as_str()))
@@ -427,6 +415,8 @@ fn same_course(
         && a.len() == b.len()
         && a.iter().zip(b).all(|(x, y)| {
             x.code == y.code
+                && x.exchange == y.exchange
+                && x.flip == y.flip
                 && x.bends == y.bends
                 && x.taped == y.taped
                 && x.flag_part == y.flag_part
@@ -545,7 +535,7 @@ pub(super) fn overlay(
     frame: &Frame,
 ) -> Result<Overlaid, PpenExportError> {
     let sides = Sides::new(base, import, frame.linked);
-    let (mut origins, course_names, special_ids) = origins(project, &mapped);
+    let (origins, course_names, special_ids) = origins(project, &mapped);
     let mut event = mapped.event;
 
     // Controls, starts and finishes.
@@ -609,7 +599,7 @@ pub(super) fn overlay(
         let Some(bi) = sides.base_course(imported) else {
             continue;
         };
-        for (from, to, seg) in segments(&sides, imported, &base.courses[bi]) {
+        for (from, to, seg) in segments(imported, &base.courses[bi]) {
             if seg.inner.is_empty() {
                 direct.entry((from, to)).or_insert(seg);
             }
@@ -638,7 +628,7 @@ pub(super) fn overlay(
         // A course can visit a pair of controls more than once, through a map exchange on one visit
         // and straight on another: every visit is kept, and each project leg picks the one it equals.
         let mut own: HashMap<(String, String), Vec<Segment<'_>>> = HashMap::new();
-        for (f, t, s) in segments(&sides, imported, b) {
+        for (f, t, s) in segments(imported, b) {
             own.entry((f, t)).or_default().push(s);
         }
         let course = Changed {
@@ -743,22 +733,6 @@ pub(super) fn overlay(
             *out = b.clone();
         }
     }
-
-    // Map exchange controls (and any other base control) the courses visit but the project lacks.
-    let mut present: HashSet<String> = event.controls.iter().map(|c| c.code.clone()).collect();
-    let mut missing = Vec::new();
-    for c in &event.courses {
-        for s in &c.stops {
-            if !present.contains(&s.control)
-                && let Some(&i) = sides.base_control_by_code.get(s.control.as_str())
-            {
-                present.insert(s.control.clone());
-                missing.push(base.controls[i].clone());
-            }
-        }
-    }
-    origins.extend(missing.iter().map(|_| Origin::Base));
-    event.controls.extend(missing);
 
     Ok(Overlaid {
         event,
@@ -965,8 +939,6 @@ impl Changed<'_, '_> {
                 .filter(|x| x.control == stop.control)
                 .nth(*visit - 1);
             if let Some(bs) = base_stop {
-                s.kind = bs.kind;
-                s.map_flip = bs.map_flip;
                 s.number = bs.number;
                 // A control of the course (not the start or finish): keep the base offset when the
                 // number shows as imported, at the same sequence number and print scale.

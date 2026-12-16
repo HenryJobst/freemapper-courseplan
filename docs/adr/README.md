@@ -172,3 +172,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0126](0126-score-column-is-a-setting.md) | The points column of a score course is a setting | Accepted | 2026-12-16 |
 | [0127](0127-transform-the-whole-event.md) | Move, scale and rotate the whole event | Accepted | 2026-12-16 |
 | [0128](0128-change-the-map-file.md) | Change the map file of an event | Accepted | 2026-12-16 |
+| [0129](0129-map-exchange-and-map-issue-as-course-stops.md) | Map exchange and map issue point as course stops | Accepted | 2026-12-16 |

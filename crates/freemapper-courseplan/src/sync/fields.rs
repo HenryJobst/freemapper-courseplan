@@ -73,6 +73,16 @@ pub enum CourseField {
     },
     /// The circle gaps of the finish.
     FinishCircleGaps,
+    /// The visit is a map exchange at a normal control (ADR 0129).
+    Exchange {
+        control: usize,
+        visit: u32,
+    },
+    /// The map exchange of the visit turns the map over.
+    Flip {
+        control: usize,
+        visit: u32,
+    },
 }
 
 /// Names one field of one matched object.
@@ -516,6 +526,20 @@ fn course_fields(
                 }),
                 FieldValue::Ranges(circle_ranges(&cc.circle_gaps)),
             );
+            out.insert(
+                key(CourseField::Exchange {
+                    control: id,
+                    visit: *visit,
+                }),
+                FieldValue::Flag(cc.exchange),
+            );
+            out.insert(
+                key(CourseField::Flip {
+                    control: id,
+                    visit: *visit,
+                }),
+                FieldValue::Flag(cc.flip),
+            );
         }
     }
     chain.push(finish);
@@ -742,6 +766,8 @@ mod tests {
 
     fn cc(code: &str) -> CourseControl {
         CourseControl {
+            exchange: false,
+            flip: false,
             circle_gaps: Vec::new(),
             leg_gaps: Vec::new(),
             code: ControlCode(code.to_owned()),

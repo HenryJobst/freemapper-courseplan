@@ -134,6 +134,14 @@ pub enum ModelError {
         after: usize,
         reason: String,
     },
+    /// `flip` says which rule: a flip without a map exchange, else an exchange mark on a control that is
+    /// not a normal one.
+    #[error("course {course} has an invalid map exchange at {code}: {}", if *.flip { "a flip needs a map exchange" } else { "only a normal control can carry the exchange mark" })]
+    BadExchange {
+        course: String,
+        code: String,
+        flip: bool,
+    },
     #[error("project file format {0} is newer than this program supports")]
     UnsupportedFormat(u32),
     /// `table` is a dotted path such as `courses[0]` or `controls[2].description`, empty for

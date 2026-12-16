@@ -79,9 +79,6 @@ pub enum ImportNote {
     /// The course was left out, and why: "variations", "alternative controls", "score course",
     /// "no start", "no finish", "start or finish inside the course", "no name".
     Skipped { course: String, why: &'static str },
-    /// A leg of the course runs through a map exchange, which the import turns into a bend of one leg; the
-    /// gaps of the legs on both sides of it are dropped.
-    LegGapsAcrossMapExchange { course: String, control: String },
     /// A circle or a leg of the course had more than `limit` gaps; the rest are dropped.
     GapsLimited { course: String, limit: usize },
     /// A description symbol id without an IOF 2024 number, left out of the description.
@@ -95,10 +92,6 @@ pub enum ImportNote {
     NumberIntoCircle { control: String },
     /// A note of the fit worth reporting.
     Fit(FitNote),
-    /// A map exchange control of the course became a bend of the leg through it.
-    MapExchange { course: String, control: String },
-    /// A map exchange at a normal control; the control stays, the exchange is not kept.
-    MapExchangeAtControl { course: String, control: String },
     /// A value of the course data is outside the project's limits and is left out; `field` is
     /// "secondary title", "length", "load" or "first control number".
     CourseValueDropped { course: String, field: &'static str },
@@ -108,14 +101,14 @@ pub enum ImportNote {
     /// The `points` of a control of a score course differ from the value its code carries; the code wins
     /// (ADR 0060).
     ScorePointsIgnored { course: String, control: String },
-    /// The partial flagging of a leg is left out: its point is no bend of the leg, or the leg was
-    /// merged across a map exchange. `control` is the control the leg leaves from, `None` for the
+    /// The partial flagging of a leg is left out: its point is no bend of the leg. `control` is the control the leg leaves from, `None` for the
     /// leg from the start.
     FlagPartDropped {
         course: String,
         control: Option<String>,
     },
-    /// A map issue point, imported as a start.
+    /// A map issue point that is the first stop of a course, imported as its start. One in the middle of a
+    /// course is a stop of kind `MapIssue` (ADR 0129).
     MapIssueAsStart { id: String },
     /// A point of the special object lies outside the map's bounding box (grown by the margin the fit
     /// uses for controls), so the object is left out.
@@ -276,6 +269,7 @@ fn from_fitted_in(
     widths: Widths,
 ) -> PpenImport {
     let mut notes = Vec::new();
+    let issue = inner_issue_points(&event);
     for note in &event.notes {
         match note {
             CourseNote::UnknownElement(what) => notes.push(match box_missing(what) {
@@ -291,7 +285,9 @@ fn from_fitted_in(
                 why: "alternative controls",
             }),
             CourseNote::MapIssueAsStart(id) => {
-                notes.push(ImportNote::MapIssueAsStart { id: id.clone() })
+                if !issue.contains(id) {
+                    notes.push(ImportNote::MapIssueAsStart { id: id.clone() })
+                }
             }
             CourseNote::Forked { family, variants } => notes.push(ImportNote::Forked {
                 family: family.clone(),
@@ -307,6 +303,7 @@ fn from_fitted_in(
         notes,
         bounds,
         widths,
+        issue,
         ..Builder::default()
     };
     for c in &event.controls {
@@ -332,6 +329,30 @@ fn from_fitted_in(
         courses: out.courses,
         notes: out.notes,
     }
+}
+
+/// The codes of the controls that read as a start (a map issue point) and that a course visits after its first
+/// stop, and that no course starts at.
+fn inner_issue_points(event: &FittedEvent) -> HashSet<String> {
+    let starts: HashSet<&str> = event
+        .courses
+        .iter()
+        .filter_map(|c| c.stops.first().map(|s| s.control.as_str()))
+        .collect();
+    let is_start = |code: &str| {
+        event
+            .controls
+            .iter()
+            .any(|c| c.code == code && c.kind == PKind::Start)
+    };
+    event
+        .courses
+        .iter()
+        .flat_map(|c| c.stops.iter().skip(1))
+        .map(|s| s.control.as_str())
+        .filter(|code| is_start(code) && !starts.contains(code))
+        .map(str::to_owned)
+        .collect()
 }
 
 /// A number placement read from a course: the control's place in the courses and the placement, `None`
@@ -362,6 +383,9 @@ struct Builder {
     /// The map's bounding box; special objects outside it are left out.
     bounds: Option<Bounds>,
     widths: Widths,
+    /// Codes of the map issue points that a course visits after its first stop: they are controls of kind
+    /// `MapIssue`, not starts.
+    issue: HashSet<String>,
 }
 
 fn point(c: MapCoord) -> MapPoint {
@@ -552,6 +576,18 @@ impl Builder {
         };
         self.kinds.insert(c.code.clone(), (c.kind, at.clone()));
         self.used_ids.insert(c.code.clone());
+        if c.kind == PKind::Start && self.issue.contains(&c.code) {
+            self.order.push(c.code.clone());
+            self.controls.push(Control {
+                code: ControlCode(c.code.clone()),
+                kind: ControlKind::MapIssue,
+                map_mm: at,
+                description: ControlDescription::default(),
+                number: None,
+                ppen_id: c.id,
+            });
+            return;
+        }
         match c.kind {
             PKind::Start | PKind::Finish => {
                 let description = match &c.description {
@@ -575,8 +611,10 @@ impl Builder {
                     }
                 });
             }
-            PKind::MapExchange => {}
-            PKind::Control | PKind::CrossingPoint | PKind::EndOfMarkedRoute => {
+            PKind::Control
+            | PKind::CrossingPoint
+            | PKind::MapExchange
+            | PKind::EndOfMarkedRoute => {
                 let description = match &c.description {
                     Some(d) => self.description(&c.code, d),
                     None => ControlDescription::default(),
@@ -586,10 +624,10 @@ impl Builder {
                     code: ControlCode(c.code.clone()),
                     // The end of a marked route (IOF XML only) is a stop without number, as a crossing
                     // point is.
-                    kind: if c.kind == PKind::Control {
-                        ControlKind::Control
-                    } else {
-                        ControlKind::CrossingPoint
+                    kind: match c.kind {
+                        PKind::Control => ControlKind::Control,
+                        PKind::MapExchange => ControlKind::MapExchange,
+                        _ => ControlKind::CrossingPoint,
                     },
                     map_mm: at,
                     description,
@@ -680,11 +718,10 @@ impl Builder {
         if kinds.len() < 2 || kinds.last() != Some(&PKind::Finish) {
             return skip(&mut self.notes, "no finish");
         }
-        let inner = &kinds[1..kinds.len() - 1];
-        if inner
-            .iter()
-            .any(|k| matches!(k, PKind::Start | PKind::Finish))
-        {
+        let inner = &pc.stops[1..pc.stops.len() - 1];
+        if inner.iter().zip(&kinds[1..kinds.len() - 1]).any(|(s, k)| {
+            matches!(k, PKind::Finish) || (*k == PKind::Start && !self.issue.contains(&s.control))
+        }) {
             return skip(&mut self.notes, "start or finish inside the course");
         }
         if name != pc.name {
@@ -717,32 +754,9 @@ impl Builder {
         };
         let mut leg_gaps_now = take_leg_gaps(leg(0), &mut limited);
         let mut start_leg_gaps: Vec<LegGap> = Vec::new();
-        let mut exchange_noted = false;
         let mut number = 0;
         for (j, stop) in pc.stops.iter().enumerate().take(pc.stops.len() - 1).skip(1) {
             let out = leg(j);
-            if kinds[j] == PKind::MapExchange {
-                bends.push(self.kinds[&stop.control].1.clone());
-                bends.extend(out.map(|l| points(l.bends.clone())).unwrap_or_default());
-                taped &= out.is_some_and(|l| l.marked_route);
-                flag.join(out);
-                self.notes.push(ImportNote::MapExchange {
-                    course: name.clone(),
-                    control: stop.control.clone(),
-                });
-                // The legs on both sides become one leg with bends, which has no gaps.
-                if !exchange_noted
-                    && (!leg_gaps_now.is_empty() || out.is_some_and(|l| !l.gaps.is_empty()))
-                {
-                    exchange_noted = true;
-                    self.notes.push(ImportNote::LegGapsAcrossMapExchange {
-                        course: name.clone(),
-                        control: stop.control.clone(),
-                    });
-                }
-                leg_gaps_now = Vec::new();
-                continue;
-            }
             let flag_part = flag.resolve(&bends, &name, ccs.last(), &mut self.notes);
             close_leg(
                 &mut ccs,
@@ -752,12 +766,6 @@ impl Builder {
                 &mut start_leg_gaps,
                 (bends, taped, flag_part, std::mem::take(&mut leg_gaps_now)),
             );
-            if stop.kind == Some(PKind::MapExchange) {
-                self.notes.push(ImportNote::MapExchangeAtControl {
-                    course: name.clone(),
-                    control: stop.control.clone(),
-                });
-            }
             if kinds[j] == PKind::Control {
                 number += 1;
                 // The box is as wide as the number printed in it.
@@ -784,6 +792,8 @@ impl Builder {
                     });
             }
             let mut cc = CourseControl::new(ControlCode(stop.control.clone()));
+            cc.exchange = kinds[j] == PKind::Control && stop.kind == Some(PKind::MapExchange);
+            cc.flip = stop.map_flip && (cc.exchange || kinds[j] == PKind::MapExchange);
             if kinds[j] == PKind::Control {
                 let (gaps, cut) = import_circle_gaps(&stop.circle_gaps);
                 cc.circle_gaps = gaps;
@@ -1386,29 +1396,16 @@ struct CourseData {
     score_column: freemapper_courseplan_model::ScoreColumn,
 }
 
-/// The partial flagging of the leg being collected, which a map exchange can join from several legs of
-/// the file.
+/// The partial flagging of the leg being collected.
 struct LegFlag {
     part: Option<LegFlagPart<MapCoord>>,
-    joined: bool,
-    lost: bool,
 }
 
 impl LegFlag {
     fn of(leg: Option<&freemapper_course::Leg<MapCoord>>) -> LegFlag {
         LegFlag {
             part: leg.and_then(|l| l.flag_part),
-            joined: false,
-            lost: false,
         }
-    }
-
-    /// Joins the leg after a map exchange: "beginning" and "end" of a part would mean something else
-    /// on the joined leg, so it is lost.
-    fn join(&mut self, next: Option<&freemapper_course::Leg<MapCoord>>) {
-        self.lost |= self.part.is_some() || next.is_some_and(|l| l.flag_part.is_some());
-        self.part = None;
-        self.joined = true;
     }
 
     /// The part on a leg with `bends`; notes one that cannot be kept. `from` is the control the leg
@@ -1420,7 +1417,7 @@ impl LegFlag {
         from: Option<&CourseControl>,
         notes: &mut Vec<ImportNote>,
     ) -> Option<FlagPart> {
-        let part = self.part.filter(|_| !self.joined).and_then(|p| {
+        let part = self.part.and_then(|p| {
             let at = point(p.at);
             let bend = bends.iter().position(|b| *b == at)?;
             Some(FlagPart {
@@ -1432,7 +1429,7 @@ impl LegFlag {
                 bend: u16::try_from(bend).ok()?,
             })
         });
-        if self.lost || (part.is_none() && self.part.is_some()) {
+        if part.is_none() && self.part.is_some() {
             notes.push(ImportNote::FlagPartDropped {
                 course: course.to_owned(),
                 control: from.map(|c| c.code.0.clone()),

@@ -399,6 +399,15 @@ impl Localize for ModelError {
                     ("reason", v(course_data_reason(lang, reason))),
                 ],
             ),
+            ModelError::BadExchange { course, code, flip } => text(
+                lang,
+                "error-model-bad-exchange",
+                &[
+                    ("course", v(course)),
+                    ("code", v(code)),
+                    ("flip", v(if *flip { "flip" } else { "mark" })),
+                ],
+            ),
             ModelError::BadFlagPart {
                 course,
                 after,
@@ -602,10 +611,6 @@ impl Localize for ImportNote {
                     ("why", v(word(lang, "word-import-why", why))),
                 ],
             ),
-            ImportNote::LegGapsAcrossMapExchange { course, control } => t(
-                "import-ppen-note-leg-gaps-exchange",
-                &[("course", v(course)), ("control", v(control))],
-            ),
             ImportNote::GapsLimited { course, limit } => t(
                 "import-ppen-note-gaps-limited",
                 &[("course", v(course)), ("limit", v(limit))],
@@ -644,14 +649,6 @@ impl Localize for ImportNote {
                     | FitNote::PlacedByGeoref(_) => t("import-ppen-note-fit-other", &[]),
                 }
             }
-            ImportNote::MapExchange { course, control } => t(
-                "import-ppen-note-map-exchange",
-                &[("course", v(course)), ("control", v(control))],
-            ),
-            ImportNote::MapExchangeAtControl { course, control } => t(
-                "import-ppen-note-map-exchange-at-control",
-                &[("course", v(course)), ("control", v(control))],
-            ),
             ImportNote::CourseValueDropped { course, field } => t(
                 "import-ppen-note-course-value-dropped",
                 &[
@@ -849,6 +846,10 @@ impl Localize for ExportNote {
                 "export-ppen-note-leg-gaps-dropped",
                 &[("course", v(course)), ("from", v(from)), ("to", v(to))],
             ),
+            ExportNote::MapIssueNotWritten { course, control } => t(
+                "export-ppen-note-map-issue-not-written",
+                &[("course", v(course)), ("control", v(control))],
+            ),
             ExportNote::CircleGapsRemoved { course, control } => t(
                 "export-ppen-note-circle-gaps-removed",
                 &[("course", v(course)), ("control", v(control))],
@@ -909,7 +910,7 @@ impl Localize for SyncNote {
 }
 
 /// The words of a rendered sync value that a front end translates.
-const SYNC_WORDS: [&str; 9] = [
+const SYNC_WORDS: [&str; 11] = [
     "deleted",
     "none",
     "empty",
@@ -917,6 +918,8 @@ const SYNC_WORDS: [&str; 9] = [
     "no",
     "control",
     "crossing point",
+    "map exchange",
+    "map issue point",
     "start",
     "finish",
 ];
@@ -1131,6 +1134,14 @@ impl Localize for EditError {
             EditError::NotSupported { course } => {
                 text(lang, "error-edit-not-supported", &[("course", v(course))])
             }
+            EditError::BadStopKind { code } => text(
+                lang,
+                "error-edit-bad-stop-kind",
+                &[
+                    ("code", v(code)),
+                    ("which", v(if code.is_empty() { "add" } else { "stop" })),
+                ],
+            ),
             EditError::BadIndex { course, index } => text(
                 lang,
                 "error-edit-bad-index",
@@ -1740,6 +1751,10 @@ mod tests {
             "to",
             "there",
             "back",
+            "flip",
+            "which",
+            "action",
+            "place",
         ]
         .iter()
         .map(|n| (*n, v("sample")))
@@ -1998,6 +2013,8 @@ mod tests {
         for kind in [
             KindWord::Control,
             KindWord::CrossingPoint,
+            KindWord::MapExchange,
+            KindWord::MapIssue,
             KindWord::Start,
             KindWord::Finish,
         ] {
@@ -2621,13 +2638,6 @@ mod tests {
                 vec!["KURS7"],
             ),
             (
-                ImportNote::LegGapsAcrossMapExchange {
-                    course: s("KURS7"),
-                    control: s("XCHG1"),
-                },
-                vec!["KURS7", "XCHG1"],
-            ),
-            (
                 ImportNote::GapsLimited {
                     course: s("KURS7"),
                     limit: 64,
@@ -2658,20 +2668,6 @@ mod tests {
                 vec![],
             ),
             (ImportNote::Fit(FitNote::GeorefCheckOff), vec![]),
-            (
-                ImportNote::MapExchange {
-                    course: s("KURS7"),
-                    control: s("CTL44"),
-                },
-                vec!["KURS7", "CTL44"],
-            ),
-            (
-                ImportNote::MapExchangeAtControl {
-                    course: s("KURS7"),
-                    control: s("CTL44"),
-                },
-                vec!["KURS7", "CTL44"],
-            ),
             (
                 ImportNote::CourseValueDropped {
                     course: s("KURS7"),
@@ -2886,6 +2882,13 @@ mod tests {
                     to: s("XCHG1"),
                 },
                 vec!["KURS7", "XCHG1"],
+            ),
+            (
+                ExportNote::MapIssueNotWritten {
+                    course: s("KURS7"),
+                    control: s("ISSUE1"),
+                },
+                vec!["KURS7", "ISSUE1"],
             ),
             (
                 ExportNote::CircleGapsRemoved {

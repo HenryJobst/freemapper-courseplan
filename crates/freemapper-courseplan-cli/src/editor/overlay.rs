@@ -67,6 +67,12 @@ pub(crate) struct OverlayControl {
     /// Individual courses only: the stop index (0-based) of the first visit, which the gap edits address.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub index: Option<usize>,
+    /// The first visit is a map exchange at a normal control (ADR 0129).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub exchange: bool,
+    /// The map exchange of the first visit turns the map over.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub flip: bool,
     /// The circle gaps of the first visit, `[start, end]` degrees; left out when there are none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub gaps: Vec<[f64; 2]>,
@@ -210,6 +216,8 @@ fn control_kind(kind: &ControlKind) -> &'static str {
     match kind {
         ControlKind::Control => "control",
         ControlKind::CrossingPoint => "crossing_point",
+        ControlKind::MapExchange => "map_exchange",
+        ControlKind::MapIssue => "map_issue",
     }
 }
 
@@ -394,7 +402,7 @@ pub(crate) fn overlay(
         let crossing = event
             .controls
             .iter()
-            .any(|c| c.code == stop.code && c.kind == ControlKind::CrossingPoint);
+            .any(|c| c.code == stop.code && c.kind.ends_no_leg());
         if crossing { 0.0 } else { circle_r }
     };
 
@@ -463,6 +471,8 @@ pub(crate) fn overlay(
                 angle_deg,
                 value: None,
                 index: Some(k),
+                exchange: stop.exchange,
+                flip: stop.flip,
                 gaps: circle_gap_pairs(&stop.circle_gaps),
                 arcs: arcs_of(&stop.circle_gaps),
             });
@@ -552,6 +562,8 @@ fn score_overlay(
         .iter()
         .filter_map(|s| {
             find(&s.code).map(|c| OverlayControl {
+                exchange: false,
+                flip: false,
                 code: c.code.0.clone(),
                 kind: control_kind(&c.kind),
                 at: point(&c.map_mm),
@@ -684,6 +696,8 @@ fn all_controls(event: &Event, sizes: Sizes) -> CourseOverlay {
             .controls
             .iter()
             .map(|c| OverlayControl {
+                exchange: false,
+                flip: false,
                 code: c.code.0.clone(),
                 kind: control_kind(&c.kind),
                 at: point(&c.map_mm),

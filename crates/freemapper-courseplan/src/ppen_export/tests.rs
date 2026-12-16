@@ -1108,8 +1108,7 @@ fn near_path(a: &[RawPoint], b: &[RawPoint], what: &str) {
 /// The bends of a leg and whether it is a marked route.
 type ExpectedLeg = (Vec<RawPoint>, bool);
 
-/// A course of the original file as the model holds it: map exchange controls become bends of the leg
-/// through them (the import's rule), so the stops and legs are those an export can give back.
+/// A course of the original file as the model holds it, so the stops and legs are those an export can give back.
 fn expected_course(
     raw: &RawEvent,
     c: &freemapper_course::Course<RawPoint>,
@@ -1123,13 +1122,6 @@ fn expected_course(
         let bends = leg.map(|l| l.bends.clone()).unwrap_or_default();
         let marked = leg.is_some_and(|l| l.marked_route);
         let x = control(&s.control);
-        if x.kind == PKind::MapExchange {
-            let last = legs.last_mut().unwrap();
-            last.0.push(x.position.unwrap());
-            last.0.extend(bends);
-            last.1 &= marked;
-            continue;
-        }
         stops.push(s.control.clone());
         numbers.push(if x.kind == PKind::Control {
             s.number_text_at
@@ -1145,7 +1137,7 @@ fn expected_course(
 
 /// Imports a fixture, maps the project back with ids and compares with what the reader gave. Allowed
 /// differences, each from a rule of the import or of the model:
-/// - Map exchange controls, controls without a position, score courses and courses the import skips, and
+/// - Controls without a position, score courses and courses the import skips, and
 ///   special objects of kinds the model lacks (boundary, text, line, white-out) are not in the project,
 ///   so not in the export; every other object is matched by its Purple Pen id.
 /// - Order: starts and finishes come first, then the controls, in project order.
@@ -1153,7 +1145,7 @@ fn expected_course(
 ///   not in the model; the standard is [`DESCRIPTION_STANDARD`]. Only the columns are compared, for
 ///   controls and crossing points.
 /// - Courses: circle gaps, leg gaps, secondary title and course length are not in the model; a map
-///   exchange control is a bend of the leg through it; climb is whole metres; a course without a print
+///   exchange is a stop; climb is whole metres; a course without a print
 ///   scale gets the map scale, with the ratio for it. Number offsets come back within
 ///   [`NUMBER_TOLERANCE_MM`] where the file gives a print scale.
 /// - Points within [`POINT_TOLERANCE_MM`].
@@ -1180,11 +1172,7 @@ fn round_trip(name: &str) {
             .find(|c| c.id.is_some() && c.id == id)
             .unwrap_or_else(|| panic!("{name}: no control with id {id:?}"))
     };
-    let kept_controls = raw
-        .controls
-        .iter()
-        .filter(|c| c.kind != PKind::MapExchange && c.position.is_some())
-        .count();
+    let kept_controls = raw.controls.iter().filter(|c| c.position.is_some()).count();
     assert_eq!(got.controls.len(), kept_controls, "{name}");
     for c in &got.controls {
         let o = by_id(c.id);
