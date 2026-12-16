@@ -1784,6 +1784,14 @@ impl CoursePlanServer {
         reply(self.set_start_window_op(req))
     }
 
+    #[tool(description = "Move, scale and rotate the whole event")]
+    async fn transform_event(
+        &self,
+        Parameters(req): Parameters<TransformEvent>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.transform_event_op(req))
+    }
+
     #[tool(description = "Set the date and the organizer")]
     async fn set_event_details(
         &self,
@@ -3446,6 +3454,33 @@ impl CoursePlanServer {
         })
     }
 
+    fn transform_event_op(&self, req: TransformEvent) -> Answer {
+        let dry_run = flag(req.dry_run);
+        let run = |file: &mut ProjectFile| {
+            let extent = self.extent(file)?;
+            let t = freemapper_courseplan::event_transform::EventTransform {
+                dx: req.dx.unwrap_or(0.0),
+                dy: req.dy.unwrap_or(0.0),
+                scale: req.scale.unwrap_or(1.0),
+                rotate_deg: req.rotate_deg.unwrap_or(0.0),
+                pivot: req.pivot.map(Point::map_point),
+            };
+            let summary = freemapper_courseplan::event_transform::transform_event(
+                &mut file.event,
+                extent,
+                &t,
+            )
+            .map_err(|e| self.refused(e))?;
+            Ok(json!({
+                "dry_run": dry_run,
+                "controls": summary.controls,
+                "specials": summary.specials,
+                "extent": extent_json(summary.extent),
+            }))
+        };
+        self.edit_or_preview(&req.project, dry_run, run)
+    }
+
     fn init_event_op(&self, req: InitEvent) -> Answer {
         let map = resolve_map(&self.lang, &req.map)?;
         let project = match &req.project {
@@ -3536,6 +3571,7 @@ pub(crate) const EDITOR_TOOLS: &[&str] = &[
     "remove_accepted_finding",
     "set_rule_profile",
     "set_start_window",
+    "transform_event",
     "set_event_details",
     "resolve_sync_conflict",
 ];
@@ -3716,6 +3752,7 @@ impl CoursePlanServer {
             "remove_accepted_finding" => run!(RemoveAcceptedFinding, remove_accepted_finding_op),
             "set_rule_profile" => run!(SetRuleProfile, set_rule_profile_op),
             "set_start_window" => run!(SetStartWindow, set_start_window_op),
+            "transform_event" => run!(TransformEvent, transform_event_op),
             "set_event_details" => run!(SetEventDetails, set_event_details_op),
             "init_event" => run!(InitEvent, init_event_op),
             _ => Err(OpError::UnknownTool),
@@ -4258,7 +4295,7 @@ mod tests {
         for lang in available() {
             let server = CoursePlanServer::new(lang.clone());
             let tools = server.tool_router.list_all();
-            assert_eq!(tools.len(), 72);
+            assert_eq!(tools.len(), 73);
             let mut seen = 0;
             for tool in &tools {
                 let id = format!("mcp-tool-{}", tool.name.replace('_', "-"));

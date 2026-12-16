@@ -728,6 +728,18 @@ pub(super) struct SetStartWindow {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(super) struct TransformEvent {
+    pub(super) project: String,
+    pub(super) dx: Option<f64>,
+    pub(super) dy: Option<f64>,
+    pub(super) scale: Option<f64>,
+    pub(super) rotate_deg: Option<f64>,
+    pub(super) pivot: Option<Point>,
+    pub(super) dry_run: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(super) struct SetEventDetails {
     pub(super) project: String,
     pub(super) date: Option<String>,
