@@ -838,6 +838,7 @@ impl Builder {
             load: data.load,
             hide_from_reports: pc.hide_from_reports,
             first_control_number: data.first_control_number,
+            score_column: data.score_column,
             start_flag_part,
         });
         Some(name)
@@ -901,6 +902,7 @@ impl Builder {
             load: data.load,
             hide_from_reports: pc.hide_from_reports,
             first_control_number: 1,
+            score_column: data.score_column,
             start_flag_part: None,
         });
         Some(name)
@@ -942,6 +944,14 @@ impl Builder {
                 1
             });
         CourseData {
+            score_column: match pc.score_column {
+                freemapper_course::ScoreColumn::A => freemapper_courseplan_model::ScoreColumn::A,
+                freemapper_course::ScoreColumn::B => freemapper_courseplan_model::ScoreColumn::B,
+                freemapper_course::ScoreColumn::H => freemapper_courseplan_model::ScoreColumn::H,
+                freemapper_course::ScoreColumn::None => {
+                    freemapper_courseplan_model::ScoreColumn::None
+                }
+            },
             secondary_title,
             length_override_m,
             load,
@@ -1373,6 +1383,7 @@ struct CourseData {
     length_override_m: Option<f64>,
     load: Option<u32>,
     first_control_number: u32,
+    score_column: freemapper_courseplan_model::ScoreColumn,
 }
 
 /// The partial flagging of the leg being collected, which a map exchange can join from several legs of

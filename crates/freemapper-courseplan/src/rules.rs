@@ -546,6 +546,7 @@ source = { doc = "DOC", section = "1.2" }
             load: None,
             hide_from_reports: false,
             first_control_number: 1,
+            score_column: Default::default(),
             start_flag_part: None,
         };
         // A planned print scale wins over the map scale.
@@ -697,6 +698,7 @@ source = { doc = "DOC", section = "1.2" }
             load: None,
             hide_from_reports: false,
             first_control_number: 1,
+            score_column: Default::default(),
             start_flag_part: None,
         };
         let scale = print_scale_of(&course, 10000);

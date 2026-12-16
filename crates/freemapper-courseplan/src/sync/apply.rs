@@ -1191,6 +1191,12 @@ pub fn apply(
                     (CourseField::HideFromReports, Some(FieldValue::Flag(on))) => {
                         cx.ev.courses[ci].hide_from_reports = *on;
                     }
+                    (CourseField::ScoreColumn, Some(FieldValue::Look(word))) => {
+                        if let Some(column) = freemapper_courseplan_model::ScoreColumn::parse(word)
+                        {
+                            cx.ev.courses[ci].score_column = column;
+                        }
+                    }
                     (CourseField::FirstNumber, Some(FieldValue::Scale(Some(n)))) => {
                         cx.ev.courses[ci].first_control_number = *n;
                     }
@@ -1499,6 +1505,7 @@ mod tests {
             load: None,
             hide_from_reports: false,
             first_control_number: 1,
+            score_column: Default::default(),
             start_flag_part: None,
         }
     }

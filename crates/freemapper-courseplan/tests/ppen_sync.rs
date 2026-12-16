@@ -271,6 +271,7 @@ fn team_course_is_reported_not_written() {
         load: None,
         hide_from_reports: false,
         first_control_number: 1,
+        score_column: Default::default(),
         start_flag_part: None,
     });
     let (project, ppen, _, report) = ready(s.run(&ours, &s.base, &[]));
@@ -3036,6 +3037,38 @@ fn a_score_course_added_in_purple_pen_is_taken_over() {
     };
     assert_eq!(controls.len(), 2);
     assert_eq!(*time_limit_min, 45);
+}
+
+#[test]
+fn the_score_column_set_in_purple_pen_reaches_the_project() {
+    let (s, _) = scored();
+    let theirs = saved_after(&s, |e| {
+        e.courses
+            .iter_mut()
+            .find(|c| c.name == "Sc")
+            .unwrap()
+            .score_column = freemapper_courseplan_model::ScoreColumn::B;
+    });
+    let (project, _, _, _) = ready(s.run(&s.project, &theirs, &[]));
+    let got = project.courses.iter().find(|c| c.name == "Sc").unwrap();
+    assert_eq!(
+        got.score_column,
+        freemapper_courseplan_model::ScoreColumn::B
+    );
+}
+
+#[test]
+fn the_score_column_of_the_project_reaches_purple_pen() {
+    let (mut s, _) = scored();
+    s.project
+        .courses
+        .iter_mut()
+        .find(|c| c.name == "Sc")
+        .unwrap()
+        .score_column = freemapper_courseplan_model::ScoreColumn::H;
+    let (_, ppen, _, _) = ready(s.run(&s.project, &s.base, &[]));
+    let text = ppen.expect("the file is patched");
+    assert!(text.contains("score-column=\"H\""), "{text}");
 }
 
 #[test]

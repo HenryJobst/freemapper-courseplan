@@ -183,7 +183,7 @@ pub enum ScoreCourseCmd {
         ArgGroup::new("change")
             .required(true)
             .multiple(true)
-            .args(["time_limit", "penalty", "no_penalty"])
+            .args(["time_limit", "penalty", "no_penalty", "column"])
     ))]
     Set {
         project: PathBuf,
@@ -194,6 +194,8 @@ pub enum ScoreCourseCmd {
         penalty: Option<String>,
         #[arg(long)]
         no_penalty: bool,
+        #[arg(long, value_name = "a|b|h|none")]
+        column: Option<String>,
         #[arg(long)]
         json: bool,
     },
@@ -517,10 +519,14 @@ pub fn score(lang: &Lang, cmd: ScoreCmd) -> Outcome {
                     time_limit,
                     penalty,
                     no_penalty,
+                    column,
                     json,
                 },
         } => {
             let mut args = json!({ "name": name });
+            if let Some(v) = column {
+                args["score_column"] = json!(v);
+            }
             if let Some(v) = time_limit {
                 args["time_limit_min"] = json!(parse_count(lang, &v)?);
             }

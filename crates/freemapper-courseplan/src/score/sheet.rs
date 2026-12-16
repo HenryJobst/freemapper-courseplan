@@ -275,6 +275,7 @@ mod tests {
                     load: None,
                     hide_from_reports: false,
                     first_control_number: 1,
+                    score_column: Default::default(),
                     start_flag_part: None,
                 },
                 Course {
@@ -296,6 +297,7 @@ mod tests {
                     load: None,
                     hide_from_reports: false,
                     first_control_number: 1,
+                    score_column: Default::default(),
                     start_flag_part: None,
                 },
             ],

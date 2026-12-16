@@ -401,6 +401,7 @@ fn same_course(
             && p.load == i.load
             && p.hide_from_reports == i.hide_from_reports
             && p.planned_print_scale == i.planned_print_scale
+            && p.score_column == i.score_column
             && a == b;
     }
     let (CourseKind::Individual { controls: a }, CourseKind::Individual { controls: b }) =

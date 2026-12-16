@@ -348,6 +348,48 @@ fn drafts_on_the_example_maps_keep_to_the_limits_of_check() {
 }
 
 #[test]
+fn score_column_is_set_and_listed() {
+    // ADR 0126: the description column that shows the points of a score course.
+    let (_dir, project) = luebeck();
+    let p = project.to_str().unwrap();
+    let ok = |args: &[&str]| {
+        let o = run("en", args);
+        assert_eq!(o.status.code(), Some(0), "{args:?}: {}", err(&o));
+        out(&o)
+    };
+    ok(&[
+        "course",
+        "add",
+        p,
+        "Sc",
+        "--kind",
+        "score",
+        "--start",
+        "S1",
+        "--finish",
+        "F1",
+        "--time-limit",
+        "45",
+    ]);
+    assert_eq!(course_of(&project, "Sc")["score"]["column"], "a");
+    ok(&["score", "course", "set", p, "Sc", "--column", "h"]);
+    assert_eq!(course_of(&project, "Sc")["score"]["column"], "h");
+    assert!(
+        std::fs::read_to_string(&project)
+            .unwrap()
+            .contains("score_column = \"h\"")
+    );
+    ok(&["score", "course", "set", p, "Sc", "--column", "A"]);
+    assert!(
+        !std::fs::read_to_string(&project)
+            .unwrap()
+            .contains("score_column")
+    );
+    let bad = run("en", &["score", "course", "set", p, "Sc", "--column", "z"]);
+    assert_ne!(bad.status.code(), Some(0));
+}
+
+#[test]
 fn score_course_round_trips_through_cli() {
     let (_dir, project) = luebeck();
     let p = project.to_str().unwrap();
@@ -438,6 +480,7 @@ fn score_course_round_trips_through_cli() {
             "time_limit_min": 60,
             "penalty_per_min": 4,
             "penalty_is_default": false,
+            "column": "a",
             "controls": [
                 {"code": "31", "value": 1},
                 {"code": "34", "value": 4},

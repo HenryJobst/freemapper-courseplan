@@ -1158,7 +1158,18 @@ fn raw_score_course(course: &Course, print: PrintScale, id: Option<u32>) -> PCou
         load: course.load,
         hide_from_reports: course.hide_from_reports,
         first_control_number: course.first_control_number,
-        score_column: ScoreColumn::A,
+        score_column: core_column(course.score_column),
+    }
+}
+
+/// The description column of the project in the core's type.
+fn core_column(column: freemapper_courseplan_model::ScoreColumn) -> ScoreColumn {
+    use freemapper_courseplan_model::ScoreColumn as M;
+    match column {
+        M::A => ScoreColumn::A,
+        M::B => ScoreColumn::B,
+        M::H => ScoreColumn::H,
+        M::None => ScoreColumn::None,
     }
 }
 

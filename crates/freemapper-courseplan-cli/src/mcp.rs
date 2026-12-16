@@ -450,6 +450,7 @@ fn course_json(event: &Event, course: &Course, map_scale: u32, lang: &Lang) -> A
             "time_limit_min": time_limit_min,
             "penalty_per_min": penalty,
             "penalty_is_default": penalty_per_min.is_none(),
+            "column": course.score_column.name(),
             "controls": controls
                 .iter()
                 .map(|c| json!({ "code": c.code.0, "value": c.value }))
@@ -2660,6 +2661,7 @@ impl CoursePlanServer {
                 load: None,
                 hide_from_reports: false,
                 first_control_number: 1,
+                score_column: Default::default(),
                 start_flag_part: None,
             };
             edit::add_course(&mut file.event, course).map_err(|e| self.refused(e))?;
@@ -3081,7 +3083,22 @@ impl CoursePlanServer {
                 (None, true) => edit::PenaltyChange::Default,
                 (None, false) => edit::PenaltyChange::Keep,
             };
-            if req.time_limit_min.is_none() && penalty == edit::PenaltyChange::Keep {
+            let column = match req.score_column.as_deref() {
+                None => None,
+                Some(word) => Some(
+                    freemapper_courseplan_model::ScoreColumn::parse(word).ok_or_else(|| {
+                        text(
+                            &self.lang,
+                            "mcp-error-bad-score-column",
+                            &[("value", FluentValue::from(word.to_owned()))],
+                        )
+                    })?,
+                ),
+            };
+            if req.time_limit_min.is_none()
+                && penalty == edit::PenaltyChange::Keep
+                && column.is_none()
+            {
                 return Err(text(&self.lang, "mcp-error-no-score-course-change", &[]));
             }
             let limits = edit::set_score_course_details(
@@ -3089,6 +3106,7 @@ impl CoursePlanServer {
                 &req.name.0,
                 req.time_limit_min,
                 penalty,
+                column,
             )
             .map_err(|e| self.refused(e))?;
             Ok(limits_json(&req.name.0, &limits))
