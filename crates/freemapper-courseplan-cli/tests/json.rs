@@ -2120,3 +2120,137 @@ fn event_set_map_refuses_a_file_that_is_no_map_and_keeps_the_project() {
     assert_ne!(o.status.code(), Some(0));
     assert_eq!(read(&e.project), before);
 }
+
+#[test]
+fn course_exchange_json_equals_the_mcp_tool_in_both_forms() {
+    let added = parity(
+        &[
+            "course",
+            "exchange",
+            "{P}",
+            "A",
+            "--after",
+            "1",
+            "--at",
+            "-48.95,-29.95",
+            "--flip",
+        ],
+        "set_map_exchange",
+        json!({ "name": "A", "after": 1, "at": { "x": -48.95, "y": -29.95 }, "flip": true }),
+    );
+    assert_eq!(added["action"], "added", "{added}");
+    assert_eq!(added["code"], "XCHG1", "{added}");
+    let marked = parity(
+        &["course", "exchange", "{P}", "A", "--after", "1", "--flip"],
+        "set_map_exchange",
+        json!({ "name": "A", "after": 1, "flip": true }),
+    );
+    assert_eq!(marked["action"], "marked", "{marked}");
+    let unmarked = parity(
+        &["course", "exchange", "{P}", "A", "--after", "1", "--unmark"],
+        "set_map_exchange",
+        json!({ "name": "A", "after": 1, "unmark": true }),
+    );
+    assert_eq!(unmarked["action"], "unmarked", "{unmarked}");
+}
+
+#[test]
+fn course_exchange_remove_and_the_text_output() {
+    let e = event();
+    let o = run(&[
+        "course",
+        "exchange",
+        s(&e.project),
+        "A",
+        "--from-start",
+        "--at",
+        "-60,-40",
+    ]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert!(out(&o).contains("XCHG1"), "{}", out(&o));
+    assert!(read(&e.project).contains("map_exchange"));
+    let o = run(&[
+        "course",
+        "exchange",
+        s(&e.project),
+        "A",
+        "--after",
+        "2",
+        "--remove",
+    ]);
+    assert_eq!(
+        o.status.code(),
+        Some(1),
+        "stop 2 is a normal control: {}",
+        err(&o)
+    );
+    assert!(err(&o).starts_with("error: "), "{}", err(&o));
+    let o = run(&[
+        "course",
+        "exchange",
+        s(&e.project),
+        "A",
+        "--after",
+        "1",
+        "--remove",
+    ]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert!(!read(&e.project).contains("map_exchange"));
+}
+
+#[test]
+fn course_issue_adds_and_removes_and_json_equals_the_mcp_tool() {
+    let added = parity(
+        &[
+            "course",
+            "issue",
+            "{P}",
+            "A",
+            "--from-start",
+            "--at",
+            "-60,-40",
+        ],
+        "set_map_issue",
+        json!({ "name": "A", "from_start": true, "at": { "x": -60.0, "y": -40.0 } }),
+    );
+    assert_eq!(added["code"], "ISSUE1", "{added}");
+    let e = event();
+    let o = run(&[
+        "course",
+        "issue",
+        s(&e.project),
+        "A",
+        "--from-start",
+        "--at",
+        "-60,-40",
+    ]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    let o = run(&[
+        "course",
+        "issue",
+        s(&e.project),
+        "A",
+        "--after",
+        "1",
+        "--remove",
+    ]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert!(!read(&e.project).contains("map_issue"));
+}
+
+#[test]
+fn course_exchange_off_the_map_exits_1_and_keeps_the_file() {
+    let e = event();
+    let before = read(&e.project);
+    let o = run(&[
+        "course",
+        "exchange",
+        s(&e.project),
+        "A",
+        "--from-start",
+        "--at",
+        "99999,0",
+    ]);
+    assert_eq!(o.status.code(), Some(1), "{}", err(&o));
+    assert_eq!(read(&e.project), before);
+}

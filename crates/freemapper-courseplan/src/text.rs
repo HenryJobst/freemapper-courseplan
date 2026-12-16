@@ -1753,6 +1753,8 @@ mod tests {
             "back",
             "flip",
             "which",
+            "action",
+            "place",
         ]
         .iter()
         .map(|n| (*n, v("sample")))

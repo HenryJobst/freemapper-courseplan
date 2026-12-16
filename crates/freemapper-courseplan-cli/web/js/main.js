@@ -21,6 +21,7 @@ import * as printing from "./printing.js";
 import * as reports from "./reports.js";
 import * as cleanup from "./cleanup.js";
 import * as moveEvent from "./moveevent.js";
+import * as passage from "./passage.js";
 import * as score from "./score.js";
 
 const POLL_MS = 2000;
@@ -115,7 +116,8 @@ function treeGroups() {
         { key: "all", label: t("editor-tree-all-controls") },
         ...event.controls.map((c) => ({
           key: `control:${c.code}`,
-          label: c.kind === "crossing_point" ? `${c.code} (${crossing})` : String(c.code),
+          label: c.kind === "crossing_point" ? `${c.code} (${crossing})`
+            : c.kind && c.kind !== "control" ? `${c.code} (${overlay.kindLabel(c.kind)})` : String(c.code),
         })),
       ],
     },
@@ -800,6 +802,29 @@ async function setFlagging(after, choice, bend) {
   if (done) status.say("editor-status-flagging-changed");
 }
 
+// A map exchange or map issue point (`what`: "exchange" or "issue") in the middle of the leg `after`; one operation,
+// one undo step.
+async function addPassage(what, after) {
+  const leg = legOf(after);
+  if (!leg || busy) return;
+  const body = passage.addBody(state.course, after, passage.middleOf(leg.points));
+  const done = what === "issue" ? await runOp("set_map_issue", body) : await runOp("set_map_exchange", body);
+  if (done) status.say("editor-status-passage-changed");
+}
+
+// Marks, unmarks or removes the stop with the 0-based `index` of the drawn course as a map exchange, or turns its flip.
+async function setExchange(index, change) {
+  if (busy) return;
+  const done = await runOp("set_map_exchange", passage.stopBody(state.course, index, change));
+  if (done) status.say("editor-status-passage-changed");
+}
+
+async function removeIssue(index) {
+  if (busy) return;
+  const done = await runOp("set_map_issue", passage.stopBody(state.course, index, { remove: true }));
+  if (done) status.say("editor-status-passage-changed");
+}
+
 function removeBend() {
   const selected = state.selection;
   const leg = selected?.kind === "bend" ? legOf(selected.after) : null;
@@ -1094,6 +1119,9 @@ const propActions = {
   setWindow,
   setEvent,
   setFlagging,
+  addPassage,
+  setExchange,
+  removeIssue,
   setSpecialCourses,
   setSpecialText,
   setTextStyle,

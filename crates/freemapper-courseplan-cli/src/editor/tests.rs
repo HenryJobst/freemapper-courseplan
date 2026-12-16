@@ -2184,6 +2184,80 @@ mod ops {
     }
 
     #[tokio::test]
+    async fn map_exchange_through_the_op_endpoint_is_one_undo_step() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = numbered_project(dir.path());
+        let app = router_for(&path);
+        let first = state(&app).await;
+        let before = std::fs::read(&path).unwrap();
+        let (status, done) = op(
+            &app,
+            "set_map_exchange",
+            first["revision"].as_str().unwrap(),
+            json!({"name": "A", "from_start": true, "at": {"x": 80.0, "y": 50.0}, "flip": true}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{done}");
+        assert_eq!(done["result"]["code"], "XCHG1", "{done}");
+        let overlay = get(&app, "/tok/api/overlay?course=A").await.1;
+        let controls = overlay["controls"].as_array().unwrap();
+        let x = controls.iter().find(|c| c["code"] == "XCHG1").unwrap();
+        assert_eq!(x["kind"], "map_exchange");
+        assert_eq!(x["flip"], true);
+        assert_eq!(x["index"], 0);
+        // No number is drawn for it, and the control after it is number 1.
+        assert_eq!(overlay["numbers"].as_array().unwrap().len(), 1);
+        let (status, undone) = history(&app, "undo", done["revision"].as_str()).await;
+        assert_eq!(status, StatusCode::OK, "{undone}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    #[tokio::test]
+    async fn the_mark_of_a_normal_control_shows_in_the_overlay() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = numbered_project(dir.path());
+        let app = router_for(&path);
+        let first = state(&app).await;
+        let (status, done) = op(
+            &app,
+            "set_map_exchange",
+            first["revision"].as_str().unwrap(),
+            json!({"name": "A", "after": 1, "flip": true}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{done}");
+        let overlay = get(&app, "/tok/api/overlay?course=A").await.1;
+        let c = &overlay["controls"][0];
+        assert_eq!(c["code"], "31");
+        assert_eq!(c["exchange"], true);
+        assert_eq!(c["flip"], true);
+    }
+
+    #[tokio::test]
+    async fn map_issue_through_the_op_endpoint_adds_a_stop() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = numbered_project(dir.path());
+        let app = router_for(&path);
+        let first = state(&app).await;
+        let (status, done) = op(
+            &app,
+            "set_map_issue",
+            first["revision"].as_str().unwrap(),
+            json!({"name": "A", "from_start": true, "at": {"x": 75.0, "y": 45.0}}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{done}");
+        let overlay = get(&app, "/tok/api/overlay?course=A").await.1;
+        let kinds: Vec<&str> = overlay["controls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["kind"].as_str().unwrap())
+            .collect();
+        assert!(kinds.contains(&"map_issue"), "{kinds:?}");
+    }
+
+    #[tokio::test]
     async fn set_leg_part_through_the_op_endpoint_is_one_undo_step() {
         let dir = tempfile::tempdir().unwrap();
         let path = numbered_project(dir.path());

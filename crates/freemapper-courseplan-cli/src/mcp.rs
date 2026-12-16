@@ -1786,6 +1786,22 @@ impl CoursePlanServer {
         reply(self.set_start_window_op(req))
     }
 
+    #[tool(description = "Add, mark or remove a map exchange of a course")]
+    async fn set_map_exchange(
+        &self,
+        Parameters(req): Parameters<SetMapExchange>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.set_map_exchange_op(req))
+    }
+
+    #[tool(description = "Add or remove a map issue point of a course")]
+    async fn set_map_issue(
+        &self,
+        Parameters(req): Parameters<SetMapIssue>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.set_map_issue_op(req))
+    }
+
     #[tool(description = "Move, scale and rotate the whole event")]
     async fn transform_event(
         &self,
@@ -2709,6 +2725,121 @@ impl CoursePlanServer {
         })
     }
 
+    /// The stop a call names: `after` counts from 1 as on the map, and `from_start` names the leg from the
+    /// start (the 0-based index of the library, `None`, for the start itself).
+    fn exchange_place(
+        &self,
+        course: &str,
+        from_start: Option<bool>,
+        after: Option<u32>,
+    ) -> Result<Option<usize>, String> {
+        match (flag(from_start), after) {
+            (true, None) => Ok(None),
+            (false, Some(n)) if n >= 1 => Ok(Some(n as usize - 1)),
+            (false, Some(n)) => Err(self.refused(edit::EditError::BadIndex {
+                course: course.to_owned(),
+                index: n as usize,
+            })),
+            _ => Err(text(&self.lang, "mcp-error-leg-target", &[])),
+        }
+    }
+
+    fn set_map_exchange_op(&self, req: SetMapExchange) -> Answer {
+        self.edit(&req.project, |file| {
+            let name = &req.name.0;
+            let place = self.exchange_place(name, req.from_start, req.after)?;
+            let (unmark, remove) = (flag(req.unmark), flag(req.remove));
+            if req.at.is_some() as u8 + u8::from(unmark) + u8::from(remove) > 1 {
+                return Err(text(&self.lang, "mcp-error-exchange-mode", &[]));
+            }
+            let bad_index = |e: edit::EditError| match e {
+                edit::EditError::BadIndex { .. } => self.refused(edit::EditError::BadIndex {
+                    course: name.clone(),
+                    index: req.after.unwrap_or(0) as usize,
+                }),
+                other => self.refused(other),
+            };
+            let mut answer = json!({ "name": name, "after": req.after.unwrap_or(0) });
+            match (req.at, place) {
+                (Some(at), place) => {
+                    let leg = place.map_or(LegStart::Start, LegStart::After);
+                    let extent = self.extent(file)?;
+                    let added = edit::add_passage(
+                        &mut file.event,
+                        extent,
+                        name,
+                        leg,
+                        ControlKind::MapExchange,
+                        at.map_point(),
+                        flag(req.flip),
+                    )
+                    .map_err(bad_index)?;
+                    answer["action"] = json!("added");
+                    answer["code"] = json!(added.code.0);
+                    answer["flip"] = json!(flag(req.flip));
+                    answer["gaps_dropped"] = json!(added.gaps_dropped);
+                }
+                (None, Some(index)) if remove => {
+                    edit::remove_passage(&mut file.event, name, index).map_err(bad_index)?;
+                    answer["action"] = json!("removed");
+                }
+                (None, Some(index)) => {
+                    let mark = (!unmark).then_some(flag(req.flip));
+                    edit::set_stop_exchange(&mut file.event, name, index, mark)
+                        .map_err(bad_index)?;
+                    answer["action"] = json!(if unmark { "unmarked" } else { "marked" });
+                    answer["flip"] = json!(mark == Some(true));
+                }
+                (None, None) => return Err(text(&self.lang, "mcp-error-exchange-place", &[])),
+            }
+            Ok(answer)
+        })
+    }
+
+    fn set_map_issue_op(&self, req: SetMapIssue) -> Answer {
+        self.edit(&req.project, |file| {
+            let name = &req.name.0;
+            let place = self.exchange_place(name, req.from_start, req.after)?;
+            let remove = flag(req.remove);
+            if req.at.is_some() == remove {
+                return Err(text(&self.lang, "mcp-error-issue-mode", &[]));
+            }
+            let bad_index = |e: edit::EditError| match e {
+                edit::EditError::BadIndex { .. } => self.refused(edit::EditError::BadIndex {
+                    course: name.clone(),
+                    index: req.after.unwrap_or(0) as usize,
+                }),
+                other => self.refused(other),
+            };
+            let mut answer = json!({ "name": name, "after": req.after.unwrap_or(0) });
+            match (req.at, place) {
+                (Some(at), place) => {
+                    let leg = place.map_or(LegStart::Start, LegStart::After);
+                    let extent = self.extent(file)?;
+                    let added = edit::add_passage(
+                        &mut file.event,
+                        extent,
+                        name,
+                        leg,
+                        ControlKind::MapIssue,
+                        at.map_point(),
+                        false,
+                    )
+                    .map_err(bad_index)?;
+                    answer["action"] = json!("added");
+                    answer["code"] = json!(added.code.0);
+                    answer["gaps_dropped"] = json!(added.gaps_dropped);
+                }
+                (None, Some(index)) => {
+                    edit::remove_passage(&mut file.event, name, index).map_err(bad_index)?;
+                    answer["action"] = json!("removed");
+                }
+                (None, None) => return Err(text(&self.lang, "mcp-error-exchange-place", &[])),
+            }
+            Ok(answer)
+        })
+    }
+
     fn set_leg_op(&self, req: SetLeg) -> Answer {
         self.edit(&req.project, |file| {
             // The assistant counts from 1 as on the map; the library counts from 0.
@@ -3584,6 +3715,8 @@ pub(crate) const EDITOR_TOOLS: &[&str] = &[
     "duplicate_course",
     "set_course_controls",
     "set_leg",
+    "set_map_exchange",
+    "set_map_issue",
     "set_course_details",
     "add_score_course",
     "set_score_controls",
@@ -3754,6 +3887,8 @@ impl CoursePlanServer {
             "remove_course" => run!(CourseRef, remove_course_op),
             "set_course_controls" => run!(SetCourseControls, set_course_controls_op),
             "set_leg" => run!(SetLeg, set_leg_op),
+            "set_map_exchange" => run!(SetMapExchange, set_map_exchange_op),
+            "set_map_issue" => run!(SetMapIssue, set_map_issue_op),
             "set_circle_gaps" => run!(SetCircleGaps, set_circle_gaps_op),
             "set_leg_gaps" => run!(SetLegGaps, set_leg_gaps_op),
             "set_course_details" => run!(SetCourseDetails, set_course_details_op),
@@ -4330,7 +4465,7 @@ mod tests {
         for lang in available() {
             let server = CoursePlanServer::new(lang.clone());
             let tools = server.tool_router.list_all();
-            assert_eq!(tools.len(), 74);
+            assert_eq!(tools.len(), 76);
             let mut seen = 0;
             for tool in &tools {
                 let id = format!("mcp-tool-{}", tool.name.replace('_', "-"));

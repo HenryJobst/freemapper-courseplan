@@ -512,6 +512,52 @@ pub enum CourseCmd {
         #[arg(long)]
         json: bool,
     },
+    /// Add, mark or remove a map exchange of a course
+    #[command(group(
+        ArgGroup::new("place").required(true).args(["from_start", "after"])
+    ))]
+    #[command(group(
+        ArgGroup::new("mode").args(["at", "unmark", "remove"])
+    ))]
+    Exchange {
+        project: PathBuf,
+        name: String,
+        #[arg(long)]
+        from_start: bool,
+        #[arg(long, value_name = "N")]
+        after: Option<String>,
+        #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
+        at: Option<String>,
+        #[arg(long)]
+        flip: bool,
+        #[arg(long)]
+        unmark: bool,
+        #[arg(long)]
+        remove: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Add or remove a map issue point of a course
+    #[command(group(
+        ArgGroup::new("place").required(true).args(["from_start", "after"])
+    ))]
+    #[command(group(
+        ArgGroup::new("mode").required(true).args(["at", "remove"])
+    ))]
+    Issue {
+        project: PathBuf,
+        name: String,
+        #[arg(long)]
+        from_start: bool,
+        #[arg(long, value_name = "N")]
+        after: Option<String>,
+        #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
+        at: Option<String>,
+        #[arg(long)]
+        remove: bool,
+        #[arg(long)]
+        json: bool,
+    },
     /// Set the circle gaps or the leg gaps of a course
     #[command(group(
         ArgGroup::new("target")
@@ -1967,6 +2013,62 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
                 say(lang, "cli-edit-leg-flag-removed", &[("name", v(name))]);
             }
         }
+        CourseCmd::Exchange {
+            project,
+            name,
+            from_start,
+            after,
+            at,
+            flip,
+            unmark,
+            remove,
+            json,
+        } => {
+            let mut args = serde_json::json!({ "name": name });
+            place_args(lang, &mut args, from_start, after.as_deref())?;
+            if let Some(at) = &at {
+                let p = parse_point(lang, at)?;
+                args["at"] = serde_json::json!({ "x": p.x, "y": p.y });
+            }
+            if flip {
+                args["flip"] = serde_json::json!(true);
+            }
+            if unmark {
+                args["unmark"] = serde_json::json!(true);
+            }
+            if remove {
+                args["remove"] = serde_json::json!(true);
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "set_map_exchange", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            say_stop_change(lang, &name, &value);
+        }
+        CourseCmd::Issue {
+            project,
+            name,
+            from_start,
+            after,
+            at,
+            remove,
+            json,
+        } => {
+            let mut args = serde_json::json!({ "name": name });
+            place_args(lang, &mut args, from_start, after.as_deref())?;
+            if let Some(at) = &at {
+                let p = parse_point(lang, at)?;
+                args["at"] = serde_json::json!({ "x": p.x, "y": p.y });
+            }
+            if remove {
+                args["remove"] = serde_json::json!(true);
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "set_map_issue", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            say_stop_change(lang, &name, &value);
+        }
         CourseCmd::Gap {
             project,
             name,
@@ -2284,6 +2386,39 @@ fn say_cleared_json(lang: &Lang, value: &serde_json::Value) {
             ],
         );
     }
+}
+
+/// `from_start` or `after` (counted from 1 as on the map) as the arguments of a tool.
+fn place_args(
+    lang: &Lang,
+    args: &mut serde_json::Value,
+    from_start: bool,
+    after: Option<&str>,
+) -> Result<(), Failure> {
+    if from_start {
+        args["from_start"] = serde_json::json!(true);
+    } else if let Some(after) = after {
+        args["after"] = serde_json::json!(parse_count(lang, after)?);
+    }
+    Ok(())
+}
+
+/// The confirmation line of `course exchange` and `course issue`.
+fn say_stop_change(lang: &Lang, name: &str, value: &serde_json::Value) {
+    let action = value["action"].as_str().unwrap_or_default().to_owned();
+    let code = value["code"].as_str().unwrap_or_default().to_owned();
+    let place = value["after"].as_u64().unwrap_or_default().to_string();
+    say(
+        lang,
+        "cli-edit-course-stop",
+        &[
+            ("name", v(name)),
+            ("action", v(action)),
+            ("code", v(code)),
+            ("place", v(place)),
+            ("flip", v(if value["flip"] == true { "yes" } else { "no" })),
+        ],
+    );
 }
 
 fn say(lang: &Lang, id: &str, args: &[(&str, FluentValue)]) {

@@ -2523,3 +2523,55 @@ cli-arg-event-set-map-json = Print the answer of the MCP tool as JSON
 cli-event-set-map-done = the event now uses the map { $map }
 mcp-tool-set-event-map = Point the event at another map file (.omap or .xmap, an absolute path or one starting with ~) of the same scale, for example after the map was redrawn. Nothing else changes, and the link to a Purple Pen file keeps its path. Refused, with nothing written, when the scale of the new map differs, when a control or a point of a special object lies outside it (the error names the first one), or when it is a forest map outside ISOM 2017-2. Returns map, the path as stored relative to the project file. Ask the person before you call it.
 mcp-param-set-event-map-map = The new map file, an absolute path or one starting with ~
+cli-help-course-exchange = Add, mark or remove a map exchange of an individual course
+cli-help-course-issue = Add or remove a map issue point of an individual course
+cli-arg-course-exchange-from-start = The exchange goes on the leg from the start to the first control
+cli-arg-course-exchange-after = The exchange goes on the leg after this position, or this stop is marked, unmarked or removed; counted from 1 as on the map, crossing points count as positions
+cli-arg-course-exchange-at = Add a new map exchange point at X,Y in map millimetres. Without it the stop at --after becomes an exchange (a normal control) or gets the flip (an exchange point)
+cli-arg-course-exchange-flip = The exchange turns the map over
+cli-arg-course-exchange-unmark = Take the exchange mark and the flip away from the stop at --after
+cli-arg-course-exchange-remove = Remove the map exchange point at --after and join the two legs
+cli-arg-course-exchange-json = Print the answer of the MCP tool as JSON
+cli-arg-course-issue-from-start = The map issue point goes on the leg from the start to the first control
+cli-arg-course-issue-after = The point goes on the leg after this position, or the point at this position is removed; counted from 1 as on the map, crossing points count as positions
+cli-arg-course-issue-at = Add a new map issue point at X,Y in map millimetres
+cli-arg-course-issue-remove = Remove the map issue point at --after and join the two legs
+cli-arg-course-issue-json = Print the answer of the MCP tool as JSON
+cli-edit-course-stop = { $action ->
+    [added] course { $name }: added { $code } after position { $place }{ $flip ->
+        [yes] , with a flip
+       *[no] {""}
+    }
+    [marked] course { $name }: position { $place } is a map exchange{ $flip ->
+        [yes] , with a flip
+       *[no] {""}
+    }
+    [unmarked] course { $name }: position { $place } is no map exchange any more
+   *[removed] course { $name }: removed the stop at position { $place }
+}
+mcp-error-exchange-mode = give at most one of at, unmark and remove
+mcp-error-exchange-place = unmark and remove, and a mark without at, need after: the position of the stop
+mcp-error-issue-mode = give either at (add a point) or remove, not both and not neither
+mcp-tool-set-map-exchange = Add, mark or remove a map exchange of an individual course. With at (a position in map millimetres) a new exchange point, a control of its own with the code XCHG1, XCHG2 and so on, is put on the leg from the start (from_start) or after a position (after, counted from 1 as on the map, crossing points included); the bends of that leg go to the side of the point they lie on, and the gaps of the leg are dropped. Without at, after names the stop: it becomes a map exchange (a normal control) or gets the flip (an exchange point). unmark takes the mark and the flip away, remove deletes an exchange point and joins its two legs. flip turns the map over at the exchange. The leg into an exchange is a marked route. Returns action (added, marked, unmarked or removed), code for an added point, flip and, when gaps went, gaps_dropped.
+mcp-tool-set-map-issue = Add or remove a map issue point of an individual course. With at (a position in map millimetres) a new point, a control of its own with the code ISSUE1, ISSUE2 and so on, is put on the leg from the start (from_start) or after a position (after, counted from 1 as on the map, crossing points included); the bends of that leg go to the side of the point they lie on, and its gaps are dropped. With remove, after names the point to delete; its two legs join. The Purple Pen export writes a point only into a file that has it already; any other export leaves it out and says so. Returns action (added or removed), code for an added point and, when gaps went, gaps_dropped.
+mcp-param-set-map-exchange-from-start = The exchange goes on the leg from the start to the first control [default: false]
+mcp-param-set-map-exchange-after = The exchange goes on the leg after this position, or this stop is marked, unmarked or removed; counted from 1 as on the map, crossing points count as positions
+mcp-param-set-map-exchange-at = Position of a new map exchange point in map millimetres, y pointing down [default: none, which marks the stop at after]
+mcp-param-set-map-exchange-flip = The exchange turns the map over [default: false]
+mcp-param-set-map-exchange-unmark = Take the exchange mark and the flip away from the stop at after [default: false]
+mcp-param-set-map-exchange-remove = Remove the exchange point at after and join its two legs [default: false]
+mcp-param-set-map-issue-from-start = The point goes on the leg from the start to the first control [default: false]
+mcp-param-set-map-issue-after = The point goes on the leg after this position, or the point at this position is removed; counted from 1 as on the map, crossing points count as positions
+mcp-param-set-map-issue-at = Position of a new map issue point in map millimetres, y pointing down [default: none]
+mcp-param-set-map-issue-remove = Remove the map issue point at after and join its two legs [default: false]
+editor-op-set-map-exchange = Change map exchange
+editor-op-set-map-issue = Change map issue point
+editor-kind-map-exchange = Map exchange
+editor-kind-map-issue = Map issue point
+editor-prop-exchange-add = Map exchange on this leg
+editor-prop-issue-add = Map issue point on this leg
+editor-prop-exchange-mark = Map exchange here
+editor-prop-exchange-flip = The map is turned over
+editor-prop-exchange-remove = Remove map exchange
+editor-prop-issue-remove = Remove map issue point
+editor-status-passage-changed = Map exchange or map issue point changed.

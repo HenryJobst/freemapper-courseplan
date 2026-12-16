@@ -2515,3 +2515,55 @@ cli-arg-event-set-map-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
 cli-event-set-map-done = die Veranstaltung nutzt jetzt die Karte { $map }
 mcp-tool-set-event-map = Die Veranstaltung auf eine andere Kartendatei (.omap oder .xmap, ein absoluter Pfad oder einer mit ~) gleichen Maßstabs zeigen lassen, etwa nachdem die Karte neu gezeichnet wurde. Sonst ändert sich nichts, und die Verknüpfung mit einer Purple-Pen-Datei behält ihren Pfad. Abgelehnt, ohne etwas zu schreiben, wenn der Maßstab der neuen Karte abweicht, ein Posten oder ein Punkt eines Sonderobjekts außerhalb liegt (der Fehler nennt den ersten) oder es eine Waldkarte außerhalb von ISOM 2017-2 ist. Antwortet mit map, dem Pfad relativ zur Projektdatei, wie er gespeichert ist. Frag die Person vor dem Aufruf.
 mcp-param-set-event-map-map = Die neue Kartendatei, ein absoluter Pfad oder einer mit ~
+cli-help-course-exchange = Einen Kartenwechsel einer Einzelbahn hinzufügen, markieren oder entfernen
+cli-help-course-issue = Eine Kartenausgabe einer Einzelbahn hinzufügen oder entfernen
+cli-arg-course-exchange-from-start = Der Kartenwechsel kommt auf die Strecke vom Start zum ersten Posten
+cli-arg-course-exchange-after = Der Kartenwechsel kommt auf die Strecke nach dieser Position, oder dieser Punkt wird markiert, entmarkiert oder entfernt; gezählt ab 1 wie auf der Karte, Querungsstellen zählen als Positionen
+cli-arg-course-exchange-at = Einen neuen Kartenwechsel bei X,Y in Kartenmillimetern anlegen. Ohne diese Angabe wird der Punkt bei --after zum Kartenwechsel (ein normaler Posten) oder bekommt die Kartenwende (ein Wechselpunkt)
+cli-arg-course-exchange-flip = Der Kartenwechsel dreht die Karte um
+cli-arg-course-exchange-unmark = Die Kartenwechsel-Marke und die Kartenwende vom Punkt bei --after nehmen
+cli-arg-course-exchange-remove = Den Kartenwechsel bei --after entfernen und die beiden Strecken verbinden
+cli-arg-course-exchange-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-arg-course-issue-from-start = Die Kartenausgabe kommt auf die Strecke vom Start zum ersten Posten
+cli-arg-course-issue-after = Die Kartenausgabe kommt auf die Strecke nach dieser Position, oder die Kartenausgabe an dieser Position wird entfernt; gezählt ab 1 wie auf der Karte, Querungsstellen zählen als Positionen
+cli-arg-course-issue-at = Eine neue Kartenausgabe bei X,Y in Kartenmillimetern anlegen
+cli-arg-course-issue-remove = Die Kartenausgabe bei --after entfernen und die beiden Strecken verbinden
+cli-arg-course-issue-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+cli-edit-course-stop = { $action ->
+    [added] Bahn { $name }: { $code } nach Position { $place } angelegt{ $flip ->
+        [yes] , mit Kartenwende
+       *[no] {""}
+    }
+    [marked] Bahn { $name }: Position { $place } ist ein Kartenwechsel{ $flip ->
+        [yes] , mit Kartenwende
+       *[no] {""}
+    }
+    [unmarked] Bahn { $name }: Position { $place } ist kein Kartenwechsel mehr
+   *[removed] Bahn { $name }: den Punkt an Position { $place } entfernt
+}
+mcp-error-exchange-mode = höchstens eines von at, unmark und remove angeben
+mcp-error-exchange-place = unmark und remove sowie eine Markierung ohne at brauchen after: die Position des Punkts
+mcp-error-issue-mode = entweder at (Kartenausgabe anlegen) oder remove angeben, nicht beides und nicht keines
+mcp-tool-set-map-exchange = Einen Kartenwechsel einer Einzelbahn hinzufügen, markieren oder entfernen. Mit at (eine Position in Kartenmillimetern) kommt ein neuer Wechselpunkt, ein eigener Posten mit dem Code XCHG1, XCHG2 und so weiter, auf die Strecke vom Start (from_start) oder nach einer Position (after, gezählt ab 1 wie auf der Karte, Querungsstellen eingeschlossen); die Knickpunkte dieser Strecke gehen auf die Seite des Punkts, auf der sie liegen, und die Lücken der Strecke entfallen. Ohne at nennt after den Punkt: er wird zum Kartenwechsel (ein normaler Posten) oder bekommt die Kartenwende (ein Wechselpunkt). unmark nimmt Marke und Kartenwende weg, remove löscht einen Wechselpunkt und verbindet seine beiden Strecken. flip dreht die Karte am Wechsel um. Die Strecke in einen Kartenwechsel ist eine Pflichtstrecke. Gibt action (added, marked, unmarked oder removed), code für einen angelegten Punkt, flip und, wenn Lücken entfielen, gaps_dropped zurück.
+mcp-tool-set-map-issue = Eine Kartenausgabe einer Einzelbahn hinzufügen oder entfernen. Mit at (eine Position in Kartenmillimetern) kommt eine neue Kartenausgabe, ein eigener Posten mit dem Code ISSUE1, ISSUE2 und so weiter, auf die Strecke vom Start (from_start) oder nach einer Position (after, gezählt ab 1 wie auf der Karte, Querungsstellen eingeschlossen); die Knickpunkte dieser Strecke gehen auf die Seite des Punkts, auf der sie liegen, und ihre Lücken entfallen. Mit remove nennt after den Punkt, der gelöscht wird; seine beiden Strecken werden verbunden. Der Purple-Pen-Export schreibt eine Kartenausgabe nur in eine Datei, die sie schon hat; jeder andere Export lässt sie weg und sagt es. Gibt action (added oder removed), code für einen angelegten Punkt und, wenn Lücken entfielen, gaps_dropped zurück.
+mcp-param-set-map-exchange-from-start = Der Kartenwechsel kommt auf die Strecke vom Start zum ersten Posten [Standard: false]
+mcp-param-set-map-exchange-after = Der Kartenwechsel kommt auf die Strecke nach dieser Position, oder dieser Punkt wird markiert, entmarkiert oder entfernt; gezählt ab 1 wie auf der Karte, Querungsstellen zählen als Positionen
+mcp-param-set-map-exchange-at = Position eines neuen Wechselpunkts in Kartenmillimetern, y zeigt nach unten [Standard: keine, dann wird der Punkt bei after markiert]
+mcp-param-set-map-exchange-flip = Der Kartenwechsel dreht die Karte um [Standard: false]
+mcp-param-set-map-exchange-unmark = Marke und Kartenwende vom Punkt bei after nehmen [Standard: false]
+mcp-param-set-map-exchange-remove = Den Wechselpunkt bei after entfernen und seine beiden Strecken verbinden [Standard: false]
+mcp-param-set-map-issue-from-start = Die Kartenausgabe kommt auf die Strecke vom Start zum ersten Posten [Standard: false]
+mcp-param-set-map-issue-after = Die Kartenausgabe kommt auf die Strecke nach dieser Position, oder die Kartenausgabe an dieser Position wird entfernt; gezählt ab 1 wie auf der Karte, Querungsstellen zählen als Positionen
+mcp-param-set-map-issue-at = Position einer neuen Kartenausgabe in Kartenmillimetern, y zeigt nach unten [Standard: keine]
+mcp-param-set-map-issue-remove = Die Kartenausgabe bei after entfernen und ihre beiden Strecken verbinden [Standard: false]
+editor-op-set-map-exchange = Kartenwechsel ändern
+editor-op-set-map-issue = Kartenausgabe ändern
+editor-kind-map-exchange = Kartenwechsel
+editor-kind-map-issue = Kartenausgabe
+editor-prop-exchange-add = Kartenwechsel auf dieser Strecke
+editor-prop-issue-add = Kartenausgabe auf dieser Strecke
+editor-prop-exchange-mark = Kartenwechsel hier
+editor-prop-exchange-flip = Die Karte wird gewendet
+editor-prop-exchange-remove = Kartenwechsel entfernen
+editor-prop-issue-remove = Kartenausgabe entfernen
+editor-status-passage-changed = Kartenwechsel oder Kartenausgabe geändert.
