@@ -415,6 +415,8 @@ fn same_course(
         && a.len() == b.len()
         && a.iter().zip(b).all(|(x, y)| {
             x.code == y.code
+                && x.exchange == y.exchange
+                && x.flip == y.flip
                 && x.bends == y.bends
                 && x.taped == y.taped
                 && x.flag_part == y.flag_part

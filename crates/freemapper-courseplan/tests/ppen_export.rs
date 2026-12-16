@@ -2612,3 +2612,23 @@ fn a_map_issue_point_is_kept_in_its_own_file_and_left_out_of_a_new_one() {
     let course = raw.courses.iter().find(|c| c.name == "Short").unwrap();
     assert_eq!(course.stops.len(), 4);
 }
+
+#[test]
+fn a_mark_set_on_a_stop_of_the_linked_file_is_written() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    freemapper_courseplan::edit::set_stop_exchange(&mut event, "Short", 0, Some(true)).unwrap();
+    let out = export(&event, &map, &file, true);
+    let raw = read(&out.text);
+    let course = raw.courses.iter().find(|c| c.name == "Short").unwrap();
+    assert_eq!(
+        course.stops[1].kind,
+        Some(freemapper_course::ControlKind::MapExchange)
+    );
+    assert!(course.stops[1].map_flip);
+    // Taking the mark away again gives the file back byte for byte.
+    freemapper_courseplan::edit::set_stop_exchange(&mut event, "Short", 0, None).unwrap();
+    assert_eq!(
+        export(&event, &map, &file, true).text.as_bytes(),
+        file.as_slice()
+    );
+}

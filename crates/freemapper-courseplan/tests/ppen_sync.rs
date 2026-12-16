@@ -3093,3 +3093,113 @@ fn a_score_course_with_a_climb_still_syncs() {
     assert!(ppen.is_none());
     assert!(report.changes.is_empty(), "{:?}", report.changes);
 }
+
+// ADR 0129: map exchange stops and the flip.
+
+fn midpoint_after_first_control(e: &Event, course: &str) -> MapPoint {
+    let c = e.courses.iter().find(|c| c.name == course).unwrap();
+    let CourseKind::Individual { controls } = &c.kind else {
+        panic!("not individual")
+    };
+    let at = |code: &ControlCode| {
+        e.controls
+            .iter()
+            .find(|k| &k.code == code)
+            .unwrap()
+            .map_mm
+            .clone()
+    };
+    let (a, b) = (at(&controls[0].code), at(&controls[1].code));
+    MapPoint {
+        x: (a.x + b.x) / 2.0,
+        y: (a.y + b.y) / 2.0,
+    }
+}
+
+fn first_stop(e: &Event, course: &str, index: usize) -> CourseControl {
+    let c = e.courses.iter().find(|c| c.name == course).unwrap();
+    let CourseKind::Individual { controls } = &c.kind else {
+        panic!("not individual")
+    };
+    controls[index].clone()
+}
+
+#[test]
+fn a_map_exchange_added_in_purple_pen_arrives_as_a_stop() {
+    use freemapper_courseplan::edit::{LegStart, add_passage};
+    use freemapper_courseplan_model::ControlKind;
+    let s = setup();
+    let at = midpoint_after_first_control(&s.project, "A");
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            add_passage(
+                e,
+                None,
+                "A",
+                LegStart::After(0),
+                ControlKind::MapExchange,
+                at.clone(),
+                true,
+            )
+            .unwrap();
+        },
+        false,
+    );
+    let (project, _, _, _) = ready(s.run(&s.project, &theirs, &[]));
+    let exchange = project
+        .controls
+        .iter()
+        .find(|c| c.kind == ControlKind::MapExchange)
+        .expect("the exchange control");
+    let stop = first_stop(&project, "A", 1);
+    assert_eq!(stop.code, exchange.code);
+    assert!(stop.flip);
+}
+
+#[test]
+fn a_mark_and_flip_set_in_purple_pen_merge_into_the_stop() {
+    use freemapper_courseplan::edit::set_stop_exchange;
+    let s = setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| set_stop_exchange(e, "A", 0, Some(true)).unwrap(),
+        false,
+    );
+    let (project, _, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    let stop = first_stop(&project, "A", 0);
+    assert!(
+        stop.exchange && stop.flip,
+        "{:?} {:?}",
+        stop,
+        report.changes
+    );
+}
+
+#[test]
+fn a_mark_of_the_project_survives_a_sync_that_moves_another_control() {
+    use freemapper_courseplan::edit::set_stop_exchange;
+    let s = setup();
+    let theirs = purple_pen_saves(&s.base, |e| control(e, "34").map_mm.x += 1.0, false);
+    let mut ours = s.project.clone();
+    set_stop_exchange(&mut ours, "A", 0, Some(true)).unwrap();
+    let (project, ppen, _, _) = ready(s.run(&ours, &theirs, &[]));
+    let stop = first_stop(&project, "A", 0);
+    assert!(stop.exchange && stop.flip);
+    assert!(ppen.unwrap().contains("map-exchange=\"true\""));
+}
+
+#[test]
+fn the_same_mark_on_both_sides_is_no_conflict() {
+    use freemapper_courseplan::edit::set_stop_exchange;
+    let s = setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| set_stop_exchange(e, "A", 0, Some(true)).unwrap(),
+        false,
+    );
+    let mut ours = s.project.clone();
+    set_stop_exchange(&mut ours, "A", 0, Some(true)).unwrap();
+    let (project, _, _, _) = ready(s.run(&ours, &theirs, &[]));
+    assert!(first_stop(&project, "A", 0).flip);
+}

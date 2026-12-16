@@ -637,6 +637,7 @@ impl<'a> Ctx<'a> {
         let mut old_leg_gaps: HashMap<(String, String), Vec<LegGap>> = HashMap::new();
         let mut old_circle_gaps: HashMap<(String, u32), Vec<CircleGap>> = HashMap::new();
         let mut old_numbers: HashMap<(String, u32), Option<NumberPlacement>> = HashMap::new();
+        let mut old_marks: HashMap<(String, u32), (bool, bool)> = HashMap::new();
         let mut visits: HashMap<&str, u32> = HashMap::new();
         for (k, cc) in controls.iter().enumerate() {
             let from = if k == 0 {
@@ -655,6 +656,7 @@ impl<'a> Ctx<'a> {
             *visit += 1;
             old_numbers.insert((cc.code.0.clone(), *visit), cc.number.clone());
             old_circle_gaps.insert((cc.code.0.clone(), *visit), cc.circle_gaps.clone());
+            old_marks.insert((cc.code.0.clone(), *visit), (cc.exchange, cc.flip));
         }
         let first = codes.first().cloned().unwrap_or_else(|| old_finish.clone());
         let old_first = controls
@@ -689,9 +691,13 @@ impl<'a> Ctx<'a> {
                 .get(&(code.clone(), *visit))
                 .cloned()
                 .unwrap_or_default();
+            let (exchange, flip) = old_marks
+                .get(&(code.clone(), *visit))
+                .copied()
+                .unwrap_or_default();
             out.push(CourseControl {
-                exchange: false,
-                flip: false,
+                exchange,
+                flip,
                 circle_gaps,
                 leg_gaps,
                 code: ControlCode(code.clone()),
@@ -1251,6 +1257,32 @@ pub fn apply(
                                 .nth(visit as usize - 1)
                         {
                             cc.circle_gaps = circle_gaps_of(ranges);
+                        }
+                    }
+                    (CourseField::Exchange { control, visit }, Some(FieldValue::Flag(on))) => {
+                        let Some(code) = cx.ctl[control].clone() else {
+                            continue;
+                        };
+                        if let CourseKind::Individual { controls } = &mut cx.ev.courses[ci].kind
+                            && let Some(cc) = controls
+                                .iter_mut()
+                                .filter(|c| c.code.0 == code)
+                                .nth(visit as usize - 1)
+                        {
+                            cc.exchange = *on;
+                        }
+                    }
+                    (CourseField::Flip { control, visit }, Some(FieldValue::Flag(on))) => {
+                        let Some(code) = cx.ctl[control].clone() else {
+                            continue;
+                        };
+                        if let CourseKind::Individual { controls } = &mut cx.ev.courses[ci].kind
+                            && let Some(cc) = controls
+                                .iter_mut()
+                                .filter(|c| c.code.0 == code)
+                                .nth(visit as usize - 1)
+                        {
+                            cc.flip = *on;
                         }
                     }
                     (CourseField::FinishCircleGaps, Some(FieldValue::Ranges(ranges))) => {

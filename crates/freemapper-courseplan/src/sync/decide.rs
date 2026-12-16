@@ -235,6 +235,18 @@ pub fn conflict_key(o: &FieldOutcome, v: &Views, m: &Matching) -> String {
                     format!("course/{name}/circle-gaps/{}", control(c))
                 }
                 CourseField::FinishCircleGaps => format!("course/{name}/finish-circle-gaps"),
+                CourseField::Exchange { control: c, visit } if visit > 1 => {
+                    format!("course/{name}/exchange/{}#{visit}", control(c))
+                }
+                CourseField::Exchange { control: c, .. } => {
+                    format!("course/{name}/exchange/{}", control(c))
+                }
+                CourseField::Flip { control: c, visit } if visit > 1 => {
+                    format!("course/{name}/flip/{}#{visit}", control(c))
+                }
+                CourseField::Flip { control: c, .. } => {
+                    format!("course/{name}/flip/{}", control(c))
+                }
             }
         }
         FieldKey::Leg(a, b) => format!(
