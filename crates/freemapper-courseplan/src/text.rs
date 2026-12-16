@@ -846,6 +846,10 @@ impl Localize for ExportNote {
                 "export-ppen-note-leg-gaps-dropped",
                 &[("course", v(course)), ("from", v(from)), ("to", v(to))],
             ),
+            ExportNote::MapIssueNotWritten { course, control } => t(
+                "export-ppen-note-map-issue-not-written",
+                &[("course", v(course)), ("control", v(control))],
+            ),
             ExportNote::CircleGapsRemoved { course, control } => t(
                 "export-ppen-note-circle-gaps-removed",
                 &[("course", v(course)), ("control", v(control))],
@@ -1130,9 +1134,14 @@ impl Localize for EditError {
             EditError::NotSupported { course } => {
                 text(lang, "error-edit-not-supported", &[("course", v(course))])
             }
-            EditError::BadStopKind { code } => {
-                text(lang, "error-edit-bad-stop-kind", &[("code", v(code))])
-            }
+            EditError::BadStopKind { code } => text(
+                lang,
+                "error-edit-bad-stop-kind",
+                &[
+                    ("code", v(code)),
+                    ("which", v(if code.is_empty() { "add" } else { "stop" })),
+                ],
+            ),
             EditError::BadIndex { course, index } => text(
                 lang,
                 "error-edit-bad-index",
@@ -1742,6 +1751,8 @@ mod tests {
             "to",
             "there",
             "back",
+            "flip",
+            "which",
         ]
         .iter()
         .map(|n| (*n, v("sample")))
@@ -2869,6 +2880,13 @@ mod tests {
                     to: s("XCHG1"),
                 },
                 vec!["KURS7", "XCHG1"],
+            ),
+            (
+                ExportNote::MapIssueNotWritten {
+                    course: s("KURS7"),
+                    control: s("ISSUE1"),
+                },
+                vec!["KURS7", "ISSUE1"],
             ),
             (
                 ExportNote::CircleGapsRemoved {

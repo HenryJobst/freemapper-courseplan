@@ -19,7 +19,6 @@ An export onto the file the project came from loses nothing, but that is weak ev
 | gap-score-points-from-code | A score course read from a file without `points` gets the value its code carries, so a new file holds `points` the original lacked (ADR 0120) | courseplan | known, meant |
 | gap-team-relay-course | Team and relay courses: skipped with a note | courseplan | known, Purple Pen has none |
 | gap-import-skipped-courses | A course the import skips (no finish, forks, alternative controls) is missing from a new file | courseplan | known |
-| gap-map-exchange | Map exchange: control, stop kind and map flip are lost | courseplan | known, the model has none |
 | gap-description-standard | A new file writes the 2018 standard, `10.2` as `10.2single`, and omits a symbol its column lacks | courseplan | known, meant |
 | gap-circle-gap-precision | Circle gap angles keep two decimals (224.4232 becomes 224.42) | courseplan | known, under 0.01 degree |
 | gap-print-first-number | The description box counted from 1, not from the first control number | print | fixed in print, unreleased: needs the release after 0.19.0 |
@@ -28,4 +27,4 @@ An export onto the file the project came from loses nothing, but that is weak ev
 
 ## Consequences
 
-- No file format changes and no release. Each courseplan gap is bigger than a few lines; `gap-map-exchange` needs a model change. The order of the print wishes is open *(user)*; print's own estimate is first control number, then `flag_part`, then score.
+- No file format changes and no release. Each courseplan gap is bigger than a few lines; `gap-map-exchange` needed a model change; ADR 0129 made it and closed the gap. The order of the print wishes is open *(user)*; print's own estimate is first control number, then `flag_part`, then score.

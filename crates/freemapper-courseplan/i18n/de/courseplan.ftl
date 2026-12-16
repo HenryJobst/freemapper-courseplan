@@ -142,9 +142,9 @@ error-edit-start-window-zero = Das Startfenster muss mindestens 1 Minute lang se
 error-edit-too-many-bends = Eine Strecke der Bahn { $course } darf höchstens { $limit } Knickpunkte haben
 error-edit-blank-rule-category = Die Regelkategorie der Kategorie { $name } ist leer; gib eine an oder entferne sie
 error-gap = Die Bahn { $course } kann diese Lücken nicht übernehmen: { $reason }
-error-edit-bad-stop-kind = { $code ->
-    [] es lässt sich nur ein Kartenwechsel oder eine Kartenausgabe hinzufügen
-   *[other] der Punkt { $code } hat nicht die Art, auf die sich diese Änderung bezieht
+error-edit-bad-stop-kind = { $which ->
+    [add] es lässt sich nur ein Kartenwechsel oder eine Kartenausgabe hinzufügen
+   *[stop] der Punkt { $code } hat nicht die Art, auf die sich diese Änderung bezieht
 }
 error-no-circle-gaps = Kontrolle { $code } ist eine Querungsstelle und hat keine Kreislücken
 error-edit-blank-organizer = Der Veranstalter ist leer; gib einen Namen an oder entferne ihn
@@ -878,6 +878,7 @@ import-ppen-note-fit-other = die Anpassung an die Karte meldet etwas, wofür die
 export-ppen-note-course-data-adopted = Bahn { $course }: aus der Purple-Pen-Datei ins Projekt übernommen: { $field }
 export-ppen-note-description-adopted = Posten, Start oder Ziel { $control }: aus der Purple-Pen-Datei ins Projekt übernommen: { $field }
 export-ppen-note-description-removed = Posten, Start oder Ziel { $control }: dem Projekt fehlt, was die Purple-Pen-Datei dort hat ({ $field }), deshalb entfernt das Schreiben der Datei diese Angabe
+export-ppen-note-map-issue-not-written = Bahn { $course }: die Kartenausgabe { $control } wird nicht geschrieben, weil nur eine Purple-Pen-Datei, die den Punkt schon hat, eine Kartenausgabe aufnehmen kann; die Strecke läuft daran vorbei
 export-ppen-note-leg-gaps-dropped = Bahn { $course }, Strecke { $from } nach { $to }: die Knickpunkte weichen von der Purple-Pen-Datei ab, deshalb entfallen die Lücken, die die Datei auf dieser Strecke hat
 export-ppen-note-circle-gaps-removed = Bahn { $course }: das Projekt hat die Kreislücken nicht, die die Purple-Pen-Datei bei { $control } hat, deshalb entfernt das Schreiben der Datei sie
 export-ppen-note-leg-gaps-removed = Bahn { $course }, Strecke { $from } nach { $to }: das Projekt hat die Lücken nicht, die die Purple-Pen-Datei auf dieser Strecke hat, deshalb entfernt das Schreiben der Datei sie

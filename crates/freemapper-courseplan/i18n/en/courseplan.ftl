@@ -142,9 +142,9 @@ error-edit-start-window-zero = the start window must be at least 1 minute
 error-edit-too-many-bends = a leg of course { $course } may have at most { $limit } bends
 error-edit-blank-rule-category = the rule category of class { $name } is empty; give a category or clear it
 error-gap = course { $course } cannot take these gaps: { $reason }
-error-edit-bad-stop-kind = { $code ->
-    [] only a map exchange or a map issue point can be added
-   *[other] the stop { $code } is not of a kind this change works on
+error-edit-bad-stop-kind = { $which ->
+    [add] only a map exchange or a map issue point can be added
+   *[stop] the stop { $code } is not of a kind this change works on
 }
 error-no-circle-gaps = { $code } is a crossing point and has no circle gaps
 error-edit-blank-organizer = the organizer is empty; give a name or clear it
@@ -887,6 +887,7 @@ import-ppen-note-fit-other = the fit to the map reported something that has no t
 export-ppen-note-course-data-adopted = course { $course }: taken over from the Purple Pen file into the project: { $field }
 export-ppen-note-description-adopted = control, start or finish { $control }: taken over from the Purple Pen file into the project: { $field }
 export-ppen-note-description-removed = control, start or finish { $control }: the project lacks what the Purple Pen file has there ({ $field }), so writing the file removes it
+export-ppen-note-map-issue-not-written = course { $course }: map issue point { $control } is not written, because only a Purple Pen file that already has the point can hold it; the leg runs past it
 export-ppen-note-leg-gaps-dropped = course { $course }, leg { $from } to { $to }: the bends differ from the Purple Pen file, so the gaps the file has on this leg are dropped
 export-ppen-note-circle-gaps-removed = course { $course }: the project does not have the circle gaps the Purple Pen file has at { $control }, so writing the file removes them
 export-ppen-note-leg-gaps-removed = course { $course }, leg { $from } to { $to }: the project does not have the gaps the Purple Pen file has on this leg, so writing the file removes them
