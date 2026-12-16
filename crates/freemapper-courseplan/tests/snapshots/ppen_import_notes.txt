@@ -5,18 +5,6 @@ overlapper.ppen: [
     },
 ]
 sampleevent8.ppen: [
-    MapExchangeAtControl {
-        course: "Exchanges",
-        control: "41",
-    },
-    MapExchange {
-        course: "Exchanges",
-        control: "XCHG1",
-    },
-    MapExchangeAtControl {
-        course: "Exchanges",
-        control: "75",
-    },
     SpecialOffMap {
         kind: "descriptions",
     },

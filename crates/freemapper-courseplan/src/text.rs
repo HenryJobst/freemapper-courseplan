@@ -611,10 +611,6 @@ impl Localize for ImportNote {
                     ("why", v(word(lang, "word-import-why", why))),
                 ],
             ),
-            ImportNote::LegGapsAcrossMapExchange { course, control } => t(
-                "import-ppen-note-leg-gaps-exchange",
-                &[("course", v(course)), ("control", v(control))],
-            ),
             ImportNote::GapsLimited { course, limit } => t(
                 "import-ppen-note-gaps-limited",
                 &[("course", v(course)), ("limit", v(limit))],
@@ -653,14 +649,6 @@ impl Localize for ImportNote {
                     | FitNote::PlacedByGeoref(_) => t("import-ppen-note-fit-other", &[]),
                 }
             }
-            ImportNote::MapExchange { course, control } => t(
-                "import-ppen-note-map-exchange",
-                &[("course", v(course)), ("control", v(control))],
-            ),
-            ImportNote::MapExchangeAtControl { course, control } => t(
-                "import-ppen-note-map-exchange-at-control",
-                &[("course", v(course)), ("control", v(control))],
-            ),
             ImportNote::CourseValueDropped { course, field } => t(
                 "import-ppen-note-course-value-dropped",
                 &[
@@ -2637,13 +2625,6 @@ mod tests {
                 vec!["KURS7"],
             ),
             (
-                ImportNote::LegGapsAcrossMapExchange {
-                    course: s("KURS7"),
-                    control: s("XCHG1"),
-                },
-                vec!["KURS7", "XCHG1"],
-            ),
-            (
                 ImportNote::GapsLimited {
                     course: s("KURS7"),
                     limit: 64,
@@ -2674,20 +2655,6 @@ mod tests {
                 vec![],
             ),
             (ImportNote::Fit(FitNote::GeorefCheckOff), vec![]),
-            (
-                ImportNote::MapExchange {
-                    course: s("KURS7"),
-                    control: s("CTL44"),
-                },
-                vec!["KURS7", "CTL44"],
-            ),
-            (
-                ImportNote::MapExchangeAtControl {
-                    course: s("KURS7"),
-                    control: s("CTL44"),
-                },
-                vec!["KURS7", "CTL44"],
-            ),
             (
                 ImportNote::CourseValueDropped {
                     course: s("KURS7"),

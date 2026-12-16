@@ -1902,6 +1902,8 @@ pub fn add_passage(
         };
         let first_part = part(flag_part, 0..first.len());
         let second_part = part(flag_part, split..bends.len());
+        // Purple Pen tapes the leg into a map exchange on its own.
+        let into_exchange = kind == ControlKind::MapExchange;
         let mut new = CourseControl::new(code.clone());
         new.flip = flip;
         new.bends = second.to_vec();
@@ -1911,14 +1913,14 @@ pub fn add_passage(
         match leg {
             LegStart::Start => {
                 course.start_bends = first.to_vec();
-                course.start_taped = taped;
+                course.start_taped = taped || into_exchange;
                 course.start_flag_part = first_part;
             }
             LegStart::After(i) => {
                 let cc = &mut individual_mut(course)?[i];
                 cc.bends = first.to_vec();
-                cc.taped = taped;
-                cc.flag_part = first_part;
+                cc.taped = taped || into_exchange;
+                cc.flag_part = first_part.filter(|_| !into_exchange);
             }
         }
         individual_mut(course)?.insert(index, new);

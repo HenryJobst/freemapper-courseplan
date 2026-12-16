@@ -571,37 +571,30 @@ fn across_an_exchange(into: &str, out: &str) -> PpenImport {
 }
 
 #[test]
-fn flag_part_on_a_leg_merged_across_a_map_exchange_is_dropped_with_a_note() {
-    // Purple Pen tapes the leg into a map exchange as a whole, so only the leg out can hold a part.
+fn flag_part_on_the_leg_out_of_a_map_exchange_is_kept_on_that_leg() {
+    // Purple Pen tapes the leg into a map exchange as a whole; the leg out can hold a part.
     let got = across_an_exchange("", r#"<flagging kind="end-part" x="50" y="55" />"#);
     let ccs = course_controls(course_named(&got, "A"));
-    assert!(
-        ccs.iter().all(|c| c.flag_part.is_none() && !c.taped),
-        "{ccs:?}"
-    );
+    assert_eq!(ccs.len(), 3);
+    // Purple Pen tapes the leg into an exchange on its own, and the reader says so.
+    assert!(ccs[0].taped && ccs[0].flag_part.is_none());
     assert_eq!(
-        got.notes,
-        vec![
-            ImportNote::MapExchange {
-                course: "A".to_owned(),
-                control: "XCHG1".to_owned(),
-            },
-            ImportNote::FlagPartDropped {
-                course: "A".to_owned(),
-                control: Some("31".to_owned()),
-            },
-        ]
+        ccs[1].flag_part,
+        Some(FlagPart {
+            kind: FlagKind::End,
+            bend: 0
+        })
     );
+    assert!(got.notes.is_empty(), "{:?}", got.notes);
 }
 
 #[test]
-fn all_across_a_map_exchange_still_merges_as_taped() {
+fn all_across_a_map_exchange_tapes_both_legs() {
     let all = r#"<flagging kind="all" />"#;
     let got = across_an_exchange(all, all);
     let ccs = course_controls(course_named(&got, "A"));
-    assert!(ccs[0].taped);
-    assert_eq!(ccs[0].flag_part, None);
-    assert_eq!(got.notes.len(), 1);
+    assert!(ccs[0].taped && ccs[1].taped);
+    assert!(got.notes.is_empty(), "{:?}", got.notes);
 }
 
 /// Course A over the controls 31 and 32, `inner` between its name and its first control or after.
@@ -842,7 +835,7 @@ fn course_without_start_or_finish_is_skipped() {
 }
 
 #[test]
-fn map_exchange_control_becomes_a_bend() {
+fn map_exchange_control_becomes_a_stop() {
     let body = format!(
         r#"{}  <control id="5" kind="map-exchange"><location x="45" y="45" /></control>
 {}  <leg id="1" start-control="3" end-control="5"><bends><location x="35" y="40" /></bends></leg>
@@ -852,21 +845,75 @@ fn map_exchange_control_becomes_a_bend() {
         course(1, "A", 1, &[1, 3, 5, 4, 2], "", &[])
     );
     let got = import(&body);
-    assert!(got.controls.iter().all(|c| c.code.0 != "XCHG1"));
+    let x = got.controls.iter().find(|c| c.code.0 == "XCHG1").unwrap();
+    assert_eq!(x.kind, ControlKind::MapExchange);
+    assert_eq!(x.map_mm, pt(45.0, -45.0));
     let ccs = course_controls(course_named(&got, "A"));
-    assert_eq!(ccs.len(), 2);
-    assert_eq!(
-        ccs[0].bends,
-        vec![pt(35.0, -40.0), pt(45.0, -45.0), pt(50.0, -55.0)]
+    let codes: Vec<&str> = ccs.iter().map(|c| c.code.0.as_str()).collect();
+    assert_eq!(codes, ["31", "XCHG1", "32"]);
+    assert_eq!(ccs[0].bends, vec![pt(35.0, -40.0)]);
+    assert_eq!(ccs[1].bends, vec![pt(50.0, -55.0)]);
+    assert!(!ccs[1].exchange && !ccs[1].flip);
+    assert!(got.notes.is_empty(), "{:?}", got.notes);
+}
+
+#[test]
+fn exchange_at_a_normal_control_sets_the_flag_and_the_flip() {
+    let body = format!(
+        "{}{}",
+        controls(&[]),
+        course(1, "A", 1, &[1, 3, 4, 2], "", &[(3, ""), (4, "")])
+            .replace(r#"control="3">"#, r#"control="3" map-exchange="true">"#)
+            .replace(
+                r#"control="4">"#,
+                r#"control="4" map-exchange="true" map-flip="true">"#
+            )
     );
-    // Purple Pen tapes the leg into a map exchange on its own; the leg out is not taped.
-    assert!(!ccs[0].taped);
-    assert_eq!(
-        got.notes,
-        vec![ImportNote::MapExchange {
-            course: "A".to_owned(),
-            control: "XCHG1".to_owned(),
-        }]
+    let got = import(&body);
+    let ccs = course_controls(course_named(&got, "A"));
+    assert!(ccs[0].exchange && !ccs[0].flip);
+    assert!(ccs[1].exchange && ccs[1].flip);
+    assert!(got.notes.is_empty(), "{:?}", got.notes);
+}
+
+#[test]
+fn mid_course_map_issue_becomes_a_stop_and_no_start() {
+    let body = format!(
+        r#"{}  <control id="6" kind="map-issue"><location x="20" y="20" /></control>
+{}"#,
+        controls(&[]),
+        course(1, "A", 1, &[1, 6, 3, 4, 2], "", &[])
+    );
+    let got = import(&body);
+    let issue = got
+        .controls
+        .iter()
+        .find(|c| c.kind == ControlKind::MapIssue)
+        .unwrap();
+    assert_eq!(issue.map_mm, pt(20.0, -20.0));
+    assert!(got.specials.iter().all(|s| s.id() != issue.code.0));
+    let ccs = course_controls(course_named(&got, "A"));
+    assert_eq!(ccs[0].code, issue.code);
+    assert_eq!(ccs.len(), 3);
+    assert!(got.notes.is_empty(), "{:?}", got.notes);
+}
+
+#[test]
+fn map_issue_as_first_stop_stays_the_start_with_a_note() {
+    let body = format!(
+        r#"{}  <control id="6" kind="map-issue"><location x="20" y="20" /></control>
+{}"#,
+        controls(&[]),
+        course(1, "A", 1, &[6, 3, 4, 2], "", &[])
+    );
+    let got = import(&body);
+    assert!(got.controls.iter().all(|c| c.kind != ControlKind::MapIssue));
+    assert!(
+        got.notes
+            .iter()
+            .any(|n| matches!(n, ImportNote::MapIssueAsStart { .. })),
+        "{:?}",
+        got.notes
     );
 }
 
@@ -986,7 +1033,7 @@ fn start_leg_gaps_go_to_the_course() {
 }
 
 #[test]
-fn leg_gaps_across_a_map_exchange_are_dropped_with_a_note() {
+fn leg_gaps_across_a_map_exchange_stay_on_both_legs() {
     let body = format!(
         r#"{}  <control id="5" kind="map-exchange"><location x="45" y="45" /></control>
 {}{}{}"#,
@@ -997,20 +1044,9 @@ fn leg_gaps_across_a_map_exchange_are_dropped_with_a_note() {
     );
     let got = import(&body);
     let ccs = course_controls(course_named(&got, "A"));
-    assert!(ccs.iter().all(|c| c.leg_gaps.is_empty()), "{ccs:?}");
-    assert_eq!(
-        got.notes,
-        vec![
-            ImportNote::MapExchange {
-                course: "A".to_owned(),
-                control: "XCHG1".to_owned(),
-            },
-            ImportNote::LegGapsAcrossMapExchange {
-                course: "A".to_owned(),
-                control: "XCHG1".to_owned(),
-            },
-        ]
-    );
+    assert_eq!(ccs[0].leg_gaps, vec![lg(1.0, 3.0)]);
+    assert_eq!(ccs[1].leg_gaps, vec![lg(3.0, 4.0)]);
+    assert!(got.notes.is_empty(), "{:?}", got.notes);
 }
 
 #[test]

@@ -135,7 +135,7 @@ fn sampleevent8_imports() {
     let got = import("sampleevent8.ppen");
     valid_event(&got);
     let exchanges = course(&got, "Exchanges");
-    assert!(!stops(exchanges).contains(&"XCHG1"));
+    assert!(stops(exchanges).contains(&"XCHG1"));
     // 2018 descriptions: the railway 5.26 is 5.24 in 2024, the bend 11.7 is 11.1.
     assert_eq!(description(&got, "41")[1], Some("5.24"));
     assert_eq!(description(&got, "41")[3], Some("11.1"));
@@ -143,18 +143,14 @@ fn sampleevent8_imports() {
     assert_eq!(description(&got, "45")[4], Some("12.6SW"));
     let c53 = got.controls.iter().find(|c| c.code.0 == "53").unwrap();
     assert_eq!(c53.description.f_text.as_deref(), Some("2"));
-    for note in [
-        ImportNote::MapExchange {
-            course: "Exchanges".to_owned(),
-            control: "XCHG1".to_owned(),
-        },
-        ImportNote::MapExchangeAtControl {
-            course: "Exchanges".to_owned(),
-            control: "41".to_owned(),
-        },
-    ] {
-        assert!(got.notes.contains(&note), "{note:?} in {:?}", got.notes);
-    }
+    let CourseKind::Individual { controls } = &exchanges.kind else {
+        unreachable!()
+    };
+    let at = |code: &str| controls.iter().find(|c| c.code.0 == code).unwrap();
+    assert!(at("41").exchange && !at("41").flip);
+    assert!(at("75").exchange && at("75").flip);
+    let x = got.controls.iter().find(|c| c.code.0 == "XCHG1").unwrap();
+    assert_eq!(x.kind, ControlKind::MapExchange);
 }
 
 #[test]
