@@ -1,108 +1,65 @@
+/* The editor's own parts. The look (tokens, frame, controls, tree, dialogs) comes from suite/suite.css and
+   suite/suite-signage.css, which both pages switch on with class="frame signage" (core ADR 0055, ADR 0132; the rules
+   of the look are in freemapper-print's DESIGN.md). This file holds what only courseplan has: the panes, the map and
+   its overlay, the properties, the drawer and panels, and the pictogram of each tree row. */
+
 :root {
-  color-scheme: light dark;
-  --bg: #fafafa;
-  --fg: #1d1d1f;
-  --line: #c8c8cc;
-  --bar: #ececef;
-  --accent: #6a1b9a;
+  --app-name: "freemapper-courseplan";
+  /* The course overprint: the one purple on screen, and only on the map. */
   --course: #b0007a;
-  --sel: #0a5fd6;
-  --map-bg: #ffffff;
-  --pool: #76767c;
-  --warn-bg: #fff3cd;
-  --warn-fg: #3a2c00;
-  --warn-line: #a05a00;
-  --sev-error: #b3261e;
-  --sev-warning: #9a5b00;
-  --sev-hint: #1a56a8;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1c1c1e;
-    --fg: #f2f2f7;
-    --line: #48484a;
-    --bar: #2c2c2e;
-    --course: #ff5cc8;
-    --sel: #6cb0ff;
-    --map-bg: #2a2a2d;
-    --pool: #98989f;
-    --warn-bg: #4a3a10;
-    --warn-fg: #ffeab0;
-    --warn-line: #ffb454;
-    --sev-error: #ff8a80;
-    --sev-warning: #ffc266;
-    --sev-hint: #8ab4ff;
-  }
-}
+/* For screen readers only: the menu bar shows the program's name. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-* { box-sizing: border-box; }
+/* --- Frame: panes and status line -------------------------------------------------------------------- */
 
-html, body { height: 100%; margin: 0; }
+/* body.frame lays out menu, main and status. The start page has only main. */
+body.frame.start { grid-template-rows: 1fr; grid-template-areas: "main"; }
 
-body {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  grid-template-areas: "menu" "panes" "status";
-  background: var(--bg);
-  color: var(--fg);
-  font: 14px/1.4 system-ui, sans-serif;
-}
-
-:focus-visible { outline: 3px solid var(--sel); outline-offset: 1px; }
-
-.menubar, .status, .toolbar { background: var(--bar); border-color: var(--line); }
-.menubar { grid-area: menu; border-bottom: 1px solid var(--line); padding: 0.25rem 0.5rem; }
-.status {
-  grid-area: status;
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 0.25rem 1.5rem;
-  border-top: 1px solid var(--line);
-  padding: 0.25rem 0.75rem;
-  height: 1.9rem;
-  overflow: hidden;
-  white-space: nowrap;
-}
+/* One line where the fields fit, more where they do not. The message has no width of its own, so a long one never
+   adds a line and shifts the panes; the full text is the title. */
+.frame > .status { flex-wrap: wrap; min-height: 2rem; white-space: nowrap; }
 .status > * { flex: 0 0 auto; }
-/* One line, so a long message does not change the height of the bar and shift the panes; the full text is the title. */
-.status > #status-message { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.status > #status-message { flex: 1 1 0; min-width: 12ch; overflow: hidden; text-overflow: ellipsis; }
 #status-update { font-weight: 600; }
-.status .name { opacity: 0.75; }
 .status .cursor { display: inline-block; min-width: 9ch; font-variant-numeric: tabular-nums; }
 
-.menu { position: relative; display: inline-block; }
-.menu summary { cursor: pointer; padding: 0.15rem 0.5rem; }
-.menu ul {
-  position: absolute;
-  z-index: 10;
-  margin: 0;
-  padding: 0.25rem 0;
-  min-width: 14rem;
-  list-style: none;
-  background: var(--bg);
-  border: 1px solid var(--line);
-}
-.menu button { width: 100%; text-align: left; border: 0; background: none; color: inherit; padding: 0.3rem 0.75rem; font: inherit; }
-.menu button:enabled:hover { background: var(--bar); }
-.menu button:disabled { opacity: 0.5; }
-
-.panes { grid-area: panes; display: grid; grid-template-columns: 16rem 1fr 20rem; min-height: 0; }
-.pane { overflow: auto; padding: 0.5rem 0.75rem; min-height: 0; }
-#pane-tree { border-right: 1px solid var(--line); }
+.panes { display: grid; grid-template-columns: 16rem 1fr 20rem; min-height: 0; }
+.pane { overflow: auto; padding: 0.75rem; min-width: 0; min-height: 0; background: var(--surface); }
+#pane-tree { padding: 0.5rem 0.5rem 1rem; border-right: 1px solid var(--line); }
 #pane-props { border-left: 1px solid var(--line); }
-#pane-map { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+#pane-map { padding: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
 
-.pane h2 { margin: 0.75rem 0 0.25rem; font-size: 0.95rem; }
-.hint { margin: 0.25rem 0; opacity: 0.75; }
+.pane h2 { margin: 0.75rem 0 0.5rem; font-size: 1rem; font-weight: 700; letter-spacing: 0.01em; }
+.pane h2:first-child { margin-top: 0; }
 
-.toolbar { display: flex; gap: 0.2rem; padding: 0.25rem 0.5rem; border-bottom: 1px solid var(--line); }
-.toolbar { flex-wrap: wrap; }
-.toolbar button { font: inherit; padding: 0.2rem 0.4rem; white-space: nowrap; }
-.toolbar button[aria-pressed="true"] { outline: 2px solid var(--accent); font-weight: 600; }
-.toolbar .spacer { flex: 1; }
+/* Menu entries are rows, not outlined buttons (.signage button would give them the outline). */
+.signage .menu button { border: 0; }
+.signage a, .signage a:visited { color: var(--sev-hint); }
 
+/* Many tools: the toolbar wraps, with smaller buttons than the suite's. */
+#pane-map .toolbar { flex-wrap: wrap; gap: 0.35rem; padding: 0.45rem 0.6rem; }
+#pane-map .toolbar button { padding: 0.2rem 0.55rem; white-space: nowrap; }
+/* The chosen tool is a selection: filled with the accent. */
+#pane-map .toolbar button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); outline: 0; }
+#pane-map .toolbar button:focus-visible { outline: 3px solid var(--sel); outline-offset: 1px; }
+#pane-map .toolbar select, #pane-map .toolbar input { padding: 0.15rem 0.4rem; }
+#pane-map .toolbar select { padding-right: 1.9rem; }
+#pane-map .toolbar label { margin-left: 0.2rem; }
+
+/* --- The map ------------------------------------------------------------------------------------------ */
+
+/* The map stays light in both schemes: what is drawn on it takes the light values of the suite's tokens. */
+#map-svg {
+  --map-bg: #ffffff;
+  --fg: #14202b;
+  --pool: #51606d;
+  --pick: #1f78c1;
+  --sev-error: #b3261e;
+  --sev-warning: #9a5b00;
+  --sev-hint: #1a62a6;
+}
 #map-svg { flex: 1; width: 100%; min-height: 0; background: var(--map-bg); cursor: grab; touch-action: none; user-select: none; }
 #map-svg:active { cursor: grabbing; }
 #layer-map { pointer-events: none; }
@@ -111,7 +68,7 @@ body {
 #layer-overlay .sym { pointer-events: all; cursor: pointer; }
 #layer-overlay .hit { fill: transparent; stroke: none; }
 #layer-overlay .halos { pointer-events: none; }
-#layer-overlay .halo { fill: none; stroke: var(--sel); stroke-dasharray: 1.2 0.8; }
+#layer-overlay .halo { fill: none; stroke: var(--pick); stroke-dasharray: 1.2 0.8; }
 #layer-overlay .leg { pointer-events: none; }
 #layer-overlay .flag-part { stroke-opacity: 0.45; pointer-events: none; }
 #layer-overlay .flag-marker { fill: var(--map-bg); pointer-events: none; }
@@ -123,11 +80,10 @@ body {
 #layer-overlay .special polyline { pointer-events: none; }
 #layer-overlay .special polyline.hit-line { stroke: transparent; fill: none; pointer-events: stroke; }
 #layer-overlay .special text.cue { fill: var(--course); stroke: none; font-family: system-ui, sans-serif; font-weight: 700; pointer-events: none; }
-#layer-overlay .draft { pointer-events: none; stroke: var(--sel); }
-#layer-overlay .draft circle { fill: var(--sel); }
-#layer-overlay .draft .draft-fill { fill: var(--sel); fill-opacity: 0.12; }
+#layer-overlay .draft { pointer-events: none; stroke: var(--pick); }
+#layer-overlay .draft circle { fill: var(--pick); }
+#layer-overlay .draft .draft-fill { fill: var(--pick); fill-opacity: 0.12; }
 #map-svg[data-tool="special"] { cursor: crosshair; }
-.toolbar select, .toolbar input { font: inherit; padding: 0.15rem 0.3rem; background: var(--bg); color: var(--fg); border: 1px solid var(--line); }
 .toolbar .special-options { display: flex; gap: 0.2rem; align-items: center; }
 .toolbar .special-options[hidden], .toolbar #special-text-options[hidden] { display: none; }
 .toolbar #special-text-options { display: inline-flex; gap: 0.2rem; align-items: center; }
@@ -138,68 +94,83 @@ body {
 .props .courses label { display: block; }
 .props .courses legend { padding: 0; opacity: 0.75; }
 #layer-overlay .special polyline { stroke-linejoin: round; }
-#layer-overlay .selected { filter: drop-shadow(0 0 0.4px var(--sel)); }
+#layer-overlay .selected { filter: drop-shadow(0 0 0.4px var(--pick)); }
 
-.tree, .tree ul { list-style: none; margin: 0; padding: 0; }
-.tree ul { padding-left: 1rem; }
-.tree [role="treeitem"] { cursor: pointer; }
-.tree .item { display: block; padding: 0.15rem 0.4rem; border-radius: 3px; }
-.tree .group { font-weight: 600; margin-top: 0.5rem; }
-.tree .group::before { content: "\25BE\00a0"; }
-.tree [aria-expanded="false"] > .group::before { content: "\25B8\00a0"; }
-.tree [aria-selected="true"] > .item { background: var(--bar); font-weight: 600; box-shadow: inset 3px 0 0 var(--sel); }
-.tree [aria-selected="true"] > .item::before { content: "\25B6\00a0"; }
-.tree [role="treeitem"]:focus { outline: none; }
-.tree [role="treeitem"]:focus-visible > .item { outline: 3px solid var(--sel); }
+/* --- Tree pictograms ----------------------------------------------------------------------------------
+   The tree itself is styled by the suite. An address in a custom property is resolved against the stylesheet that uses
+   the property, so these paths name their folder from suite/ as well as from assets/. */
+.tree [data-key="event:settings"] { --glyph: url(../assets/icons/event.svg); }
+.tree [data-key^="course:"] { --glyph: url(../assets/icons/course.svg); }
+.tree [data-key^="action:"] { --glyph: url(../assets/icons/new.svg); --tile: var(--pool); }
+.tree [data-key^="class:"] { --glyph: url(../assets/icons/class.svg); }
+.tree [data-key="all"] { --glyph: url(../assets/icons/all-controls.svg); }
+.tree [data-key^="control:"] { --glyph: url(../assets/icons/control.svg); }
+.tree [data-key^="special:"] { --glyph: url(../assets/icons/special.svg); }
+.tree [data-icon="score"] { --glyph: url(../assets/icons/score-course.svg); }
+.tree [data-icon="crossing_point"] { --glyph: url(../assets/icons/crossing.svg); }
+.tree [data-icon="map_exchange"] { --glyph: url(../assets/icons/exchange.svg); }
+.tree [data-icon="map_issue"] { --glyph: url(../assets/icons/issue.svg); }
+.tree [data-icon="start"] { --glyph: url(../assets/icons/start.svg); }
+.tree [data-icon="finish"] { --glyph: url(../assets/icons/finish.svg); }
+.tree [data-icon="first_aid"] { --glyph: url(../assets/icons/first-aid.svg); }
+.tree [data-icon="water"] { --glyph: url(../assets/icons/water.svg); }
+.tree [data-icon="out_of_bounds_area"], .tree [data-icon="dangerous_area"], .tree [data-icon="temporary_construction"], .tree [data-icon="white_out"] { --glyph: url(../assets/icons/area.svg); }
+.tree [data-icon="marked_route"], .tree [data-icon="forbidden_route"], .tree [data-icon="boundary"], .tree [data-icon="line"] { --glyph: url(../assets/icons/line.svg); }
+.tree [data-icon="text"] { --glyph: url(../assets/icons/text.svg); }
+.signage .tree [role="group"] .item { overflow-wrap: anywhere; }
 
-.props { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0.2rem 0.75rem; margin: 0.25rem 0; }
-.props dt { opacity: 0.75; }
-.props dd { margin: 0; }
+/* --- Properties -------------------------------------------------------------------------------------- */
+
+.props { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0.4rem 0.75rem; margin: 0.25rem 0; align-items: center; }
+.props dt { color: var(--pool); font-weight: 600; }
+.props dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 
 #map-svg[data-tool="control"], #map-svg[data-tool="crossing"] { cursor: crosshair; }
-.toolbar button:disabled { opacity: 0.5; }
 
 #pane-map { position: relative; }
 #banner { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; }
-#banner:empty { display: none; }
-.banner-box {
-  display: flex;
-  gap: 0.75rem;
-  align-items: baseline;
-  padding: 0.4rem 0.75rem;
-  background: var(--warn-bg);
-  color: var(--warn-fg);
-  border-top: 2px solid var(--warn-line);
+.banner-box { align-items: center; }
+.banner-box button { flex: none; }
+/* A refusal and a field's problem carry the suite's severity pictogram. */
+.banner-box::before, .field-error:not([hidden])::before {
+  content: "";
+  flex: none;
+  align-self: flex-start;
+  width: 1.25rem;
+  height: 1.25rem;
+  background: var(--tile-error);
+  mask: url(../suite/icons/error.svg) center / contain no-repeat;
 }
-.banner-box span { flex: 1; }
-.banner-box button { font: inherit; }
+.banner-box::before { align-self: center; background: var(--tile-warning); mask-image: url(../suite/icons/warning.svg); }
+.field-error:not([hidden]) { display: flex; gap: 0.5rem; }
+.field-error { color: var(--sev-error); }
 
-.props input { width: 100%; font: inherit; padding: 0.1rem 0.3rem; background: var(--bg); color: var(--fg); border: 1px solid var(--line); }
-.props input[aria-invalid="true"] { border: 2px solid var(--warn-line); }
-.field-error { margin: 0.1rem 0 0.4rem; color: var(--warn-line); font-weight: 600; }
-#prop-delete { font: inherit; margin: 0.5rem 0; }
-.pane h3 { margin: 0.75rem 0 0.25rem; font-size: 0.9rem; }
+.props input { width: 100%; }
+#prop-delete { margin: 0.5rem 0; }
+/* A choice in the properties has its own line. */
+#props label:has(input[type="checkbox"]) { display: block; margin: 0.25rem 0; }
+/* The properties are a narrow column: smaller buttons. */
+#pane-props button { padding: 0.2rem 0.55rem; }
+.pane h3 { margin: 0.9rem 0 0.35rem; font-size: 0.9rem; font-weight: 600; color: var(--pool); }
 .pick-column { margin: 0.2rem 0; }
 .pick-column summary { cursor: pointer; }
 .pick-text-field { margin: 0.2rem 0 0.2rem 1rem; }
 .pick-text-field input { width: 100%; box-sizing: border-box; }
 .pick-value { opacity: 0.75; font-variant-numeric: tabular-nums; }
 .pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 0.25rem; max-height: 16rem; overflow: auto; padding: 0.25rem 0; }
-.pick { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; font: inherit; font-size: 0.78rem; padding: 0.2rem; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; cursor: pointer; text-align: center; }
-.pick[aria-selected="true"] { border: 2px solid var(--fg); font-weight: 600; }
-.pick:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+.signage .pick { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; font-size: 0.78rem; font-weight: 500; border: 1px solid var(--line); background: var(--surface); text-align: center; }
+.signage .pick:not([aria-selected="true"]):enabled:hover { border-color: var(--fg); background: var(--bar); }
+.signage button.pick[aria-selected="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.pick:focus-visible { outline: 3px solid var(--sel); outline-offset: 1px; }
 .pick-icon { width: 2.2rem; height: 2.2rem; }
-.pick-mark { font-size: 0.7rem; opacity: 0.8; }
+.pick-mark { font-size: 0.7rem; }
 .pane h4 { margin: 0.5rem 0 0.2rem; font-size: 0.85rem; }
 .near { margin: 0; padding-left: 1.1rem; }
 
-dialog { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; max-width: 32rem; }
-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
-dialog h2 { margin-top: 0; font-size: 1.05rem; }
 #help-keys { border-collapse: collapse; margin-bottom: 0.75rem; }
 #help-keys th { text-align: left; padding: 0.15rem 1rem 0.15rem 0; white-space: nowrap; font-weight: 600; }
 #help-keys td { padding: 0.15rem 0; }
-.dialog-buttons { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.dialog-buttons { flex-wrap: wrap; }
 #report-dialog { max-width: 40rem; }
 #report-rows { display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem 1rem; margin: 0 0 0.5rem; }
 #report-rows dt { font-weight: 600; }
@@ -208,7 +179,7 @@ dialog h2 { margin-top: 0; font-size: 1.05rem; }
 #report-lines { margin: 0 0 0.5rem; padding-left: 1.1rem; }
 #reports-dialog { max-width: min(52rem, 95vw); width: 100%; }
 .reports-tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-bottom: 0.5rem; }
-.reports-tabs [aria-selected="true"] { box-shadow: inset 0 -3px 0 var(--sel); }
+.signage .reports-tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 #reports-panel { max-height: 55vh; overflow: auto; margin-bottom: 0.75rem; }
 #reports-tables table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 #reports-tables th, #reports-tables td { text-align: left; padding: 0.1rem 0.5rem 0.1rem 0; border-bottom: 1px solid var(--line); }
@@ -222,39 +193,44 @@ dialog h2 { margin-top: 0; font-size: 1.05rem; }
 .sync-conflict dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.1rem 0.8rem; margin: 0.25rem 0 0.4rem; }
 .sync-conflict dd { margin: 0; }
 #sync-stale, #sync-result, #sync-notes { margin: 0 0 0.5rem; padding-left: 1.1rem; }
-dialog button { font: inherit; }
 
 @media (max-width: 800px) {
-  .panes { grid-template-columns: 1fr; grid-auto-rows: minmax(8rem, auto); overflow: auto; }
-  #pane-map { min-height: 60vh; }
+  /* One column that scrolls as a whole. Blocks, not grid rows: each pane takes the height it needs and none lies on
+     the next. */
+  .panes { display: block; overflow: auto; }
+  #pane-tree { max-height: 35vh; }
+  #pane-props { overflow: visible; }
+  #map-svg { flex: none; height: 60vh; min-height: 20rem; }
   #pane-tree, #pane-props { border: 0; border-bottom: 1px solid var(--line); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-}
 #map-svg:focus-visible { outline-offset: -3px; }
 
 #map-svg[data-tool="course"] { cursor: cell; }
 #layer-overlay .pool { stroke: var(--pool); }
 #layer-overlay .pool text.code { fill: var(--fg); fill-opacity: 0.6; }
-#layer-overlay .leg.pending { stroke-width: 0.9px; stroke: var(--sel); }
+#layer-overlay .leg.pending { stroke-width: 0.9px; stroke: var(--pick); }
 .stops { margin: 0; padding: 0; list-style: none; counter-reset: stop; }
 .stops li { counter-increment: stop; display: flex; gap: 0.3rem; align-items: center; padding: 0.15rem 0.3rem; border: 1px solid transparent; }
 .stops li::before { content: counter(stop) "."; min-width: 2ch; opacity: 0.7; }
 .stops li:focus-visible { border-color: var(--sel); }
+#pane-props .stops button { padding: 0.05rem 0.35rem; border-width: 1px; font-size: 0.85rem; font-weight: 500; white-space: nowrap; }
 .stops .stop-code { flex: 1; }
-.stops button, #pane-props button, .dialog-buttons button { font: inherit; }
 .check { display: block; }
+/* The result line appears while a field is left; its room is kept, so the buttons do not move under the pointer. */
+#transform-result { min-height: 1.45em; }
+/* The suite makes every label bold; a row with its box in front is a choice, not a field name. */
+.signage label:has(input[type="checkbox"]), .signage label:has(input[type="radio"]) { font-weight: 500; }
 .props input[type="checkbox"] { width: auto; }
 .danger { margin: 0.5rem 0; }
-#name-input { width: 100%; font: inherit; padding: 0.1rem 0.3rem; background: var(--bg); color: var(--fg); border: 1px solid var(--line); }
-#layer-overlay .bend { fill: var(--map-bg); stroke: var(--sel); pointer-events: none; }
-#layer-overlay .bend.selected { fill: var(--sel); }
-#layer-overlay .gap-handle { fill: var(--map-bg); stroke: var(--sel); pointer-events: none; }
-#layer-overlay .gap-handle.selected { fill: var(--sel); }
+#name-input, #accept-input { width: 100%; }
+#layer-overlay .bend { fill: var(--map-bg); stroke: var(--pick); pointer-events: none; }
+#layer-overlay .bend.selected { fill: var(--pick); }
+#layer-overlay .gap-handle { fill: var(--map-bg); stroke: var(--pick); pointer-events: none; }
+#layer-overlay .gap-handle.selected { fill: var(--pick); }
 
-/* Findings: the glyph and the word tell the severity, the colour only adds to them. */
+/* Findings: the pictogram and the word tell the severity, the colour only adds to them. On the map the signs differ in
+   shape. */
 #layer-findings { pointer-events: none; }
 #layer-findings .sev-error { stroke: var(--sev-error); }
 #layer-findings .sev-warning { stroke: var(--sev-warning); }
@@ -264,49 +240,57 @@ dialog button { font: inherit; }
 #layer-findings .finding-ring { stroke-opacity: 0.9; }
 #layer-findings .finding-leg { stroke-opacity: 0.55; stroke-linecap: butt; }
 
-.sev-badge { font-weight: 600; white-space: nowrap; }
+.sev-badge { font-weight: 700; white-space: nowrap; }
 .sev-badge.sev-error, .count.sev-error { color: var(--sev-error); }
 .sev-badge.sev-warning, .count.sev-warning { color: var(--sev-warning); }
 .sev-badge.sev-hint, .count.sev-hint { color: var(--sev-hint); }
+/* The severity pictogram: the suite's icon, tinted with its tile colour. */
+.sev-icon { display: inline-block; width: 1.1rem; height: 1.1rem; vertical-align: -0.22rem; background: var(--tile); mask: var(--glyph) center / contain no-repeat; }
+.sev-error .sev-icon { --glyph: url(../suite/icons/error.svg); --tile: var(--tile-error); }
+.sev-warning .sev-icon { --glyph: url(../suite/icons/warning.svg); --tile: var(--tile-warning); }
+.sev-hint .sev-icon { --glyph: url(../suite/icons/info.svg); --tile: var(--tile-info); }
+/* Notes of a report, a print run and a sync. */
+#report-notes li, #print-warnings li, #sync-notes li { list-style: none; display: flex; gap: 0.5rem; margin-left: -1.1rem; padding: 0.15rem 0; }
+#report-notes li::before, #print-warnings li::before, #sync-notes li::before { content: ""; flex: none; width: 1.25rem; height: 1.25rem; background: var(--tile-info); mask: url(../suite/icons/info.svg) center / contain no-repeat; }
+#print-warnings li::before { background: var(--tile-warning); mask-image: url(../suite/icons/warning.svg); }
 .finding-list { list-style: none; margin: 0.25rem 0; padding: 0; }
-.finding { margin: 0 0 0.5rem; padding: 0.3rem 0.4rem; border: 1px solid var(--line); border-left-width: 4px; border-radius: 3px; }
+.finding { margin: 0 0 0.5rem; padding: 0.4rem 0.5rem; border: 1px solid var(--line); border-left-width: 4px; border-radius: var(--radius); }
 .finding.sev-error { border-left-color: var(--sev-error); }
 .finding.sev-warning { border-left-color: var(--sev-warning); }
 .finding.sev-hint { border-left-color: var(--sev-hint); }
-.finding-main { display: block; width: 100%; text-align: left; font: inherit; color: var(--fg); background: none; border: 0; padding: 0; cursor: pointer; }
+.signage .finding-main { display: block; width: 100%; text-align: left; font-weight: 400; color: var(--fg); background: none; border: 0; padding: 0; }
+.signage .finding-main:enabled:hover { background: none; }
 .finding-main:hover .finding-text { text-decoration: underline; }
-.finding-rule { display: block; font-size: 0.78rem; opacity: 0.7; font-family: ui-monospace, monospace; }
+.finding-rule { display: block; font-size: 0.78rem; color: var(--pool); font-family: ui-monospace, Menlo, Consolas, monospace; }
 .finding-note { margin: 0.2rem 0; font-style: italic; }
-.finding-act { font: inherit; margin-top: 0.2rem; }
+.signage .finding-act { margin-top: 0.3rem; padding: 0.15rem 0.6rem; }
 #findings:focus, #drawer-body:focus, .drawer:focus { outline: none; }
-#status-findings { font: inherit; color: var(--fg); background: none; border: 1px solid var(--line); border-radius: 3px; padding: 0 0.5rem; display: inline-flex; gap: 0.9rem; cursor: pointer; }
-#status-findings[aria-expanded="true"] { background: var(--bg); box-shadow: inset 0 -3px 0 var(--sel); }
+#status-findings { font-weight: 500; background: var(--surface); border: 1px solid var(--line); padding: 0 0.5rem; display: inline-flex; align-items: center; gap: 0.9rem; }
+#status-findings[aria-expanded="true"] { box-shadow: inset 0 -3px 0 var(--sel); }
 .count { white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* The drawer sits in the grid row of the panes, at its right edge, so it covers them exactly: no strip of the props
    pane above or below it, whatever the height of the menu bar and the status bar. */
-.drawer { grid-area: panes; justify-self: end; z-index: 8; width: min(30rem, 100%); min-height: 0; overflow: auto; padding: 0.5rem 0.9rem; background: var(--bg); border-left: 2px solid var(--line); box-shadow: -2px 0 6px rgba(0, 0, 0, 0.2); }
+.drawer { grid-area: main; justify-self: end; z-index: 8; width: min(30rem, 100%); min-height: 0; overflow: auto; padding: 0.5rem 0.9rem; background: var(--surface); border-left: 2px solid var(--line); box-shadow: -2px 0 6px rgba(0, 0, 0, 0.2); }
 .drawer[hidden] { display: none; }
 .drawer-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .drawer-head h2 { margin: 0.2rem 0; font-size: 1.05rem; }
-.drawer-head button { font: inherit; }
+.signage .drawer-head button { padding: 0.2rem 0.6rem; }
 .drawer-section h3 { margin: 0.8rem 0 0.2rem; font-size: 0.95rem; }
 .finding-list.skipped .finding { border-left-color: var(--line); }
-#accept-input { width: 100%; font: inherit; padding: 0.1rem 0.3rem; background: var(--bg); color: var(--fg); border: 1px solid var(--line); }
-#accept-input[aria-invalid="true"] { border: 2px solid var(--warn-line); }
 
 /* Score panel: candidates and drafts are dashed circles with a text, so colour is not the only sign. */
 #layer-score { pointer-events: none; }
-#layer-score circle, #layer-score line { stroke: var(--sel); }
-#layer-score text { fill: var(--sel); stroke: none; font-family: system-ui, sans-serif; font-weight: 700; }
+#layer-score circle, #layer-score line { stroke: var(--pick); }
+#layer-score text { fill: var(--pick); stroke: none; font-family: system-ui, sans-serif; font-weight: 700; }
 #layer-score .draft-control circle { stroke-width: 0.3px; }
 .score-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.3rem 0; }
-.score-row-actions { display: flex; gap: 0.2rem; }
+.score-row-actions { display: flex; flex-direction: column; align-items: stretch; gap: 0.2rem; }
 .score-table-wrap { overflow-x: auto; max-width: 100%; }
 .score-table { border-collapse: collapse; width: 100%; margin: 0.25rem 0; font-variant-numeric: tabular-nums; }
-.score-table { font-size: 0.82em; }
-.score-table th, .score-table td { text-align: left; padding: 0.1rem 0.2rem; border-bottom: 1px solid var(--line); }
-.score-table button { font: inherit; padding: 0.05rem 0.25rem; white-space: nowrap; }
-.score-table th { vertical-align: bottom; }
+.score-table { font-size: 0.8em; }
+.score-table th, .score-table td { text-align: left; padding: 0.1rem 0.1rem; border-bottom: 1px solid var(--line); }
+#pane-props .score-table button { padding: 0.05rem 0.25rem; border-width: 1px; font-weight: 500; white-space: nowrap; }
+.score-table th { vertical-align: bottom; font-size: 0.85em; hyphens: auto; }
 .score-links { margin: 0; padding-left: 1.1rem; }
 #score-progress:empty { display: none; }
 #pane-props[aria-busy="true"] { cursor: progress; }
@@ -314,13 +298,16 @@ dialog button { font: inherit; }
 #status-update[hidden] { display: none; }
 #print-dialog { max-width: 40rem; }
 #print-dialog ul { margin: 0.3rem 0; padding-left: 1.2rem; overflow-wrap: anywhere; }
-#print-notes { max-height: 14rem; overflow: auto; white-space: pre-wrap; background: var(--panel, transparent); border: 1px solid var(--line); padding: 0.4rem; }
-.start-main { max-width: 44rem; margin: 1.5rem auto; padding: 0 1rem; }
-.start-list { list-style: none; padding: 0; margin: 0.3rem 0 0.8rem; max-height: 22rem; overflow: auto; border: 1px solid var(--line); }
-.start-list li { padding: 0.15rem 0.4rem; overflow-wrap: anywhere; }
-.start-list button, .start-main button { font: inherit; }
-.start-kind { color: var(--muted, inherit); font-size: 0.9em; }
-.start-where code { overflow-wrap: anywhere; }
+#print-notes { max-height: 14rem; overflow: auto; white-space: pre-wrap; border: 1px solid var(--line); padding: 0.4rem; }
+.start-main { width: 100%; max-width: 48rem; margin: 0 auto; padding: 1.5rem 1.25rem; overflow: auto; }
+.start-main h1 { font-size: 1.35rem; margin: 0 0 1rem; padding-bottom: 0.4rem; border-bottom: 2px solid var(--accent); }
+.start-main h2 { margin: 1.25rem 0 0.5rem; font-size: 1rem; }
+.start-list { list-style: none; padding: 0.25rem; margin: 0.3rem 0 0.8rem; max-height: 22rem; overflow: auto; background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--radius); }
+.start-list:empty { display: none; }
+.start-list li { padding: 0 0.15rem; overflow-wrap: anywhere; }
+.signage .start-list button { max-width: 100%; padding: 0.2rem 0.5rem; border: 0; font-weight: 500; text-align: left; overflow-wrap: anywhere; }
+.start-kind { color: var(--pool); font-size: 0.9em; }
+.start-where code { overflow-wrap: anywhere; font-family: ui-monospace, Menlo, Consolas, monospace; }
 .props .transform-panel, .transform-panel { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.5rem; align-items: center; margin: 0.4rem 0; }
 .transform-panel legend { font-weight: 600; }
 .transform-panel button, .transform-panel > label:has(input[type=checkbox]) { grid-column: 1 / -1; }

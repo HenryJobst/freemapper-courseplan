@@ -179,7 +179,82 @@ fn assets_stay_small() {
     let total: usize = Assets::iter()
         .map(|name| Assets::get(&name).unwrap().data.len())
         .sum();
-    assert!(total < 340 * 1024, "{total} bytes");
+    assert!(total < 350 * 1024, "{total} bytes");
+}
+
+fn asset(name: &str) -> String {
+    String::from_utf8(Assets::get(name).unwrap().data.into_owned()).unwrap()
+}
+
+#[test]
+fn both_pages_use_the_suite_signage_look() {
+    for page in ["index.html", "start.html"] {
+        let html = asset(page);
+        let at = |needle: &str| {
+            html.find(needle)
+                .unwrap_or_else(|| panic!("{page}: no {needle}"))
+        };
+        assert!(
+            at("href=\"suite/suite.css\"") < at("href=\"suite/suite-signage.css\"")
+                && at("href=\"suite/suite-signage.css\"") < at("href=\"assets/app.css\""),
+            "{page}: the app's own styles come after the suite's"
+        );
+        assert!(html.contains("<body class=\"frame signage"), "{page}");
+    }
+    let css = asset("app.css");
+    assert!(css.contains("--app-name: \"freemapper-courseplan\";"));
+    // The tokens of the look are the suite's; only the map gets light values of its own.
+    assert!(!css.contains("--accent:") && !css.contains("--bg:"));
+    let map = &css[css.find("\n#map-svg {").expect("a #map-svg rule")..];
+    let map = &map[..map.find('}').unwrap()];
+    assert!(map.contains("--map-bg: #ffffff;"), "the map stays light");
+}
+
+/// Every picture the stylesheet names is in the program: an own asset or a file of the suite.
+#[test]
+fn every_picture_of_the_stylesheet_is_served() {
+    let suite: BTreeSet<String> = freemapper_web::suite_assets()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    let css = asset("app.css");
+    let mut own = BTreeSet::new();
+    for (at, _) in css.match_indices("url(") {
+        let rest = &css[at + 4..];
+        let url = &rest[..rest.find(')').unwrap()];
+        if let Some(name) = url.strip_prefix("../assets/") {
+            assert!(Assets::get(name).is_some(), "{url} is not embedded");
+            own.insert(name.to_owned());
+        } else {
+            let name = url.strip_prefix("../suite/");
+            assert!(
+                name.is_some_and(|name| suite.contains(name)),
+                "{url} is neither ../assets/ nor a suite file"
+            );
+        }
+    }
+    let icons: BTreeSet<String> = Assets::iter()
+        .filter(|name| name.starts_with("icons/"))
+        .map(|name| name.to_string())
+        .collect();
+    assert!(!icons.is_empty());
+    assert_eq!(own, icons, "every icon is used and served");
+}
+
+#[test]
+fn the_page_and_the_suite_assets_keep_the_suite_rules() {
+    let suite = freemapper_web::suite_assets();
+    let own = embedded_texts();
+    let mut files: Vec<(&str, &[u8])> = suite
+        .iter()
+        .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
+        .collect();
+    files.extend(
+        own.iter()
+            .map(|(name, content)| (name.as_str(), content.as_bytes())),
+    );
+    // The editor's own budget (`assets_stay_small`) and about 20 KiB of suite files.
+    freemapper_web::check_page_rules(&files, 370 * 1024).unwrap();
 }
 
 #[tokio::test]

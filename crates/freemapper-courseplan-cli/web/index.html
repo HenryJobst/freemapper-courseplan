@@ -5,10 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-text="editor-page-title"></title>
   <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="suite/suite.css">
+  <link rel="stylesheet" href="suite/suite-signage.css">
   <link rel="stylesheet" href="assets/app.css">
   <script type="module" src="assets/js/main.js"></script>
 </head>
-<body>
+<body class="frame signage">
+  <header class="menubar">
+    <h1 class="visually-hidden" data-text="editor-page-title"></h1>
+    <details class="menu">
+      <summary data-text="editor-menu-event"></summary>
+      <ul>
+        <li><button type="button" id="menu-export-xml" data-text="editor-menu-export-xml"></button></li>
+        <li><button type="button" id="menu-export-ppen" data-text="editor-menu-export-ppen"></button></li>
+        <li><button type="button" id="menu-import" data-text="editor-menu-import"></button></li>
+        <li><button type="button" id="menu-sync" data-text="editor-menu-sync"></button></li>
+        <li><button type="button" id="menu-prune" data-text="editor-menu-prune"></button></li>
+        <li><button type="button" id="menu-renumber" data-text="editor-menu-renumber"></button></li>
+        <li><button type="button" id="menu-transform" data-text="editor-menu-transform"></button></li>
+        <li><button type="button" id="menu-close" data-text="editor-menu-close"></button></li>
+      </ul>
+    </details>
+  </header>
   <main class="panes">
     <nav class="pane" id="pane-tree" data-label="editor-pane-tree"></nav>
     <section class="pane" id="pane-map" data-label="editor-pane-map">
@@ -35,7 +53,7 @@
         </span>
         <button type="button" id="tool-course" data-text="editor-tool-course" aria-pressed="false"></button>
         <button type="button" id="preview-btn" data-text="editor-tool-preview" data-title="editor-tool-preview-hint" aria-pressed="false" disabled></button>
-        <button type="button" id="print-btn" data-text="editor-tool-print" data-title="editor-tool-print-hint" disabled></button>
+        <button type="button" id="print-btn" class="primary" data-text="editor-tool-print" data-title="editor-tool-print-hint" disabled></button>
         <button type="button" id="layout-btn" data-text="editor-tool-layout" data-title="editor-tool-layout-hint" disabled></button>
         <button type="button" id="reports-btn" data-text="editor-tool-reports" data-title="editor-tool-reports-hint"></button>
         <span class="spacer"></span>
@@ -61,21 +79,6 @@
       <div id="findings" tabindex="-1" aria-labelledby="findings-heading"></div>
     </aside>
   </main>
-  <header class="menubar">
-    <details class="menu">
-      <summary data-text="editor-menu-event"></summary>
-      <ul>
-        <li><button type="button" id="menu-export-xml" data-text="editor-menu-export-xml"></button></li>
-        <li><button type="button" id="menu-export-ppen" data-text="editor-menu-export-ppen"></button></li>
-        <li><button type="button" id="menu-import" data-text="editor-menu-import"></button></li>
-        <li><button type="button" id="menu-sync" data-text="editor-menu-sync"></button></li>
-        <li><button type="button" id="menu-prune" data-text="editor-menu-prune"></button></li>
-        <li><button type="button" id="menu-renumber" data-text="editor-menu-renumber"></button></li>
-        <li><button type="button" id="menu-transform" data-text="editor-menu-transform"></button></li>
-        <li><button type="button" id="menu-close" data-text="editor-menu-close"></button></li>
-      </ul>
-    </details>
-  </header>
   <dialog id="help-dialog" aria-labelledby="help-title">
     <h2 id="help-title" data-text="editor-help-title"></h2>
     <table id="help-keys"></table>
@@ -86,7 +89,7 @@
     <p data-text="editor-confirm-used"></p>
     <ul id="confirm-courses"></ul>
     <div class="dialog-buttons">
-      <button type="button" id="confirm-yes" data-text="editor-confirm-delete"></button>
+      <button type="button" id="confirm-yes" class="primary" data-text="editor-confirm-delete"></button>
       <button type="button" id="confirm-no" data-text="editor-cancel" autofocus></button>
     </div>
   </dialog>
@@ -94,7 +97,7 @@
     <h2 id="swap-title" data-text="editor-swap-title"></h2>
     <p id="swap-question"></p>
     <div class="dialog-buttons">
-      <button type="button" id="swap-yes" data-text="editor-swap-yes"></button>
+      <button type="button" id="swap-yes" class="primary" data-text="editor-swap-yes"></button>
       <button type="button" id="swap-no" data-text="editor-cancel" autofocus></button>
     </div>
   </dialog>
@@ -102,7 +105,7 @@
     <h2 id="move-title" data-text="editor-move-title"></h2>
     <p id="move-question"></p>
     <div class="dialog-buttons">
-      <button type="button" id="move-all" data-text="editor-move-all"></button>
+      <button type="button" id="move-all" class="primary" data-text="editor-move-all"></button>
       <button type="button" id="move-course"></button>
       <button type="button" id="move-no" data-text="editor-cancel" autofocus></button>
     </div>
@@ -117,7 +120,7 @@
     <ul id="cleanup-list" hidden></ul>
     <p id="cleanup-none" role="status" hidden></p>
     <div class="dialog-buttons">
-      <button type="button" id="cleanup-apply" disabled></button>
+      <button type="button" id="cleanup-apply" class="primary" disabled></button>
       <button type="button" id="cleanup-cancel" data-text="editor-cancel" autofocus></button>
     </div>
   </dialog>
@@ -132,7 +135,7 @@
       <input id="transform-pivot-y" type="text" inputmode="decimal" size="8" aria-label="Y"></p>
     <p id="transform-result" role="status"></p>
     <div class="dialog-buttons">
-      <button type="button" id="transform-apply" data-text="editor-transform-apply" disabled></button>
+      <button type="button" id="transform-apply" class="primary" data-text="editor-transform-apply" disabled></button>
       <button type="button" id="transform-cancel" data-text="editor-cancel" autofocus></button>
     </div>
   </dialog>
@@ -143,7 +146,7 @@
       <p><input id="name-input" type="text" autocomplete="off"></p>
       <p class="field-error" id="name-error" role="alert" hidden></p>
       <div class="dialog-buttons">
-        <button type="submit" id="name-ok" data-text="editor-create"></button>
+        <button type="submit" id="name-ok" class="primary" data-text="editor-create"></button>
         <button type="button" id="name-cancel" data-text="editor-cancel"></button>
       </div>
     </form>
@@ -156,7 +159,7 @@
       <p><input id="accept-input" type="text" autocomplete="off"></p>
       <p class="field-error" id="accept-error" role="alert" data-text="editor-error-accept-note" hidden></p>
       <div class="dialog-buttons">
-        <button type="submit" id="accept-ok" data-text="editor-accept-ok"></button>
+        <button type="submit" id="accept-ok" class="primary" data-text="editor-accept-ok"></button>
         <button type="button" id="accept-cancel" data-text="editor-cancel"></button>
       </div>
     </form>
@@ -170,7 +173,7 @@
     <p data-text="editor-export-ppen-download-note"></p>
     <p class="field-error" id="export-error" role="alert" hidden></p>
     <div class="dialog-buttons">
-      <button type="button" id="export-linked" data-text="editor-export-ppen-to-linked"></button>
+      <button type="button" id="export-linked" class="primary" data-text="editor-export-ppen-to-linked"></button>
       <button type="button" id="export-download" data-text="editor-export-ppen-download"></button>
       <button type="button" id="export-cancel" data-text="editor-cancel" autofocus></button>
     </div>
@@ -198,7 +201,7 @@
       <p id="import-has-content" data-text="editor-import-has-content" hidden></p>
       <p class="field-error" id="import-error" role="alert" hidden></p>
       <div class="dialog-buttons">
-        <button type="submit" id="import-ok" data-text="editor-import-ok"></button>
+        <button type="submit" id="import-ok" class="primary" data-text="editor-import-ok"></button>
         <button type="button" id="import-cancel" data-text="editor-cancel"></button>
       </div>
     </form>
@@ -208,7 +211,7 @@
     <p data-text="editor-sync-warn-text"></p>
     <p><label class="check"><input id="sync-warn-hide" type="checkbox"> <span data-text="editor-sync-warn-hide"></span></label></p>
     <div class="dialog-buttons">
-      <button type="button" id="sync-warn-continue" data-text="editor-sync-warn-continue" autofocus></button>
+      <button type="button" id="sync-warn-continue" class="primary" data-text="editor-sync-warn-continue" autofocus></button>
       <button type="button" id="sync-warn-cancel" data-text="editor-cancel"></button>
     </div>
   </dialog>
@@ -233,7 +236,7 @@
       <ul id="sync-notes"></ul>
     </div>
     <div class="dialog-buttons">
-      <button type="button" id="sync-run" data-text="editor-sync-run" disabled></button>
+      <button type="button" id="sync-run" class="primary" data-text="editor-sync-run" disabled></button>
       <button type="button" id="sync-close" data-text="editor-sync-close" autofocus></button>
     </div>
   </dialog>

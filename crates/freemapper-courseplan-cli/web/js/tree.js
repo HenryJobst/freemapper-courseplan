@@ -1,10 +1,11 @@
 // The event tree: groups of courses, categories, controls and special objects (role="tree").
 // Up and down move between the visible items, left and right close and open a group, Enter or Space selects.
-// One item is in the tab order at a time; the current selection carries aria-selected and a marker sign.
+// One item is in the tab order at a time; the current selection carries aria-selected and is filled with the accent.
+// An item's `icon` becomes data-icon, from which app.css picks the row's pictogram.
 
 const collapsed = new Set();
 
-// groups: [{ id, label, items: [{ key, label }] }]. onSelect(key) is called for a chosen item.
+// groups: [{ id, label, items: [{ key, label, icon? }] }]. onSelect(key) is called for a chosen item.
 export function buildTree(root, groups, onSelect) {
   const keep = root.querySelector("[tabindex='0']")?.dataset.key ?? null;
   const selected = root.querySelector("[aria-selected='true']")?.dataset.key ?? null;
@@ -36,6 +37,7 @@ export function buildTree(root, groups, onSelect) {
       li.setAttribute("role", "treeitem");
       li.setAttribute("aria-selected", String(item.key === selected));
       li.dataset.key = item.key;
+      if (item.icon) li.dataset.icon = item.icon;
       li.tabIndex = -1;
       const text = document.createElement("span");
       text.className = "item";

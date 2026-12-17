@@ -833,8 +833,8 @@ Half a second after each change the editor runs the same check as `check` and sh
 
 *The findings drawer, opened by a click on the counts in the status bar. It lists the open findings of the whole event and, under "Not checked", the rules that did not run, each with its reason. Map: Remo Madella, MOO Challenge Berlin 2025, see examples/rummelsburger-bucht/ATTRIBUTION.txt.*
 
-- The status bar counts errors, warnings and hints of the whole event. Each count has a sign (cross, triangle, "i") as
-  well as a colour. A click on the counts opens the drawer: all open findings, the accepted ones with their notes, and
+- The status bar counts errors, warnings and hints of the whole event. Each count has a pictogram (a square with a cross,
+  an exclamation mark or an "i") as well as a colour. A click on the counts opens the drawer: all open findings, the accepted ones with their notes, and
   under "Not checked" the rules that did not run, with the reason.
 - The panel on the right lists the findings of the selected control, leg or course. A click on a finding selects its
   place and fits the map to it.
