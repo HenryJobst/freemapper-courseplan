@@ -83,6 +83,8 @@ pub enum CourseField {
         control: usize,
         visit: u32,
     },
+    /// The map issue point before the start and the leg from it (ADR 0131).
+    Lead,
 }
 
 /// Names one field of one matched object.
@@ -174,6 +176,9 @@ pub enum FieldValue {
     /// A length in metres, or none, as the bits of the single-precision number a `.ppen` holds.
     Length(Option<u32>),
     Flag(bool),
+    /// The identity of the map issue point before the start, none without one, then the bends and the gaps of
+    /// the leg from it.
+    Lead(Option<usize>, Vec<(i64, i64)>, Vec<(i64, i64)>),
     /// All field values of a whole object, for outcomes on `FieldKey::Object`.
     Object(Vec<FieldValue>),
 }
@@ -466,6 +471,7 @@ fn course_fields(
         key(CourseField::FirstNumber),
         FieldValue::Scale(Some(c.first_control_number)),
     );
+    out.insert(key(CourseField::Lead), lead_value(side, c));
     if let CourseKind::Score { controls, .. } = &c.kind {
         out.insert(
             key(CourseField::ScoreColumn),
@@ -561,6 +567,20 @@ fn course_fields(
                 .or_insert(FieldValue::Ranges(leg_gaps[k].clone()));
         }
     }
+}
+
+/// The map issue point before the start of `c` as a field value.
+fn lead_value(side: &Side<'_>, c: &Course) -> FieldValue {
+    let lead = c.map_issue.as_ref();
+    let identity = lead.and_then(|l| {
+        let i = *side.by_code.get(l.code.0.as_str())?;
+        side.controls[i]
+    });
+    FieldValue::Lead(
+        identity,
+        lead.map_or_else(Vec::new, |l| points(&l.bends)),
+        lead.map_or_else(Vec::new, |l| leg_ranges(&l.leg_gaps)),
+    )
 }
 
 /// All fields of one view.
@@ -852,6 +872,7 @@ mod tests {
             first_control_number: 1,
             score_column: Default::default(),
             start_flag_part: None,
+            map_issue: None,
         }
     }
 

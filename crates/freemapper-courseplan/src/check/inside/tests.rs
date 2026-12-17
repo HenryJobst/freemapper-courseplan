@@ -2,10 +2,13 @@
 
 //! Tests of `inside_map`. Maps are 1:4000 sprint maps; 1 mm on the map is 4 m on the ground.
 
-use freemapper_courseplan_model::{CourseKind, Event, ScoreControl, SpecialObject};
+use freemapper_courseplan_model::{
+    ControlKind, Course, CourseKind, Event, IssueLead, ScoreControl, SpecialObject,
+};
 
 use super::super::testing::*;
 use super::super::*;
+use crate::map::MapIndex;
 use crate::omap::{MapDocument, MapObject};
 use crate::rules::load_rule_set;
 
@@ -515,4 +518,37 @@ fn the_rule_is_in_the_profile_as_an_error_of_the_project_owner() {
         .expect("the rule is in the profile");
     assert_eq!(rule.rule.severity, Severity::Error);
     assert_eq!(rule.rule.source.doc, "user");
+}
+
+/// An event whose course "A" gets the map at a map issue point at `at` before the start (ADR 0131).
+fn with_lead(at: (f64, f64)) -> Event {
+    let mut e = event(
+        &[("31", 50.0, 50.0), ("ISSUE1", at.0, at.1)],
+        vec![course("A", &["31"])],
+    );
+    e.controls[1].kind = ControlKind::MapIssue;
+    e.courses[0].map_issue = Some(IssueLead::new(code("ISSUE1")));
+    with_start_finish(e, (10.0, 10.0), (100.0, 100.0))
+}
+
+#[test]
+fn a_map_issue_point_before_the_start_is_tested_like_every_stop() {
+    let r = run(&with_lead((190.0, 10.0)), &strip_map(vec![]));
+    assert_eq!(r.findings.len(), 1, "{:?}", r.findings);
+    assert_eq!(place_of(&r.findings[0]), "ISSUE1");
+    assert!(en(&r.findings[0]).starts_with("map issue point ISSUE1"));
+    assert!(
+        run(&with_lead((20.0, 20.0)), &strip_map(vec![]))
+            .findings
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_map_issue_point_before_the_start_off_the_map_is_named() {
+    let e = with_lead((250.0, 10.0));
+    let m = strip_map(vec![]);
+    let index = MapIndex::from_document(&m);
+    let courses: Vec<&Course> = e.courses.iter().collect();
+    assert_eq!(stops_off_map(&e, &courses, &index), ["ISSUE1"]);
 }

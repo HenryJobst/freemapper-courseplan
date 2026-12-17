@@ -78,7 +78,7 @@ function nameField(list, { id, labelId, value, limit, others, errorId, commit })
   return error;
 }
 
-function courseRows(host, list, state, name, actions) {
+function courseRows(host, list, state, name, actions, overlay) {
   const course = state.event.courses.find((c) => c.name === name);
   if (!course) return;
   const info = state.courses.find((c) => c.name === name);
@@ -104,6 +104,7 @@ function courseRows(host, list, state, name, actions) {
     // A score course has no running order: the Score panel takes the place of the stop list and the numbers.
     courseDataFields(host, course, actions);
     score.panel(host, state, course);
+    passage.scorePanel(host, overlay, actions);
     courseDuplicateButton(host, course, actions);
     courseRemoveButton(host, course, actions);
     return;
@@ -244,7 +245,7 @@ function controlRows(host, list, state, code, actions, overlay) {
   row(list, "editor-prop-kind", kindLabel(control.kind ?? "control"));
   const error = positionFields(list, control, actions);
   const users = state.event.courses
-    .filter((c) => c.controls.some((x) => String(x.code) === String(code)))
+    .filter((c) => c.controls.some((x) => String(x.code) === String(code)) || String(c.map_issue?.code) === String(code))
     .map((c) => c.name);
   row(list, "editor-prop-used-in", users.join(", "));
   host.append(list, codeError, error);
@@ -258,7 +259,8 @@ function controlRows(host, list, state, code, actions, overlay) {
   const drawn = overlay?.controls.find((c) => c.code === String(code) && c.index != null);
   const isControl = (control.kind ?? "control") === "control";
   if (drawn && isControl) gapPanel(host, drawn, true, actions);
-  passage.stopPanel(host, control.kind ?? "control", drawn, actions);
+  const lead = overlay?.controls.find((c) => c.code === String(code) && c.lead);
+  passage.stopPanel(host, control.kind ?? "control", lead ?? drawn, actions);
   // A crossing point has no control description. The map objects at the control sit right after the D picker.
   const nearElements = () => {
     const heading = document.createElement("h4");
@@ -350,7 +352,7 @@ function legRows(host, list, state, selection, overlay, actions) {
   // The list is in the page when the panel is built, so the gaps follow below it.
   host.append(list);
   gapPanel(host, leg, false, actions);
-  passage.legPanel(host, leg, actions);
+  passage.legPanel(host, leg, overlay, actions);
 }
 
 // The words and the size of a text special object, with "Apply": one set_special_text.
@@ -700,7 +702,7 @@ export function show(host, state, selection, overlay, actions) {
   const list = document.createElement("dl");
   list.className = "props";
   switch (selection.kind) {
-    case "course": courseRows(host, list, state, selection.id, actions); break;
+    case "course": courseRows(host, list, state, selection.id, actions, overlay); break;
     case "control": controlRows(host, list, state, selection.id, actions, overlay); break;
     case "circle-gap": controlRows(host, list, state, selection.code, actions, overlay); break;
     case "leg":

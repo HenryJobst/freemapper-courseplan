@@ -2633,6 +2633,132 @@ fn a_mark_set_on_a_stop_of_the_linked_file_is_written() {
     );
 }
 
+// ADR 0131: the map issue point before the start.
+
+/// Lincoln Park with a map issue point before the start, as Purple Pen writes it.
+fn with_leading_map_issue() -> Vec<u8> {
+    let text = String::from_utf8(bytes("lincoln-park.ppen")).unwrap();
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let control = format!(
+        "  <control id=\"7\" kind=\"map-issue\">{eol}    <location x=\"138\" y=\"50\" />{eol}    <description box=\"all\" iof-2004-ref=\"13.6\" />{eol}  </control>{eol}"
+    );
+    let text = text.replacen(
+        "  <course id=\"1\"",
+        &format!("{control}  <course id=\"1\""),
+        1,
+    );
+    let first = "<first course-control=\"1\" />";
+    assert!(text.contains(first));
+    let text = text.replacen(first, "<first course-control=\"7\" />", 1);
+    let old = format!("  <course-control id=\"1\" control=\"1\">{eol}");
+    assert!(text.contains(&old));
+    let new = format!(
+        "  <course-control id=\"7\" control=\"7\">{eol}    <next course-control=\"1\" />{eol}  </course-control>{eol}{old}"
+    );
+    text.replacen(&old, &new, 1).into_bytes()
+}
+
+fn leading() -> (Vec<u8>, MapDocument, Event) {
+    let file = with_leading_map_issue();
+    let map = frame_map(&file);
+    let event = valid_event(&import_ppen(&file, &map).unwrap());
+    let course = &event.courses[0];
+    assert!(course.map_issue.is_some(), "{course:?}");
+    (file, map, event)
+}
+
+/// The course "Short" of the exported text as a project course, read back.
+fn reread(out: &PpenExport, map: &MapDocument) -> Course {
+    let back = valid_event(&import_ppen(out.text.as_bytes(), map).unwrap());
+    back.courses
+        .into_iter()
+        .find(|c| c.name == "Short")
+        .unwrap()
+}
+
+fn issue_not_written(out: &PpenExport) -> bool {
+    out.notes
+        .iter()
+        .any(|n| matches!(n, ExportNote::MapIssueNotWritten { .. }))
+}
+
+#[test]
+fn a_leading_map_issue_is_kept_byte_for_byte_in_its_own_file() {
+    let (file, map, event) = leading();
+    for linked in [true, false] {
+        let out = export(&event, &map, &file, linked);
+        assert_eq!(out.text.as_bytes(), file.as_slice(), "linked {linked}");
+    }
+}
+
+#[test]
+fn a_new_file_leaves_a_leading_map_issue_out_and_keeps_the_start() {
+    let (_, map, event) = leading();
+    let out = export_ppen(&event, &map, target(None, false)).unwrap();
+    assert!(!out.text.contains("map-issue"), "{}", out.text);
+    assert!(issue_not_written(&out), "{:?}", out.notes);
+    let raw = read(&out.text);
+    let course = raw.courses.iter().find(|c| c.name == "Short").unwrap();
+    assert_eq!(course.stops.len(), 4);
+    assert_eq!(course.stops[0].control, "STA1");
+}
+
+#[test]
+fn a_change_of_the_course_keeps_the_leading_map_issue_in_the_linked_file() {
+    let (file, map, mut event) = leading();
+    let course = course_mut(&mut event, "Short");
+    let bend = MapPoint { x: 130.0, y: -60.0 };
+    course.map_issue.as_mut().unwrap().bends = vec![bend.clone()];
+    course.climb_m = Some(10);
+    let out = export(&event, &map, &file, true);
+    assert!(!issue_not_written(&out), "{:?}", out.notes);
+    assert!(
+        out.notes
+            .iter()
+            .all(|n| !matches!(n, ExportNote::FlaggingImplied { .. })),
+        "{:?}",
+        out.notes
+    );
+    let back = reread(&out, &map);
+    assert_eq!(back.map_issue, course_mut(&mut event, "Short").map_issue);
+    assert_eq!(back.climb_m, Some(10));
+    assert_eq!(back.start, "STA1");
+}
+
+#[test]
+fn a_leading_map_issue_can_be_removed_from_and_added_to_the_linked_file() {
+    let (file, map, mut event) = leading();
+    let lead = course_mut(&mut event, "Short").map_issue.take().unwrap();
+    let out = export(&event, &map, &file, true);
+    assert_eq!(reread(&out, &map).map_issue, None);
+    // Added again to the file without it: the control is still there, so it is written.
+    let without = out.text.into_bytes();
+    course_mut(&mut event, "Short").map_issue = Some(lead.clone());
+    let out = export(&event, &map, &without, true);
+    assert!(!issue_not_written(&out), "{:?}", out.notes);
+    assert_eq!(reread(&out, &map).map_issue, Some(lead));
+}
+
+#[test]
+fn a_map_issue_point_can_move_from_before_the_start_to_after_it_and_back() {
+    let (file, map, mut event) = leading();
+    let course = course_mut(&mut event, "Short");
+    let code = course.map_issue.take().unwrap().code;
+    ccs(course).insert(0, CourseControl::new(code.clone()));
+    // Purple Pen marks the leg out of a map issue point.
+    ccs(course)[0].taped = true;
+    let out = export(&event, &map, &file, true);
+    assert!(!issue_not_written(&out), "{:?}", out.notes);
+    let mut back = reread(&out, &map);
+    assert_eq!(back.map_issue, None);
+    assert_eq!(ccs(&mut back)[0].code, code);
+    assert_eq!(ccs(&mut back).len(), 3);
+    let after = out.text.into_bytes();
+    let (_, _, event) = leading();
+    let out = export(&event, &map, &after, true);
+    assert_eq!(reread(&out, &map).map_issue, event.courses[0].map_issue);
+}
+
 // ---- layer order of special objects (M3 P3, ADR 0130) ----
 
 use freemapper_courseplan::edit::{SpecialOrder, order_special};

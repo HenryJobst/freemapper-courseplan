@@ -182,6 +182,7 @@ pub fn add_score_course(
             first_control_number: 1,
             score_column: Default::default(),
             start_flag_part: None,
+            map_issue: None,
         });
         let course = e.courses.last().expect("just added");
         Ok(limits_of(&course.kind, &e.score_settings()).expect("a score course"))

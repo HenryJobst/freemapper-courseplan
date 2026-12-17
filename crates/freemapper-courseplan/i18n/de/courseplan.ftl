@@ -64,6 +64,7 @@ error-course-data-length-out-of-range = die Längenangabe liegt nicht zwischen 1
 error-course-data-load-too-large = die Teilnehmerzahl ist größer als { $max }
 error-course-data-first-number-out-of-range = die erste Postennummer liegt nicht zwischen 1 und 9999
 error-model-bad-flag-part = Bahn { $course } hat eine ungültige Abflaggung auf der Strecke nach Position { $after }: { $reason }
+error-model-bad-issue-lead = Bahn { $course }: { $code } vor dem Start ist keine Kartenausgabe
 error-model-bad-exchange = Bahn { $course } hat einen ungültigen Kartenwechsel bei { $code }: { $flip ->
     [flip] eine Kartenwende braucht einen Kartenwechsel
    *[mark] nur ein normaler Posten kann die Kartenwechsel-Marke tragen
@@ -145,6 +146,9 @@ error-edit-start-window-zero = Das Startfenster muss mindestens 1 Minute lang se
 error-edit-too-many-bends = Eine Strecke der Bahn { $course } darf höchstens { $limit } Knickpunkte haben
 error-edit-blank-rule-category = Die Regelkategorie der Kategorie { $name } ist leer; gib eine an oder entferne sie
 error-gap = Die Bahn { $course } kann diese Lücken nicht übernehmen: { $reason }
+error-edit-map-issue-twice = Bahn { $course } hat schon eine Kartenausgabe
+error-edit-map-issue-not-at-start = die Kartenausgabe gehört zum Start der Bahn { $course }: davor oder direkt danach
+error-edit-no-map-issue-before-start = Bahn { $course } hat keine Kartenausgabe vor dem Start
 error-edit-bad-stop-kind = { $which ->
     [add] es lässt sich nur ein Kartenwechsel oder eine Kartenausgabe hinzufügen
    *[stop] der Punkt { $code } hat nicht die Art, auf die sich diese Änderung bezieht
@@ -1083,7 +1087,7 @@ mcp-error-special-courses-args = Gib entweder courses mit mindestens einem Bahnn
 
 mcp-tool-event-info = Überblick über die Veranstaltung: Titel, Karte und Kartenart, Kartenausdehnung, die Zahl der Posten, Sonderobjekte, Kategorien und Bahnen, und je Bahn die Posten, den Anstieg, wie viele Postennummern gesetzt sind und die Bahndaten (secondary_title, length_override_m, load, hide_from_reports, first_control_number). length_m und length_km sind die angegebene Länge: length_override_m, wenn gesetzt, sonst die gemessene, die immer in measured_length_m steht. legs nennt die Strecken einer Einzelbahn mit after (0 ist die Strecke vom Start), taped, flag und flag_bend.
 mcp-tool-list-controls = Die Posten auflisten, mit Code, Art, Position in Kartenmillimetern, Beschreibungssymbolen und Nummernlage.
-mcp-tool-list-courses = Die Bahnen auflisten, mit Name, Art, Start, Ziel, Posten in Laufreihenfolge, Kategorien, Anstieg, geplantem Druckmaßstab und den Bahndaten (secondary_title, length_override_m, load, hide_from_reports, first_control_number). length_m und length_km sind die angegebene Länge: length_override_m, wenn gesetzt, sonst die gemessene, die immer in measured_length_m steht. legs nennt die Strecken einer Einzelbahn mit after (0 ist die Strecke vom Start), taped, flag und flag_bend.
+mcp-tool-list-courses = Die Bahnen auflisten, mit Name, Art, Start, Ziel, Posten in Laufreihenfolge, Kategorien, Anstieg, geplantem Druckmaßstab und den Bahndaten (secondary_title, length_override_m, load, hide_from_reports, first_control_number). map_issue (code, bends, gaps) ist die Kartenausgabe vor dem Start, wenn die Bahn eine hat. length_m und length_km sind die angegebene Länge: length_override_m, wenn gesetzt, sonst die gemessene, die immer in measured_length_m steht. legs nennt die Strecken einer Einzelbahn mit after (0 ist die Strecke vom Start), taped, flag und flag_bend.
 mcp-tool-list-specials = Die Sonderobjekte auflisten (Start, Ziel, Pflichtstrecken, Sperrgebiete, verbotene Routen, Gefahrenbereiche, Erste-Hilfe-Stellen, Verpflegungsstellen, Grenzlinien, Linien, Weißflächen, Texte, Passermarken, optionale Querungen, vorübergehende Baustellen, Bilder und Beschreibungsflächen), mit Geometrie, Bahnen und Aussehen: style eines Textes, appearance einer Linie, orientation_deg und stretch einer optionalen Querung, columns einer Beschreibungsfläche. Ein Bild trägt format, bytes und einen hash, nie seine Daten.
 mcp-tool-list-classes = Die Kategorien auflisten, mit Regelkategorie und erwarteten Startern.
 mcp-tool-report-courses = Die Einzel- und Score-Bahnen zusammenfassen: name, score (true bei einer Score-Bahn), controls (Postenbesuche ohne Querungsstellen), length_m in ganzen Metern (die Längenangabe, wenn gesetzt; null bei einer Score-Bahn und bei einer Bahn, die sich nicht bauen lässt), climb_m, load und classes. Bahnen mit ausgeblendeter Auswertung fehlen, ebenso Team- und Staffelbahnen.
@@ -2519,7 +2523,7 @@ cli-event-set-map-done = die Veranstaltung nutzt jetzt die Karte { $map }
 mcp-tool-set-event-map = Die Veranstaltung auf eine andere Kartendatei (.omap oder .xmap, ein absoluter Pfad oder einer mit ~) gleichen Maßstabs zeigen lassen, etwa nachdem die Karte neu gezeichnet wurde. Sonst ändert sich nichts, und die Verknüpfung mit einer Purple-Pen-Datei behält ihren Pfad. Abgelehnt, ohne etwas zu schreiben, wenn der Maßstab der neuen Karte abweicht, ein Posten oder ein Punkt eines Sonderobjekts außerhalb liegt (der Fehler nennt den ersten) oder es eine Waldkarte außerhalb von ISOM 2017-2 ist. Antwortet mit map, dem Pfad relativ zur Projektdatei, wie er gespeichert ist. Frag die Person vor dem Aufruf.
 mcp-param-set-event-map-map = Die neue Kartendatei, ein absoluter Pfad oder einer mit ~
 cli-help-course-exchange = Einen Kartenwechsel einer Einzelbahn hinzufügen, markieren oder entfernen
-cli-help-course-issue = Eine Kartenausgabe einer Einzelbahn hinzufügen oder entfernen
+cli-help-course-issue = Die Kartenausgabe einer Bahn hinzufügen oder entfernen, vor dem Start oder direkt danach
 cli-arg-course-exchange-from-start = Der Kartenwechsel kommt auf die Strecke vom Start zum ersten Posten
 cli-arg-course-exchange-after = Der Kartenwechsel kommt auf die Strecke nach dieser Position, oder dieser Punkt wird markiert, entmarkiert oder entfernt; gezählt ab 1 wie auf der Karte, Querungsstellen zählen als Positionen
 cli-arg-course-exchange-at = Einen neuen Kartenwechsel bei X,Y in Kartenmillimetern anlegen. Ohne diese Angabe wird der Punkt bei --after zum Kartenwechsel (ein normaler Posten) oder bekommt die Kartenwende (ein Wechselpunkt)
@@ -2527,10 +2531,11 @@ cli-arg-course-exchange-flip = Der Kartenwechsel dreht die Karte um
 cli-arg-course-exchange-unmark = Die Kartenwechsel-Marke und die Kartenwende vom Punkt bei --after nehmen
 cli-arg-course-exchange-remove = Den Kartenwechsel bei --after entfernen und die beiden Strecken verbinden
 cli-arg-course-exchange-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
-cli-arg-course-issue-from-start = Die Kartenausgabe kommt auf die Strecke vom Start zum ersten Posten
-cli-arg-course-issue-after = Die Kartenausgabe kommt auf die Strecke nach dieser Position, oder die Kartenausgabe an dieser Position wird entfernt; gezählt ab 1 wie auf der Karte, Querungsstellen zählen als Positionen
+cli-arg-course-issue-before-start = Die Karte wird vor dem Start ausgegeben, wie in Purple Pen
+cli-arg-course-issue-after-start = Die Karte wird auf dem Weg vom Start zum ersten Posten ausgegeben (Einzelbahnen)
+cli-arg-course-issue-after = Eine weiter hinten stehende Kartenausgabe entfernen, wie sie eine ältere Projektdatei enthalten kann: ihre Position, gezählt ab 1 wie auf der Karte
 cli-arg-course-issue-at = Eine neue Kartenausgabe bei X,Y in Kartenmillimetern anlegen
-cli-arg-course-issue-remove = Die Kartenausgabe bei --after entfernen und die beiden Strecken verbinden
+cli-arg-course-issue-remove = Die Kartenausgabe an der genannten Stelle entfernen
 cli-arg-course-issue-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
 cli-edit-course-stop = { $action ->
     [added] Bahn { $name }: { $code } nach Position { $place } angelegt{ $flip ->
@@ -2544,27 +2549,38 @@ cli-edit-course-stop = { $action ->
     [unmarked] Bahn { $name }: Position { $place } ist kein Kartenwechsel mehr
    *[removed] Bahn { $name }: den Punkt an Position { $place } entfernt
 }
+cli-edit-course-issue = Bahn { $name }: { $code } { $place ->
+        [before_start] vor dem Start
+        [after_start] nach dem Start
+       *[after] an Position { $after }
+    } { $action ->
+        [added] angelegt
+       *[removed] entfernt
+    }
 mcp-error-exchange-mode = höchstens eines von at, unmark und remove angeben
 mcp-error-exchange-place = unmark und remove sowie eine Markierung ohne at brauchen after: die Position des Punkts
 mcp-error-issue-mode = entweder at (Kartenausgabe anlegen) oder remove angeben, nicht beides und nicht keines
+mcp-error-issue-place = genau eines von before_start, after_start und after angeben
 mcp-tool-set-map-exchange = Einen Kartenwechsel einer Einzelbahn hinzufügen, markieren oder entfernen. Mit at (eine Position in Kartenmillimetern) kommt ein neuer Wechselpunkt, ein eigener Posten mit dem Code XCHG1, XCHG2 und so weiter, auf die Strecke vom Start (from_start) oder nach einer Position (after, gezählt ab 1 wie auf der Karte, Querungsstellen eingeschlossen); die Knickpunkte dieser Strecke gehen auf die Seite des Punkts, auf der sie liegen, und die Lücken der Strecke entfallen. Ohne at nennt after den Punkt: er wird zum Kartenwechsel (ein normaler Posten) oder bekommt die Kartenwende (ein Wechselpunkt). unmark nimmt Marke und Kartenwende weg, remove löscht einen Wechselpunkt und verbindet seine beiden Strecken. flip dreht die Karte am Wechsel um. Die Strecke in einen Kartenwechsel ist eine Pflichtstrecke. Gibt action (added, marked, unmarked oder removed), code für einen angelegten Punkt, flip und, wenn Lücken entfielen, gaps_dropped zurück.
-mcp-tool-set-map-issue = Eine Kartenausgabe einer Einzelbahn hinzufügen oder entfernen. Mit at (eine Position in Kartenmillimetern) kommt eine neue Kartenausgabe, ein eigener Posten mit dem Code ISSUE1, ISSUE2 und so weiter, auf die Strecke vom Start (from_start) oder nach einer Position (after, gezählt ab 1 wie auf der Karte, Querungsstellen eingeschlossen); die Knickpunkte dieser Strecke gehen auf die Seite des Punkts, auf der sie liegen, und ihre Lücken entfallen. Mit remove nennt after den Punkt, der gelöscht wird; seine beiden Strecken werden verbunden. Der Purple-Pen-Export schreibt eine Kartenausgabe nur in eine Datei, die sie schon hat; jeder andere Export lässt sie weg und sagt es. Gibt action (added oder removed), code für einen angelegten Punkt und, wenn Lücken entfielen, gaps_dropped zurück.
+mcp-tool-set-map-issue = Die Kartenausgabe einer Bahn hinzufügen oder entfernen. Eine Bahn hat höchstens eine, und sie gehört zum Start: davor (before_start, wie in Purple Pen; Einzel- und Score-Bahnen) oder direkt danach (after_start; Einzelbahnen). Mit at (eine Position in Kartenmillimetern) kommt eine neue Kartenausgabe, ein eigener Posten mit dem Code ISSUE1, ISSUE2 und so weiter. Vor dem Start ist die Strecke von der Ausgabe zum Start eine Pflichtstrecke und zählt nicht zur Bahnlänge. Nach dem Start teilt die Ausgabe die Strecke zum ersten Posten; die Knickpunkte gehen auf die Seite der Ausgabe, auf der sie liegen, und die Lücken der Strecke entfallen. Mit remove wird die Kartenausgabe bei before_start oder after_start entfernt. after (eine Position ab 1) entfernt nur eine weiter hinten stehende Kartenausgabe, wie sie eine ältere Projektdatei enthalten kann. Der Purple-Pen-Export schreibt eine Kartenausgabe nur in eine Datei, die sie schon hat; jeder andere Export lässt sie weg und sagt es. Gibt place (before_start, after_start oder after), action (added oder removed), code und, nach dem Start, gaps_dropped zurück.
 mcp-param-set-map-exchange-from-start = Der Kartenwechsel kommt auf die Strecke vom Start zum ersten Posten [Standard: false]
 mcp-param-set-map-exchange-after = Der Kartenwechsel kommt auf die Strecke nach dieser Position, oder dieser Punkt wird markiert, entmarkiert oder entfernt; gezählt ab 1 wie auf der Karte, Querungsstellen zählen als Positionen
 mcp-param-set-map-exchange-at = Position eines neuen Wechselpunkts in Kartenmillimetern, y zeigt nach unten [Standard: keine, dann wird der Punkt bei after markiert]
 mcp-param-set-map-exchange-flip = Der Kartenwechsel dreht die Karte um [Standard: false]
 mcp-param-set-map-exchange-unmark = Marke und Kartenwende vom Punkt bei after nehmen [Standard: false]
 mcp-param-set-map-exchange-remove = Den Wechselpunkt bei after entfernen und seine beiden Strecken verbinden [Standard: false]
-mcp-param-set-map-issue-from-start = Die Kartenausgabe kommt auf die Strecke vom Start zum ersten Posten [Standard: false]
-mcp-param-set-map-issue-after = Die Kartenausgabe kommt auf die Strecke nach dieser Position, oder die Kartenausgabe an dieser Position wird entfernt; gezählt ab 1 wie auf der Karte, Querungsstellen zählen als Positionen
+mcp-param-set-map-issue-before-start = Die Kartenausgabe liegt vor dem Start [Standard: false]
+mcp-param-set-map-issue-after-start = Die Kartenausgabe liegt direkt nach dem Start, vor dem ersten Posten [Standard: false]
+mcp-param-set-map-issue-after = Position einer weiter hinten stehenden Kartenausgabe, die entfernt wird, gezählt ab 1 wie auf der Karte, Querungsstellen zählen als Positionen [Standard: keine]
 mcp-param-set-map-issue-at = Position einer neuen Kartenausgabe in Kartenmillimetern, y zeigt nach unten [Standard: keine]
-mcp-param-set-map-issue-remove = Die Kartenausgabe bei after entfernen und ihre beiden Strecken verbinden [Standard: false]
+mcp-param-set-map-issue-remove = Die Kartenausgabe an der genannten Stelle entfernen [Standard: false]
 editor-op-set-map-exchange = Kartenwechsel ändern
 editor-op-set-map-issue = Kartenausgabe ändern
 editor-kind-map-exchange = Kartenwechsel
 editor-kind-map-issue = Kartenausgabe
 editor-prop-exchange-add = Kartenwechsel auf dieser Strecke
-editor-prop-issue-add = Kartenausgabe auf dieser Strecke
+editor-prop-issue-before = Kartenausgabe vor dem Start
+editor-prop-issue-after = Kartenausgabe nach dem Start
 editor-prop-exchange-mark = Kartenwechsel hier
 editor-prop-exchange-flip = Die Karte wird gewendet
 editor-prop-exchange-remove = Kartenwechsel entfernen

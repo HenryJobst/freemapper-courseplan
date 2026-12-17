@@ -166,6 +166,10 @@ pub fn transform_event(
             }
         }
         for course in &mut e.courses {
+            if let Some(lead) = &mut course.map_issue {
+                move_all(&mut lead.bends, &extent)?;
+                lead.leg_gaps = lead.leg_gaps.iter().map(grow_gap).collect();
+            }
             move_all(&mut course.start_bends, &extent)?;
             course.start_leg_gaps = course.start_leg_gaps.iter().map(grow_gap).collect();
             course.finish_circle_gaps = course.finish_circle_gaps.iter().map(turn_gap).collect();
@@ -250,7 +254,7 @@ mod tests {
         ControlCode, ControlDescription, ControlKind, NumberPlacement, PrintArea,
     };
 
-    use freemapper_courseplan_model::{Control, Course};
+    use freemapper_courseplan_model::{Control, Course, IssueLead};
 
     use super::*;
     use crate::edit::EditError;
@@ -327,6 +331,7 @@ mod tests {
             first_control_number: 1,
             score_column: Default::default(),
             start_flag_part: None,
+            map_issue: None,
         };
         course.print_area = Some(PrintArea {
             min: pt(30.0, 40.0),
@@ -355,6 +360,32 @@ mod tests {
             unreachable!()
         };
         controls
+    }
+
+    #[test]
+    fn moves_the_leg_from_the_map_issue_point() {
+        let mut e = event();
+        e.courses[0].map_issue = Some(IssueLead {
+            code: e.controls[0].code.clone(),
+            bends: vec![pt(45.0, 45.0)],
+            leg_gaps: vec![LegGap { from: 1.0, to: 2.0 }],
+        });
+        e.controls[0].kind = freemapper_courseplan_model::ControlKind::MapIssue;
+        let CourseKind::Individual { controls } = &mut e.courses[0].kind else {
+            unreachable!()
+        };
+        controls.remove(0);
+        let t = EventTransform {
+            dx: 10.0,
+            dy: 5.0,
+            scale: 2.0,
+            pivot: Some(pt(50.0, 50.0)),
+            ..Default::default()
+        };
+        transform_event(&mut e, big(), &t).unwrap();
+        let lead = e.courses[0].map_issue.as_ref().unwrap();
+        assert_eq!(lead.bends, vec![pt(50.0, 45.0)]);
+        assert_eq!(lead.leg_gaps, vec![LegGap { from: 2.0, to: 4.0 }]);
     }
 
     #[test]

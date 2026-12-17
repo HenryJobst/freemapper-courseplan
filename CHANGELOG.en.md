@@ -10,6 +10,18 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 - The editor and the start page have the suite's new look, as freemapper-print does: flat colour, the orange of the control flag for the selection and the one main action, a pictogram before every tree row and every finding, a dark title bar, light and dark. The map stays light in the dark scheme too. Purple is left only as the course overprint on the map; marks on the map are blue (ADR 0132). In narrow windows (up to 800 px) everything is in one column and the properties no longer cover the map, and the status line wraps instead of cutting fields off. The Tab key reaches the menu before the panes.
 
+## [0.28.1] - 2026-12-17
+
+Version 0.28.0 was not published. Its changes are listed below and are part of 0.28.1.
+
+### Changed
+
+- A map issue point belongs to the start of a course, before it (as in Purple Pen) or directly after it. `course issue` takes `--before-start` or `--after-start` in place of `--from-start`, the MCP tool `set_map_issue` takes `before_start` or `after_start`, and the editor offers both on the leg from the start. A new point further back is refused; one in an older project file still loads and can be removed (ADR 0131).
+
+### Fixed
+
+- Importing or syncing a Purple Pen course that begins with a map issue point keeps its start. Before, the issue point became the start and the real start a map issue point inside the course. A project imported that way is not repaired by itself: import the `.ppen` again.
+
 ## [0.28.0] - 2026-12-16
 
 ### Added

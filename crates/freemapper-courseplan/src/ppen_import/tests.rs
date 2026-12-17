@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::collections::HashSet;
+
 use freemapper_course::{FitError, Special};
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlDescription, ControlKind, Course, CourseControl, CourseKind,
@@ -914,6 +916,142 @@ fn map_issue_as_first_stop_stays_the_start_with_a_note() {
             .any(|n| matches!(n, ImportNote::MapIssueAsStart { .. })),
         "{:?}",
         got.notes
+    );
+}
+
+/// Control 6 is a map issue point at (20, 20) in the file.
+fn issue_control() -> String {
+    format!(
+        r#"{}  <control id="6" kind="map-issue"><location x="20" y="20" /></control>
+"#,
+        controls(&[])
+    )
+}
+
+// Purple Pen puts the map issue point before the start (ADR 0131).
+#[test]
+fn map_issue_before_the_start_keeps_the_real_start() {
+    let body = format!(
+        "{}{}",
+        issue_control(),
+        course(1, "A", 1, &[6, 1, 3, 4, 2], "", &[])
+    );
+    let got = import(&body);
+    let plain = import(&format!("{}{}", controls(&[]), plain_course()));
+    let a = course_named(&got, "A");
+    assert_eq!(a.start, course_named(&plain, "A").start);
+    assert!(
+        got.specials.iter().all(
+            |s| !matches!(s, SpecialObject::Start { map_mm, .. } if *map_mm == pt(20.0, -20.0))
+        ),
+        "the issue point is no start: {:?}",
+        got.specials
+    );
+    let issue = got
+        .controls
+        .iter()
+        .find(|c| c.kind == ControlKind::MapIssue)
+        .expect("a map issue control");
+    assert_eq!(issue.map_mm, pt(20.0, -20.0));
+}
+
+#[test]
+fn the_leg_from_the_map_issue_point_keeps_its_bends_and_the_course_keeps_its_legs() {
+    let body = format!(
+        r#"{}{}  <leg id="1" start-control="6" end-control="1"><bends><location x="15" y="15" /></bends></leg>
+  <leg id="2" start-control="1" end-control="3"><bends><location x="20" y="25" /></bends></leg>
+"#,
+        issue_control(),
+        course(1, "A", 1, &[6, 1, 3, 4, 2], "", &[])
+    );
+    let got = import(&body);
+    let a = course_named(&got, "A");
+    let lead = a
+        .map_issue
+        .as_ref()
+        .expect("a map issue point before the start");
+    assert_eq!(lead.bends, vec![pt(15.0, -15.0)]);
+    assert_eq!(a.start_bends, vec![pt(20.0, -25.0)]);
+    let codes: Vec<&str> = course_controls(a)
+        .iter()
+        .map(|c| c.code.0.as_str())
+        .collect();
+    assert_eq!(codes, ["31", "32"]);
+    assert!(got.notes.is_empty(), "{:?}", got.notes);
+}
+
+#[test]
+fn courses_sharing_a_map_issue_point_and_one_without_import_together() {
+    let body = format!(
+        "{}{}{}{}",
+        issue_control(),
+        course(1, "A", 1, &[6, 1, 3, 4, 2], "", &[]),
+        course(2, "B", 11, &[6, 1, 4, 2], "", &[]),
+        course(3, "C", 21, &[1, 3, 2], "", &[])
+    );
+    let got = import(&body);
+    assert_eq!(got.courses.len(), 3, "{:?}", got.notes);
+    let code = |name: &str| {
+        course_named(&got, name)
+            .map_issue
+            .as_ref()
+            .map(|l| l.code.clone())
+    };
+    assert!(code("A").is_some());
+    assert_eq!(code("A"), code("B"));
+    assert_eq!(code("C"), None);
+    let starts: HashSet<&str> = got.courses.iter().map(|c| c.start.as_str()).collect();
+    assert_eq!(starts.len(), 1);
+    assert_eq!(
+        got.controls
+            .iter()
+            .filter(|c| c.kind == ControlKind::MapIssue)
+            .count(),
+        1
+    );
+    assert!(got.notes.is_empty(), "{:?}", got.notes);
+}
+
+#[test]
+fn a_map_issue_point_before_and_after_the_start_in_two_courses() {
+    let body = format!(
+        "{}{}{}",
+        issue_control(),
+        course(1, "A", 1, &[6, 1, 3, 2], "", &[]),
+        course(2, "B", 11, &[1, 6, 4, 2], "", &[])
+    );
+    let got = import(&body);
+    assert_eq!(got.courses.len(), 2, "{:?}", got.notes);
+    let lead = course_named(&got, "A").map_issue.clone().expect("before");
+    assert_eq!(course_named(&got, "B").map_issue, None);
+    assert_eq!(course_controls(course_named(&got, "B"))[0].code, lead.code);
+}
+
+#[test]
+fn a_score_course_keeps_its_map_issue_point_before_the_start() {
+    let body = format!(
+        "{}{}",
+        issue_control(),
+        course(1, "S", 1, &[6, 1, 3, 4, 2], "", &[]).replace(r#"kind="normal""#, r#"kind="score""#)
+    );
+    let got = import(&body);
+    let s = course_named(&got, "S");
+    assert!(matches!(s.kind, CourseKind::Score { .. }), "{:?}", s.kind);
+    assert!(s.map_issue.is_some());
+    assert!(got.specials.iter().any(|o| o.id() == s.start));
+}
+
+#[test]
+fn a_map_issue_point_no_course_uses_stays_a_map_issue_point() {
+    let body = format!("{}{}", issue_control(), plain_course());
+    let got = import(&body);
+    assert!(got.controls.iter().any(|c| c.kind == ControlKind::MapIssue));
+    assert_eq!(
+        got.specials
+            .iter()
+            .filter(|s| matches!(s, SpecialObject::Start { .. }))
+            .count(),
+        1
     );
 }
 

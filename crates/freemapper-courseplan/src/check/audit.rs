@@ -72,6 +72,7 @@ fn used_codes(event: &Event) -> HashSet<&ControlCode> {
     }
     let mut used = HashSet::new();
     for course in &event.courses {
+        used.extend(course.map_issue.as_ref().map(|l| &l.code));
         match &course.kind {
             CourseKind::Individual { controls } => add(&mut used, controls),
             CourseKind::Team {

@@ -179,7 +179,7 @@ fn assets_stay_small() {
     let total: usize = Assets::iter()
         .map(|name| Assets::get(&name).unwrap().data.len())
         .sum();
-    assert!(total < 340 * 1024, "{total} bytes");
+    assert!(total < 350 * 1024, "{total} bytes");
 }
 
 fn asset(name: &str) -> String {
@@ -638,6 +638,7 @@ mod overlay {
                 first_control_number: 1,
                 score_column: Default::default(),
                 start_flag_part: None,
+                map_issue: None,
             }],
             accepted_findings: vec![],
             sync: None,
@@ -1459,6 +1460,7 @@ mod state {
                 first_control_number: 1,
                 score_column: Default::default(),
                 start_flag_part: None,
+                map_issue: None,
             }];
         })
     }
@@ -1741,6 +1743,7 @@ mod state {
                 first_control_number: 1,
                 score_column: Default::default(),
                 start_flag_part: None,
+                map_issue: None,
             }];
         });
         let (status, _, body) = raw(
@@ -2318,7 +2321,7 @@ mod ops {
             &app,
             "set_map_issue",
             first["revision"].as_str().unwrap(),
-            json!({"name": "A", "from_start": true, "at": {"x": 75.0, "y": 45.0}}),
+            json!({"name": "A", "after_start": true, "at": {"x": 75.0, "y": 45.0}}),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{done}");
@@ -2330,6 +2333,38 @@ mod ops {
             .map(|c| c["kind"].as_str().unwrap())
             .collect();
         assert!(kinds.contains(&"map_issue"), "{kinds:?}");
+    }
+
+    #[tokio::test]
+    async fn a_map_issue_point_before_the_start_is_drawn_with_its_marked_leg() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = numbered_project(dir.path());
+        let app = router_for(&path);
+        let first = state(&app).await;
+        let plain = get(&app, "/tok/api/overlay?course=A").await.1;
+        assert!(plain.get("issue").is_none(), "{plain}");
+        let (status, done) = op(
+            &app,
+            "set_map_issue",
+            first["revision"].as_str().unwrap(),
+            json!({"name": "A", "before_start": true, "at": {"x": 72.0, "y": 45.0}}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{done}");
+        let overlay = get(&app, "/tok/api/overlay?course=A").await.1;
+        let control = overlay["controls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["kind"] == "map_issue")
+            .unwrap();
+        assert_eq!(control["lead"], true, "{control}");
+        assert!(control.get("index").is_none(), "{control}");
+        let pieces = overlay["issue"]["pieces"].as_array().unwrap();
+        assert_eq!(pieces.len(), 1, "{overlay}");
+        assert_eq!(pieces[0][0], json!([72.0, 45.0]), "{overlay}");
+        // The legs and their numbering are those of the course without the point.
+        assert_eq!(overlay["legs"], plain["legs"]);
     }
 
     #[tokio::test]

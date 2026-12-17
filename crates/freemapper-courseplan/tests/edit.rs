@@ -8,7 +8,7 @@ use freemapper_courseplan::transform::TransformError;
 use freemapper_courseplan_model::{
     AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
     Course, CourseControl, CourseDataError, CourseKind, Event, EventMeta, FORMAT_VERSION, FlagKind,
-    FlagPart, Flagging, GapError, LegGap, LegRef, MapPoint, ModelError, NumberPlacement,
+    FlagPart, Flagging, GapError, IssueLead, LegGap, LegRef, MapPoint, ModelError, NumberPlacement,
     ScoreControl, Sources, SpecialObject,
 };
 
@@ -67,6 +67,7 @@ fn course(name: &str, kind: CourseKind) -> Course {
         first_control_number: 1,
         score_column: Default::default(),
         start_flag_part: None,
+        map_issue: None,
     }
 }
 
@@ -5627,4 +5628,214 @@ fn selection_with_repeated_id_or_empty_is_refused() {
         remove_specials(&mut e, &[]),
         Err(EditError::BadSelection)
     ));
+}
+
+// ADR 0131: the map issue point before the start or directly after it.
+
+fn lead_of<'a>(e: &'a Event, name: &str) -> Option<&'a IssueLead> {
+    e.courses
+        .iter()
+        .find(|c| c.name == name)
+        .unwrap()
+        .map_issue
+        .as_ref()
+}
+
+fn add_lead(e: &mut Event, name: &str) -> ControlCode {
+    add_issue_lead(e, None, name, pt(-5.0, 0.0)).unwrap()
+}
+
+#[test]
+fn a_map_issue_point_before_the_start_gets_a_code_and_changes_no_leg() {
+    let mut e = lane();
+    e.courses[0].start_bends = vec![pt(5.0, 5.0)];
+    let kind = e.courses[0].kind.clone();
+    let added = add_lead(&mut e, "A");
+    assert_eq!(added.0, "ISSUE1");
+    assert_eq!(lead_of(&e, "A"), Some(&IssueLead::new(added.clone())));
+    let c = e.controls.iter().find(|c| c.code == added).unwrap();
+    assert_eq!(
+        (c.kind, c.map_mm.clone()),
+        (ControlKind::MapIssue, pt(-5.0, 0.0))
+    );
+    assert_eq!(e.courses[0].kind, kind);
+    assert_eq!(e.courses[0].start_bends, vec![pt(5.0, 5.0)]);
+}
+
+#[test]
+fn a_score_course_takes_a_map_issue_point_before_the_start() {
+    let mut e = lane();
+    e.courses.push(course(
+        "S",
+        CourseKind::Score {
+            controls: vec![],
+            time_limit_min: 30,
+            penalty_per_min: None,
+            links: vec![],
+        },
+    ));
+    add_lead(&mut e, "S");
+    assert!(lead_of(&e, "S").is_some());
+    remove_issue_lead(&mut e, "S").unwrap();
+    assert!(lead_of(&e, "S").is_none());
+}
+
+#[test]
+fn a_map_issue_point_off_the_map_changes_nothing() {
+    let mut e = lane();
+    let before = e.clone();
+    let err = add_issue_lead(&mut e, extent(), "A", pt(500.0, 0.0)).unwrap_err();
+    assert!(matches!(err, EditError::OutsideMap { .. }), "{err}");
+    assert_eq!(e, before);
+}
+
+#[test]
+fn a_course_takes_one_map_issue_point_before_or_after_its_start() {
+    let mut e = lane();
+    add_lead(&mut e, "A");
+    let before = e.clone();
+    let err = add_issue_lead(&mut e, None, "A", pt(-6.0, 0.0)).unwrap_err();
+    assert!(matches!(err, EditError::MapIssueTwice { .. }), "{err}");
+    let after = |e: &mut Event| {
+        add_passage(
+            e,
+            None,
+            "A",
+            LegStart::Start,
+            ControlKind::MapIssue,
+            pt(2.0, 0.0),
+            false,
+        )
+    };
+    let err = after(&mut e).unwrap_err();
+    assert!(matches!(err, EditError::MapIssueTwice { .. }), "{err}");
+    assert_eq!(e, before);
+    let mut e = lane();
+    after(&mut e).unwrap();
+    let err = add_issue_lead(&mut e, None, "A", pt(-6.0, 0.0)).unwrap_err();
+    assert!(matches!(err, EditError::MapIssueTwice { .. }), "{err}");
+}
+
+#[test]
+fn a_new_map_issue_point_further_back_is_refused() {
+    let mut e = lane();
+    let before = e.clone();
+    for leg in [LegStart::After(0), LegStart::After(1)] {
+        let err = add_passage(
+            &mut e,
+            None,
+            "A",
+            leg,
+            ControlKind::MapIssue,
+            pt(20.0, 0.0),
+            false,
+        )
+        .unwrap_err();
+        assert!(matches!(err, EditError::MapIssueNotAtStart { .. }), "{err}");
+    }
+    assert_eq!(e, before);
+}
+
+#[test]
+fn a_sequence_change_cannot_move_a_map_issue_point_further_back() {
+    let mut e = lane();
+    add_passage(
+        &mut e,
+        None,
+        "A",
+        LegStart::Start,
+        ControlKind::MapIssue,
+        pt(2.0, 0.0),
+        false,
+    )
+    .unwrap();
+    let err =
+        set_course_controls(&mut e, "A", &[code("31"), code("ISSUE1"), code("32")]).unwrap_err();
+    assert!(matches!(err, EditError::MapIssueNotAtStart { .. }), "{err}");
+    let err = add_course(&mut e, course("C", individual(&["31", "ISSUE1"]))).unwrap_err();
+    assert!(matches!(err, EditError::MapIssueNotAtStart { .. }), "{err}");
+    add_course(&mut e, course("C", individual(&["ISSUE1", "31"]))).unwrap();
+    // With one before the start there is no second one after it.
+    add_lead(&mut e, "B");
+    let err =
+        set_course_controls(&mut e, "B", &[code("ISSUE1"), code("33"), code("32")]).unwrap_err();
+    assert!(matches!(err, EditError::MapIssueTwice { .. }), "{err}");
+}
+
+/// A course of an older project file with a map issue point in its middle.
+fn with_old_issue_point() -> Event {
+    let mut e = lane();
+    e.controls.push(Control {
+        kind: ControlKind::MapIssue,
+        map_mm: pt(20.0, 0.0),
+        ..control("ISSUE1")
+    });
+    a_controls(&mut e).insert(1, cc("ISSUE1"));
+    assert_eq!(freemapper_courseplan_model::validate(&e), vec![]);
+    e
+}
+
+#[test]
+fn an_old_map_issue_point_in_the_middle_stays_editable_and_can_be_removed() {
+    let mut e = with_old_issue_point();
+    set_course_controls(&mut e, "A", &[code("32"), code("ISSUE1"), code("31")]).unwrap();
+    remove_passage(&mut e, "A", 1).unwrap();
+    assert_eq!(a_stops(&e), ["32", "31"]);
+}
+
+#[test]
+fn removing_the_point_before_the_start_drops_an_unused_control_and_keeps_a_used_one() {
+    let mut e = lane();
+    let code_a = add_lead(&mut e, "A");
+    e.courses[1].map_issue = Some(IssueLead::new(code_a.clone()));
+    assert_eq!(remove_issue_lead(&mut e, "A").unwrap(), code_a);
+    assert!(e.controls.iter().any(|c| c.code == code_a));
+    remove_issue_lead(&mut e, "B").unwrap();
+    assert!(e.controls.iter().all(|c| c.code != code_a));
+    let err = remove_issue_lead(&mut e, "B").unwrap_err();
+    assert!(
+        matches!(err, EditError::NoMapIssueBeforeStart { .. }),
+        "{err}"
+    );
+}
+
+#[test]
+fn control_operations_follow_the_point_before_the_start() {
+    let mut e = lane();
+    let issue = add_lead(&mut e, "A");
+    assert!(remove_unused_controls(&mut e, true).unwrap().is_empty());
+    change_code(&mut e, &issue, &code("ISSUE7"), false).unwrap();
+    assert_eq!(lead_of(&e, "A").unwrap().code, code("ISSUE7"));
+    let removed = remove_control(&mut e, &code("ISSUE7")).unwrap();
+    assert_eq!(removed.courses, ["A"]);
+    assert_eq!(lead_of(&e, "A"), None);
+}
+
+#[test]
+fn moving_a_shared_point_before_the_start_for_one_course_splits_it() {
+    let mut e = lane();
+    let issue = add_lead(&mut e, "A");
+    e.courses[1].map_issue = Some(IssueLead {
+        code: issue.clone(),
+        bends: vec![pt(1.0, 1.0)],
+        leg_gaps: Vec::new(),
+    });
+    e.courses[0].map_issue.as_mut().unwrap().bends = vec![pt(2.0, 2.0)];
+    let moved = move_control(
+        &mut e,
+        None,
+        &issue,
+        pt(-9.0, 0.0),
+        MoveScope::Course {
+            name: "A".to_owned(),
+            new_code: Some(code("ISSUE2")),
+        },
+    )
+    .unwrap();
+    assert!(moved.split);
+    let a = lead_of(&e, "A").unwrap();
+    assert_eq!(a.code, code("ISSUE2"));
+    // The leg has no position in the course that a report could name, so it keeps its shape.
+    assert_eq!(a.bends, vec![pt(2.0, 2.0)]);
+    assert_eq!(lead_of(&e, "B").unwrap().code, issue);
 }

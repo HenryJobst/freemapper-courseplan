@@ -10,6 +10,18 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 - Der Editor und die Startseite haben das neue Aussehen der Programmfamilie, wie freemapper-print: flache Farben, das Orange der Postenschirme für die Auswahl und die eine Hauptaktion, ein Piktogramm vor jeder Zeile im Baum und vor jedem Befund, eine dunkle Titelleiste, hell und dunkel. Die Karte bleibt auch im dunklen Modus hell. Lila ist nur noch der Bahnaufdruck auf der Karte; Markierungen auf der Karte sind blau (ADR 0132). In schmalen Fenstern (bis 800 px) steht alles in einer Spalte, ohne dass die Eigenschaften die Karte überdecken, und die Statusleiste bricht um, statt Felder abzuschneiden. Das Menü kommt beim Durchgehen mit der Tabulatortaste vor den Spalten.
 
+## [0.28.1] - 2026-12-17
+
+Version 0.28.0 wurde nicht veröffentlicht. Ihre Änderungen stehen unten und sind in 0.28.1 enthalten.
+
+### Geändert
+
+- Die Kartenausgabe gehört zum Start einer Bahn, davor (wie in Purple Pen) oder direkt danach. `course issue` nimmt `--before-start` oder `--after-start` statt `--from-start`, das MCP-Werkzeug `set_map_issue` `before_start` oder `after_start`, und der Editor bietet beides auf der Strecke vom Start an. Weiter hinten lässt sich keine neue anlegen; eine in einer älteren Projektdatei wird weiter geladen und kann entfernt werden (ADR 0131).
+
+### Behoben
+
+- Beim Import oder Sync einer Purple-Pen-Bahn, die mit einer Kartenausgabe beginnt, bleibt ihr Start erhalten. Bisher wurde die Kartenausgabe zum Start und der echte Start zu einer Kartenausgabe in der Bahn. Ein so importiertes Projekt wird nicht von selbst repariert: Importiere die `.ppen` erneut.
+
 ## [0.28.0] - 2026-12-16
 
 ### Hinzugefügt

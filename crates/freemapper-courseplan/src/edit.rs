@@ -9,7 +9,7 @@
 use freemapper_courseplan_model::{
     AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
     Course, CourseControl, CourseDataError, CourseKind, Event, FindingKey, FlagPart, Flagging,
-    GapError, LegGap, LegRef, MapPoint, ModelError, NumberPlacement, SpecialObject,
+    GapError, IssueLead, LegGap, LegRef, MapPoint, ModelError, NumberPlacement, SpecialObject,
     check_first_control_number, check_length_override, check_load, normalise_circle_gaps,
     normalise_leg_gaps, normalise_secondary_title, validate,
 };
@@ -116,6 +116,15 @@ pub enum EditError {
     /// control); `code` is empty when the kind asked for is the problem.
     #[error("{}", bad_stop_kind_text(code))]
     BadStopKind { code: String },
+    /// A course has one map issue point, before its start or directly after it (ADR 0131).
+    #[error("course {course} already has a map issue point")]
+    MapIssueTwice { course: String },
+    #[error(
+        "a map issue point belongs to the start of course {course}: before it or directly after it"
+    )]
+    MapIssueNotAtStart { course: String },
+    #[error("course {course} has no map issue point before its start")]
+    NoMapIssueBeforeStart { course: String },
     /// Removing the course would empty the course list of these special objects, and an empty
     /// list means all courses (ruling R5, amended).
     #[error("{}", cover_all_text(course, specials))]
@@ -684,10 +693,9 @@ pub fn move_control(
             });
         };
         let original = control.clone();
-        if !individual_mut(course_mut(e, &name)?)?
-            .iter()
-            .any(|c| &c.code == code)
-        {
+        let course = course_mut(e, &name)?;
+        individual_mut(course)?;
+        if !course_uses(course, code) {
             return Err(EditError::NotVisited {
                 course: name,
                 code: code.clone(),
@@ -697,12 +705,12 @@ pub fn move_control(
             .courses
             .iter()
             .filter(|c| c.name != name)
-            .filter_map(|c| match &c.kind {
-                CourseKind::Individual { controls } => controls
-                    .iter()
-                    .any(|x| &x.code == code)
-                    .then(|| (c.name.clone(), true)),
-                other => course_kind_uses(other, code).then(|| (c.name.clone(), false)),
+            .filter(|c| course_uses(c, code))
+            .map(|c| {
+                // A score course that only hands out the map at the point can share it.
+                let movable = matches!(c.kind, CourseKind::Individual { .. })
+                    || !course_kind_uses(&c.kind, code);
+                (c.name.clone(), movable)
             })
             .collect();
         if let Some((course, _)) = other_users.iter().find(|(_, individual)| !individual) {
@@ -733,6 +741,9 @@ pub fn move_control(
             number: original.number,
         });
         let course = course_mut(e, &name)?;
+        if let Some(lead) = course.map_issue.as_mut().filter(|l| &l.code == code) {
+            lead.code = fresh.clone();
+        }
         let old_ids = stop_ids(course);
         let CourseKind::Individual { controls } = &mut course.kind else {
             unreachable!("checked above");
@@ -774,7 +785,13 @@ pub fn move_control(
     })
 }
 
-/// Whether a course of any kind names the control.
+/// Whether the course names the control, as a stop or as its map issue point before the start.
+fn course_uses(course: &Course, code: &ControlCode) -> bool {
+    course.map_issue.as_ref().is_some_and(|l| &l.code == code)
+        || course_kind_uses(&course.kind, code)
+}
+
+/// Whether the controls of a course kind name the control.
 fn course_kind_uses(kind: &CourseKind, code: &ControlCode) -> bool {
     let uses = |controls: &[CourseControl]| controls.iter().any(|c| &c.code == code);
     match kind {
@@ -829,6 +846,10 @@ pub fn remove_control(event: &mut Event, code: &ControlCode) -> Result<RemovedCo
         let mut removed = RemovedControl::default();
         let mut remaps = Vec::new();
         for course in &mut e.courses {
+            let led = course.map_issue.take_if(|l| &l.code == code).is_some();
+            if led {
+                removed.courses.push(course.name.clone());
+            }
             let CourseKind::Individual { controls } = &mut course.kind else {
                 continue;
             };
@@ -845,7 +866,9 @@ pub fn remove_control(event: &mut Event, code: &ControlCode) -> Result<RemovedCo
                 continue;
             };
             controls.retain(|c| &c.code != code);
-            removed.courses.push(course.name.clone());
+            if !led {
+                removed.courses.push(course.name.clone());
+            }
             removed
                 .cleared
                 .extend(clear_changed_legs(course, old_first, &old_next));
@@ -871,12 +894,7 @@ pub fn remove_unused_controls(
     let unused: Vec<ControlCode> = event
         .controls
         .iter()
-        .filter(|c| {
-            !event
-                .courses
-                .iter()
-                .any(|k| course_kind_uses(&k.kind, &c.code))
-        })
+        .filter(|c| !event.courses.iter().any(|k| course_uses(k, &c.code)))
         .map(|c| c.code.clone())
         .collect();
     if dry_run || unused.is_empty() {
@@ -1758,6 +1776,7 @@ pub fn add_course(event: &mut Event, course: Course) -> Result<(), EditError> {
                 course: course.name,
             });
         }
+        check_issue_places(e, &course, &[])?;
         e.courses.push(course);
         Ok(())
     })
@@ -1838,6 +1857,9 @@ pub fn set_course_controls(
                     }),
             );
         }
+        let before: Vec<ControlCode> = old.iter().map(|c| c.code.clone()).collect();
+        let course = course_mut(e, name)?.clone();
+        check_issue_places(e, &course, &before)?;
         let course = course_mut(e, name)?;
         let cleared = clear_changed_legs(course, old_first, &old_next);
         let new_ids = stop_ids(course);
@@ -1948,6 +1970,15 @@ pub fn add_passage(
         }
         check_inside(&extent, &at)?;
         individual_mut(course_mut(e, name)?)?;
+        if kind == ControlKind::MapIssue {
+            let course = course_mut(e, name)?.clone();
+            if leg != LegStart::Start {
+                return Err(EditError::MapIssueNotAtStart {
+                    course: course.name,
+                });
+            }
+            refuse_second_issue_point(e, &course)?;
+        }
         let code = next_passage_code(e, prefix);
         let index = match leg {
             LegStart::Start => 0,
@@ -2049,6 +2080,110 @@ pub fn add_passage(
     })
 }
 
+/// The codes of the individual course's stops that are map issue points, with their positions.
+fn issue_stops(event: &Event, codes: &[ControlCode]) -> Vec<usize> {
+    codes
+        .iter()
+        .enumerate()
+        .filter(|(_, code)| {
+            event
+                .controls
+                .iter()
+                .any(|c| &c.code == *code && c.kind == ControlKind::MapIssue)
+        })
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// Refuses a change of the sequence of `course` from `before` that puts a map issue point further back than
+/// the first stop, or gives the course a second one. Points an older project already has there stay.
+fn check_issue_places(
+    event: &Event,
+    course: &Course,
+    before: &[ControlCode],
+) -> Result<(), EditError> {
+    let CourseKind::Individual { controls } = &course.kind else {
+        return Ok(());
+    };
+    let now: Vec<ControlCode> = controls.iter().map(|c| c.code.clone()).collect();
+    let (was, is) = (issue_stops(event, before), issue_stops(event, &now));
+    let back = |stops: &[usize]| stops.iter().filter(|&&i| i > 0).count();
+    if back(&is) > back(&was) {
+        return Err(EditError::MapIssueNotAtStart {
+            course: course.name.clone(),
+        });
+    }
+    let lead = usize::from(course.map_issue.is_some());
+    if lead + is.len() > 1 && is.len() > was.len() {
+        return Err(EditError::MapIssueTwice {
+            course: course.name.clone(),
+        });
+    }
+    Ok(())
+}
+
+fn refuse_second_issue_point(event: &Event, course: &Course) -> Result<(), EditError> {
+    let has_stop = match &course.kind {
+        CourseKind::Individual { controls } => {
+            let codes: Vec<ControlCode> = controls.iter().map(|c| c.code.clone()).collect();
+            !issue_stops(event, &codes).is_empty()
+        }
+        _ => false,
+    };
+    if course.map_issue.is_some() || has_stop {
+        return Err(EditError::MapIssueTwice {
+            course: course.name.clone(),
+        });
+    }
+    Ok(())
+}
+
+/// Puts a map issue point before the start of an individual or score course, as Purple Pen does, at `at`
+/// (ADR 0131). The point becomes a control of its own (`ISSUE<n>`); the leg from it to the start is a marked
+/// route and no part of the course length.
+pub fn add_issue_lead(
+    event: &mut Event,
+    extent: Option<(MapPoint, MapPoint)>,
+    name: &str,
+    at: MapPoint,
+) -> Result<ControlCode, EditError> {
+    apply(event, |e| {
+        check_inside(&extent, &at)?;
+        let course = course_mut(e, name)?.clone();
+        individual_or_score(&course)?;
+        refuse_second_issue_point(e, &course)?;
+        let code = next_passage_code(e, "ISSUE");
+        course_mut(e, name)?.map_issue = Some(IssueLead::new(code.clone()));
+        e.controls.push(Control {
+            ppen_id: None,
+            code: code.clone(),
+            kind: ControlKind::MapIssue,
+            map_mm: at,
+            description: ControlDescription::default(),
+            number: None,
+        });
+        Ok(code)
+    })
+}
+
+/// Removes the map issue point before the start of a course; returns its code. The control goes with it when
+/// no course uses it.
+pub fn remove_issue_lead(event: &mut Event, name: &str) -> Result<ControlCode, EditError> {
+    apply(event, |e| {
+        let course = course_mut(e, name)?;
+        let lead = course
+            .map_issue
+            .take()
+            .ok_or_else(|| EditError::NoMapIssueBeforeStart {
+                course: course.name.clone(),
+            })?;
+        if !e.courses.iter().any(|c| course_uses(c, &lead.code)) {
+            e.controls.retain(|c| c.code != lead.code);
+        }
+        Ok(lead.code)
+    })
+}
+
 /// Removes the map exchange or map issue stop at `index` (0-based, into the controls) of an individual
 /// course and joins the two legs around it: the bends of both stay, a leg stays taped only when both were,
 /// partial flagging and gaps of the two legs are dropped. The control goes with it when no course uses it.
@@ -2088,7 +2223,7 @@ pub fn remove_passage(event: &mut Event, name: &str, index: usize) -> Result<(),
         }
         let new_ids = stop_ids(course_mut(e, name)?);
         remap_accepted_legs(e, name, &old_ids, &new_ids);
-        if !e.courses.iter().any(|c| course_kind_uses(&c.kind, &code)) {
+        if !e.courses.iter().any(|c| course_uses(c, &code)) {
             e.controls.retain(|c| c.code != code);
         }
         Ok(())
@@ -3104,6 +3239,9 @@ pub fn rename_control(event: &mut Event, from: &ControlCode, to: &ControlCode) {
         fix(&mut control.code);
     }
     for course in &mut event.courses {
+        if let Some(lead) = &mut course.map_issue {
+            fix(&mut lead.code);
+        }
         match &mut course.kind {
             CourseKind::Individual { controls } => {
                 controls.iter_mut().for_each(|c| fix(&mut c.code))
@@ -3236,6 +3374,7 @@ mod tests {
             first_control_number: 1,
             score_column: Default::default(),
             start_flag_part: None,
+            map_issue: None,
         }
     }
 

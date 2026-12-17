@@ -408,6 +408,11 @@ impl Localize for ModelError {
                     ("flip", v(if *flip { "flip" } else { "mark" })),
                 ],
             ),
+            ModelError::BadIssueLead { course, code } => text(
+                lang,
+                "error-model-bad-issue-lead",
+                &[("course", v(course)), ("code", v(code))],
+            ),
             ModelError::BadFlagPart {
                 course,
                 after,
@@ -1134,6 +1139,19 @@ impl Localize for EditError {
             EditError::NotSupported { course } => {
                 text(lang, "error-edit-not-supported", &[("course", v(course))])
             }
+            EditError::MapIssueTwice { course } => {
+                text(lang, "error-edit-map-issue-twice", &[("course", v(course))])
+            }
+            EditError::MapIssueNotAtStart { course } => text(
+                lang,
+                "error-edit-map-issue-not-at-start",
+                &[("course", v(course))],
+            ),
+            EditError::NoMapIssueBeforeStart { course } => text(
+                lang,
+                "error-edit-no-map-issue-before-start",
+                &[("course", v(course))],
+            ),
             EditError::BadStopKind { code } => text(
                 lang,
                 "error-edit-bad-stop-kind",
@@ -2366,6 +2384,9 @@ mod tests {
             EditError::NoLayer(s("S1")),
             EditError::OrderOutOfRange { to: 9, count: 3 },
             EditError::BadSelection,
+            EditError::MapIssueTwice { course: s("A") },
+            EditError::MapIssueNotAtStart { course: s("A") },
+            EditError::NoMapIssueBeforeStart { course: s("A") },
             EditError::UnknownRule {
                 rule: s("wkb2026.no.such"),
                 profile: s("wkb-2026 + nor-bb-2021"),

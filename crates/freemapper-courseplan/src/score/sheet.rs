@@ -277,6 +277,7 @@ mod tests {
                     first_control_number: 1,
                     score_column: Default::default(),
                     start_flag_part: None,
+                    map_issue: None,
                 },
                 Course {
                     start_leg_gaps: Vec::new(),
@@ -299,6 +300,7 @@ mod tests {
                     first_control_number: 1,
                     score_column: Default::default(),
                     start_flag_part: None,
+                    map_issue: None,
                 },
             ],
             accepted_findings: vec![],

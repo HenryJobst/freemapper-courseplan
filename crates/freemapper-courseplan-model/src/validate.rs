@@ -192,6 +192,19 @@ pub fn validate(event: &Event) -> Vec<ModelError> {
         check_exchanges(&mut errors, event, course);
 
         let mut used: Vec<&ControlCode> = Vec::new();
+        if let Some(lead) = &course.map_issue {
+            used.push(&lead.code);
+            let other = event
+                .controls
+                .iter()
+                .any(|c| c.code == lead.code && c.kind != ControlKind::MapIssue);
+            if other {
+                errors.push(ModelError::BadIssueLead {
+                    course: name.clone(),
+                    code: lead.code.0.clone(),
+                });
+            }
+        }
         match &course.kind {
             CourseKind::Individual { controls } => used.extend(controls.iter().map(|c| &c.code)),
             CourseKind::Team {
@@ -263,6 +276,11 @@ fn check_course_gaps(errors: &mut Vec<ModelError>, course: &Course) {
     };
     if let Err(reason) = normalise_leg_gaps(&course.start_leg_gaps, None) {
         bad("start", reason);
+    }
+    if let Some(lead) = &course.map_issue
+        && let Err(reason) = normalise_leg_gaps(&lead.leg_gaps, None)
+    {
+        bad(&lead.code.0, reason);
     }
     if let Err(reason) = normalise_circle_gaps(&course.finish_circle_gaps) {
         bad(&course.finish, reason);

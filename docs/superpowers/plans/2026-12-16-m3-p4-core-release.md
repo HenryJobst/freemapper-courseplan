@@ -10,7 +10,7 @@ Answer before group B0. Q2 can also be answered later; it only holds back the re
 - (a, proposed) Follow Purple Pen. The course gets a map issue point before its start; `course issue` places it there. Mid-course points in existing project files still load, and the `.ppen` export leaves them out with a note.
 - (b) Keep both places as equal features. Fix only the import. Mid-course points are then also written to `.ppen`, although Purple Pen's own editor cannot create them.
 
-The plan below follows (a).
+**Answered 2026-12-16 *(user)*:** a map exchange inside a course needs no map issue point. The map issue point belongs to the start and may be before it (as in Purple Pen) or directly after it, as equal features. A new point further back is refused; an old one still loads and the export leaves it out with a note. Recorded in ADR 0131; group B0 below follows it.
 
 **Q2. Can you save one file in Purple Pen 4.0?** No fixture from Purple Pen holds a rectangle, an ellipse, a text line before or after a description, a custom control text, a map issue point or changed appearance settings. The design asks for a real file or a hand-made one checked in Purple Pen. One event with one of each is enough. Without it the fixtures are written by hand from Purple Pen's `EventDB.cs` and stay marked "not opened in Purple Pen", as `course-data.ppen` is in core. (Proposed: yes, plus one look at the file our export writes.)
 
@@ -208,15 +208,15 @@ Shared rules for B1 to B5:
 
 **Interfaces (Produces):** `Course.map_issue: Option<IssueLead>` with `pub struct IssueLead { pub code: ControlCode, pub bends: Vec<MapPoint>, pub leg_gaps: Vec<LegGap> }`. The code names a control of kind `MapIssue`; the leg from it to the start is a marked route.
 
-- [ ] **Step 1: tests (red).** Fixture helper `with_leading_map_issue()` (lincoln-park, issue point as first course-control, start second). `a_leading_map_issue_keeps_the_real_start` (course start is the file's start, `map_issue` names the issue control); `linked_export_of_a_leading_issue_is_byte_identical`; `new_file_export_notes_map_issue_not_written_and_keeps_the_start`; `sync_takes_a_moved_issue_point`; `length_report_excludes_the_leg_to_the_start` (same length as without the point).
-- [ ] **Step 2:** fail (the first test shows the swap). **Step 3:** implement; a course is `[issue?, start, …, finish]`; the sync's stop identities include the lead. **Step 4:** pass.
-- [ ] **Step 5: commit** `fix(import): keep the start when a course has a map issue point before it`.
+- [x] **Step 1: tests (red).** Fixture helper `with_leading_map_issue()` (lincoln-park, issue point as first course-control, start second). `a_leading_map_issue_keeps_the_real_start` (course start is the file's start, `map_issue` names the issue control); `linked_export_of_a_leading_issue_is_byte_identical`; `new_file_export_notes_map_issue_not_written_and_keeps_the_start`; `sync_takes_a_moved_issue_point`; `length_report_excludes_the_leg_to_the_start` (same length as without the point).
+- [x] **Step 2:** fail (the first test showed the swap). **Step 3:** implement; a course is `[issue?, start, …, finish]`; the sync compares the lead as the field `course/<name>/map_issue`. **Step 4:** pass.
+- [x] **Step 5: commit** `fix(ppen): keep the real start of a course with a map issue point before it`.
 
 ### Task B0.2: operation and editor
 
-**Interfaces:** `edit::set_issue_lead(event, course, at: Option<MapPoint>)`; `course issue NAME --from-start --at X,Y | --remove` and `set_map_issue {from_start: true, at}` call it; `--after N --at` is refused with a text that names `--from-start`; `--after N --remove` still removes an old mid-course point.
+**Interfaces:** `edit::add_issue_lead`, `edit::remove_issue_lead`; `course issue NAME (--before-start | --after-start) (--at X,Y | --remove)` and `set_map_issue {before_start | after_start}`; `--after N --remove` removes an old point further back. A second point and a point further back are refused.
 
-- [ ] Tests (red): `from_start_places_the_point_before_the_start`, `after_with_at_is_refused`, `old_mid_course_point_still_loads_and_removes`, CLI and MCP JSON equality. Implement, adjust the editor button (offered on the start), ADR 0131, gates, release 0.28.1.
+- [x] Tests (red): edit, CLI and MCP JSON equality, editor overlay and print preview, browser test `tests/e2e/map-issue.test.mjs`. Implement, ADR 0131, documents. The release is made after the merge.
 
 ## Group B1: pin core 0.47.0, rectangle and ellipse
 

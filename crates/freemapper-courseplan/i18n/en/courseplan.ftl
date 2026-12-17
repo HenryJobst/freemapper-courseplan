@@ -64,6 +64,7 @@ error-course-data-length-out-of-range = the length override is not between 1 and
 error-course-data-load-too-large = the load is more than { $max }
 error-course-data-first-number-out-of-range = the first control number is not between 1 and 9999
 error-model-bad-flag-part = course { $course } has invalid flagging on the leg after position { $after }: { $reason }
+error-model-bad-issue-lead = course { $course }: { $code } before the start is not a map issue point
 error-model-bad-exchange = course { $course } has an invalid map exchange at { $code }: { $flip ->
     [flip] a flip needs a map exchange
    *[mark] only a normal control can carry the exchange mark
@@ -145,6 +146,9 @@ error-edit-start-window-zero = the start window must be at least 1 minute
 error-edit-too-many-bends = a leg of course { $course } may have at most { $limit } bends
 error-edit-blank-rule-category = the rule category of class { $name } is empty; give a category or clear it
 error-gap = course { $course } cannot take these gaps: { $reason }
+error-edit-map-issue-twice = course { $course } already has a map issue point
+error-edit-map-issue-not-at-start = a map issue point belongs to the start of course { $course }: before it or directly after it
+error-edit-no-map-issue-before-start = course { $course } has no map issue point before its start
 error-edit-bad-stop-kind = { $which ->
     [add] only a map exchange or a map issue point can be added
    *[stop] the stop { $code } is not of a kind this change works on
@@ -1089,7 +1093,7 @@ mcp-error-number-args = give direction and gap_mm together, or clear
 mcp-error-bad-gap = gap_mm { $value } is out of range; give more than 0 and at most { $max } print millimetres
 mcp-error-special-courses-args = give either courses with at least one course name, or all as true
 
-mcp-tool-event-info = Summary of the event: title, map and map kind, map extent, the numbers of controls, special objects, classes and courses, and per course the controls, the climb, how many control numbers are placed and the course data (secondary_title, length_override_m, load, hide_from_reports, first_control_number). length_m and length_km are the reported length: length_override_m when set, else the measured length, which measured_length_m always gives. legs lists the legs of an individual course with after (0 is the leg from the start), taped, flag and flag_bend.
+mcp-tool-event-info = Summary of the event: title, map and map kind, map extent, the numbers of controls, special objects, classes and courses, and per course the controls, the climb, how many control numbers are placed and the course data (secondary_title, length_override_m, load, hide_from_reports, first_control_number). map_issue (code, bends, gaps) is the map issue point before the start, when the course has one. length_m and length_km are the reported length: length_override_m when set, else the measured length, which measured_length_m always gives. legs lists the legs of an individual course with after (0 is the leg from the start), taped, flag and flag_bend.
 mcp-tool-list-controls = List the controls with code, kind, position in map mm, description symbols and number placement.
 mcp-tool-list-courses = List the courses with name, kind, start, finish, controls in running order, classes, climb, planned print scale and the course data (secondary_title, length_override_m, load, hide_from_reports, first_control_number). length_m and length_km are the reported length: length_override_m when set, else the measured length, which measured_length_m always gives. legs lists the legs of an individual course with after (0 is the leg from the start), taped, flag and flag_bend.
 mcp-tool-list-specials = List the special objects (start, finish, marked routes, out-of-bounds areas, forbidden routes, dangerous areas, first aid posts, water points, boundaries, lines, white-outs, texts, registration marks, optional crossing points, temporary constructions, images and description boxes) with their geometry, courses and look: style of a text, appearance of a line, orientation_deg and stretch of an optional crossing point, columns of a description box. An image carries format, bytes and a hash, never its data.
@@ -2527,7 +2531,7 @@ cli-event-set-map-done = the event now uses the map { $map }
 mcp-tool-set-event-map = Point the event at another map file (.omap or .xmap, an absolute path or one starting with ~) of the same scale, for example after the map was redrawn. Nothing else changes, and the link to a Purple Pen file keeps its path. Refused, with nothing written, when the scale of the new map differs, when a control or a point of a special object lies outside it (the error names the first one), or when it is a forest map outside ISOM 2017-2. Returns map, the path as stored relative to the project file. Ask the person before you call it.
 mcp-param-set-event-map-map = The new map file, an absolute path or one starting with ~
 cli-help-course-exchange = Add, mark or remove a map exchange of an individual course
-cli-help-course-issue = Add or remove a map issue point of an individual course
+cli-help-course-issue = Add or remove the map issue point of a course, before its start or directly after it
 cli-arg-course-exchange-from-start = The exchange goes on the leg from the start to the first control
 cli-arg-course-exchange-after = The exchange goes on the leg after this position, or this stop is marked, unmarked or removed; counted from 1 as on the map, crossing points count as positions
 cli-arg-course-exchange-at = Add a new map exchange point at X,Y in map millimetres. Without it the stop at --after becomes an exchange (a normal control) or gets the flip (an exchange point)
@@ -2535,10 +2539,11 @@ cli-arg-course-exchange-flip = The exchange turns the map over
 cli-arg-course-exchange-unmark = Take the exchange mark and the flip away from the stop at --after
 cli-arg-course-exchange-remove = Remove the map exchange point at --after and join the two legs
 cli-arg-course-exchange-json = Print the answer of the MCP tool as JSON
-cli-arg-course-issue-from-start = The map issue point goes on the leg from the start to the first control
-cli-arg-course-issue-after = The point goes on the leg after this position, or the point at this position is removed; counted from 1 as on the map, crossing points count as positions
+cli-arg-course-issue-before-start = The map is handed out before the start, as in Purple Pen
+cli-arg-course-issue-after-start = The map is handed out on the way from the start to the first control (individual courses)
+cli-arg-course-issue-after = Remove a map issue point further back, which an older project file may hold: its position, counted from 1 as on the map
 cli-arg-course-issue-at = Add a new map issue point at X,Y in map millimetres
-cli-arg-course-issue-remove = Remove the map issue point at --after and join the two legs
+cli-arg-course-issue-remove = Remove the map issue point from the named place
 cli-arg-course-issue-json = Print the answer of the MCP tool as JSON
 cli-edit-course-stop = { $action ->
     [added] course { $name }: added { $code } after position { $place }{ $flip ->
@@ -2552,27 +2557,38 @@ cli-edit-course-stop = { $action ->
     [unmarked] course { $name }: position { $place } is no map exchange any more
    *[removed] course { $name }: removed the stop at position { $place }
 }
+cli-edit-course-issue = course { $name }: { $code } { $action ->
+        [added] added
+       *[removed] removed
+    } { $place ->
+        [before_start] before the start
+        [after_start] after the start
+       *[after] at position { $after }
+    }
 mcp-error-exchange-mode = give at most one of at, unmark and remove
 mcp-error-exchange-place = unmark and remove, and a mark without at, need after: the position of the stop
 mcp-error-issue-mode = give either at (add a point) or remove, not both and not neither
+mcp-error-issue-place = give exactly one of before_start, after_start and after
 mcp-tool-set-map-exchange = Add, mark or remove a map exchange of an individual course. With at (a position in map millimetres) a new exchange point, a control of its own with the code XCHG1, XCHG2 and so on, is put on the leg from the start (from_start) or after a position (after, counted from 1 as on the map, crossing points included); the bends of that leg go to the side of the point they lie on, and the gaps of the leg are dropped. Without at, after names the stop: it becomes a map exchange (a normal control) or gets the flip (an exchange point). unmark takes the mark and the flip away, remove deletes an exchange point and joins its two legs. flip turns the map over at the exchange. The leg into an exchange is a marked route. Returns action (added, marked, unmarked or removed), code for an added point, flip and, when gaps went, gaps_dropped.
-mcp-tool-set-map-issue = Add or remove a map issue point of an individual course. With at (a position in map millimetres) a new point, a control of its own with the code ISSUE1, ISSUE2 and so on, is put on the leg from the start (from_start) or after a position (after, counted from 1 as on the map, crossing points included); the bends of that leg go to the side of the point they lie on, and its gaps are dropped. With remove, after names the point to delete; its two legs join. The Purple Pen export writes a point only into a file that has it already; any other export leaves it out and says so. Returns action (added or removed), code for an added point and, when gaps went, gaps_dropped.
+mcp-tool-set-map-issue = Add or remove the map issue point of a course. A course has at most one, and it belongs to the start: before it (before_start, as in Purple Pen; individual and score courses) or directly after it (after_start; individual courses). With at (a position in map millimetres) a new point is created, a control of its own with the code ISSUE1, ISSUE2 and so on. Before the start the leg from the point to the start is a marked route and no part of the course length. After the start the point splits the leg to the first control; the bends go to the side of the point they lie on, and the gaps of that leg are dropped. With remove the point at before_start or after_start is removed. after (a position counted from 1) only removes a point further back, which an older project file may hold. The Purple Pen export writes a point only into a file that has it already; any other export leaves it out and says so. Returns place (before_start, after_start or after), action (added or removed), code and, after the start, gaps_dropped.
 mcp-param-set-map-exchange-from-start = The exchange goes on the leg from the start to the first control [default: false]
 mcp-param-set-map-exchange-after = The exchange goes on the leg after this position, or this stop is marked, unmarked or removed; counted from 1 as on the map, crossing points count as positions
 mcp-param-set-map-exchange-at = Position of a new map exchange point in map millimetres, y pointing down [default: none, which marks the stop at after]
 mcp-param-set-map-exchange-flip = The exchange turns the map over [default: false]
 mcp-param-set-map-exchange-unmark = Take the exchange mark and the flip away from the stop at after [default: false]
 mcp-param-set-map-exchange-remove = Remove the exchange point at after and join its two legs [default: false]
-mcp-param-set-map-issue-from-start = The point goes on the leg from the start to the first control [default: false]
-mcp-param-set-map-issue-after = The point goes on the leg after this position, or the point at this position is removed; counted from 1 as on the map, crossing points count as positions
+mcp-param-set-map-issue-before-start = The point is before the start [default: false]
+mcp-param-set-map-issue-after-start = The point is directly after the start, before the first control [default: false]
+mcp-param-set-map-issue-after = Position of a point further back to remove, counted from 1 as on the map, crossing points count as positions [default: none]
 mcp-param-set-map-issue-at = Position of a new map issue point in map millimetres, y pointing down [default: none]
-mcp-param-set-map-issue-remove = Remove the map issue point at after and join its two legs [default: false]
+mcp-param-set-map-issue-remove = Remove the map issue point from the named place [default: false]
 editor-op-set-map-exchange = Change map exchange
 editor-op-set-map-issue = Change map issue point
 editor-kind-map-exchange = Map exchange
 editor-kind-map-issue = Map issue point
 editor-prop-exchange-add = Map exchange on this leg
-editor-prop-issue-add = Map issue point on this leg
+editor-prop-issue-before = Map issue point before the start
+editor-prop-issue-after = Map issue point after the start
 editor-prop-exchange-mark = Map exchange here
 editor-prop-exchange-flip = The map is turned over
 editor-prop-exchange-remove = Remove map exchange

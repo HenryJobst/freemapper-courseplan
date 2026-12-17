@@ -561,36 +561,49 @@ its preview do not draw it, and the IOF XML does not carry it.
 
 ### Map exchange and map issue point
 
-A map exchange is the place where runners change maps; a map issue point is the place where a map is handed out in the
-middle of a course. Both are stops of the course, like a crossing point: they have a position, no number and no circle,
-and a leg that runs through one goes on in the reports. The leg into a map exchange is taped, as in Purple Pen. A
-map exchange can turn the map over (a flip, description 15.6).
+A map exchange is the place where runners change maps; a map issue point is the place where they get the map. Both
+have a position, no number and no circle. The leg into a map exchange is taped, as in Purple Pen. A map exchange can
+turn the map over (a flip, description 15.6), and it needs no map issue point.
+
+A map issue point belongs to the start. A course has at most one, in one of two places:
+
+- **Before the start**, as in Purple Pen. The leg from the point to the start is a marked route and does not count for
+  the course length. Individual and score courses can have it.
+- **Directly after the start**, between the start and the first control. Both legs count like any others. Only
+  individual courses can have it.
 
 A map exchange comes in two forms. It can be a point of its own, with the code `XCHG1`, `XCHG2` and so on, or it can
-be a normal control that is also a map exchange. In the editor, choose a leg and press "Map exchange on this leg" or
-"Map issue point on this leg". The point appears in the middle of the leg and can be dragged like any control. A chosen
-normal control has the box "Map exchange here" and, once ticked, "The map is turned over". A chosen exchange point has
-the same flip box and "Remove map exchange"; an issue point has "Remove map issue point".
+be a normal control that is also a map exchange. In the editor, choose a leg and press "Map exchange on this leg". The
+leg from the start also has "Map issue point before the start" and "Map issue point after the start"; the panel of a
+score course has the first. A new point can be dragged like any control. A chosen normal control has the box "Map
+exchange here" and, once ticked, "The map is turned over". A chosen exchange point has the same flip box and "Remove
+map exchange"; an issue point has "Remove map issue point".
 
-On the command line, `--after N` counts the positions from 1 as on the map, and `--from-start` names the leg from the start:
+On the command line, `--after N` counts the positions from 1 as on the map. `--from-start` names the leg from the start
+for an exchange; for a map issue point, `--before-start` and `--after-start` name its place:
 
 ```sh
 freemapper-courseplan course exchange hall.courseplan.toml Short --after 1 --at 70,55 --flip
 freemapper-courseplan course exchange hall.courseplan.toml Short --after 2 --flip
 freemapper-courseplan course exchange hall.courseplan.toml Short --after 2 --unmark
 freemapper-courseplan course exchange hall.courseplan.toml Short --after 2 --remove
-freemapper-courseplan course issue hall.courseplan.toml Short --from-start --at 45,60
+freemapper-courseplan course issue hall.courseplan.toml Short --before-start --at 45,60
+freemapper-courseplan course issue hall.courseplan.toml Short --before-start --remove
+freemapper-courseplan course issue hall.courseplan.toml Medium --after-start --at 45,60
 ```
 
-With `--at` a new point is made on the leg and its bends go to the side of the point they lie on; the gaps of that leg
-are dropped, and the answer says so. Without `--at`, `course exchange` marks the stop at `--after` as an exchange (a
-normal control) or sets its flip (an exchange point). `--remove` deletes a point and joins its two legs. The assistant
-uses `set_map_exchange` and `set_map_issue`.
+With `--at` a new point is made. On a leg, the bends go to the side of the point they lie on; the gaps of that leg are
+dropped, and the answer says so. A point before the start changes no leg of the course. Without `--at`, `course
+exchange` marks the stop at `--after` as an exchange (a normal control) or sets its flip (an exchange point). `--remove`
+deletes a point. An older project file can hold a map issue point further back in a course; it still loads, and `course
+issue --after N --remove` removes it. A new one cannot be placed there. The assistant uses `set_map_exchange` and
+`set_map_issue`.
 
-IOF XML has no such stop, so the export leaves both out and keeps the length of the leg. The Purple Pen export writes
-a map exchange always. It writes a map issue point only into a file that already has it; any other export leaves
-the point out with a note and the leg runs past it. A map issue point that is the first stop of a course in a `.ppen`
-is still read as the start. The decisions are in ADR 0129.
+IOF XML has no such stop, so the export leaves both out and keeps the length of the legs that count. The Purple Pen
+export writes a map exchange always. It writes a map issue point only into a file that already has it; any other export
+leaves the point out with a note. Importing a `.ppen` keeps the start of a course that begins with a map issue point.
+The bends and gaps of the leg before the start come from Purple Pen; courseplan keeps them but has no command that
+changes them. The decisions are in ADR 0129 and ADR 0131.
 
 ### Gaps in circles and legs
 
@@ -1342,7 +1355,7 @@ Course data outside the limits of the table under "Course data" is left out and 
 on a leg whose point is no bend. Registration marks, optional crossing points, temporary constructions, images and
 descriptions boxes arrive as special objects. A piece with fewer than two locations arrives as a note, and so does an image whose data is not in the format the file names. A temporary
 construction or white-out with several rings becomes one object per ring. A text keeps its top-left corner, font
-height, typeface, bold, italic, box and colour; a line keeps its kind, colour, width, gap and dash. A map exchange and a map issue point in the middle of a course arrive as stops of the course, with the flip. Courses with equal names get a number. The distance of a number from its circle is
+height, typeface, bold, italic, box and colour; a line keeps its kind, colour, width, gap and dash. A map exchange arrives as a stop of the course, with the flip, and a map issue point before or directly after the start. Courses with equal names get a number. The distance of a number from its circle is
 only approximate, the direction is exact. A symbol with no counterpart in the 2024 standard, such as the radio
 control, is missing from the description and named in the note.
 
@@ -1360,7 +1373,7 @@ The export writes the individual and score courses as a Purple Pen event. If the
 What the project does not know stays.
 Course data and partial flagging are written. A course that is new to the file takes the partial flagging of a leg it
 shares with another course, because Purple Pen keeps one version of a leg. Circle gaps and leg gaps are written. Map exchanges are written as stops; a map issue point is
-written only into a file that has it already. The gaps that Purple Pen computes itself, where one leg crosses another or circles
+written only into a file that has it already, before or after the start. The gaps that Purple Pen computes itself, where one leg crosses another or circles
 touch, are not stored, and Purple Pen draws them again. Only lines that differ are rewritten. With `--new` the file is written from scratch and
 the old one is lost. If there is no file, the export creates it, with descriptions in the 2018 standard. An existing
 event keeps its standard.

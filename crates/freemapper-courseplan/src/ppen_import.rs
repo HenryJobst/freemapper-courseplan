@@ -8,9 +8,10 @@
 //! never dropped silently; each case becomes an [`ImportNote`].
 //!
 //! - Normal controls and crossing points become [`Control`]s with their code, position, description and
-//!   Purple Pen id. Starts (and map issue points, read as starts) and finishes become start and finish
-//!   special objects named by the code the reader gives them (`STA1`, `FIN1`, …). A separate map exchange
-//!   control has no counterpart: in a course it becomes a bend of the leg through it.
+//!   Purple Pen id. Starts and finishes become start and finish
+//!   special objects named by the code the reader gives them (`STA1`, `FIN1`, …). Map exchange and map issue points are
+//!   controls of their own kind (ADR 0129). A map issue point before the start of a course goes into
+//!   `Course::map_issue`, with the bends and gaps of its leg (ADR 0131).
 //! - Courses: a normal course from a start to a finish becomes an individual course with bends and taped
 //!   legs. Secondary title, course length, load, hiding from reports and first control number are
 //!   taken over; a value outside the project's limits is noted. A leg taped in part keeps the part as
@@ -47,7 +48,7 @@ use freemapper_course::{
 };
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course, CourseControl,
-    CourseKind, FlagKind, FlagPart, LegGap, LineAppearance, LineKind, MAX_GAPS_PER_SITE,
+    CourseKind, FlagKind, FlagPart, IssueLead, LegGap, LineAppearance, LineKind, MAX_GAPS_PER_SITE,
     MAX_IMAGE_BASE64, MapPoint, NumberPlacement, ScoreControl, SpecialColor, SpecialObject,
     TEXT_MAX_CHARS, TEXT_SIZE_MM, TextStyle, check_first_control_number, check_length_override,
     check_load, check_special_text, normalise_circle_gaps, normalise_leg_gaps,
@@ -107,8 +108,8 @@ pub enum ImportNote {
         course: String,
         control: Option<String>,
     },
-    /// A map issue point that is the first stop of a course, imported as its start. One in the middle of a
-    /// course is a stop of kind `MapIssue` (ADR 0129).
+    /// A map issue point with no start behind it in any course that begins there, imported as a start. One
+    /// before or after a start keeps the kind `MapIssue` (ADR 0131).
     MapIssueAsStart { id: String },
     /// A point of the special object lies outside the map's bounding box (grown by the margin the fit
     /// uses for controls), so the object is left out.
@@ -269,7 +270,7 @@ fn from_fitted_in(
     widths: Widths,
 ) -> PpenImport {
     let mut notes = Vec::new();
-    let issue = inner_issue_points(&event);
+    let issue = issue_points(&event);
     for note in &event.notes {
         match note {
             CourseNote::UnknownElement(what) => notes.push(match box_missing(what) {
@@ -331,13 +332,18 @@ fn from_fitted_in(
     }
 }
 
-/// The codes of the controls that read as a start (a map issue point) and that a course visits after its first
-/// stop, and that no course starts at.
-fn inner_issue_points(event: &FittedEvent) -> HashSet<String> {
-    let starts: HashSet<&str> = event
-        .courses
+/// The codes of the map issue points (core reads them as starts and says which in its notes) that become
+/// controls of kind `MapIssue`: every point that some course has before its start (ADR 0131), and every other
+/// one that no course starts at (ADR 0129), a point no course visits included. A point that a course begins
+/// with and that has no start behind it is that course's start.
+fn issue_points(event: &FittedEvent) -> HashSet<String> {
+    let read_as_issue: HashSet<&str> = event
+        .notes
         .iter()
-        .filter_map(|c| c.stops.first().map(|s| s.control.as_str()))
+        .filter_map(|n| match n {
+            CourseNote::MapIssueAsStart(code) => Some(code.as_str()),
+            _ => None,
+        })
         .collect();
     let is_start = |code: &str| {
         event
@@ -345,14 +351,36 @@ fn inner_issue_points(event: &FittedEvent) -> HashSet<String> {
             .iter()
             .any(|c| c.code == code && c.kind == PKind::Start)
     };
-    event
-        .courses
-        .iter()
-        .flat_map(|c| c.stops.iter().skip(1))
-        .map(|s| s.control.as_str())
-        .filter(|code| is_start(code) && !starts.contains(code))
+    let mut lead = HashSet::new();
+    let mut starts = HashSet::new();
+    for course in &event.courses {
+        if has_lead(course, &read_as_issue, is_start) {
+            lead.insert(course.stops[0].control.as_str());
+        } else if let Some(first) = course.stops.first() {
+            starts.insert(first.control.as_str());
+        }
+    }
+    read_as_issue
+        .into_iter()
+        .filter(|code| lead.contains(code) || !starts.contains(code))
         .map(str::to_owned)
         .collect()
+}
+
+/// Whether the first stop of the course is a map issue point and the second its real start, the order Purple
+/// Pen writes. A map issue point with no start behind it is the start itself.
+fn has_lead(
+    course: &freemapper_course::Course<MapCoord>,
+    read_as_issue: &HashSet<&str>,
+    is_start: impl Fn(&str) -> bool,
+) -> bool {
+    matches!(
+        course.stops.as_slice(),
+        [first, second, ..]
+            if read_as_issue.contains(first.control.as_str())
+                && !read_as_issue.contains(second.control.as_str())
+                && is_start(&second.control)
+    )
 }
 
 /// A number placement read from a course: the control's place in the courses and the placement, `None`
@@ -383,8 +411,7 @@ struct Builder {
     /// The map's bounding box; special objects outside it are left out.
     bounds: Option<Bounds>,
     widths: Widths,
-    /// Codes of the map issue points that a course visits after its first stop: they are controls of kind
-    /// `MapIssue`, not starts.
+    /// Codes of the map issue points that are controls of kind `MapIssue`, not starts (see [`issue_points`]).
     issue: HashSet<String>,
 }
 
@@ -682,8 +709,56 @@ impl Builder {
         }
     }
 
-    /// Imports one course; returns its name in the project, or `None` when it is skipped.
+    /// Imports one course; returns its name in the project, or `None` when it is skipped. A map issue point
+    /// before the start (ADR 0131) is taken off first; the rest of the course reads as any other.
     fn course(
+        &mut self,
+        pc: &freemapper_course::Course<MapCoord>,
+        kind: MapKind,
+    ) -> Option<String> {
+        let is_issue = |i: usize| {
+            pc.stops
+                .get(i)
+                .is_some_and(|s| self.issue.contains(&s.control))
+        };
+        let is_start = |i: usize| {
+            pc.stops.get(i).is_some_and(|s| {
+                !self.issue.contains(&s.control)
+                    && self
+                        .kinds
+                        .get(&s.control)
+                        .is_some_and(|(k, _)| *k == PKind::Start)
+            })
+        };
+        if !(is_issue(0) && is_start(1)) {
+            return self.course_from_start(pc, kind);
+        }
+        let mut rest = pc.clone();
+        let point = rest.stops.remove(0);
+        let leg = (!rest.legs.is_empty()).then(|| rest.legs.remove(0));
+        let name = self.course_from_start(&rest, kind)?;
+        let (leg_gaps, cut) = leg
+            .as_ref()
+            .map(|l| import_leg_gaps(&l.gaps))
+            .unwrap_or_default();
+        if cut {
+            self.notes.push(ImportNote::GapsLimited {
+                course: name.clone(),
+                limit: MAX_GAPS_PER_SITE,
+            });
+        }
+        if let Some(course) = self.courses.iter_mut().find(|c| c.name == name) {
+            course.map_issue = Some(IssueLead {
+                code: ControlCode(point.control),
+                bends: leg.map(|l| points(l.bends)).unwrap_or_default(),
+                leg_gaps,
+            });
+        }
+        Some(name)
+    }
+
+    /// A course whose first stop is its start.
+    fn course_from_start(
         &mut self,
         pc: &freemapper_course::Course<MapCoord>,
         kind: MapKind,
@@ -850,6 +925,7 @@ impl Builder {
             first_control_number: data.first_control_number,
             score_column: data.score_column,
             start_flag_part,
+            map_issue: None,
         });
         Some(name)
     }
@@ -914,6 +990,7 @@ impl Builder {
             first_control_number: 1,
             score_column: data.score_column,
             start_flag_part: None,
+            map_issue: None,
         });
         Some(name)
     }

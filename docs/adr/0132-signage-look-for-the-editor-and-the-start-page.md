@@ -18,6 +18,8 @@ freemapper-print's editor has a new look: flat colour, one orange, one family of
 
 ## Consequences
 
+The size limit for the editor's own files rises from 340 to 350 KiB: the pictograms and the map issue point controls (ADR 0131) together come to 343 KiB.
+
 The tests check that both pages link the layer, that every picture the stylesheet names is served and that the assets keep the suite's page rules (`page-rules` feature of `freemapper-web`, a test dependency only). `tests/e2e/look.test.mjs` reads the computed styles in both schemes; like the other browser tests it is not in CI (ADR 0105).
 
 The pictures in the manual still show the old look and have to be retaken. Core's layer has the same two gaps that `app.css` closes here (the menu outline, and a tree row without `--glyph` shows a filled square where the comment in the file says it shows none); they are worth fixing in core. Cost if wrong: remove the two stylesheet links and the class, and restore the old `app.css`.

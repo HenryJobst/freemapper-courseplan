@@ -510,6 +510,11 @@ export function draw(overlay, selection, course = null, extras = {}) {
     if (leg.flag) drawFlag(leg, overlay, body);
     if (chosen) drawBends(leg, overlay, selection, body, halos);
   }
+  // The marked leg from the map issue point to the start; it is no leg of the course, so it cannot be selected.
+  for (const piece of overlay.issue?.pieces ?? []) {
+    const line = el("polyline", { points: pointList(piece), fill: "none", class: "leg taped", "stroke-width": overlay.sizes.line }, body);
+    line.setAttribute("stroke-dasharray", `${overlay.sizes.dash} ${overlay.sizes.dash_gap}`);
+  }
   // The mandatory links of a score course: marked-leg style, not selectable (they are no legs).
   for (const link of overlay.links ?? []) {
     const line = el("polyline", {
