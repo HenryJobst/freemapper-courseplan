@@ -110,6 +110,48 @@ for (const scheme of ["light", "dark"]) {
   });
 }
 
+test("narrow windows, the tab order and the heading", { skip, timeout: 300000 }, async () => {
+  const dir = path.join(scratch, "narrow");
+  fs.mkdirSync(dir);
+  for (const f of ["rummelsburg.omap", "rummelsburg-sprint.courseplan.toml"]) fs.copyFileSync(path.join(example, f), path.join(dir, f));
+  const project = path.join(dir, "rummelsburg-sprint.courseplan.toml");
+  const env = { ...process.env, FREEMAPPER_COURSEPLAN_CONFIG_DIR: path.join(dir, "config") };
+  const proc = spawn(BIN, ["--lang", "en", "edit", project, "--no-browser"], { env });
+  procs.add(proc);
+  const url = await new Promise((res) => proc.stdout.once("data", (d) => res(String(d).trim())));
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const page = await context.newPage();
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  await page.locator("#pane-tree [role=treeitem]").first().waitFor({ timeout: 60000 });
+  await page.locator("#status-kind").filter({ hasText: /\S/ }).waitFor();
+
+  for (const width of [1100, 900, 800, 375, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [clipped, right] = await page.locator("#status").evaluate((el) =>
+      [el.scrollWidth - el.clientWidth, Math.max(...[...el.children].map((c) => c.getBoundingClientRect().right))]);
+    assert.ok(clipped <= 0 && right <= width, `status line at ${width}: clipped ${clipped}, right ${right}`);
+    if (width > 800) continue;
+    const [tree, map, svg, props] = await Promise.all(["#pane-tree", "#pane-map", "#map-svg", "#pane-props"].map((q) => page.locator(q).boundingBox()));
+    assert.ok(tree.y + tree.height <= map.y + 0.5, `tree over map at ${width}`);
+    assert.ok(map.y + map.height <= props.y + 0.5, `properties over map at ${width}: ${JSON.stringify([map, props])}`);
+    assert.ok(svg.height >= 300 && svg.y + svg.height <= map.y + map.height + 0.5, `map drawing at ${width}: ${JSON.stringify(svg)}`);
+  }
+  await page.setViewportSize({ width: 1400, height: 900 });
+  assert.equal((await page.locator("#status").boundingBox()).height, 32, "one line where everything fits");
+
+  // The menu is on top of the page, so it comes first in the tab order, and it still opens over the panes.
+  assert.ok(await page.evaluate(() => !!(document.querySelector(".menubar").compareDocumentPosition(document.querySelector("main")) & Node.DOCUMENT_POSITION_FOLLOWING)));
+  await page.locator(".menubar summary").click();
+  await page.locator("#menu-close").click({ trial: true, timeout: 5000 });
+  await page.locator("#menu-export-xml").click({ trial: true, timeout: 5000 });
+
+  const h1 = page.getByRole("heading", { level: 1 });
+  assert.equal(await h1.count(), 1);
+  assert.equal(await h1.textContent(), await page.title());
+  await context.close();
+  proc.kill();
+});
+
 for (const scheme of ["light", "dark"]) {
   test(`the start page has the signage look in the ${scheme} scheme`, { skip, timeout: 300000 }, async () => {
     const dir = path.join(scratch, `start-${scheme}`);

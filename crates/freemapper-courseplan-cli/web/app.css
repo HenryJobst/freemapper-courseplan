@@ -9,15 +9,19 @@
   --course: #b0007a;
 }
 
+/* For screen readers only: the menu bar shows the program's name. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 /* --- Frame: panes and status line -------------------------------------------------------------------- */
 
 /* body.frame lays out menu, main and status. The start page has only main. */
 body.frame.start { grid-template-rows: 1fr; grid-template-areas: "main"; }
 
-/* One line, so a long message does not change the height of the bar and shift the panes; the full text is the title. */
-.frame > .status { flex-wrap: nowrap; height: 2rem; min-height: 2rem; overflow: hidden; white-space: nowrap; }
+/* One line where the fields fit, more where they do not. The message has no width of its own, so a long one never
+   adds a line and shifts the panes; the full text is the title. */
+.frame > .status { flex-wrap: wrap; min-height: 2rem; white-space: nowrap; }
 .status > * { flex: 0 0 auto; }
-.status > #status-message { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.status > #status-message { flex: 1 1 0; min-width: 12ch; overflow: hidden; text-overflow: ellipsis; }
 #status-update { font-weight: 600; }
 .status .cursor { display: inline-block; min-width: 9ch; font-variant-numeric: tabular-nums; }
 
@@ -191,8 +195,12 @@ body.frame.start { grid-template-rows: 1fr; grid-template-areas: "main"; }
 #sync-stale, #sync-result, #sync-notes { margin: 0 0 0.5rem; padding-left: 1.1rem; }
 
 @media (max-width: 800px) {
-  .panes { grid-template-columns: 1fr; grid-auto-rows: minmax(8rem, auto); overflow: auto; }
-  #pane-map { min-height: 60vh; }
+  /* One column that scrolls as a whole. Blocks, not grid rows: each pane takes the height it needs and none lies on
+     the next. */
+  .panes { display: block; overflow: auto; }
+  #pane-tree { max-height: 35vh; }
+  #pane-props { overflow: visible; }
+  #map-svg { flex: none; height: 60vh; min-height: 20rem; }
   #pane-tree, #pane-props { border: 0; border-bottom: 1px solid var(--line); }
 }
 

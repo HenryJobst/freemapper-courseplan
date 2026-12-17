@@ -14,6 +14,8 @@ freemapper-print's editor has a new look: flat colour, one orange, one family of
 - **Pictograms** *(Claude's call)*. courseplan's own SVG files in `web/icons/` follow print's: a 24 px grid, a rounded square with the glyph cut out, masked and tinted by CSS. The tree knows keys and labels only, so a row also gets `data-icon` with the kind of its course, control or special object. Findings and the status bar use the suite's severity icons. The signs on the map keep their shapes.
 - **No core change.** Where the layer lacks something, `app.css` adds it: menu entries without the button outline, a toolbar that wraps, normal weight for checkbox rows, and no grey hover over a selected description symbol. The start page has no title bar and sets its own one-row grid.
 
+- **Narrow windows and keyboard** *(Claude's call)*. Up to 800 px the panes are blocks in one scrolling column, the tree capped at 35 % of the window height and the map drawing at 60 %. The status line wraps at any width when its fields do not fit; the message has no width of its own, so it never adds a line. The menu bar comes before the panes in the document, because it is on top of them, and holds a visually hidden `h1`.
+
 ## Consequences
 
 The tests check that both pages link the layer, that every picture the stylesheet names is served and that the assets keep the suite's page rules (`page-rules` feature of `freemapper-web`, a test dependency only). `tests/e2e/look.test.mjs` reads the computed styles in both schemes; like the other browser tests it is not in CI (ADR 0105).

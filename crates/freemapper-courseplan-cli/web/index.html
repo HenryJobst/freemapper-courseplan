@@ -11,6 +11,22 @@
   <script type="module" src="assets/js/main.js"></script>
 </head>
 <body class="frame signage">
+  <header class="menubar">
+    <h1 class="visually-hidden" data-text="editor-page-title"></h1>
+    <details class="menu">
+      <summary data-text="editor-menu-event"></summary>
+      <ul>
+        <li><button type="button" id="menu-export-xml" data-text="editor-menu-export-xml"></button></li>
+        <li><button type="button" id="menu-export-ppen" data-text="editor-menu-export-ppen"></button></li>
+        <li><button type="button" id="menu-import" data-text="editor-menu-import"></button></li>
+        <li><button type="button" id="menu-sync" data-text="editor-menu-sync"></button></li>
+        <li><button type="button" id="menu-prune" data-text="editor-menu-prune"></button></li>
+        <li><button type="button" id="menu-renumber" data-text="editor-menu-renumber"></button></li>
+        <li><button type="button" id="menu-transform" data-text="editor-menu-transform"></button></li>
+        <li><button type="button" id="menu-close" data-text="editor-menu-close"></button></li>
+      </ul>
+    </details>
+  </header>
   <main class="panes">
     <nav class="pane" id="pane-tree" data-label="editor-pane-tree"></nav>
     <section class="pane" id="pane-map" data-label="editor-pane-map">
@@ -63,21 +79,6 @@
       <div id="findings" tabindex="-1" aria-labelledby="findings-heading"></div>
     </aside>
   </main>
-  <header class="menubar">
-    <details class="menu">
-      <summary data-text="editor-menu-event"></summary>
-      <ul>
-        <li><button type="button" id="menu-export-xml" data-text="editor-menu-export-xml"></button></li>
-        <li><button type="button" id="menu-export-ppen" data-text="editor-menu-export-ppen"></button></li>
-        <li><button type="button" id="menu-import" data-text="editor-menu-import"></button></li>
-        <li><button type="button" id="menu-sync" data-text="editor-menu-sync"></button></li>
-        <li><button type="button" id="menu-prune" data-text="editor-menu-prune"></button></li>
-        <li><button type="button" id="menu-renumber" data-text="editor-menu-renumber"></button></li>
-        <li><button type="button" id="menu-transform" data-text="editor-menu-transform"></button></li>
-        <li><button type="button" id="menu-close" data-text="editor-menu-close"></button></li>
-      </ul>
-    </details>
-  </header>
   <dialog id="help-dialog" aria-labelledby="help-title">
     <h2 id="help-title" data-text="editor-help-title"></h2>
     <table id="help-keys"></table>
