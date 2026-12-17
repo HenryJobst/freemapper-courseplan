@@ -152,6 +152,52 @@ test("narrow windows, the tab order and the heading", { skip, timeout: 300000 },
   proc.kill();
 });
 
+test("targets are 24 px high and the text follows the browser's font size", { skip, timeout: 300000 }, async () => {
+  const dir = path.join(scratch, "targets");
+  fs.mkdirSync(dir);
+  for (const f of ["rummelsburg.omap", "rummelsburg-sprint.courseplan.toml"]) fs.copyFileSync(path.join(example, f), path.join(dir, f));
+  const project = path.join(dir, "rummelsburg-sprint.courseplan.toml");
+  const env = { ...process.env, FREEMAPPER_COURSEPLAN_CONFIG_DIR: path.join(dir, "config") };
+  const proc = spawn(BIN, ["--lang", "en", "edit", project, "--no-browser"], { env });
+  procs.add(proc);
+  const url = await new Promise((res) => proc.stdout.once("data", (d) => res(String(d).trim())));
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const page = await context.newPage();
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  await page.locator("#pane-tree [role=treeitem]").first().waitFor({ timeout: 60000 });
+  await page.locator("#count-hint").filter({ hasText: /\d/ }).waitFor({ timeout: 30000 });
+
+  const small = () => page.evaluate(() => [...document.querySelectorAll("button, summary, select, a[href], input:not([type=checkbox], [type=radio], [type=file]), [role=treeitem] > .item")]
+    .filter((e) => e.checkVisibility({ visibilityProperty: true }))
+    .map((e) => [e.id || e.className || e.tagName, e.textContent.trim().slice(0, 30), e.getBoundingClientRect()])
+    .filter(([, , r]) => r.height < 24 || r.width < 24)
+    .map(([name, text, r]) => `${name} "${text}" ${r.width.toFixed(0)}x${r.height.toFixed(0)}`));
+  assert.deepEqual(await small(), [], "at the start");
+  await page.locator("#pane-tree [data-key='control:31'] .item").click();
+  await page.locator("#props details.pick-column summary").first().click();
+  assert.deepEqual(await small(), [], "with a control");
+  await page.locator("#pane-tree [data-key^='course:'] .item").first().click();
+  assert.deepEqual(await small(), [], "with a course");
+  await page.click("#status-findings");
+  await page.locator("#drawer-body .finding").first().waitFor({ timeout: 30000 });
+  assert.deepEqual(await small(), [], "with the findings open");
+
+  const size = () => page.evaluate(() => getComputedStyle(document.body).fontSize);
+  assert.equal(await size(), "14px");
+  const session = await context.newCDPSession(page);
+  await session.send("Page.enable");
+  await session.send("Page.setFontSizes", { fontSizes: { standard: 24, fixed: 20 } });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator("#status-kind").filter({ hasText: /\S/ }).waitFor({ timeout: 60000 });
+  assert.equal(await size(), "21px");
+  // Larger text needs the one column earlier: 50em is 1200 px at this size.
+  await page.setViewportSize({ width: 1100, height: 900 });
+  const [map, props] = await Promise.all(["#pane-map", "#pane-props"].map((q) => page.locator(q).boundingBox()));
+  assert.ok(map.width === 1100 && map.y + map.height <= props.y + 0.5, JSON.stringify([map, props]));
+  await context.close();
+  proc.kill();
+});
+
 for (const scheme of ["light", "dark"]) {
   test(`the start page has the signage look in the ${scheme} scheme`, { skip, timeout: 300000 }, async () => {
     const dir = path.join(scratch, `start-${scheme}`);

@@ -2,7 +2,7 @@
 
 //! In-process tests of the editor routes and of the embedded page.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use axum::body::Body;
@@ -208,6 +208,36 @@ fn both_pages_use_the_suite_signage_look() {
     let map = &css[css.find("\n#map-svg {").expect("a #map-svg rule")..];
     let map = &map[..map.find('}').unwrap()];
     assert!(map.contains("--map-bg: #ffffff;"), "the map stays light");
+}
+
+/// The map is light in the dark scheme too, so `#map-svg` repeats the suite's light values: the suite has them
+/// only on the body, where the dark scheme replaces them. A changed value in core fails here.
+#[test]
+fn the_map_takes_the_light_values_of_the_suite() {
+    let suite = freemapper_web::suite_assets()
+        .into_iter()
+        .find(|(name, _)| name == "suite-signage.css")
+        .map(|(_, bytes)| String::from_utf8(bytes.to_vec()).unwrap())
+        .expect("the suite's signage stylesheet");
+    let block = |css: &str, selector: &str| -> BTreeMap<String, String> {
+        let rule = &css[css
+            .find(selector)
+            .unwrap_or_else(|| panic!("no {selector}"))..];
+        rule[rule.find('{').unwrap() + 1..rule.find('}').unwrap()]
+            .split(';')
+            .filter_map(|declaration| declaration.trim().split_once(':'))
+            .filter(|(name, _)| name.starts_with("--"))
+            .map(|(name, value)| (name.to_owned(), value.trim().to_owned()))
+            .collect()
+    };
+    let light = block(&suite, "\nbody.frame.signage {");
+    let mut map = block(&asset("app.css"), "\n#map-svg {");
+    // The sheet is courseplan's own: white, where the suite's --map-bg is the ground around a map.
+    assert_eq!(map.remove("--map-bg").as_deref(), Some("#ffffff"));
+    assert!(!map.is_empty());
+    for (name, value) in map {
+        assert_eq!(light.get(&name), Some(&value), "{name}");
+    }
 }
 
 /// Every picture the stylesheet names is in the program: an own asset or a file of the suite.
