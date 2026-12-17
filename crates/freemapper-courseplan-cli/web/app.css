@@ -12,6 +12,12 @@
 /* For screen readers only: the menu bar shows the program's name. */
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+/* The suite sets 14px; in rem it is the same at the browser's default and follows the reader's font size. */
+body.frame.signage { font-size: 0.875rem; }
+
+/* Every target is at least 24 px high (WCAG 2.5.8). */
+.signage button, .pick-column summary { min-height: 24px; }
+
 /* --- Frame: panes and status line -------------------------------------------------------------------- */
 
 /* body.frame lays out menu, main and status. The start page has only main. */
@@ -50,7 +56,8 @@ body.frame.start { grid-template-rows: 1fr; grid-template-areas: "main"; }
 
 /* --- The map ------------------------------------------------------------------------------------------ */
 
-/* The map stays light in both schemes: what is drawn on it takes the light values of the suite's tokens. */
+/* The map stays light in both schemes: what is drawn on it takes the light values of the suite's tokens. The suite
+   has them on the body only, so they are repeated here; a test compares them with the suite's. */
 #map-svg {
   --map-bg: #ffffff;
   --fg: #14202b;
@@ -194,7 +201,8 @@ body.frame.start { grid-template-rows: 1fr; grid-template-areas: "main"; }
 .sync-conflict dd { margin: 0; }
 #sync-stale, #sync-result, #sync-notes { margin: 0 0 0.5rem; padding-left: 1.1rem; }
 
-@media (max-width: 800px) {
+/* In em, so larger text gets the one column earlier; 50em is 800 px at the default size. */
+@media (max-width: 50em) {
   /* One column that scrolls as a whole. Blocks, not grid rows: each pane takes the height it needs and none lies on
      the next. */
   .panes { display: block; overflow: auto; }

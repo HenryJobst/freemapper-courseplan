@@ -16,6 +16,8 @@ freemapper-print's editor has a new look: flat colour, one orange, one family of
 
 - **Narrow windows and keyboard** *(Claude's call)*. Up to 800 px the panes are blocks in one scrolling column, the tree capped at 35 % of the window height and the map drawing at 60 %. The status line wraps at any width when its fields do not fit; the message has no width of its own, so it never adds a line. The menu bar comes before the panes in the document, because it is on top of them, and holds a visually hidden `h1`.
 
+- **Targets and font size** *(user, after an audit)*. Buttons are at least 24 px high (WCAG 2.5.8). `app.css` sets the body's font size in `rem`, which is the suite's 14 px at the browser's default, and the break to one column is in `em`. The light values of the map stay a copy, because the suite declares them on the body only; a test compares them with `suite-signage.css`.
+
 ## Consequences
 
 The size limit for the editor's own files rises from 340 to 350 KiB: the pictograms and the map issue point controls (ADR 0131) together come to 343 KiB.
