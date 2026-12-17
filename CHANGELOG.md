@@ -9,6 +9,7 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 ### Geändert
 
 - Der Editor und die Startseite haben das neue Aussehen der Programmfamilie, wie freemapper-print: flache Farben, das Orange der Postenschirme für die Auswahl und die eine Hauptaktion, ein Piktogramm vor jeder Zeile im Baum und vor jedem Befund, eine dunkle Titelleiste, hell und dunkel. Die Karte bleibt auch im dunklen Modus hell. Lila ist nur noch der Bahnaufdruck auf der Karte; Markierungen auf der Karte sind blau (ADR 0132). In schmalen Fenstern (bis 800 px) steht alles in einer Spalte, ohne dass die Eigenschaften die Karte überdecken, und die Statusleiste bricht um, statt Felder abzuschneiden. Das Menü kommt beim Durchgehen mit der Tabulatortaste vor den Spalten. Knöpfe sind mindestens 24 px hoch, und die Schrift folgt der im Browser eingestellten Schriftgröße.
+- Die Bilder des Handbuchs zeigen den Editor im neuen Aussehen; die Bildunterschriften nennen die jetzt sichtbaren Befunde und Menüeinträge.
 
 ## [0.28.1] - 2026-12-17
 

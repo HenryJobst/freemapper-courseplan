@@ -425,7 +425,7 @@ Die Werkzeugleiste hat die Werkzeuge „Auswählen“, „Posten setzen“, „Q
 gelten also dieselben Prüfungen. Lehnt das Programm eine Änderung ab, etwa eine Position außerhalb der Karte, bleibt
 die Datei, wie sie war, und eine Meldung nennt den Grund.
 
-![Im Editor gewählter Posten 33: rechts seine Eigenschaften, auf der Karte sein Kreis in Blau.](images/editor-control-de.jpg)
+![Im Editor gewählter Posten 33: rechts seine Eigenschaften, auf der Karte ein blauer Ring um seinen Kreis.](images/editor-control-de.jpg)
 
 *Posten 33 ist gewählt. Die Eigenschaften zeigen Kennzahl, Art, Lage und die Bahnen, die ihn verwenden, dann die Postenbeschreibung und die Kartenobjekte im Umkreis von 3 mm. Karte: Remo Madella, MOO Challenge Berlin 2025, siehe examples/rummelsburger-bucht/ATTRIBUTION.txt.*
 
@@ -553,7 +553,7 @@ Eine Strecke ist die gerade Linie von Posten zu Posten, bis du sie knickst. Klic
 
 ![Eine gewählte Strecke mit drei Knicken, in Blau mit weißen Punkten gezeichnet, daneben eine gestrichelte abgeflaggte Strecke, und die Eigenschaften der gewählten Strecke.](images/editor-legs-de.jpg)
 
-*Eine Strecke, mit dem Werkzeug „Auswählen“ gewählt. Die Strecke von Posten 32 zu Posten 33 hat drei Knicke (die weißen Punkte); die Eigenschaften zeigen ihre Zahl. Das Bild zeigt noch das Kästchen „Abgeflaggt“, an dessen Stelle jetzt die Auswahl „Abflaggung“ steht. Die gestrichelte Strecke von Posten 34 ins Ziel ist abgeflaggt und hat einen Knick. Diese Knicke habe ich nur für das Bild gesetzt: Strecken sind standardmäßig gerade, und die Bahn des Beispiels hat keinen Knick. Karte: Remo Madella, MOO Challenge Berlin 2025, siehe examples/rummelsburger-bucht/ATTRIBUTION.txt.*
+*Eine Strecke, mit dem Werkzeug „Auswählen“ gewählt. Die Strecke von Posten 32 zu Posten 33 hat drei Knicke (die weißen Punkte); die Eigenschaften zeigen ihre Zahl. Die gestrichelte Strecke von Posten 34 ins Ziel ist abgeflaggt und hat einen Knick. Diese Knicke habe ich nur für das Bild gesetzt: Strecken sind standardmäßig gerade, und die Bahn des Beispiels hat keinen Knick. Karte: Remo Madella, MOO Challenge Berlin 2025, siehe examples/rummelsburger-bucht/ATTRIBUTION.txt.*
 
 - **Knick einfügen.** Ziehe an der Linie der gewählten Strecke. Dort, wo du loslässt, entsteht ein Knick.
 - **Knick verschieben oder löschen.** Ziehe einen Knick, um ihn zu verschieben. Ein Klick wählt ihn, Entf löscht ihn.
@@ -732,11 +732,11 @@ Eigenschaften das Score-Fenster.
 
 ![Ein Entwurf einer Score-Bahn auf der Karte Gleisdreieck mit den Entwurfsposten und rechts dem Längenbericht beider Läuferprofile.](images/editor-score-draft-de.jpg)
 
-*Das Ergebnis von „Bahn entwerfen“. Die Entwurfsposten zeigen ihre Kennzahlen. Rechts steht der Längenbericht: Der sehr gute Läufer liegt in seiner Spanne, der gute 2,2 Prozentpunkte darüber, innerhalb der Toleranz von 3. Der Bericht sagt deshalb, dass jeder Läufer in seiner Spanne oder nahe am Ziel liegt. Erst wenn du „Entwurf übernehmen“ wählst, wird etwas geschrieben. Karte: Remo Madella, MOO Challenge Berlin 2025, siehe examples/gleisdreieck/ATTRIBUTION.txt.*
+*Das Ergebnis von „Bahn entwerfen“. Die Entwurfsposten zeigen ihre Kennzahlen. Rechts steht der Längenbericht: Der gute Läufer erreicht 92,3 Prozent aller Punkte, der sehr gute läuft nach 97,8 Prozent des Limits ins Ziel. Der Bericht sagt deshalb, dass beide Läufer in ihren Spannen liegen. Erst wenn du „Entwurf übernehmen“ wählst, wird etwas geschrieben. Karte: Remo Madella, MOO Challenge Berlin 2025, siehe examples/gleisdreieck/ATTRIBUTION.txt.*
 
-![Die fertige Score-Bahn auf der Karte Gleisdreieck mit ihren Posten als Kreisen, dem Längenbericht und einer Warnung rechts.](images/editor-score-applied-de.jpg)
+![Die fertige Score-Bahn auf der Karte Gleisdreieck mit ihren Posten als Kreisen, dem Längenbericht und den Befunden rechts.](images/editor-score-applied-de.jpg)
 
-*Nach „Entwurf übernehmen“ und „Länge prüfen“. Die Bahn hat 26 Posten mit zusammen 63 Punkten. Die vier Befunde unten sind Warnungen: Drei Paare von Kennzahlen wie 63 und 93 sehen auf dem Kopf gleich aus, und der Anteil schwerer Posten liegt unter der Einstellung. Karte: Remo Madella, MOO Challenge Berlin 2025, siehe examples/gleisdreieck/ATTRIBUTION.txt.*
+*Nach „Entwurf übernehmen“ und „Länge prüfen“. Die Bahn hat 26 Posten mit zusammen 65 Punkten. Die Befunde unten sind Hinweise: Bei jedem Posten ist Spalte D der Beschreibung leer. Karte: Remo Madella, MOO Challenge Berlin 2025, siehe examples/gleisdreieck/ATTRIBUTION.txt.*
 
 - **Felder.** Zeitlimit, Strafpunkte je Minute (das Feld „Standardstrafe“ kehrt zum Standard zurück) und die
   gemeinsamen Einstellungen: höchster Wert, die Tempi, der Anteil schwerer Posten, der Startwert, die vier Abstände (Wert 1 ab,
@@ -761,7 +761,7 @@ Eigenschaften das Score-Fenster.
 
 ![Das Werkzeug Sonderobjekt mit der Art Sperrgebiet, ein gezeichnetes Gebiet auf der Karte und rechts seine Eigenschaften.](images/editor-special-object-de.jpg)
 
-*Das Werkzeug „Sonderobjekt“ mit der Art „Sperrgebiet“ und seiner Kennung in der Werkzeugleiste. Das fertige Gebiet (vier Punkte) ist gewählt. Die Eigenschaften zeigen Kennung, Art, Lage, Punkte und die Bahnen, zu denen es gehört. Karte: Remo Madella, MOO Challenge Berlin 2025, siehe examples/rummelsburger-bucht/ATTRIBUTION.txt.*
+*Das Werkzeug „Sonderobjekt“ mit der Art „Sperrgebiet“ und seiner Kennung in der Werkzeugleiste. Das fertige Gebiet (vier Punkte) ist gewählt. Die Eigenschaften zeigen Kennung, Art, Lage und Punkte, die Felder zum Drehen und Strecken, die Bahnen, zu denen es gehört, und die Knöpfe für die Ebenenfolge. Karte: Remo Madella, MOO Challenge Berlin 2025, siehe examples/rummelsburger-bucht/ATTRIBUTION.txt.*
 
 - **Zeichnen.** Wähle „Sonderobjekt“, dann eine Art (Start, Ziel, Erste-Hilfe-Posten, Wasserstelle, markierte
   Strecke, verbotene Route, Sperrgebiet, Gefahrenfläche, Begrenzung, Linie, Weißfläche, Text, Passermarke, optionale Querung, vorübergehende Baustelle, Bild, Beschreibungsfläche) und prüfe die Kennung in der Werkzeugleiste. Sie wird als
@@ -862,9 +862,9 @@ liegen, und ein Objekt hat höchstens 200000 Punkte.
 
 Eine halbe Sekunde nach jeder Änderung führt der Editor dieselbe Prüfung aus wie `check` und zeigt das Ergebnis.
 
-![Die Befunde von Bahn A in den Eigenschaften: eine Warnung und zwei Hinweise, jeweils mit dem Knopf Akzeptieren, und Markierungen an den Strecken der Karte.](images/editor-findings-course-de.jpg)
+![Die Befunde von Bahn A in den Eigenschaften: eine Warnung und zwei Hinweise zu Winkeln, danach Hinweise des Event Audits, jeweils mit dem Knopf Akzeptieren, und Markierungen an den Strecken der Karte.](images/editor-findings-course-de.jpg)
 
-*Die Befunde von Bahn A: eine Warnung und zwei Hinweise, alle zu Winkeln. Die Bahn knickt am Posten 34 (43 Grad, eine Warnung) und am Posten 32 (49 Grad) zu scharf ab und läuft am Posten 31 (172 Grad) fast geradeaus weiter. Für dieses Bild habe ich die Posten 32 und 33 der Beispielbahn verschoben, die Beispielbahn selbst hat keinen Befund. Jeder Befund hat „Akzeptieren...“, und an jeder betroffenen Strecke sitzt eine Markierung. Karte: Remo Madella, MOO Challenge Berlin 2025, siehe examples/rummelsburger-bucht/ATTRIBUTION.txt.*
+*Die Befunde von Bahn A: eine Warnung und zwei Hinweise zu Winkeln. Die Bahn knickt am Posten 34 (36 Grad, eine Warnung) und am Posten 32 (46 Grad) zu scharf ab und läuft am Posten 31 (173 Grad) fast geradeaus weiter. Danach folgen Hinweise des Event Audits, hier die leere Spalte D jeder Beschreibung. Für dieses Bild habe ich die Posten 32 und 33 der Beispielbahn verschoben, die Beispielbahn selbst hat keinen Befund zu Winkeln. Jeder Befund hat „Akzeptieren...“, und an jeder betroffenen Strecke sitzt eine Markierung. Karte: Remo Madella, MOO Challenge Berlin 2025, siehe examples/rummelsburger-bucht/ATTRIBUTION.txt.*
 
 ![Die Befundschublade über der rechten Seite des Editors mit den offenen Befunden und den Regeln, die nicht geprüft wurden.](images/editor-findings-de.jpg)
 
@@ -884,12 +884,12 @@ Eine halbe Sekunde nach jeder Änderung führt der Editor dieselbe Prüfung aus 
 
 ### Exportieren und Importieren
 
-Das Menü „Veranstaltung“ hat vier Einträge. Der Browser nennt nie eine Datei; der Editor schreibt nur die
+Vier Einträge des Menüs „Veranstaltung“ gehören hierher. Der Browser nennt nie eine Datei; der Editor schreibt nur die
 verknüpfte Purple-Pen-Datei des Projekts.
 
-![Das geöffnete Menü Veranstaltung mit den Einträgen für IOF-XML, Purple Pen und Editor schließen.](images/editor-event-menu-de.jpg)
+![Das geöffnete Menü Veranstaltung mit den Einträgen für IOF-XML, Purple Pen, Aufräumen und Verschieben der Veranstaltung und Editor schließen.](images/editor-event-menu-de.jpg)
 
-*Das Menü „Veranstaltung“. Seine Einträge exportieren IOF-XML, exportieren nach Purple Pen, importieren eine Purple-Pen-Datei, gleichen mit Purple Pen ab und schließen den Editor.*
+*Das Menü „Veranstaltung“. Seine Einträge exportieren IOF-XML, exportieren nach Purple Pen, importieren eine Purple-Pen-Datei, gleichen mit Purple Pen ab, entfernen unbenutzte Posten, nummerieren die Posten, verschieben die Veranstaltung und schließen den Editor.*
 
 ![Der Dialog Nach Purple Pen exportieren mit der verknüpften Datei und den Knöpfen In die verknüpfte Datei schreiben, Neue Datei herunterladen und Abbrechen.](images/editor-export-dialog-de.jpg)
 

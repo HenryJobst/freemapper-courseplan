@@ -408,7 +408,7 @@ saved at once, through the same operations as the command line and the AI assist
 the program refuses a change, for example a position outside the map, the file stays as it was and a message says
 why.
 
-![Control 33 selected in the editor: its properties on the right, its circle in blue on the map.](images/editor-control-en.jpg)
+![Control 33 selected in the editor: its properties on the right, a blue ring around its circle on the map.](images/editor-control-en.jpg)
 
 *Control 33 selected. The properties show code, kind, position and the courses that use it, then the control description and the map objects within 3 mm. Map: Remo Madella, MOO Challenge Berlin 2025, see examples/rummelsburger-bucht/ATTRIBUTION.txt.*
 
@@ -531,7 +531,7 @@ A leg is the straight line from control to control until you bend it. Click it w
 
 ![A selected leg with three bends, drawn in blue with white dots, next to a dashed taped leg, and the properties of the selected leg.](images/editor-legs-en.jpg)
 
-*A leg chosen with the "Select" tool. The leg from control 32 to control 33 has three bends (the white dots); the properties show their number. The picture still has the box "Taped", which the select "Flagging" has replaced. The dashed leg from control 34 to the finish is taped and has one bend. I set these bends only for the picture: legs are straight by default, and the course of the example has no bend. Map: Remo Madella, MOO Challenge Berlin 2025, see examples/rummelsburger-bucht/ATTRIBUTION.txt.*
+*A leg chosen with the "Select" tool. The leg from control 32 to control 33 has three bends (the white dots); the properties show their number. The dashed leg from control 34 to the finish is taped and has one bend. I set these bends only for the picture: legs are straight by default, and the course of the example has no bend. Map: Remo Madella, MOO Challenge Berlin 2025, see examples/rummelsburger-bucht/ATTRIBUTION.txt.*
 
 - **Add a bend.** Drag the line of the chosen leg. A bend appears where you let go.
 - **Move or delete a bend.** Drag a bend to move it. A click on a bend chooses it, and Delete removes it.
@@ -634,11 +634,11 @@ dashed line between its two controls. Select the course in the tree to open the 
 
 ![A draft score course on the Gleisdreieck map with the draft controls and the length report of both runner profiles in the panel.](images/editor-score-draft-en.jpg)
 
-*The result of "Draft course". The draft controls show their codes. The panel lists the length report: the very good runner is inside the band, and the good runner is 2.2 percentage points above it, within the tolerance of 3, so the report says that every runner is in the band or near the target. Nothing is written until you choose "Apply draft". Map: Remo Madella, MOO Challenge Berlin 2025, see examples/gleisdreieck/ATTRIBUTION.txt.*
+*The result of "Draft course". The draft controls show their codes. The panel lists the length report: the good runner scores 92.3 percent of all points and the very good runner finishes after 97.8 percent of the limit, so the report says that both runners are inside the bands. Nothing is written until you choose "Apply draft". Map: Remo Madella, MOO Challenge Berlin 2025, see examples/gleisdreieck/ATTRIBUTION.txt.*
 
-![The finished score course on the Gleisdreieck map with its controls as circles, the length report and a warning in the panel.](images/editor-score-applied-en.jpg)
+![The finished score course on the Gleisdreieck map with its controls as circles, the length report and the findings in the panel.](images/editor-score-applied-en.jpg)
 
-*After "Apply draft" and "Check length". The course has 26 controls worth 63 points. The four findings at the bottom are warnings: three pairs of codes such as 63 and 93 look alike when turned upside down, and the share of hard controls is below the setting. Map: Remo Madella, MOO Challenge Berlin 2025, see examples/gleisdreieck/ATTRIBUTION.txt.*
+*After "Apply draft" and "Check length". The course has 26 controls worth 65 points. The findings at the bottom are hints: column D of the description is empty for every control. Map: Remo Madella, MOO Challenge Berlin 2025, see examples/gleisdreieck/ATTRIBUTION.txt.*
 
 - **Fields.** Time limit, penalty per minute (the box "Default penalty" goes back to the default) and the shared
   settings: highest value, the paces, the share of hard controls, the seed, the four distances (value 1 from, controls apart, reach from the start,
@@ -730,7 +730,7 @@ The assistant tool is `describe_special`. A start or finish with a description i
 
 ![The Special object tool with the kind Out-of-bounds area, a drawn area on the map and its properties on the right.](images/editor-special-object-en.jpg)
 
-*The "Special object" tool with the kind "Out-of-bounds area" and its id in the toolbar. The finished area (four points) is selected. The properties show id, kind, position, points and the courses it belongs to. Map: Remo Madella, MOO Challenge Berlin 2025, see examples/rummelsburger-bucht/ATTRIBUTION.txt.*
+*The "Special object" tool with the kind "Out-of-bounds area" and its id in the toolbar. The finished area (four points) is selected. The properties show id, kind, position and points, the fields to rotate and stretch, the courses it belongs to and the buttons for the layer order. Map: Remo Madella, MOO Challenge Berlin 2025, see examples/rummelsburger-bucht/ATTRIBUTION.txt.*
 
 - **Draw.** Choose "Special object", pick a kind (start, finish, first aid post, water point, marked route,
   forbidden route, out-of-bounds area, dangerous area, boundary, line, white-out, text, registration mark, optional crossing point, temporary construction, image, descriptions box) and check the id in the toolbar. It is proposed as
@@ -825,9 +825,9 @@ Moving or stretching a text moves its corner and, with a stretch, its box. A tex
 
 Half a second after each change the editor runs the same check as `check` and shows the result.
 
-![The findings of course A in the properties: one warning and two hints, each with the button Accept, and markers on the map legs.](images/editor-findings-course-en.jpg)
+![The findings of course A in the properties: one warning and two hints about angles, then hints of the Event Audit, each with the button Accept, and markers on the map legs.](images/editor-findings-course-en.jpg)
 
-*The findings of course A: one warning and two hints, all about angles. The course turns too sharply at control 34 (43 degrees, a warning) and at control 32 (49 degrees), and it runs almost straight on at control 31 (172 degrees). I moved controls 32 and 33 of the example course for this picture; the example course itself has no finding. Each finding has "Accept...", and a marker sits on each leg it concerns. Map: Remo Madella, MOO Challenge Berlin 2025, see examples/rummelsburger-bucht/ATTRIBUTION.txt.*
+*The findings of course A: one warning and two hints about angles. The course turns too sharply at control 34 (36 degrees, a warning) and at control 32 (46 degrees), and it runs almost straight on at control 31 (173 degrees). Below them come hints of the Event Audit, here the empty column D of each description. I moved controls 32 and 33 of the example course for this picture; the example course itself has no finding about angles. Each finding has "Accept...", and a marker sits on each leg it concerns. Map: Remo Madella, MOO Challenge Berlin 2025, see examples/rummelsburger-bucht/ATTRIBUTION.txt.*
 
 ![The findings drawer over the right side of the editor with the open findings and the rules that were not checked.](images/editor-findings-en.jpg)
 
@@ -845,12 +845,12 @@ Half a second after each change the editor runs the same check as `check` and sh
 
 ### Export and import
 
-The Event menu has four entries. The browser never names a file; the editor writes only the project's own linked
+Four entries of the Event menu belong here. The browser never names a file; the editor writes only the project's own linked
 Purple Pen file.
 
-![The open Event menu with the entries for IOF XML, Purple Pen and Close editor.](images/editor-event-menu-en.jpg)
+![The open Event menu with the entries for IOF XML, Purple Pen, cleaning up and moving the event and Close editor.](images/editor-event-menu-en.jpg)
 
-*The "Event" menu. Its entries export IOF XML, export to Purple Pen, import a Purple Pen file, sync with Purple Pen and close the editor.*
+*The "Event" menu. Its entries export IOF XML, export to Purple Pen, import a Purple Pen file, sync with Purple Pen, remove unused controls, number the controls, move the event and close the editor.*
 
 ![The dialog Export to Purple Pen with the linked file and the buttons Write to the linked file, Download a new file and Cancel.](images/editor-export-dialog-en.jpg)
 
