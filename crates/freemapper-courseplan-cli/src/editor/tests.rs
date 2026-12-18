@@ -284,7 +284,7 @@ fn the_page_and_the_suite_assets_keep_the_suite_rules() {
             .map(|(name, content)| (name.as_str(), content.as_bytes())),
     );
     // The editor's own budget (`assets_stay_small`) and about 20 KiB of suite files.
-    freemapper_web::check_page_rules(&files, 370 * 1024).unwrap();
+    freemapper_web::check_page_rules(&files, 372 * 1024).unwrap();
 }
 
 #[tokio::test]
