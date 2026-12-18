@@ -67,6 +67,27 @@ fn special(special: &SpecialObject) -> Option<Special<MapCoord>> {
         | SpecialObject::TemporaryConstruction { .. }
         | SpecialObject::Image { .. }
         | SpecialObject::Descriptions { .. } => return None,
+        SpecialObject::Rectangle {
+            from,
+            to,
+            corner_radius_mm,
+            courses,
+            ..
+        } => Special::Rectangle {
+            id,
+            from: coord(from),
+            to: coord(to),
+            corner_radius_mm: *corner_radius_mm,
+            courses: filter(courses),
+        },
+        SpecialObject::Ellipse {
+            from, to, courses, ..
+        } => Special::Ellipse {
+            id,
+            from: coord(from),
+            to: coord(to),
+            courses: filter(courses),
+        },
         SpecialObject::Boundary {
             points, courses, ..
         } => Special::Boundary {

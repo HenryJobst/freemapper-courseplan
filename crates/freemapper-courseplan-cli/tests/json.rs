@@ -1853,6 +1853,103 @@ fn cli_special_add_each_new_kind_json_equals_mcp_answer() {
 }
 
 #[test]
+fn cli_special_add_rectangle_and_ellipse_json_equals_tool() {
+    parity(
+        &[
+            "special",
+            "add",
+            "{P}",
+            "--kind",
+            "rectangle",
+            "--id",
+            "R1",
+            "--from",
+            "10,10",
+            "--to",
+            "30,20",
+            "--corner-radius",
+            "2",
+        ],
+        "add_special",
+        json!({
+            "kind": "rectangle", "id": "R1", "from": { "x": 10.0, "y": 10.0 },
+            "to": { "x": 30.0, "y": 20.0 }, "corner_radius_mm": 2.0,
+        }),
+    );
+    parity(
+        &[
+            "special", "add", "{P}", "--kind", "ellipse", "--from", "10,10", "--to", "30,20",
+        ],
+        "add_special",
+        json!({
+            "kind": "ellipse", "from": { "x": 10.0, "y": 10.0 }, "to": { "x": 30.0, "y": 20.0 },
+        }),
+    );
+}
+
+#[test]
+fn cli_special_line_style_corner_radius_json_equals_tool() {
+    parity_after(
+        &[&[
+            "special",
+            "add",
+            "{P}",
+            "--kind",
+            "rectangle",
+            "--id",
+            "R1",
+            "--from",
+            "10,10",
+            "--to",
+            "30,20",
+        ]],
+        &[
+            "special",
+            "line-style",
+            "{P}",
+            "R1",
+            "--corner-radius",
+            "4",
+            "--width-mm",
+            "0.5",
+        ],
+        "set_line_appearance",
+        json!({ "id": "R1", "corner_radius_mm": 4.0, "width_mm": 0.5 }),
+    );
+}
+
+#[test]
+fn cli_special_line_style_on_an_ellipse_json_equals_tool() {
+    parity_after(
+        &[&[
+            "special", "add", "{P}", "--kind", "ellipse", "--id", "E1", "--from", "10,10", "--to",
+            "30,20",
+        ]],
+        &[
+            "special",
+            "line-style",
+            "{P}",
+            "E1",
+            "--kind",
+            "dashed",
+            "--width-mm",
+            "0.6",
+            "--gap-mm",
+            "1",
+            "--dash-mm",
+            "2",
+            "--color",
+            "black",
+        ],
+        "set_line_appearance",
+        json!({
+            "id": "E1", "kind": "dashed", "width_mm": 0.6, "gap_mm": 1.0, "dash_mm": 2.0,
+            "color": "black",
+        }),
+    );
+}
+
+#[test]
 fn cli_special_text_style_json_equals_tool() {
     parity_after(
         &[&[
@@ -2008,7 +2105,7 @@ fn cli_refused_change_exits_1_and_leaves_file_unchanged() {
     refused(
         &["special", "line-style", "{P}", "S1", "--width-mm", "1"],
         1,
-        "error: special object S1 is a start; this change works on line only",
+        "error: special object S1 is a start; this change works on line, rectangle or ellipse only",
     );
 }
 

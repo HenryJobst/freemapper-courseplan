@@ -333,6 +333,8 @@ pub(super) enum SpecialKindArg {
     OptionalCrossing,
     TemporaryConstruction,
     Image,
+    Rectangle,
+    Ellipse,
     Descriptions,
 }
 
@@ -355,6 +357,8 @@ impl SpecialKindArg {
             Self::OptionalCrossing => "word-special-optional-crossing",
             Self::TemporaryConstruction => "word-special-temporary-construction",
             Self::Image => "word-special-image",
+            Self::Rectangle => "word-special-rectangle",
+            Self::Ellipse => "word-special-ellipse",
             Self::Descriptions => "word-special-descriptions",
         }
     }
@@ -374,7 +378,10 @@ impl SpecialKindArg {
 
     /// The kinds that sit in a box between two corners (`from` and `to`).
     pub(super) fn is_box(self) -> bool {
-        matches!(self, Self::Image | Self::Descriptions)
+        matches!(
+            self,
+            Self::Image | Self::Descriptions | Self::Rectangle | Self::Ellipse
+        )
     }
 
     /// The prefix of the id a kind gets when the call gives none.
@@ -396,6 +403,8 @@ impl SpecialKindArg {
             Self::OptionalCrossing => "OC",
             Self::TemporaryConstruction => "TC",
             Self::Image => "IMG",
+            Self::Rectangle => "RECT",
+            Self::Ellipse => "ELLIPSE",
             Self::Descriptions => "D",
         }
     }
@@ -415,6 +424,7 @@ pub(super) struct AddSpecial {
     pub(super) orientation_deg: Option<f64>,
     pub(super) stretch: Option<f64>,
     pub(super) columns: Option<u32>,
+    pub(super) corner_radius_mm: Option<f64>,
     pub(super) courses: Option<Vec<Name>>,
     pub(super) text: Option<String>,
     pub(super) size_mm: Option<f64>,
@@ -446,6 +456,7 @@ pub(super) struct SetLineAppearance {
     pub(super) width_mm: Option<f64>,
     pub(super) gap_mm: Option<f64>,
     pub(super) dash_mm: Option<f64>,
+    pub(super) corner_radius_mm: Option<f64>,
     pub(super) no_appearance: Option<bool>,
 }
 

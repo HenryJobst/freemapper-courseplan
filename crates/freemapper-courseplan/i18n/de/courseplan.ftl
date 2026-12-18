@@ -2281,6 +2281,7 @@ print-warning-off-map = Diese Punkte liegen außerhalb der Karte, vermutlich wei
 print-warning-needs-first-number = Dieses freemapper-print ({ $found }) nummeriert die Karte ab 1 und ignoriert die gesetzte erste Postennummer; ab { $needed } wird sie benutzt. Die Beschreibung zählt in jeder Version ab 1.
 print-warning-needs-score = Dieses freemapper-print ({ $found }) zeigt die Punkte einer Score-Bahn nicht auf dem Blatt; ab { $needed } tut es das.
 print-warning-needs-flag-part = Dieses freemapper-print ({ $found }) zeichnet eine nur teilweise markierte Strecke ganz oder gar nicht als markiert; ab { $needed } wird der Teil gezeichnet.
+print-warning-needs-shapes = Dieses freemapper-print ({ $found }) zeichnet Rechtecke und Ellipsen nicht auf das Blatt; ab { $needed }, der ersten Version auf Basis von freemapper-core 0.47, tut es das.
 print-nothing-to-print = das Ereignis hat keine Einzel- oder Score-Bahn zum Drucken; Team- und Staffelbahnen werden nicht gedruckt
 print-unknown-course = das Ereignis hat keine Bahn { $course }
 print-reset-needs-yes = --reset-layout legt deine Layout-Datei beiseite; bestätige mit --yes

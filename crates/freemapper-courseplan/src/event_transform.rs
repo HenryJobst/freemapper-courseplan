@@ -568,4 +568,47 @@ mod tests {
         let err = transform_event(&mut e, big(), &t).unwrap_err();
         assert!(matches!(err, EditError::NotRotatable { ref id, .. } if id == "DESCRIPTIONS1"));
     }
+
+    #[test]
+    fn rotation_refuses_a_rectangle_and_an_ellipse_and_changes_nothing() {
+        for special in [
+            SpecialObject::Rectangle {
+                id: "RECT1".into(),
+                ppen_id: None,
+                from: pt(10.0, 10.0),
+                to: pt(20.0, 20.0),
+                corner_radius_mm: 0.0,
+                appearance: None,
+                courses: vec![],
+            },
+            SpecialObject::Ellipse {
+                id: "ELLIPSE1".into(),
+                ppen_id: None,
+                from: pt(10.0, 10.0),
+                to: pt(20.0, 20.0),
+                appearance: None,
+                courses: vec![],
+            },
+        ] {
+            let id = special.id().to_owned();
+            let mut e = event();
+            e.specials.push(special);
+            let before = e.clone();
+            let t = EventTransform {
+                rotate_deg: 10.0,
+                ..Default::default()
+            };
+            let err = transform_event(&mut e, big(), &t).unwrap_err();
+            assert!(matches!(err, EditError::NotRotatable { id: ref got, .. } if *got == id));
+            assert_eq!(e, before);
+            // A move carries both corners.
+            let t = EventTransform {
+                dx: 5.0,
+                ..Default::default()
+            };
+            transform_event(&mut e, big(), &t).unwrap();
+            let moved = e.specials.last().unwrap().points();
+            assert_eq!((moved[0], moved[1]), (&pt(15.0, 10.0), &pt(25.0, 20.0)));
+        }
+    }
 }

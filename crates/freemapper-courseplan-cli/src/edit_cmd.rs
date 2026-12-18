@@ -179,10 +179,10 @@ pub enum SpecialCmd {
         text: Option<String>,
         #[arg(long, value_name = "MM")]
         size_mm: Option<f64>,
-        /// One corner of an image or a descriptions box
+        /// One corner of an image, a descriptions box, a rectangle or an ellipse
         #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
         from: Option<String>,
-        /// The opposite corner of an image or a descriptions box
+        /// The opposite corner of an image, a descriptions box, a rectangle or an ellipse
         #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
         to: Option<String>,
         /// The image file of an image (PNG, JPEG, GIF or BMP)
@@ -197,6 +197,9 @@ pub enum SpecialCmd {
         /// The number of columns of a descriptions box
         #[arg(long, value_name = "N")]
         columns: Option<String>,
+        /// The radius of the rounded corners of a rectangle, 0 to 50 mm
+        #[arg(long, value_name = "MM", allow_hyphen_values = true)]
+        corner_radius: Option<String>,
         #[arg(long)]
         json: bool,
     },
@@ -245,10 +248,10 @@ pub enum SpecialCmd {
         #[arg(long)]
         json: bool,
     },
-    /// Change the look of a line special object
+    /// Change the look of a line, rectangle or ellipse special object
     #[command(group(
         ArgGroup::new("change").required(true).multiple(true).args([
-            "kind", "color", "width_mm", "gap_mm", "dash_mm", "no_appearance",
+            "kind", "color", "width_mm", "gap_mm", "dash_mm", "corner_radius", "no_appearance",
         ])
     ))]
     LineStyle {
@@ -264,6 +267,9 @@ pub enum SpecialCmd {
         gap_mm: Option<String>,
         #[arg(long, value_name = "MM", allow_hyphen_values = true)]
         dash_mm: Option<String>,
+        /// The radius of the rounded corners of a rectangle
+        #[arg(long, value_name = "MM", allow_hyphen_values = true)]
+        corner_radius: Option<String>,
         #[arg(long)]
         no_appearance: bool,
         #[arg(long)]
@@ -732,6 +738,8 @@ pub enum SpecialKind {
     OptionalCrossing,
     TemporaryConstruction,
     Image,
+    Rectangle,
+    Ellipse,
     Descriptions,
 }
 
@@ -754,6 +762,8 @@ impl SpecialKind {
             Self::OptionalCrossing => "word-special-optional-crossing",
             Self::TemporaryConstruction => "word-special-temporary-construction",
             Self::Image => "word-special-image",
+            Self::Rectangle => "word-special-rectangle",
+            Self::Ellipse => "word-special-ellipse",
             Self::Descriptions => "word-special-descriptions",
         }
     }
@@ -1305,6 +1315,7 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
             orientation,
             stretch,
             columns,
+            corner_radius,
             json,
         } => {
             let courses = codes(courses);
@@ -1321,7 +1332,13 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
                     | SpecialKind::RegistrationMark
                     | SpecialKind::OptionalCrossing
             );
-            let is_box = matches!(kind, SpecialKind::Image | SpecialKind::Descriptions);
+            let is_box = matches!(
+                kind,
+                SpecialKind::Image
+                    | SpecialKind::Descriptions
+                    | SpecialKind::Rectangle
+                    | SpecialKind::Ellipse
+            );
             let is_text = matches!(kind, SpecialKind::Text);
             if is_text && text_arg.is_none() {
                 return Err(wrong("cli-edit-text-needs-text"));
@@ -1358,6 +1375,9 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
             }
             if !matches!(kind, SpecialKind::Descriptions) && columns.is_some() {
                 return Err(wrong("cli-edit-columns-only-for-descriptions"));
+            }
+            if !matches!(kind, SpecialKind::Rectangle) && corner_radius.is_some() {
+                return Err(wrong("cli-edit-corner-radius-only-for-rectangle"));
             }
             let at = at.map(|a| parse_point(lang, &a)).transpose()?;
             let from = from.map(|a| parse_point(lang, &a)).transpose()?;
@@ -1408,6 +1428,9 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
             }
             if let Some(count) = &columns {
                 args["columns"] = serde_json::json!(parse_count(lang, count)?);
+            }
+            if let Some(radius) = &corner_radius {
+                args["corner_radius_mm"] = serde_json::json!(parse_number(lang, radius)?);
             }
             let count = if is_box { 2 } else { points.len() };
             let value = crate::query_cmd::run_tool(lang, &project, "add_special", args)?;
@@ -1482,6 +1505,7 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
             width_mm,
             gap_mm,
             dash_mm,
+            corner_radius,
             no_appearance,
             json,
         } => {
@@ -1496,6 +1520,7 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
                 ("width_mm", &width_mm),
                 ("gap_mm", &gap_mm),
                 ("dash_mm", &dash_mm),
+                ("corner_radius_mm", &corner_radius),
             ] {
                 if let Some(value) = value {
                     args[key] = serde_json::json!(parse_number(lang, value)?);
