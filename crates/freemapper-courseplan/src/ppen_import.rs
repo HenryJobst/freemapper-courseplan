@@ -1114,6 +1114,8 @@ impl Builder {
             Special::OptionalCrossing { courses, .. } => ("optional-crossing-point", courses),
             Special::TemporaryConstruction { courses, .. } => ("temporary-construction", courses),
             Special::Image { courses, .. } => ("image", courses),
+            Special::Rectangle { courses, .. } => ("rectangle", courses),
+            Special::Ellipse { courses, .. } => ("ellipse", courses),
             Special::Descriptions { courses, .. } => ("descriptions", courses),
         };
         if let Some(((x0, y0), (x1, y1))) = self.bounds {
@@ -1137,7 +1139,10 @@ impl Builder {
                 | Special::Text { pt, .. }
                 | Special::RegistrationMark { pt, .. }
                 | Special::OptionalCrossing { pt, .. } => outside(pt),
-                Special::Image { from, to, .. } | Special::Descriptions { from, to, .. } => {
+                Special::Image { from, to, .. }
+                | Special::Rectangle { from, to, .. }
+                | Special::Ellipse { from, to, .. }
+                | Special::Descriptions { from, to, .. } => {
                     outside(from) || outside(to)
                 }
             };
@@ -1377,6 +1382,11 @@ impl Builder {
                     data_base64,
                     courses,
                 });
+            }
+            Special::Rectangle { .. } | Special::Ellipse { .. } => {
+                self.notes.push(ImportNote::UnknownElement(format!(
+                    "special object {pp_kind} (not yet taken over)"
+                )));
             }
             Special::Descriptions {
                 from,
