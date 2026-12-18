@@ -6,6 +6,8 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-18
+
 ### Added
 
 - Rectangles and ellipses are special objects. `special add --kind rectangle|ellipse --from X,Y --to X,Y` (tool `add_special`, the add menu of the editor) draws one between two corners, with no fill. Both take the look of a line (`special line-style`, tool `set_line_appearance`, the "Look" block of the editor), and a rectangle has a corner radius of 0 to 50 mm (`--corner-radius`, `corner_radius_mm`). They come from a Purple Pen event, go back into it and merge in `sync`. Neither can be rotated, and `event transform --rotate` refuses an event that holds one, as for an image. A stretch moves the corners and leaves line width and radius as they are. `print` warns when the installed freemapper-print is older than 0.21.0 and a course holds one, because older versions do not draw it (ADR 0133).

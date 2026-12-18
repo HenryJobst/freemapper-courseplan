@@ -6,6 +6,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+## [0.30.0] - 2026-12-18
+
 ### Hinzugefügt
 
 - Rechtecke und Ellipsen sind Sonderobjekte. `special add --kind rectangle|ellipse --from X,Y --to X,Y` (Werkzeug `add_special`, das Menü zum Hinzufügen im Editor) zeichnet eines zwischen zwei Ecken, ohne Füllung. Beide haben das Aussehen einer Linie (`special line-style`, Werkzeug `set_line_appearance`, der Block „Aussehen“ im Editor), und ein Rechteck hat einen Eckenradius von 0 bis 50 mm (`--corner-radius`, `corner_radius_mm`). Sie kommen aus einem Purple-Pen-Event, gehen dorthin zurück und werden von `sync` abgeglichen. Keines lässt sich drehen, und `event transform --rotate` lehnt eine Veranstaltung mit einem davon ab, wie bei einem Bild. Beim Strecken wandern die Ecken, Linienbreite und Radius bleiben. `print` warnt, wenn das installierte freemapper-print älter als 0.21.0 ist und eine Bahn eines davon enthält, weil ältere Versionen es nicht zeichnen (ADR 0133).
