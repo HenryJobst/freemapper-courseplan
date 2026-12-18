@@ -593,6 +593,8 @@ fn special_courses_mut(special: &mut SpecialObject) -> Option<&mut Vec<String>> 
         | SpecialObject::OptionalCrossing { courses, .. }
         | SpecialObject::TemporaryConstruction { courses, .. }
         | SpecialObject::Image { courses, .. }
+        | SpecialObject::Rectangle { courses, .. }
+        | SpecialObject::Ellipse { courses, .. }
         | SpecialObject::Descriptions { courses, .. }
         | SpecialObject::Water { courses, .. } => Some(courses),
     }
@@ -1261,6 +1263,8 @@ pub struct LineAppearancePatch {
     pub width_mm: Option<f64>,
     pub gap_mm: Option<f64>,
     pub dash_mm: Option<f64>,
+    /// The radius of the rounded corners of a rectangle, in mm (0 to 50).
+    pub corner_radius_mm: Option<f64>,
     /// Removes the look of its own.
     pub no_appearance: bool,
 }
@@ -1310,7 +1314,7 @@ pub fn set_text_style(event: &mut Event, id: &str, patch: TextStylePatch) -> Res
     })
 }
 
-/// Changes the look of a line special object; given fields only. A line without a look gets Purple
+/// Changes the look of a line, rectangle or ellipse special object; given fields only. A line without a look gets Purple
 /// Pen's default (single, purple, 0.35 mm) first. A new kind drops the gap and dash it does not
 /// have; the rules of the model apply to the rest.
 pub fn set_line_appearance(
@@ -1322,15 +1326,36 @@ pub fn set_line_appearance(
     apply(event, |e| {
         let special = special_mut(e, id)?;
         let kind = special.kind_name();
-        let SpecialObject::Line { appearance, .. } = special else {
-            return Err(EditError::WrongKind {
-                id: id.to_owned(),
-                kind,
-                expected: "line",
-            });
+        let (appearance, radius) = match special {
+            SpecialObject::Line { appearance, .. } | SpecialObject::Ellipse { appearance, .. } => {
+                (appearance, None)
+            }
+            SpecialObject::Rectangle {
+                appearance,
+                corner_radius_mm,
+                ..
+            } => (appearance, Some(corner_radius_mm)),
+            _ => {
+                return Err(EditError::WrongKind {
+                    id: id.to_owned(),
+                    kind,
+                    expected: "line, rectangle or ellipse",
+                });
+            }
         };
         if patch == LineAppearancePatch::default() {
             return Err(EditError::NothingToChange);
+        }
+        match (patch.corner_radius_mm, radius) {
+            (Some(new), Some(radius)) => *radius = new,
+            (Some(_), None) => {
+                return Err(EditError::WrongKind {
+                    id: id.to_owned(),
+                    kind,
+                    expected: "rectangle",
+                });
+            }
+            _ => {}
         }
         if patch.no_appearance {
             *appearance = None;
@@ -1629,17 +1654,27 @@ fn pivot_of(
     }
 }
 
-/// An image and a descriptions box are axis-aligned boxes between two corners (ADR 0116).
+/// An image, a descriptions box, a rectangle and an ellipse are axis-aligned boxes between two corners
+/// (ADR 0116, 0133).
 fn refuse_rotation_of_boxes(event: &Event, id: &str) -> Result<(), EditError> {
     match event.specials.iter().find(|s| s.id() == id) {
-        Some(s @ (SpecialObject::Image { .. } | SpecialObject::Descriptions { .. })) => {
-            Err(EditError::NotRotatable {
-                id: id.to_owned(),
-                kind: s.kind_name(),
-            })
-        }
+        Some(s) if is_axis_aligned_box(s) => Err(EditError::NotRotatable {
+            id: id.to_owned(),
+            kind: s.kind_name(),
+        }),
         _ => Ok(()),
     }
+}
+
+/// A special object that is a box between two corners and cannot turn.
+pub(crate) fn is_axis_aligned_box(s: &SpecialObject) -> bool {
+    matches!(
+        s,
+        SpecialObject::Image { .. }
+            | SpecialObject::Descriptions { .. }
+            | SpecialObject::Rectangle { .. }
+            | SpecialObject::Ellipse { .. }
+    )
 }
 
 /// A registration mark has no extent; a descriptions box on one line has no height to scale.

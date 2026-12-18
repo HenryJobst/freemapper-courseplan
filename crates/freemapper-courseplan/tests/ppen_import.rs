@@ -512,3 +512,56 @@ fn an_image_whose_bytes_are_not_its_format_is_left_out_and_noted() {
             .any(|s| matches!(s, SpecialObject::Image { .. }))
     );
 }
+
+#[test]
+fn import_reads_rectangle_and_ellipse_with_their_look() {
+    use freemapper_courseplan_model::{LineKind, SpecialColor};
+    let got = import("s3b-shapes.ppen");
+    valid_event(&got);
+    let by_id = |id: &str| got.specials.iter().find(|s| s.id() == id).unwrap();
+    let SpecialObject::Rectangle {
+        ppen_id,
+        from,
+        to,
+        corner_radius_mm,
+        appearance,
+        courses,
+        ..
+    } = by_id("RECT1")
+    else {
+        panic!("not a rectangle");
+    };
+    assert_eq!(*ppen_id, Some(28));
+    assert_eq!(*corner_radius_mm, 2.0);
+    assert!(courses.is_empty());
+    // The corners are normalised: `from` is the top left in the map frame (y down).
+    assert!(from.x < to.x && from.y < to.y, "{from:?} {to:?}");
+    let a = appearance.expect("the look of the rectangle");
+    assert_eq!(a.kind, LineKind::Dashed);
+    assert_eq!(a.color, SpecialColor::Cmyk([0.0, 1.0, 1.0, 0.0]));
+    assert_eq!(
+        (a.width_mm, a.gap_mm, a.dash_mm),
+        (0.6, Some(0.4), Some(1.5))
+    );
+    let SpecialObject::Ellipse {
+        ppen_id,
+        from,
+        to,
+        appearance,
+        ..
+    } = by_id("ELLIPSE1")
+    else {
+        panic!("not an ellipse");
+    };
+    assert_eq!(*ppen_id, Some(29));
+    assert!(from.x < to.x && from.y < to.y);
+    // No `appearance` in the file: no look of its own, Purple Pen's default applies.
+    assert_eq!(*appearance, None);
+    assert!(
+        got.notes
+            .iter()
+            .all(|n| !matches!(n, ImportNote::UnknownElement(_))),
+        "{:?}",
+        got.notes
+    );
+}

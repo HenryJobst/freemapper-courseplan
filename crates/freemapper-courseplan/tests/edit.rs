@@ -5222,7 +5222,7 @@ mod s3b {
             EditError::WrongKind {
                 id: "X".to_owned(),
                 kind: "text",
-                expected: "line"
+                expected: "line, rectangle or ellipse"
             }
         );
     }
@@ -5838,4 +5838,239 @@ fn moving_a_shared_point_before_the_start_for_one_course_splits_it() {
     // The leg has no position in the course that a report could name, so it keeps its shape.
     assert_eq!(a.bends, vec![pt(2.0, 2.0)]);
     assert_eq!(lead_of(&e, "B").unwrap().code, issue);
+}
+
+/// Rectangle and ellipse special objects (ADR 0133).
+mod shapes {
+    use super::*;
+    use freemapper_courseplan_model::{LineAppearance, LineKind, SpecialColor};
+
+    fn rect(id: &str) -> SpecialObject {
+        SpecialObject::Rectangle {
+            id: id.to_owned(),
+            ppen_id: None,
+            from: pt(10.0, 10.0),
+            to: pt(30.0, 20.0),
+            corner_radius_mm: 2.0,
+            appearance: Some(LineAppearance {
+                kind: LineKind::Single,
+                color: SpecialColor::Black,
+                width_mm: 0.6,
+                gap_mm: None,
+                dash_mm: None,
+            }),
+            courses: vec![],
+        }
+    }
+
+    fn ellipse(id: &str) -> SpecialObject {
+        SpecialObject::Ellipse {
+            id: id.to_owned(),
+            ppen_id: None,
+            from: pt(0.0, 0.0),
+            to: pt(20.0, 10.0),
+            appearance: None,
+            courses: vec![],
+        }
+    }
+
+    fn with(special: SpecialObject) -> Event {
+        let mut e = event();
+        add_special(&mut e, extent(), special).unwrap();
+        e
+    }
+
+    fn find<'a>(e: &'a Event, id: &str) -> &'a SpecialObject {
+        e.specials.iter().find(|s| s.id() == id).unwrap()
+    }
+
+    #[test]
+    fn add_refuses_a_shape_off_the_map_and_a_flat_one() {
+        let mut e = event();
+        let mut off = rect("R");
+        if let SpecialObject::Rectangle { to, .. } = &mut off {
+            *to = pt(500.0, 10.0);
+        }
+        assert!(matches!(
+            add_special(&mut e, extent(), off),
+            Err(EditError::OutsideMap { .. })
+        ));
+        let mut flat = ellipse("E");
+        if let SpecialObject::Ellipse { to, .. } = &mut flat {
+            *to = pt(20.0, 0.0);
+        }
+        assert!(matches!(
+            add_special(&mut e, extent(), flat),
+            Err(EditError::Invalid(_))
+        ));
+    }
+
+    #[test]
+    fn rotate_refuses_rectangle_and_ellipse_and_changes_nothing() {
+        for (id, special) in [("R", rect("R")), ("E", ellipse("E"))] {
+            let mut e = with(special);
+            let before = e.clone();
+            let err = rotate_special(&mut e, extent(), id, 10.0, None).unwrap_err();
+            assert!(matches!(err, EditError::NotRotatable { .. }), "{err}");
+            assert_eq!(e, before);
+        }
+    }
+
+    #[test]
+    fn stretch_scales_corners_not_line_width() {
+        let mut e = with(rect("R"));
+        stretch_special(&mut e, extent(), "R", 2.0, 2.0, Some(pt(0.0, 0.0))).unwrap();
+        let SpecialObject::Rectangle {
+            from,
+            to,
+            corner_radius_mm,
+            appearance,
+            ..
+        } = find(&e, "R")
+        else {
+            panic!()
+        };
+        assert_eq!((from, to), (&pt(20.0, 20.0), &pt(60.0, 40.0)));
+        assert_eq!(*corner_radius_mm, 2.0);
+        assert_eq!(appearance.unwrap().width_mm, 0.6);
+    }
+
+    #[test]
+    fn move_moves_both_corners() {
+        let mut e = with(ellipse("E"));
+        move_special(&mut e, extent(), "E", 5.0, 6.0).unwrap();
+        assert_eq!(find(&e, "E").points(), vec![&pt(5.0, 6.0), &pt(25.0, 16.0)]);
+    }
+
+    #[test]
+    fn line_style_applies_to_an_ellipse_and_a_rectangle() {
+        let mut e = with(ellipse("E"));
+        add_special(&mut e, extent(), rect("R")).unwrap();
+        for id in ["E", "R"] {
+            set_line_appearance(
+                &mut e,
+                id,
+                LineAppearancePatch {
+                    kind: Some(LineKind::Dashed),
+                    color: Some(SpecialColor::Black),
+                    gap_mm: Some(1.0),
+                    dash_mm: Some(2.0),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let (SpecialObject::Ellipse { appearance, .. }
+            | SpecialObject::Rectangle { appearance, .. }) = find(&e, id)
+            else {
+                panic!()
+            };
+            let a = appearance.unwrap();
+            assert_eq!((a.kind, a.color), (LineKind::Dashed, SpecialColor::Black));
+        }
+        // An unstyled ellipse starts from Purple Pen's default.
+        let mut e = with(ellipse("E"));
+        set_line_appearance(
+            &mut e,
+            "E",
+            LineAppearancePatch {
+                width_mm: Some(1.0),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let SpecialObject::Ellipse { appearance, .. } = find(&e, "E") else {
+            panic!()
+        };
+        assert_eq!(appearance.unwrap().color, SpecialColor::Purple);
+        // The wrong-kind answer names all three.
+        let mut e = with(regmark_for_shapes());
+        let err = set_line_appearance(
+            &mut e,
+            "X",
+            LineAppearancePatch {
+                width_mm: Some(1.0),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert_eq!(
+            err,
+            EditError::WrongKind {
+                id: "X".to_owned(),
+                kind: "registration_mark",
+                expected: "line, rectangle or ellipse"
+            }
+        );
+    }
+
+    #[test]
+    fn the_corner_radius_changes_with_the_look_of_a_rectangle_only() {
+        let mut e = with(rect("R"));
+        add_special(&mut e, extent(), ellipse("E")).unwrap();
+        set_line_appearance(
+            &mut e,
+            "R",
+            LineAppearancePatch {
+                corner_radius_mm: Some(7.5),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let SpecialObject::Rectangle {
+            corner_radius_mm,
+            appearance,
+            ..
+        } = find(&e, "R")
+        else {
+            panic!()
+        };
+        // Only the radius changed: the look stays.
+        assert_eq!(*corner_radius_mm, 7.5);
+        assert_eq!(appearance.unwrap().width_mm, 0.6);
+        let before = e.clone();
+        for (id, radius) in [("E", 1.0), ("R", 51.0), ("R", -1.0)] {
+            let err = set_line_appearance(
+                &mut e,
+                id,
+                LineAppearancePatch {
+                    corner_radius_mm: Some(radius),
+                    ..Default::default()
+                },
+            );
+            assert!(err.is_err(), "{id} {radius}");
+            assert_eq!(e, before);
+        }
+        assert_eq!(
+            set_line_appearance(
+                &mut e,
+                "E",
+                LineAppearancePatch {
+                    corner_radius_mm: Some(1.0),
+                    ..Default::default()
+                },
+            )
+            .unwrap_err(),
+            EditError::WrongKind {
+                id: "E".to_owned(),
+                kind: "ellipse",
+                expected: "rectangle"
+            }
+        );
+    }
+
+    fn regmark_for_shapes() -> SpecialObject {
+        SpecialObject::RegistrationMark {
+            id: "X".to_owned(),
+            ppen_id: None,
+            map_mm: pt(1.0, 1.0),
+            courses: vec![],
+        }
+    }
+
+    #[test]
+    fn a_shape_can_be_limited_to_courses() {
+        let mut e = with(rect("R"));
+        set_special_courses(&mut e, "R", vec!["A".to_owned()]).unwrap();
+        assert_eq!(find(&e, "R").courses(), ["A".to_owned()]);
+    }
 }

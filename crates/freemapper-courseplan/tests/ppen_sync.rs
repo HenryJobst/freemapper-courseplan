@@ -3514,3 +3514,113 @@ fn two_changes_of_the_map_issue_leg_conflict() {
     assert!(c.key.ends_with("/map_issue"), "{}", c.key);
     assert_ne!(c.ours, c.theirs);
 }
+
+/// The s3b project plus a rectangle with a dashed look and radius 3 and an unstyled ellipse (ADR 0133),
+/// and a base file exported from it.
+fn shapes_setup() -> Setup {
+    let mut s = s3b_setup();
+    s.project.specials.extend([
+        SpecialObject::Rectangle {
+            id: "RECT1".to_owned(),
+            ppen_id: None,
+            from: p(-90.0, -20.0),
+            to: p(-70.0, -5.0),
+            corner_radius_mm: 3.0,
+            appearance: Some(LineAppearance {
+                kind: LineKind::Dashed,
+                color: SpecialColor::Black,
+                width_mm: 0.6,
+                gap_mm: Some(0.4),
+                dash_mm: Some(1.5),
+            }),
+            courses: vec![],
+        },
+        SpecialObject::Ellipse {
+            id: "ELLIPSE1".to_owned(),
+            ppen_id: None,
+            from: p(-60.0, -20.0),
+            to: p(-40.0, -5.0),
+            appearance: None,
+            courses: vec![],
+        },
+    ]);
+    let exported = export_ppen_as(
+        &s.project,
+        &s.map,
+        s.kind,
+        Target {
+            base: None,
+            linked: true,
+            map_path: "../maps/luebeck.omap".to_owned(),
+            lang: "en",
+            delete: Deletions::default(),
+        },
+    )
+    .unwrap();
+    store_ids(&mut s.project, &exported.ids);
+    s.base = exported.text;
+    s
+}
+
+#[test]
+fn sync_merges_a_moved_rectangle_with_a_recoloured_one() {
+    let s = shapes_setup();
+    let mut ours = s.project.clone();
+    let SpecialObject::Rectangle { appearance, .. } = special(&mut ours, "RECT1") else {
+        panic!("not a rectangle");
+    };
+    appearance.as_mut().unwrap().width_mm = 1.0;
+    // Purple Pen moves the first corner of the rectangle.
+    let at = s.base.find("kind=\"rectangle\"").unwrap();
+    let loc = at + s.base[at..].find("<location x=\"").unwrap() + "<location x=\"".len();
+    let end = loc + s.base[loc..].find('"').unwrap();
+    let x: f64 = s.base[loc..end].parse().unwrap();
+    let theirs = format!("{}{}{}", &s.base[..loc], x - 1.0, &s.base[end..]);
+    let (project, ppen, _, report) = ready(s.run(&ours, &theirs, &[]));
+    let SpecialObject::Rectangle {
+        from, appearance, ..
+    } = special_ref(&project, "RECT1").unwrap()
+    else {
+        panic!("not a rectangle");
+    };
+    assert_eq!(appearance.unwrap().width_mm, 1.0);
+    assert_eq!(from.x, -91.0);
+    assert_eq!(
+        changed_keys(&report),
+        ["special/RECT1", "special/RECT1/appearance"],
+        "{:?}",
+        report.changes
+    );
+    let ppen = ppen.expect("both changes land in the file");
+    assert!(ppen.contains("line-width=\"1\""), "{ppen}");
+}
+
+#[test]
+fn sync_corner_radius_changed_in_purple_pen_arrives_on_its_own_field() {
+    let s = shapes_setup();
+    let theirs = s.base.replace("corner-radius=\"3\"", "corner-radius=\"4\"");
+    assert_ne!(theirs, s.base);
+    let (project, _, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    let Some(SpecialObject::Rectangle {
+        corner_radius_mm, ..
+    }) = special_ref(&project, "RECT1")
+    else {
+        panic!("no rectangle");
+    };
+    assert_eq!(*corner_radius_mm, 4.0);
+    assert_eq!(changed_keys(&report), ["special/RECT1/corner_radius"]);
+}
+
+#[test]
+fn sync_ellipse_moved_by_the_project_reaches_the_file() {
+    let s = shapes_setup();
+    let mut ours = s.project.clone();
+    let SpecialObject::Ellipse { from, to, .. } = special(&mut ours, "ELLIPSE1") else {
+        panic!("not an ellipse");
+    };
+    from.y += 2.0;
+    to.y += 2.0;
+    let (_, ppen, _, report) = ready(s.run(&ours, &s.base, &[]));
+    assert_eq!(changed_keys(&report), ["special/ELLIPSE1"]);
+    assert!(ppen.is_some(), "the moved ellipse is written");
+}

@@ -139,6 +139,8 @@ fn set_id(s: &mut SpecialObject, new: &str) {
         | SpecialObject::OptionalCrossing { id, .. }
         | SpecialObject::TemporaryConstruction { id, .. }
         | SpecialObject::Image { id, .. }
+        | SpecialObject::Rectangle { id, .. }
+        | SpecialObject::Ellipse { id, .. }
         | SpecialObject::Descriptions { id, .. }
         | SpecialObject::Water { id, .. } => new.clone_into(id),
     }
@@ -160,6 +162,8 @@ fn courses_mut(s: &mut SpecialObject) -> Option<&mut Vec<String>> {
         | SpecialObject::OptionalCrossing { courses, .. }
         | SpecialObject::TemporaryConstruction { courses, .. }
         | SpecialObject::Image { courses, .. }
+        | SpecialObject::Rectangle { courses, .. }
+        | SpecialObject::Ellipse { courses, .. }
         | SpecialObject::Descriptions { courses, .. }
         | SpecialObject::Water { courses, .. } => Some(courses),
     }
@@ -190,6 +194,32 @@ fn copy_look(s: &mut SpecialObject, source: &SpecialObject, field: LookField) {
         ) => {
             *appearance = *new;
         }
+        (
+            S::Rectangle { appearance, .. },
+            S::Rectangle {
+                appearance: new, ..
+            },
+            LookField::Appearance,
+        )
+        | (
+            S::Ellipse { appearance, .. },
+            S::Ellipse {
+                appearance: new, ..
+            },
+            LookField::Appearance,
+        ) => {
+            *appearance = *new;
+        }
+        (
+            S::Rectangle {
+                corner_radius_mm, ..
+            },
+            S::Rectangle {
+                corner_radius_mm: new,
+                ..
+            },
+            LookField::CornerRadius,
+        ) => *corner_radius_mm = *new,
         (
             S::Image {
                 format,
@@ -248,7 +278,10 @@ fn set_points(s: &mut SpecialObject, points: &[(i64, i64)]) {
                 *map_mm = first.clone();
             }
         }
-        SpecialObject::Image { from, to, .. } | SpecialObject::Descriptions { from, to, .. } => {
+        SpecialObject::Image { from, to, .. }
+        | SpecialObject::Rectangle { from, to, .. }
+        | SpecialObject::Ellipse { from, to, .. }
+        | SpecialObject::Descriptions { from, to, .. } => {
             if let [a, b, ..] = p.as_slice() {
                 *from = a.clone();
                 *to = b.clone();

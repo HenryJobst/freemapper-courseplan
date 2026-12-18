@@ -886,7 +886,7 @@ fn to_raw_in(
     }
 }
 
-/// The look of the texts and lines of the raw event, keyed by their index in it (core ADR 0054). `special_ids`
+/// The look of the texts, lines, rectangles and ellipses of the raw event, keyed by their index in it (core ADR 0054). `special_ids`
 /// runs parallel to the raw event's specials and names the project object of each, so this is the one place
 /// where a look is tied to an index: whatever was skipped, reordered or replaced by the base file's object
 /// before, the look follows its object. An object with no look of its own has no entry.
@@ -909,6 +909,16 @@ fn styles_to_raw(event: &Event, special_ids: &[String], base: &[SpecialObject]) 
         .iter()
         .filter_map(|s| match s {
             SpecialObject::Line {
+                ppen_id: Some(id),
+                appearance,
+                ..
+            }
+            | SpecialObject::Rectangle {
+                ppen_id: Some(id),
+                appearance,
+                ..
+            }
+            | SpecialObject::Ellipse {
                 ppen_id: Some(id),
                 appearance,
                 ..
@@ -942,11 +952,23 @@ fn styles_to_raw(event: &Event, special_ids: &[String], base: &[SpecialObject]) 
                     },
                 );
             }
-            Some(SpecialObject::Line {
-                appearance,
-                ppen_id,
-                ..
-            }) => {
+            Some(
+                SpecialObject::Line {
+                    appearance,
+                    ppen_id,
+                    ..
+                }
+                | SpecialObject::Rectangle {
+                    appearance,
+                    ppen_id,
+                    ..
+                }
+                | SpecialObject::Ellipse {
+                    appearance,
+                    ppen_id,
+                    ..
+                },
+            ) => {
                 let reset = appearance.is_none()
                     && ppen_id
                         .and_then(|p| base_line.get(&p))
@@ -1497,6 +1519,24 @@ fn raw_special(
             to: raw_point(to),
             format: format.clone(),
             data_base64: data_base64.clone(),
+            courses,
+        },
+        SpecialObject::Rectangle {
+            from,
+            to,
+            corner_radius_mm,
+            ..
+        } => Special::Rectangle {
+            id,
+            from: raw_point(from),
+            to: raw_point(to),
+            corner_radius_mm: *corner_radius_mm,
+            courses,
+        },
+        SpecialObject::Ellipse { from, to, .. } => Special::Ellipse {
+            id,
+            from: raw_point(from),
+            to: raw_point(to),
             courses,
         },
         SpecialObject::Descriptions {

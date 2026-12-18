@@ -92,6 +92,8 @@ fn special_item(s: &SpecialObject) -> Item {
         SpecialObject::TemporaryConstruction { polygon, .. } => (14, quantize(polygon)),
         SpecialObject::Image { from, to, .. } => (15, quantize(&[from.clone(), to.clone()])),
         SpecialObject::Descriptions { from, to, .. } => (16, quantize(&[from.clone(), to.clone()])),
+        SpecialObject::Rectangle { from, to, .. } => (17, quantize(&[from.clone(), to.clone()])),
+        SpecialObject::Ellipse { from, to, .. } => (18, quantize(&[from.clone(), to.clone()])),
     };
     Item {
         id: s.ppen_id(),

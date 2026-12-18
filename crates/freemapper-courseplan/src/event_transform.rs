@@ -8,7 +8,7 @@
 //! that leaves the map changes nothing.
 
 use freemapper_courseplan_model::{
-    CircleGap, CourseControl, CourseKind, Event, LegGap, MapPoint, RelayPart, SpecialObject,
+    CircleGap, CourseControl, CourseKind, Event, LegGap, MapPoint, RelayPart,
 };
 
 use crate::edit::{EditError, Extra, apply, apply_extra, check_inside};
@@ -80,10 +80,7 @@ pub fn transform_event(
     }
     if t.rotate_deg != 0.0 {
         for s in &event.specials {
-            if matches!(
-                s,
-                SpecialObject::Image { .. } | SpecialObject::Descriptions { .. }
-            ) {
+            if crate::edit::is_axis_aligned_box(s) {
                 return Err(EditError::NotRotatable {
                     id: s.id().to_owned(),
                     kind: s.kind_name(),
@@ -251,7 +248,7 @@ fn bbox(points: &[&MapPoint]) -> (MapPoint, MapPoint) {
 #[cfg(test)]
 mod tests {
     use freemapper_courseplan_model::{
-        ControlCode, ControlDescription, ControlKind, NumberPlacement, PrintArea,
+        ControlCode, ControlDescription, ControlKind, NumberPlacement, PrintArea, SpecialObject,
     };
 
     use freemapper_courseplan_model::{Control, Course, IssueLead};

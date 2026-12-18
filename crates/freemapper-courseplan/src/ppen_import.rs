@@ -1093,6 +1093,23 @@ impl Builder {
             .unwrap_or_default()
     }
 
+    /// The look of the line, rectangle or ellipse at `index` of the raw event, fitted to the limits of the
+    /// project; a note says when it had to change.
+    fn shape_look(
+        &mut self,
+        styles: &SpecialStyles,
+        index: usize,
+        pp_kind: &'static str,
+    ) -> Option<LineAppearance> {
+        styles.lines.get(&index).map(|a| {
+            let (a, changed) = line_from_core(a);
+            if changed {
+                self.fitted(pp_kind);
+            }
+            a
+        })
+    }
+
     fn special(
         &mut self,
         special: Special<MapCoord>,
@@ -1142,9 +1159,7 @@ impl Builder {
                 Special::Image { from, to, .. }
                 | Special::Rectangle { from, to, .. }
                 | Special::Ellipse { from, to, .. }
-                | Special::Descriptions { from, to, .. } => {
-                    outside(from) || outside(to)
-                }
+                | Special::Descriptions { from, to, .. } => outside(from) || outside(to),
             };
             if off {
                 self.notes.push(ImportNote::SpecialOffMap { kind: pp_kind });
@@ -1383,10 +1398,54 @@ impl Builder {
                     courses,
                 });
             }
-            Special::Rectangle { .. } | Special::Ellipse { .. } => {
-                self.notes.push(ImportNote::UnknownElement(format!(
-                    "special object {pp_kind} (not yet taken over)"
-                )));
+            Special::Rectangle {
+                from,
+                to,
+                corner_radius_mm,
+                id: sid,
+                ..
+            } => {
+                let Some((from, to)) = corners(from, to) else {
+                    self.too_few_points(pp_kind);
+                    return;
+                };
+                let appearance = self.shape_look(styles, index, pp_kind);
+                let radius = if corner_radius_mm.is_finite() {
+                    corner_radius_mm.clamp(0.0, 50.0)
+                } else {
+                    0.0
+                };
+                if radius != corner_radius_mm {
+                    self.fitted(pp_kind);
+                }
+                let id = self.new_id("RECT");
+                self.specials.push(SpecialObject::Rectangle {
+                    id,
+                    ppen_id: sid,
+                    from,
+                    to,
+                    corner_radius_mm: radius,
+                    appearance,
+                    courses,
+                });
+            }
+            Special::Ellipse {
+                from, to, id: sid, ..
+            } => {
+                let Some((from, to)) = corners(from, to) else {
+                    self.too_few_points(pp_kind);
+                    return;
+                };
+                let appearance = self.shape_look(styles, index, pp_kind);
+                let id = self.new_id("ELLIPSE");
+                self.specials.push(SpecialObject::Ellipse {
+                    id,
+                    ppen_id: sid,
+                    from,
+                    to,
+                    appearance,
+                    courses,
+                });
             }
             Special::Descriptions {
                 from,

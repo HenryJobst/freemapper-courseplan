@@ -1300,6 +1300,8 @@ fn raw_kinds(text: &str) -> Vec<&'static str> {
             Special::Line { .. } => Some("line"),
             Special::WhiteOut { .. } => Some("white-out"),
             Special::Text { .. } => Some("text"),
+            Special::Rectangle { .. } => Some("rectangle"),
+            Special::Ellipse { .. } => Some("ellipse"),
             _ => None,
         })
         .collect()
@@ -1609,8 +1611,8 @@ fn export_image_bytes_are_unchanged_after_a_move() {
     let SpecialObject::Image { from, to, .. } = special_mut(&mut event, "IMAGE1") else {
         panic!("not an image");
     };
-    from.x += 2.0;
-    to.x += 2.0;
+    from.x -= 2.0;
+    to.x -= 2.0;
     let out = export(&event, &map, &file, true);
     let changed = changed_lines(&String::from_utf8(file).unwrap(), &out.text);
     assert_eq!(changed.len(), 2, "{changed:?}");
@@ -2872,4 +2874,160 @@ fn export_from_scratch_writes_the_list_order() {
         k
     };
     assert_eq!(kinds, expected);
+}
+
+// ADR 0133: rectangle and ellipse.
+
+#[test]
+fn shapes_fixture_exports_byte_for_byte() {
+    let (file, map, event) = imported("s3b-shapes.ppen");
+    for linked in [true, false] {
+        let out = export(&event, &map, &file, linked);
+        assert_eq!(out.text.as_bytes(), file.as_slice(), "linked {linked}");
+    }
+}
+
+fn dashed_red() -> LineAppearance {
+    LineAppearance {
+        kind: LineKind::Dashed,
+        color: SpecialColor::Cmyk([0.0, 1.0, 1.0, 0.0]),
+        width_mm: 0.6,
+        gap_mm: Some(0.4),
+        dash_mm: Some(1.5),
+    }
+}
+
+#[test]
+fn new_rectangle_and_ellipse_are_written_and_reimport_equal() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    let p = |x: f64, y: f64| MapPoint { x, y };
+    event.specials.extend([
+        SpecialObject::Rectangle {
+            id: "RECT1".to_owned(),
+            ppen_id: None,
+            from: p(80.0, -100.0),
+            to: p(110.0, -80.0),
+            corner_radius_mm: 3.0,
+            appearance: Some(dashed_red()),
+            courses: vec!["Short".to_owned()],
+        },
+        SpecialObject::Ellipse {
+            id: "ELLIPSE1".to_owned(),
+            ppen_id: None,
+            from: p(120.0, -100.0),
+            to: p(150.0, -85.0),
+            appearance: None,
+            courses: vec![],
+        },
+    ]);
+    for (base, linked) in [
+        (Some(file.as_slice()), true),
+        (Some(file.as_slice()), false),
+        (None, true),
+    ] {
+        let out = export_ppen(&event, &map, target(base, linked)).unwrap();
+        assert_eq!(
+            raw_kinds(&out.text),
+            ["rectangle", "ellipse"],
+            "{}",
+            out.text
+        );
+        assert!(out.text.contains("corner-radius=\"3\""), "{}", out.text);
+        assert!(
+            out.notes
+                .iter()
+                .all(|n| !matches!(n, ExportNote::SpecialSkipped { .. })),
+            "{:?}",
+            out.notes
+        );
+        let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+        for id in ["RECT1", "ELLIPSE1"] {
+            let want = event.specials.iter().find(|s| s.id() == id).unwrap();
+            let got = back.specials.iter().find(|s| s.id() == id).unwrap();
+            assert_eq!(got.points(), want.points(), "{id}");
+            assert_eq!(got.courses(), want.courses(), "{id}");
+        }
+        let SpecialObject::Rectangle {
+            corner_radius_mm,
+            appearance,
+            ..
+        } = back.specials.iter().find(|s| s.id() == "RECT1").unwrap()
+        else {
+            panic!("not a rectangle");
+        };
+        assert_eq!(*corner_radius_mm, 3.0);
+        assert_eq!(*appearance, Some(dashed_red()));
+    }
+}
+
+#[test]
+fn a_moved_rectangle_changes_only_its_own_lines() {
+    let (file, map, mut event) = imported("s3b-shapes.ppen");
+    let SpecialObject::Rectangle { from, to, .. } = special_mut(&mut event, "RECT1") else {
+        panic!("not a rectangle");
+    };
+    from.x -= 2.0;
+    to.x -= 2.0;
+    let out = export(&event, &map, &file, true);
+    let changed = changed_lines(&String::from_utf8(file.clone()).unwrap(), &out.text);
+    assert!(
+        changed.iter().all(|l| l.contains("location")),
+        "{changed:?}"
+    );
+    assert_eq!(changed.len(), 2, "{changed:?}");
+    let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+    let want = event.specials.iter().find(|s| s.id() == "RECT1").unwrap();
+    let got = back.specials.iter().find(|s| s.id() == "RECT1").unwrap();
+    assert_eq!(got.points(), want.points());
+    // The look and the corner radius of the file stay.
+    assert!(out.text.contains("corner-radius=\"2\""));
+}
+
+#[test]
+fn a_recoloured_ellipse_and_a_changed_radius_reach_the_file() {
+    let (file, map, mut event) = imported("s3b-shapes.ppen");
+    let SpecialObject::Ellipse { appearance, .. } = special_mut(&mut event, "ELLIPSE1") else {
+        panic!("not an ellipse");
+    };
+    *appearance = Some(LineAppearance {
+        kind: LineKind::Single,
+        color: SpecialColor::Black,
+        width_mm: 0.8,
+        gap_mm: None,
+        dash_mm: None,
+    });
+    let SpecialObject::Rectangle {
+        corner_radius_mm,
+        appearance,
+        ..
+    } = special_mut(&mut event, "RECT1")
+    else {
+        panic!("not a rectangle");
+    };
+    *corner_radius_mm = 5.0;
+    *appearance = None;
+    let out = export(&event, &map, &file, true);
+    let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+    let SpecialObject::Ellipse { appearance, .. } =
+        back.specials.iter().find(|s| s.id() == "ELLIPSE1").unwrap()
+    else {
+        panic!("not an ellipse");
+    };
+    let a = appearance.expect("the new look");
+    assert_eq!((a.color, a.width_mm), (SpecialColor::Black, 0.8));
+    let SpecialObject::Rectangle {
+        corner_radius_mm,
+        appearance,
+        ..
+    } = back.specials.iter().find(|s| s.id() == "RECT1").unwrap()
+    else {
+        panic!("not a rectangle");
+    };
+    assert_eq!(*corner_radius_mm, 5.0);
+    // A look reset to the default is written out onto a file with another look.
+    assert!(
+        appearance.is_some_and(|a| a.kind == LineKind::Single && a.width_mm == 0.35),
+        "{appearance:?}"
+    );
+    assert!(!out.text.contains("line-kind=\"dashed\""), "{}", out.text);
 }
