@@ -2349,12 +2349,14 @@ impl CoursePlanServer {
                     ppen_id: None,
                     map_mm: at(),
                     description: Default::default(),
+                    sheet: Default::default(),
                 },
                 SpecialKindArg::Finish => SpecialObject::Finish {
                     id,
                     ppen_id: None,
                     map_mm: at(),
                     description: Default::default(),
+                    sheet: Default::default(),
                 },
                 SpecialKindArg::FirstAid => SpecialObject::FirstAid {
                     id,
@@ -4285,6 +4287,7 @@ mod tests {
                 ppen_course_data: false,
                 map: "map.omap".into(),
                 ppen: None,
+                ppen_extras: 0,
             },
             classes: vec![],
             controls: vec![],
@@ -4294,6 +4297,7 @@ mod tests {
             sync: None,
             score: None,
             rejected_sites: Vec::new(),
+            descriptions: None,
         };
         ProjectFile::create(&path, event).unwrap();
         path

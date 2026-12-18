@@ -1841,6 +1841,8 @@ pub fn course_control(code: String) -> CourseControl {
         bends: vec![],
         taped: false,
         flag_part: None,
+        sheet_after: None,
+        sheet_before: None,
     }
 }
 

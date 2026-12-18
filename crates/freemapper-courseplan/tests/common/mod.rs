@@ -95,6 +95,7 @@ pub fn valid_event(import: &PpenImport) -> Event {
             ppen_course_data: false,
             map: "map.omap".into(),
             ppen: Some("event.ppen".into()),
+            ppen_extras: 0,
         },
         classes: vec![],
         controls: import.controls.clone(),
@@ -104,6 +105,7 @@ pub fn valid_event(import: &PpenImport) -> Event {
         sync: None,
         score: None,
         rejected_sites: Vec::new(),
+        descriptions: None,
     };
     assert_eq!(validate(&event), vec![]);
     event

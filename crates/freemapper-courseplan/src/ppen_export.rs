@@ -756,12 +756,14 @@ fn to_raw_in(
                 ppen_id,
                 map_mm,
                 description,
+                ..
             } => (PKind::Start, id, ppen_id, map_mm, description),
             SpecialObject::Finish {
                 id,
                 ppen_id,
                 map_mm,
                 description,
+                ..
             } => (PKind::Finish, id, ppen_id, map_mm, description),
             _ => continue,
         };

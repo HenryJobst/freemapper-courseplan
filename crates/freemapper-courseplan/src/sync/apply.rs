@@ -738,6 +738,8 @@ impl<'a> Ctx<'a> {
                 bends,
                 taped,
                 flag_part,
+                sheet_after: None,
+                sheet_before: None,
             });
         }
         *controls = out;
@@ -1605,6 +1607,7 @@ mod tests {
             description: ControlDescription::default(),
             number: None,
             ppen_id: Some(id),
+            sheet: Default::default(),
         }
     }
 
@@ -1642,6 +1645,8 @@ mod tests {
                         bends: vec![],
                         taped: false,
                         flag_part: None,
+                        sheet_after: None,
+                        sheet_before: None,
                     })
                     .collect(),
             },
@@ -1663,12 +1668,14 @@ mod tests {
                 ppen_id: Some(100),
                 map_mm: MapPoint { x: -5.0, y: 0.0 },
                 description: Default::default(),
+                sheet: Default::default(),
             },
             SpecialObject::Finish {
                 id: "F".to_owned(),
                 ppen_id: Some(101),
                 map_mm: MapPoint { x: 99.0, y: 0.0 },
                 description: Default::default(),
+                sheet: Default::default(),
             },
         ]
     }
@@ -1714,6 +1721,7 @@ mod tests {
                 ppen_course_data: false,
                 map: "m.omap".into(),
                 ppen: None,
+                ppen_extras: 0,
             },
             classes: vec![],
             controls: imp.controls.clone(),
@@ -1723,6 +1731,7 @@ mod tests {
             sync: None,
             score: None,
             rejected_sites: Vec::new(),
+            descriptions: None,
         }
     }
 
@@ -1938,6 +1947,8 @@ mod tests {
                 bends: vec![],
                 taped: false,
                 flag_part: None,
+                sheet_after: None,
+                sheet_before: None,
             }],
             free: vec![ControlCode("34".to_owned())],
         };
@@ -2095,6 +2106,7 @@ mod tests {
             ppen_id: Some(555),
             map_mm: MapPoint { x: 0.0, y: 0.0 },
             description: Default::default(),
+            sheet: Default::default(),
         });
         let a = run(&setup_from(old.clone(), project(&base()), old), &none());
         assert!(special(&a.event, "S2").is_none());

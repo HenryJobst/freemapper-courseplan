@@ -473,6 +473,7 @@ fn luebeck() -> (Event, MapDocument) {
         description: Default::default(),
         number: None,
         ppen_id: None,
+        sheet: Default::default(),
     });
     ccs(&mut event.courses[0]).insert(
         4,
@@ -486,6 +487,8 @@ fn luebeck() -> (Event, MapDocument) {
             bends: vec![],
             taped: false,
             flag_part: None,
+            sheet_after: None,
+            sheet_before: None,
         },
     );
     event.specials.extend([

@@ -634,6 +634,7 @@ pub fn add_control(
             map_mm: at,
             description: ControlDescription::default(),
             number: None,
+            sheet: Default::default(),
         });
         Ok(code)
     })
@@ -741,6 +742,7 @@ pub fn move_control(
             map_mm: at,
             description: original.description,
             number: original.number,
+            sheet: Default::default(),
         });
         let course = course_mut(e, &name)?;
         if let Some(lead) = course.map_issue.as_mut().filter(|l| &l.code == code) {
@@ -1889,6 +1891,8 @@ pub fn set_course_controls(
                         bends: vec![],
                         taped: false,
                         flag_part: None,
+                        sheet_after: None,
+                        sheet_before: None,
                     }),
             );
         }
@@ -2108,6 +2112,7 @@ pub fn add_passage(
             map_mm: at,
             description: ControlDescription::default(),
             number: None,
+            sheet: Default::default(),
         });
         let new_ids = stop_ids(course_mut(e, name)?);
         remap_accepted_legs(e, name, &old_ids, &new_ids);
@@ -2196,6 +2201,7 @@ pub fn add_issue_lead(
             map_mm: at,
             description: ControlDescription::default(),
             number: None,
+            sheet: Default::default(),
         });
         Ok(code)
     })
@@ -3384,6 +3390,8 @@ mod tests {
             bends: vec![],
             taped: false,
             flag_part: None,
+            sheet_after: None,
+            sheet_before: None,
         }
     }
 

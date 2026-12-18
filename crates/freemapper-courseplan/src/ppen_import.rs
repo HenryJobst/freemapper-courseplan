@@ -612,6 +612,7 @@ impl Builder {
                 description: ControlDescription::default(),
                 number: None,
                 ppen_id: c.id,
+                sheet: Default::default(),
             });
             return;
         }
@@ -628,6 +629,7 @@ impl Builder {
                         ppen_id: c.id,
                         map_mm: at,
                         description,
+                        sheet: Default::default(),
                     }
                 } else {
                     SpecialObject::Finish {
@@ -635,6 +637,7 @@ impl Builder {
                         ppen_id: c.id,
                         map_mm: at,
                         description,
+                        sheet: Default::default(),
                     }
                 });
             }
@@ -660,6 +663,7 @@ impl Builder {
                     description,
                     number: None,
                     ppen_id: c.id,
+                    sheet: Default::default(),
                 });
             }
         }

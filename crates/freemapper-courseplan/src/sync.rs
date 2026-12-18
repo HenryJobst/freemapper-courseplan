@@ -668,6 +668,7 @@ mod tests {
                 description: Default::default(),
                 number: None,
                 ppen_id: Some(*id),
+                sheet: Default::default(),
             });
         }
         Views {

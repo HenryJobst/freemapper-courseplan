@@ -251,6 +251,8 @@ fn team_course_is_reported_not_written() {
         bends: vec![],
         taped: false,
         flag_part: None,
+        sheet_after: None,
+        sheet_before: None,
     };
     ours.courses.push(Course {
         start_leg_gaps: Vec::new(),
@@ -671,6 +673,8 @@ fn set_stops(e: &mut Event, course: &str, codes: &[&str]) {
             bends: vec![],
             taped: false,
             flag_part: None,
+            sheet_after: None,
+            sheet_before: None,
         })
         .collect();
 }
@@ -1054,6 +1058,8 @@ fn a_number_reset_keeps_the_placement_of_team_and_relay_stops() {
         bends: vec![],
         taped: false,
         flag_part: None,
+        sheet_after: None,
+        sheet_before: None,
     };
     let template = project.courses[0].clone();
     let mut team = template.clone();
@@ -1381,6 +1387,8 @@ fn setup_two_courses() -> Setup {
                 bends: Vec::new(),
                 taped: false,
                 flag_part: None,
+                sheet_after: None,
+                sheet_before: None,
             })
             .collect(),
     };

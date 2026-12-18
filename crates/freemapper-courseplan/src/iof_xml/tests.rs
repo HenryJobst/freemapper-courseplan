@@ -22,6 +22,7 @@ fn ctrl(code: &str, x: f64, y: f64, kind: ControlKind) -> Control {
         map_mm: p(x, y),
         description: ControlDescription::default(),
         number: None,
+        sheet: Default::default(),
     }
 }
 
@@ -36,6 +37,8 @@ fn cc(code: &str) -> CourseControl {
         bends: vec![],
         taped: false,
         flag_part: None,
+        sheet_after: None,
+        sheet_before: None,
     }
 }
 
@@ -91,6 +94,7 @@ fn event() -> Event {
             ppen_course_data: false,
             map: "a.omap".into(),
             ppen: None,
+            ppen_extras: 0,
         },
         classes: vec![],
         controls: vec![
@@ -104,12 +108,14 @@ fn event() -> Event {
                 ppen_id: None,
                 map_mm: p(0.0, 0.0),
                 description: Default::default(),
+                sheet: Default::default(),
             },
             SpecialObject::Finish {
                 id: "F1".to_owned(),
                 ppen_id: None,
                 map_mm: p(0.0, 100.0),
                 description: Default::default(),
+                sheet: Default::default(),
             },
         ],
         courses: vec![],
@@ -117,6 +123,7 @@ fn event() -> Event {
         sync: None,
         score: None,
         rejected_sites: Vec::new(),
+        descriptions: None,
     }
 }
 

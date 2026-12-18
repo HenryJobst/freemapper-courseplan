@@ -754,6 +754,7 @@ fn starts_finishes_and_crossing_points() {
         ppen_id: None,
         map_mm: pt(0.0, 0.0),
         description: Default::default(),
+        sheet: Default::default(),
     };
     ev.courses[0].start = "STA1".to_owned();
     let got = sprint(&ev);

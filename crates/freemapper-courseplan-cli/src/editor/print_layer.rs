@@ -438,6 +438,7 @@ mod tests {
             description: Default::default(),
             number: None,
             ppen_id: None,
+            sheet: Default::default(),
         });
         let CourseKind::Individual { controls } = &mut event.courses[0].kind else {
             unreachable!()
@@ -454,6 +455,8 @@ mod tests {
                 bends: vec![p(-45.0, -20.0)],
                 taped: false,
                 flag_part: None,
+                sheet_after: None,
+                sheet_before: None,
             },
         );
         controls[0].bends = vec![p(-60.0, -20.0), p(-55.0, -30.0)];
@@ -985,6 +988,7 @@ mod tests {
                         },
                         description: Default::default(),
                         number: None,
+                        sheet: Default::default(),
                     });
                     event.courses[0].map_issue =
                         Some(IssueLead::new(ControlCode("ISSUE1".to_owned())));

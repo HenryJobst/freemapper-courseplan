@@ -219,6 +219,7 @@ mod tests {
             map_mm: MapPoint { x, y },
             description: ControlDescription::default(),
             number: None,
+            sheet: Default::default(),
         };
         let sc = |code: &str, value| ScoreControl {
             code: ControlCode(code.to_owned()),
@@ -239,6 +240,7 @@ mod tests {
                 ppen_course_data: false,
                 map: "a.omap".into(),
                 ppen: None,
+                ppen_extras: 0,
             },
             classes: vec![],
             controls: vec![
@@ -307,6 +309,7 @@ mod tests {
             sync: None,
             score: None,
             rejected_sites: Vec::new(),
+            descriptions: None,
         }
     }
 

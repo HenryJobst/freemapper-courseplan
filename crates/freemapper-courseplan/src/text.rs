@@ -288,6 +288,19 @@ impl Localize for ModelError {
             ModelError::BlankNote { rule } => {
                 text(lang, "error-model-blank-note", &[("name", v(rule))])
             }
+            ModelError::BadDescriptionSetting { what, value } => text(
+                lang,
+                "error-model-bad-description-setting",
+                &[
+                    ("what", v(word(lang, "word-name", what))),
+                    ("value", v(value)),
+                ],
+            ),
+            ModelError::DuplicateSymbolText(symbol) => text(
+                lang,
+                "error-model-duplicate-symbol-text",
+                &[("symbol", v(symbol))],
+            ),
             ModelError::CodeClashesWithSpecial(code) => text(
                 lang,
                 "error-model-code-clashes-with-special",
@@ -2155,6 +2168,11 @@ mod tests {
                 len: 201,
             },
             ModelError::BlankNote { rule: s("r") },
+            ModelError::BadDescriptionSetting {
+                what: "description language",
+                value: s("d e"),
+            },
+            ModelError::DuplicateSymbolText(s("6.2")),
             ModelError::CodeClashesWithSpecial(code("S1")),
             ModelError::DuplicateCourseInSpecial {
                 id: s("w1"),

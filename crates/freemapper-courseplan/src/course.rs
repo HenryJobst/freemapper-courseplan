@@ -259,6 +259,7 @@ mod tests {
             map_mm: p(x, y),
             description: ControlDescription::default(),
             number: None,
+            sheet: Default::default(),
         }
     }
 
@@ -273,6 +274,8 @@ mod tests {
             bends,
             taped: false,
             flag_part: None,
+            sheet_after: None,
+            sheet_before: None,
         }
     }
 
@@ -318,6 +321,7 @@ mod tests {
                 ppen_course_data: false,
                 map: "a.omap".into(),
                 ppen: None,
+                ppen_extras: 0,
             },
             classes: vec![],
             controls: vec![
@@ -331,12 +335,14 @@ mod tests {
                     ppen_id: None,
                     map_mm: p(0.0, 0.0),
                     description: Default::default(),
+                    sheet: Default::default(),
                 },
                 SpecialObject::Finish {
                     id: "F1".to_owned(),
                     ppen_id: None,
                     map_mm: p(0.0, 100.0),
                     description: Default::default(),
+                    sheet: Default::default(),
                 },
             ],
             courses: vec![],
@@ -344,6 +350,7 @@ mod tests {
             sync: None,
             score: None,
             rejected_sites: Vec::new(),
+            descriptions: None,
         }
     }
 

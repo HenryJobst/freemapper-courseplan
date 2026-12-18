@@ -7,7 +7,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use crate::{CircleGap, LegGap};
+use crate::{CircleGap, DescriptionSettings, LegGap, SheetText};
 use serde::de::{self, Visitor};
 use std::ops::RangeInclusive;
 use thiserror::Error;
@@ -170,6 +170,9 @@ pub struct Control {
     /// for the sync.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ppen_id: Option<u32>,
+    /// Own text and text lines of the control on the description sheet (ADR 0134).
+    #[serde(default, skip_serializing_if = "SheetText::is_empty")]
+    pub sheet: SheetText,
 }
 
 /// A course object that is not a control. `courses` names the courses the object belongs to; empty
@@ -186,6 +189,9 @@ pub enum SpecialObject {
         /// Description of the start or finish, kept by the `.ppen` import (ADR 0107).
         #[serde(default, skip_serializing_if = "ControlDescription::is_empty")]
         description: ControlDescription,
+        /// Own text and text lines on the description sheet (ADR 0134).
+        #[serde(default, skip_serializing_if = "SheetText::is_empty")]
+        sheet: SheetText,
     },
     Finish {
         id: String,
@@ -196,6 +202,9 @@ pub enum SpecialObject {
         /// Description of the start or finish, kept by the `.ppen` import (ADR 0107).
         #[serde(default, skip_serializing_if = "ControlDescription::is_empty")]
         description: ControlDescription,
+        /// Own text and text lines on the description sheet (ADR 0134).
+        #[serde(default, skip_serializing_if = "SheetText::is_empty")]
+        sheet: SheetText,
     },
     MarkedRoute {
         id: String,
@@ -741,6 +750,12 @@ pub struct CourseControl {
     /// The map exchange of this stop turns the map over; only where the stop is an exchange.
     #[serde(default, skip_serializing_if = "is_false")]
     pub flip: bool,
+    /// A text line above the row of this visit on the description sheet (ADR 0134).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sheet_before: Option<String>,
+    /// A text line below the row of this visit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sheet_after: Option<String>,
 }
 
 impl CourseControl {
@@ -756,6 +771,8 @@ impl CourseControl {
             leg_gaps: Vec::new(),
             exchange: false,
             flip: false,
+            sheet_before: None,
+            sheet_after: None,
         }
     }
 
@@ -859,6 +876,10 @@ pub enum FlagPartError {
 
 fn is_false(value: &bool) -> bool {
     !*value
+}
+
+fn is_zero_level(value: &u32) -> bool {
+    *value == 0
 }
 
 fn is_zero(value: &f64) -> bool {
@@ -1389,6 +1410,11 @@ pub struct Sources {
     /// values over at its next export or sync.
     #[serde(default, skip_serializing_if = "is_false")]
     pub ppen_course_data: bool,
+    /// How much of what a `.ppen` keeps beyond the courses the project holds (ADR 0134): level 1 is the
+    /// texts of the description sheet and the description settings. Below a level, export and sync take that
+    /// level's values from the linked file first, so that writing does not delete them.
+    #[serde(default, skip_serializing_if = "is_zero_level")]
+    pub ppen_extras: u32,
 }
 
 /// A whole event as stored in the project file.
@@ -1417,6 +1443,9 @@ pub struct Event {
     /// Positions in map millimetres; a site within [`REJECTED_SITE_TOLERANCE_M`] of one counts as the same.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rejected_sites: Vec<MapPoint>,
+    /// Standard, language and custom symbol texts of the description sheet; absent until set (ADR 0134).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub descriptions: Option<DescriptionSettings>,
 }
 
 /// Distance in metres on the ground within which a candidate site counts as the rejected one (ADR 0089).
@@ -1519,6 +1548,8 @@ mod tests {
             bends: vec![],
             taped: false,
             flag_part: None,
+            sheet_after: None,
+            sheet_before: None,
         }
     }
 
@@ -1633,6 +1664,7 @@ mod tests {
                 ppen_course_data: false,
                 map: "maps/a.omap".into(),
                 ppen: Some("a.ppen".into()),
+                ppen_extras: 0,
             },
             classes: vec![Class {
                 name: "H21".to_owned(),
@@ -1653,6 +1685,7 @@ mod tests {
                     direction: 45.0,
                     gap_mm: 1.0,
                 }),
+                sheet: Default::default(),
             }],
             specials: vec![
                 SpecialObject::Start {
@@ -1660,6 +1693,7 @@ mod tests {
                     ppen_id: None,
                     map_mm: MapPoint { x: 0.0, y: 0.0 },
                     description: Default::default(),
+                    sheet: Default::default(),
                 },
                 SpecialObject::MarkedRoute {
                     id: "m1".to_owned(),
@@ -1752,6 +1786,7 @@ mod tests {
             sync: None,
             score: Some(ScoreSettings::default()),
             rejected_sites: vec![MapPoint { x: 1.5, y: 2.5 }],
+            descriptions: None,
         };
         let text = toml::to_string(&event).unwrap();
         let back: Event = toml::from_str(&text).unwrap();
@@ -1858,12 +1893,14 @@ mod tests {
                     ppen_id: None,
                     map_mm: p(),
                     description: Default::default(),
+                    sheet: Default::default(),
                 },
                 SpecialObject::Finish {
                     id: "F1".to_owned(),
                     ppen_id: None,
                     map_mm: p(),
                     description: Default::default(),
+                    sheet: Default::default(),
                 },
                 SpecialObject::MarkedRoute {
                     id: "m1".to_owned(),
@@ -1997,6 +2034,8 @@ controls = [
                         bends: vec![],
                         taped: false,
                         flag_part: None,
+                        sheet_after: None,
+                        sheet_before: None,
                     },
                     CourseControl {
                         exchange: false,
@@ -2008,6 +2047,8 @@ controls = [
                         bends: vec![MapPoint { x: 20.0, y: -30.0 }],
                         taped: false,
                         flag_part: None,
+                        sheet_after: None,
+                        sheet_before: None,
                     },
                 ],
             },
