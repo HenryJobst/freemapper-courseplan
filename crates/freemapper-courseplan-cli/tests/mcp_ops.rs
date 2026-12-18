@@ -1538,6 +1538,33 @@ fn mcp_new_kinds_are_added_listed_and_numbered_per_kind() {
 }
 
 #[test]
+fn mcp_stores_the_corners_of_a_rectangle_and_an_ellipse_in_order() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    let p = |fx, fy| point(&extent, fx, fy);
+    for (kind, id) in [("rectangle", "RECT1"), ("ellipse", "ELLIPSE1")] {
+        session.ok(
+            "add_special",
+            json!({ "project": project, "kind": kind, "from": p(0.6, 0.3), "to": p(0.4, 0.1) }),
+        );
+        let listed = session.ok("list_specials", json!({ "project": project }));
+        let shape = listed["specials"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == id)
+            .unwrap_or_else(|| panic!("{id} in {listed}"))
+            .clone();
+        let pts = shape["points"].as_array().unwrap();
+        assert!(
+            pts[0]["x"].as_f64() < pts[1]["x"].as_f64()
+                && pts[0]["y"].as_f64() < pts[1]["y"].as_f64(),
+            "{shape}"
+        );
+    }
+}
+
+#[test]
 fn mcp_adds_a_rectangle_and_an_ellipse_with_a_look_and_refuses_the_wrong_arguments() {
     let mut session = Session::start();
     let (_dir, project, extent) = event(&mut session);

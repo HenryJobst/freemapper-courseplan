@@ -2328,6 +2328,20 @@ impl CoursePlanServer {
                     .unwrap_or(MapPoint { x: 0.0, y: 0.0 })
             };
             let corner = |p: Option<Point>| p.map_or(MapPoint { x: 0.0, y: 0.0 }, Point::map_point);
+            // A shape keeps its corners as top left and bottom right, as the import does.
+            let ordered = {
+                let (f, t) = (corner(req.from), corner(req.to));
+                (
+                    MapPoint {
+                        x: f.x.min(t.x),
+                        y: f.y.min(t.y),
+                    },
+                    MapPoint {
+                        x: f.x.max(t.x),
+                        y: f.y.max(t.y),
+                    },
+                )
+            };
             let points = map_points(points);
             let special = match kind {
                 SpecialKindArg::Start => SpecialObject::Start {
@@ -2441,8 +2455,8 @@ impl CoursePlanServer {
                 SpecialKindArg::Rectangle => SpecialObject::Rectangle {
                     id,
                     ppen_id: None,
-                    from: corner(req.from),
-                    to: corner(req.to),
+                    from: ordered.0,
+                    to: ordered.1,
                     corner_radius_mm: req.corner_radius_mm.unwrap_or(0.0),
                     appearance: None,
                     courses,
@@ -2450,8 +2464,8 @@ impl CoursePlanServer {
                 SpecialKindArg::Ellipse => SpecialObject::Ellipse {
                     id,
                     ppen_id: None,
-                    from: corner(req.from),
-                    to: corner(req.to),
+                    from: ordered.0,
+                    to: ordered.1,
                     appearance: None,
                     courses,
                 },
