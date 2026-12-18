@@ -22,6 +22,8 @@ export const KINDS = [
   { kind: "optional_crossing", tool: "optional_crossing", shape: "point", min: 1 },
   { kind: "temporary_construction", tool: "temporary_construction", shape: "area", min: 3 },
   { kind: "image", tool: "image", shape: "box", min: 2 },
+  { kind: "rectangle", tool: "rectangle", shape: "box", min: 2 },
+  { kind: "ellipse", tool: "ellipse", shape: "box", min: 2 },
   { kind: "descriptions", tool: "descriptions", shape: "box", min: 2 },
 ];
 
@@ -47,6 +49,8 @@ export const CUES = {
   optional_crossing: "OC",
   temporary_construction: "TC",
   image: "IMG",
+  rectangle: "RE",
+  ellipse: "EL",
   descriptions: "DS",
 };
 
@@ -136,11 +140,14 @@ export function lineAppearanceBody(id, v) {
   const body = { id };
   if (v.kind) body.kind = v.kind;
   if (v.color) body.color = v.color;
-  for (const [key, value] of [["width_mm", v.width], ["gap_mm", v.gap], ["dash_mm", v.dash]]) {
+  for (const [key, value] of [["width_mm", v.width], ["gap_mm", v.gap], ["dash_mm", v.dash], ["corner_radius_mm", v.radius]]) {
     if (Number.isFinite(value)) body[key] = value;
   }
   return body;
 }
 
-// Whether rotate and stretch work on this kind: a box has no turn (ADR 0116).
-export const canTurn = (kind) => kind !== "image" && kind !== "descriptions";
+// Whether rotate and stretch work on this kind: a box, a rectangle and an ellipse have no turn (ADR 0116, 0133).
+export const canTurn = (kind) => !["image", "descriptions", "rectangle", "ellipse"].includes(kind);
+
+// The kinds whose outline has the look of a line (set_line_appearance).
+export const hasLineLook = (kind) => ["line", "rectangle", "ellipse"].includes(kind);

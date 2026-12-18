@@ -4405,6 +4405,49 @@ mod ops {
     }
 
     #[tokio::test]
+    async fn editor_overlay_json_lists_rectangle_and_ellipse_with_look_and_radius() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = s3b_project(dir.path());
+        let server = crate::mcp::CoursePlanServer::new(Lang::english());
+        server
+            .call_json(
+                &path,
+                "add_special",
+                json!({"kind": "rectangle", "id": "R1", "from": {"x": 72.0, "y": 62.0},
+                "to": {"x": 90.0, "y": 72.0}, "corner_radius_mm": 2.5}),
+            )
+            .unwrap();
+        server
+            .call_json(
+                &path,
+                "add_special",
+                json!({"kind": "ellipse", "id": "E1", "from": {"x": 95.0, "y": 62.0},
+                "to": {"x": 110.0, "y": 72.0}}),
+            )
+            .unwrap();
+        for id in ["R1", "E1"] {
+            server
+                .call_json(
+                    &path,
+                    "set_line_appearance",
+                    json!({"id": id, "kind": "double", "color": "black", "width_mm": 0.5, "gap_mm": 0.3}),
+                )
+                .unwrap();
+        }
+        let app = router_for(&path);
+        let (_, overlay) = send(&app, "GET", "/tok/api/overlay", None, json!({})).await;
+        let rect = overlay_entry(&overlay, "R1");
+        assert_eq!(rect["kind"], "rectangle", "{rect}");
+        assert_eq!(rect["points"].as_array().unwrap().len(), 2, "{rect}");
+        assert_eq!(rect["corner_radius_mm"], 2.5, "{rect}");
+        assert_eq!(rect["appearance"]["kind"], "double", "{rect}");
+        let ellipse = overlay_entry(&overlay, "E1");
+        assert_eq!(ellipse["kind"], "ellipse", "{ellipse}");
+        assert_eq!(ellipse["appearance"]["width_mm"], 0.5, "{ellipse}");
+        assert!(ellipse.get("corner_radius_mm").is_none(), "{ellipse}");
+    }
+
+    #[tokio::test]
     async fn editor_overlay_json_carries_text_style_and_line_appearance() {
         let dir = tempfile::tempdir().unwrap();
         let app = router_for(&s3b_project(dir.path()));

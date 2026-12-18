@@ -95,6 +95,8 @@ body.frame.start { grid-template-rows: 1fr; grid-template-areas: "main"; }
 .toolbar .special-options[hidden], .toolbar #special-text-options[hidden] { display: none; }
 .toolbar #special-text-options { display: inline-flex; gap: 0.2rem; align-items: center; }
 #layer-overlay .special.boundary polyline:not(.hit-line), #layer-overlay .special.line polyline:not(.hit-line) { stroke: var(--course); }
+#layer-overlay .special .shape-line { stroke: var(--course); fill: none; pointer-events: none; }
+#layer-overlay .special .hit-shape { stroke: transparent; fill: none; pointer-events: stroke; }
 #layer-overlay .special.white_out polygon { fill: var(--map-bg); fill-opacity: 0.85; }
 #layer-overlay .special text.special-text { fill: var(--course); stroke: none; font-family: Arimo, Arial, system-ui, sans-serif; pointer-events: all; }
 .props .courses { grid-column: 1 / -1; margin: 0; padding: 0; border: 0; }

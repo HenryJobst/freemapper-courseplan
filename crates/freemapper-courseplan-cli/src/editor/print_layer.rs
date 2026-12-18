@@ -1221,6 +1221,84 @@ mod tests {
         );
     }
 
+    fn shape(rectangle: bool, courses: &[&str]) -> SpecialObject {
+        let (from, to) = (
+            MapPoint { x: -60.0, y: -60.0 },
+            MapPoint { x: -20.0, y: -35.0 },
+        );
+        let courses = courses.iter().map(|c| (*c).to_owned()).collect();
+        if rectangle {
+            SpecialObject::Rectangle {
+                id: "RECT1".into(),
+                ppen_id: None,
+                from,
+                to,
+                corner_radius_mm: 2.0,
+                appearance: None,
+                courses,
+            }
+        } else {
+            SpecialObject::Ellipse {
+                id: "ELLIPSE1".into(),
+                ppen_id: None,
+                from,
+                to,
+                appearance: None,
+                courses,
+            }
+        }
+    }
+
+    fn drawn_for(s: &Setup, course: &str) -> freemapper_render::page::Overprint {
+        course_overprint(
+            &s.event,
+            course,
+            &s.index,
+            s.scale,
+            s.kind,
+            GapRange::DEFAULT,
+            s.map.mapping(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_rectangle_and_an_ellipse_are_drawn_in_the_preview_for_their_courses_only() {
+        // The event gets a second course, a copy of the first under another name.
+        let two_courses = |e: &mut Event| {
+            let mut copy = e.courses[0].clone();
+            copy.name = "Other".to_owned();
+            e.courses.push(copy);
+        };
+        let plain = setup(two_courses);
+        let name = plain.event.courses[0].name.clone();
+        for rectangle in [true, false] {
+            let all = setup(|e| {
+                two_courses(e);
+                e.specials.push(shape(rectangle, &[]));
+            });
+            assert_ne!(
+                drawn_for(&all, &name),
+                drawn_for(&plain, &name),
+                "{rectangle}"
+            );
+            let one = setup(|e| {
+                two_courses(e);
+                e.specials.push(shape(rectangle, &[name.as_str()]));
+            });
+            assert_ne!(
+                drawn_for(&one, &name),
+                drawn_for(&plain, &name),
+                "{rectangle}"
+            );
+            assert_eq!(
+                drawn_for(&one, "Other"),
+                drawn_for(&plain, "Other"),
+                "{rectangle}"
+            );
+        }
+    }
+
     fn white_out(id: &str, courses: &[&str], at: f64) -> SpecialObject {
         SpecialObject::WhiteOut {
             id: id.into(),

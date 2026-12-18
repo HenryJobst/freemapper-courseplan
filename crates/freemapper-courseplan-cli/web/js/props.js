@@ -11,7 +11,7 @@ import * as transform from "./transform.js";
 import * as passage from "./passage.js";
 import * as specialsBody from "./specials.js";
 import { idsOf, isMulti } from "./selection.js";
-import { canTurn } from "./specials.js";
+import { canTurn, hasLineLook } from "./specials.js";
 import {
   MAX_NAME_CHARS, nameProblem, courseFields, courseDataFields, stopList, courseDuplicateButton, courseRemoveButton, classPanel, eventPanel,
 } from "./course.js";
@@ -473,7 +473,7 @@ function lineLookPanel(host, special, actions) {
   const group = document.createElement("fieldset");
   group.className = "look-panel";
   const legend = document.createElement("legend");
-  legend.textContent = t("editor-look-line");
+  legend.textContent = t(special.kind === "line" ? "editor-look-line" : "editor-look-outline");
   group.append(legend);
   const kind = document.createElement("select");
   for (const k of ["single", "double", "dashed"]) {
@@ -488,6 +488,9 @@ function lineLookPanel(host, special, actions) {
   const width = lookField(group, "prop-line-width", "editor-look-width", textInput(look.width_mm));
   const gap = lookField(group, "prop-line-gap", "editor-look-gap", textInput(look.gap_mm));
   const dash = lookField(group, "prop-line-dash", "editor-look-dash", textInput(look.dash_mm));
+  const radius = special.kind === "rectangle"
+    ? lookField(group, "prop-line-radius", "editor-look-corner-radius", textInput(special.corner_radius_mm ?? 0))
+    : null;
   const apply = document.createElement("button");
   apply.type = "button";
   apply.id = "prop-line-look-apply";
@@ -495,6 +498,7 @@ function lineLookPanel(host, special, actions) {
   apply.addEventListener("click", () => {
     actions.setLineAppearance(specialsBody.lineAppearanceBody(special.id, {
       kind: kind.value, color: color.value, width: decimal(width), gap: decimal(gap), dash: decimal(dash),
+      radius: radius ? decimal(radius) : Number.NaN,
     }));
   });
   group.append(apply);
@@ -634,7 +638,7 @@ function specialRows(host, list, state, id, actions) {
   if (special.kind === "descriptions") row(list, "editor-prop-columns", special.columns);
   if (special.kind === "text") textPanel(host, special, actions);
   if (special.kind === "text") textLookPanel(host, special, actions);
-  if (special.kind === "line") lineLookPanel(host, special, actions);
+  if (hasLineLook(special.kind)) lineLookPanel(host, special, actions);
   transformPanel(host, special, actions);
   if (special.kind !== "start" && special.kind !== "finish") {
     const ticked = special.courses ?? [];
