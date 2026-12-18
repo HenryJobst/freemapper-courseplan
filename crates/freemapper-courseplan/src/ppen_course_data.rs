@@ -14,12 +14,16 @@
 //!
 //! The text of column F and the descriptions of starts and finishes are older than the marker too, and
 //! follow the same rule, apart from the gaps: a project that holds any of them keeps its own.
+//!
+//! The texts of the description sheet and the description settings (ADR 0134) have a marker of their own,
+//! `sources.ppen_extras`, level 1. Below it a project takes over what the file has and the project lacks,
+//! value by value, and the level is raised once the file or the project holds any of it.
 
 use std::collections::{HashMap, HashSet};
 
 use freemapper_courseplan_model::{
-    CircleGap, Control, ControlDescription, ControlKind, Course, CourseControl, CourseKind, Event,
-    FlagPart, MapPoint, NumberPlacement, SpecialObject,
+    CircleGap, Control, ControlDescription, ControlKind, Course, CourseControl, CourseKind,
+    DescriptionSettings, Event, FlagPart, MapPoint, NumberPlacement, SheetText, SpecialObject,
 };
 
 use crate::map::MapKind;
@@ -62,12 +66,192 @@ pub fn adopt_course_data(
     kind: MapKind,
     base: &[u8],
 ) -> Result<Vec<ExportNote>, PpenImportError> {
-    if event.sources.ppen_course_data {
+    let wants_course_data = !event.sources.ppen_course_data;
+    let wants_texts = event.sources.ppen_extras < SHEET_TEXT_LEVEL;
+    if !wants_course_data && !wants_texts {
         return Ok(Vec::new());
     }
     let file = import_ppen_as(base, map, kind)?;
-    let old = import_with(base, map, kind, Widths::Sequence)?;
-    Ok(adopt(event, &file, &old))
+    let mut notes = Vec::new();
+    if wants_course_data {
+        let old = import_with(base, map, kind, Widths::Sequence)?;
+        notes = adopt(event, &file, &old);
+    }
+    if wants_texts {
+        notes.extend(adopt_texts(event, &file));
+    }
+    Ok(notes)
+}
+
+/// The level of `sources.ppen_extras` that stands for the texts of the description sheet and the description
+/// settings.
+pub const SHEET_TEXT_LEVEL: u32 = 1;
+
+/// Whether there is a text of the description sheet or a custom symbol text. The standard and the language of
+/// the descriptions do not count: a `None` leaves what the file has, so nothing of them can be deleted.
+pub fn holds_sheet_texts(
+    controls: &[Control],
+    specials: &[SpecialObject],
+    courses: &[Course],
+    descriptions: Option<&DescriptionSettings>,
+) -> bool {
+    controls.iter().any(|c| !c.sheet.is_empty())
+        || specials.iter().any(|s| match s {
+            SpecialObject::Start { sheet, .. } | SpecialObject::Finish { sheet, .. } => {
+                !sheet.is_empty()
+            }
+            _ => false,
+        })
+        || courses.iter().any(|c| match &c.kind {
+            CourseKind::Individual { controls } => controls
+                .iter()
+                .any(|cc| cc.sheet_before.is_some() || cc.sheet_after.is_some()),
+            _ => false,
+        })
+        || descriptions.is_some_and(|d| !d.symbols.is_empty())
+}
+
+/// Gives the project the texts and settings the file has where the project has none, and raises the level
+/// when the file or the project holds any. The project's own value always wins.
+fn adopt_texts(event: &mut Event, file: &PpenImport) -> Vec<ExportNote> {
+    let file_holds = holds_sheet_texts(
+        &file.controls,
+        &file.specials,
+        &file.courses,
+        file.descriptions.as_ref(),
+    );
+    let project_holds = holds_sheet_texts(
+        &event.controls,
+        &event.specials,
+        &event.courses,
+        event.descriptions.as_ref(),
+    );
+    if !file_holds && !project_holds {
+        return Vec::new();
+    }
+    event.sources.ppen_extras = event.sources.ppen_extras.max(SHEET_TEXT_LEVEL);
+    let mut out = Vec::new();
+    let codes = project_codes(event, file);
+    for theirs in &file.controls {
+        let code = codes.get(&theirs.code.0).unwrap_or(&theirs.code.0);
+        if let Some(mine) = event.controls.iter_mut().find(|c| &c.code.0 == code) {
+            let owner = mine.code.0.clone();
+            adopt_sheet(&mut mine.sheet, &theirs.sheet, &owner, &mut out);
+        }
+    }
+    for theirs in &file.specials {
+        let (SpecialObject::Start {
+            sheet: file_sheet, ..
+        }
+        | SpecialObject::Finish {
+            sheet: file_sheet, ..
+        }) = theirs
+        else {
+            continue;
+        };
+        let kind = std::mem::discriminant(theirs);
+        let found = event
+            .specials
+            .iter()
+            .position(|s| {
+                std::mem::discriminant(s) == kind
+                    && s.ppen_id().is_some()
+                    && s.ppen_id() == theirs.ppen_id()
+            })
+            .or_else(|| {
+                event
+                    .specials
+                    .iter()
+                    .position(|s| std::mem::discriminant(s) == kind && s.id() == theirs.id())
+            });
+        if let Some(i) = found
+            && let SpecialObject::Start { sheet, id, .. } | SpecialObject::Finish { sheet, id, .. } =
+                &mut event.specials[i]
+        {
+            let owner = id.clone();
+            adopt_sheet(sheet, file_sheet, &owner, &mut out);
+        }
+    }
+    for p in &mut event.courses {
+        let found = file
+            .courses
+            .iter()
+            .find(|c| c.ppen_id.is_some() && c.ppen_id == p.ppen_id)
+            .or_else(|| file.courses.iter().find(|c| c.name == p.name));
+        let (Some(theirs), CourseKind::Individual { controls }) = (found, &mut p.kind) else {
+            continue;
+        };
+        let CourseKind::Individual { controls: theirs } = &theirs.kind else {
+            continue;
+        };
+        for (mine, file) in controls.iter_mut().zip(theirs) {
+            let same = codes.get(&file.code.0).unwrap_or(&file.code.0) == &mine.code.0;
+            if !same {
+                break;
+            }
+            for (own, theirs, what) in [
+                (&mut mine.sheet_before, &file.sheet_before, "line before"),
+                (&mut mine.sheet_after, &file.sheet_after, "line after"),
+            ] {
+                if own.is_none() && theirs.is_some() {
+                    own.clone_from(theirs);
+                    out.push(ExportNote::SheetTextAdopted {
+                        owner: p.name.clone(),
+                        what,
+                    });
+                }
+            }
+        }
+    }
+    if let Some(theirs) = &file.descriptions {
+        let mine = event
+            .descriptions
+            .get_or_insert_with(DescriptionSettings::default);
+        if mine.standard.is_none() && theirs.standard.is_some() {
+            mine.standard = theirs.standard;
+            out.push(ExportNote::SheetTextAdopted {
+                owner: String::new(),
+                what: "standard",
+            });
+        }
+        if mine.language.is_none() && theirs.language.is_some() {
+            mine.language.clone_from(&theirs.language);
+            out.push(ExportNote::SheetTextAdopted {
+                owner: String::new(),
+                what: "language",
+            });
+        }
+        for symbol in &theirs.symbols {
+            if !mine.symbols.iter().any(|s| s.symbol == symbol.symbol) {
+                mine.symbols.push(symbol.clone());
+                out.push(ExportNote::SheetTextAdopted {
+                    owner: symbol.symbol.clone(),
+                    what: "symbol text",
+                });
+            }
+        }
+        if mine.is_empty() {
+            event.descriptions = None;
+        }
+    }
+    out
+}
+
+/// Takes the texts of `file` where `own` has none.
+fn adopt_sheet(own: &mut SheetText, file: &SheetText, owner: &str, out: &mut Vec<ExportNote>) {
+    for (mine, theirs, what) in [
+        (&mut own.text, &file.text, "text"),
+        (&mut own.before, &file.before, "line before"),
+        (&mut own.after, &file.after, "line after"),
+    ] {
+        if mine.is_none() && theirs.is_some() {
+            mine.clone_from(theirs);
+            out.push(ExportNote::SheetTextAdopted {
+                owner: owner.to_owned(),
+                what,
+            });
+        }
+    }
 }
 
 /// Whether an individual course holds a gap in a circle or a leg.

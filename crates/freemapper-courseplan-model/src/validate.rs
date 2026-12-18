@@ -668,7 +668,7 @@ fn check_line_appearance(a: &LineAppearance) -> Result<(), String> {
 /// A control character or an invisible formatting character that no name or code may contain: it
 /// makes XML ill-formed (NUL, most C0 controls) or hides what a name says (direction overrides, zero
 /// width characters).
-fn is_invisible_control(c: char) -> bool {
+pub(crate) fn is_invisible_control(c: char) -> bool {
     c.is_control()
         || matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
 }

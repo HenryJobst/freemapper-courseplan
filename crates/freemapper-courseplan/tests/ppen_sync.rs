@@ -3632,3 +3632,155 @@ fn sync_ellipse_moved_by_the_project_reaches_the_file() {
     assert_eq!(changed_keys(&report), ["special/ELLIPSE1"]);
     assert!(ppen.is_some(), "the moved ellipse is written");
 }
+
+// ---- Texts of the description sheet (ADR 0134) ----
+
+/// The project and its base file with texts on control 31 and on the first visit of course A.
+fn texts_setup() -> Setup {
+    setup_with(|e| {
+        e.sources.ppen_extras = 1;
+        control(e, "31").sheet.text = Some("Flamingo".into());
+        control(e, "31").sheet.before = Some("Above".into());
+        controls_of(e, "A")[0].sheet_before = Some("Gate".into());
+    })
+}
+
+#[test]
+fn sync_takes_a_text_changed_in_purple_pen_on_its_own_field() {
+    let s = texts_setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            e.sources.ppen_extras = 1;
+            control(e, "31").sheet.text = Some("Heron".into());
+        },
+        false,
+    );
+    let (mut project, ppen, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    assert_eq!(
+        control(&mut project, "31").sheet.text.as_deref(),
+        Some("Heron")
+    );
+    assert_eq!(
+        control(&mut project, "31").sheet.before.as_deref(),
+        Some("Above")
+    );
+    assert_eq!(changed_keys(&report), ["control/31/sheet/text"]);
+    assert!(ppen.is_none(), "nothing goes back to Purple Pen");
+}
+
+#[test]
+fn sync_merges_a_line_changed_here_with_another_changed_there() {
+    let s = texts_setup();
+    let mut ours = s.project.clone();
+    control(&mut ours, "31").sheet.after = Some("Below".into());
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            e.sources.ppen_extras = 1;
+            control(e, "31").sheet.before = Some("Higher".into());
+            controls_of(e, "A")[0].sheet_after = Some("Fence".into());
+        },
+        false,
+    );
+    let (mut project, ppen, _, report) = ready(s.run(&ours, &theirs, &[]));
+    let c = &control(&mut project, "31").sheet;
+    assert_eq!(c.before.as_deref(), Some("Higher"));
+    assert_eq!(c.after.as_deref(), Some("Below"));
+    assert_eq!(
+        controls_of(&mut project, "A")[0].sheet_after.as_deref(),
+        Some("Fence")
+    );
+    assert_eq!(
+        changed_keys(&report),
+        [
+            "control/31/sheet/before",
+            "control/31/sheet/after",
+            "course/A/sheet/31/after"
+        ]
+    );
+    let ppen = ppen.expect("the line changed here goes to the file");
+    assert!(
+        ppen.contains(">Below<") && ppen.contains(">Higher<"),
+        "{ppen}"
+    );
+}
+
+#[test]
+fn sync_reports_a_conflict_on_the_same_line() {
+    let s = texts_setup();
+    let mut ours = s.project.clone();
+    controls_of(&mut ours, "A")[0].sheet_before = Some("Mine".into());
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            e.sources.ppen_extras = 1;
+            controls_of(e, "A")[0].sheet_before = Some("Theirs".into());
+        },
+        false,
+    );
+    match s.run(&ours, &theirs, &[]).unwrap() {
+        SyncPlan::Conflicts(r) => {
+            let keys: Vec<_> = r.conflicts.iter().map(|c| c.key.as_str()).collect();
+            assert_eq!(keys, ["course/A/sheet/31/before"]);
+        }
+        SyncPlan::Ready { .. } => panic!("no conflict"),
+    }
+}
+
+#[test]
+fn a_project_linked_before_keeps_the_files_texts_on_sync() {
+    let s = texts_setup();
+    let mut old = s.project.clone();
+    old.sources.ppen_extras = 0;
+    control(&mut old, "31").sheet = Default::default();
+    controls_of(&mut old, "A")[0].sheet_before = None;
+    let (mut project, ppen, _, report) = ready(s.run(&old, &s.base, &[]));
+    assert!(ppen.is_none(), "the file keeps its texts as they are");
+    assert_eq!(
+        control(&mut project, "31").sheet.text.as_deref(),
+        Some("Flamingo")
+    );
+    assert_eq!(
+        controls_of(&mut project, "A")[0].sheet_before.as_deref(),
+        Some("Gate")
+    );
+    assert_eq!(project.sources.ppen_extras, 1);
+    assert!(
+        report
+            .notes
+            .iter()
+            .any(|n| matches!(n, SyncNote::Adoption(ExportNote::SheetTextAdopted { .. }))),
+        "{:?}",
+        report.notes
+    );
+    // From now on a cleared line is the user's removal and reaches the file.
+    control(&mut project, "31").sheet.before = None;
+    let (_, ppen, _, _) = ready(s.run(&project, &s.base, &[]));
+    let ppen = ppen.expect("the removal is written");
+    assert!(!ppen.contains(">Above<"), "{ppen}");
+    assert!(ppen.contains(">Flamingo<"));
+}
+
+#[test]
+fn sync_without_a_base_takes_the_texts_of_the_linked_file_for_an_old_project() {
+    let s = texts_setup();
+    let mut old = s.project.clone();
+    old.sources.ppen_extras = 0;
+    control(&mut old, "31").sheet = Default::default();
+    let plan = sync_ppen(SyncInput {
+        project: &old,
+        base: None,
+        theirs: s.base.as_bytes(),
+        map: &s.map,
+        kind: s.kind,
+        take: &[],
+        base_note: None,
+    });
+    let (mut project, ppen, _, _) = ready(plan);
+    assert!(ppen.is_none());
+    assert_eq!(
+        control(&mut project, "31").sheet.text.as_deref(),
+        Some("Flamingo")
+    );
+}

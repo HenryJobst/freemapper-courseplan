@@ -377,6 +377,15 @@ impl<'a> Ctx<'a> {
             (ControlField::ColumnText, Some(FieldValue::Column(text))) => {
                 c.description.f_text.clone_from(text);
             }
+            (ControlField::SheetText, Some(FieldValue::Column(text))) => {
+                c.sheet.text.clone_from(text);
+            }
+            (ControlField::SheetBefore, Some(FieldValue::Column(text))) => {
+                c.sheet.before.clone_from(text);
+            }
+            (ControlField::SheetAfter, Some(FieldValue::Column(text))) => {
+                c.sheet.after.clone_from(text);
+            }
             _ => {}
         }
     }
@@ -386,13 +395,18 @@ impl<'a> Ctx<'a> {
         let Some(name) = self.sp.get(id).cloned().flatten() else {
             return;
         };
-        let d = self
-            .ev
-            .specials
-            .iter_mut()
-            .find(|s| s.id() == name)
-            .and_then(SpecialObject::description_mut);
-        if let Some(d) = d {
+        let Some(special) = self.ev.specials.iter_mut().find(|s| s.id() == name) else {
+            return;
+        };
+        if let SpecialObject::Start { sheet, .. } | SpecialObject::Finish { sheet, .. } = special {
+            match field {
+                ControlField::SheetText => sheet.text.clone_from(text),
+                ControlField::SheetBefore => sheet.before.clone_from(text),
+                ControlField::SheetAfter => sheet.after.clone_from(text),
+                _ => {}
+            }
+        }
+        if let Some(d) = special.description_mut() {
             match field {
                 ControlField::Column(l) => set_column(d, l, text),
                 ControlField::ColumnText => d.f_text.clone_from(text),
@@ -1396,6 +1410,30 @@ pub fn apply(
                             cc.flip = *on;
                         }
                     }
+                    (
+                        CourseField::SheetBefore { control, visit },
+                        Some(FieldValue::OptText(text)),
+                    )
+                    | (
+                        CourseField::SheetAfter { control, visit },
+                        Some(FieldValue::OptText(text)),
+                    ) => {
+                        let Some(code) = cx.ctl[control].clone() else {
+                            continue;
+                        };
+                        if let CourseKind::Individual { controls } = &mut cx.ev.courses[ci].kind
+                            && let Some(cc) = controls
+                                .iter_mut()
+                                .filter(|c| c.code.0 == code)
+                                .nth(visit as usize - 1)
+                        {
+                            if matches!(field, CourseField::SheetBefore { .. }) {
+                                cc.sheet_before.clone_from(text);
+                            } else {
+                                cc.sheet_after.clone_from(text);
+                            }
+                        }
+                    }
                     (CourseField::FinishCircleGaps, Some(FieldValue::Ranges(ranges))) => {
                         cx.ev.courses[ci].finish_circle_gaps = circle_gaps_of(ranges);
                     }
@@ -1695,6 +1733,7 @@ mod tests {
             specials: ends(),
             courses,
             notes: vec![],
+            descriptions: None,
         }
     }
 
@@ -1757,6 +1796,7 @@ mod tests {
                 .cloned()
                 .collect(),
             notes: vec![],
+            descriptions: None,
         };
         let ids = ExportIds {
             flag_parts: Vec::new(),

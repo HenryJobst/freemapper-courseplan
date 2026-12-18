@@ -39,7 +39,7 @@ pub enum SheetTextError {
     Empty,
     #[error("the text is longer than {max} characters")]
     TooLong { max: usize },
-    #[error("the text contains a control character; only line breaks are allowed")]
+    #[error("the text contains a control or invisible character; only line breaks are allowed")]
     ControlCharacter,
 }
 
@@ -53,7 +53,10 @@ pub fn check_sheet_text(text: &str) -> Result<(), SheetTextError> {
             max: MAX_SHEET_TEXT_CHARS,
         });
     }
-    if text.chars().any(|c| c.is_control() && c != '\n') {
+    if text
+        .chars()
+        .any(|c| c != '\n' && crate::validate::is_invisible_control(c))
+    {
         return Err(SheetTextError::ControlCharacter);
     }
     Ok(())

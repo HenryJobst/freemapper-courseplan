@@ -105,6 +105,16 @@ fn word(lang: &Lang, prefix: &str, raw: &str) -> String {
     if found == id { raw.to_owned() } else { found }
 }
 
+/// The reason a text of the description sheet is refused, as a sentence part.
+fn sheet_reason(lang: &Lang, reason: &freemapper_courseplan_model::SheetTextError) -> String {
+    use freemapper_courseplan_model::SheetTextError;
+    match reason {
+        SheetTextError::Empty => text(lang, "error-sheet-empty", &[]),
+        SheetTextError::TooLong { max } => text(lang, "error-sheet-too-long", &[("max", v(max))]),
+        SheetTextError::ControlCharacter => text(lang, "error-sheet-control-character", &[]),
+    }
+}
+
 /// The reason a gap list is refused, as a sentence part.
 fn gap_reason(lang: &Lang, reason: &GapError) -> String {
     match reason {
@@ -742,6 +752,17 @@ impl Localize for ImportNote {
                 &[("family", v(family)), ("variants", v(variants.join(", ")))],
             ),
             ImportNote::NotesTruncated => t("import-ppen-note-notes-truncated", &[]),
+            ImportNote::SheetTextDropped { owner, what } => t(
+                "import-ppen-note-sheet-text-dropped",
+                &[
+                    ("owner", v(owner)),
+                    ("what", v(word(lang, "word-sheet", what))),
+                ],
+            ),
+            ImportNote::DescriptionSettingDropped { what } => t(
+                "import-ppen-note-description-setting-dropped",
+                &[("what", v(word(lang, "word-description-setting", what)))],
+            ),
         }
     }
 }
@@ -822,6 +843,13 @@ impl Localize for ExportNote {
                     ("column", v(column)),
                     ("id", v(id)),
                     ("written", v(written)),
+                ],
+            ),
+            ExportNote::SheetTextAdopted { owner, what } => t(
+                "export-ppen-note-sheet-text-adopted",
+                &[
+                    ("owner", v(owner)),
+                    ("what", v(word(lang, "word-adopted", what))),
                 ],
             ),
             ExportNote::ColumnTextDropped { control } => t(
@@ -1267,6 +1295,26 @@ impl Localize for EditError {
             EditError::NoDescription { id } => {
                 text(lang, "error-edit-no-description", &[("id", v(id))])
             }
+            EditError::BadSheetText { what, reason } => text(
+                lang,
+                "error-edit-bad-sheet-text",
+                &[
+                    ("what", v(word(lang, "word-sheet", what))),
+                    ("reason", v(sheet_reason(lang, reason))),
+                ],
+            ),
+            EditError::VisitHasNoOwnText => text(lang, "error-edit-visit-has-no-own-text", &[]),
+            EditError::BadDescriptionSetting { what, value } => text(
+                lang,
+                "error-edit-bad-description-setting",
+                &[
+                    ("what", v(word(lang, "word-name", what))),
+                    ("value", v(value)),
+                ],
+            ),
+            EditError::NoSymbolText { symbol } => {
+                text(lang, "error-edit-no-symbol-text", &[("symbol", v(symbol))])
+            }
             EditError::NotAText { id } => text(lang, "error-edit-not-a-text", &[("id", v(id))]),
             EditError::ImageFormat => text(lang, "error-edit-image-format", &[]),
             EditError::ImageTooLarge { bytes } => {
@@ -1570,6 +1618,7 @@ mod tests {
     /// Sample values for every variable the catalogs use.
     fn sample_args() -> Vec<(&'static str, FluentValue<'static>)> {
         [
+            "owner",
             "found",
             "load",
             "measured",
@@ -1862,6 +1911,9 @@ mod tests {
             "word-sync-why",
             "word-sync-value",
             "word-sync-kind",
+            "word-sheet",
+            "word-adopted",
+            "word-description-setting",
         ] {
             ids.remove(excluded);
         }
@@ -2047,6 +2099,22 @@ mod tests {
             "leg-gaps",
         ] {
             ids.insert(format!("word-import-field-{field}"));
+        }
+        for what in ["text", "line-before", "line-after"] {
+            ids.insert(format!("word-sheet-{what}"));
+        }
+        for what in [
+            "text",
+            "line-before",
+            "line-after",
+            "standard",
+            "language",
+            "symbol-text",
+        ] {
+            ids.insert(format!("word-adopted-{what}"));
+        }
+        for what in ["language", "symbol"] {
+            ids.insert(format!("word-description-setting-{what}"));
         }
         for why in ["missing", "other-link", "hash"] {
             ids.insert(format!("word-sync-why-{why}"));
@@ -2446,6 +2514,16 @@ mod tests {
                 control: ControlCode(s("31")),
             },
             EditError::NoDescription { id: s("M1") },
+            EditError::BadSheetText {
+                what: "line before",
+                reason: freemapper_courseplan_model::SheetTextError::TooLong { max: 200 },
+            },
+            EditError::VisitHasNoOwnText,
+            EditError::BadDescriptionSetting {
+                what: "description language",
+                value: s("d e"),
+            },
+            EditError::NoSymbolText { symbol: s("6.2") },
             EditError::NotAText { id: s("B1") },
             EditError::ImageFormat,
             EditError::ImageTooLarge { bytes: 7_000_000 },
@@ -2797,6 +2875,17 @@ mod tests {
                 vec!["FAM", "FAM1, FAM2"],
             ),
             (ImportNote::NotesTruncated, vec![]),
+            (
+                ImportNote::SheetTextDropped {
+                    owner: s("CTL45"),
+                    what: "line before",
+                },
+                vec!["CTL45"],
+            ),
+            (
+                ImportNote::DescriptionSettingDropped { what: "language" },
+                vec![],
+            ),
         ];
         for (note, needles) in &notes {
             speaks(note, needles);
@@ -2887,6 +2976,13 @@ mod tests {
                     control: s("CTL44"),
                 },
                 vec!["CTL44"],
+            ),
+            (
+                ExportNote::SheetTextAdopted {
+                    owner: s("CTL45"),
+                    what: "line before",
+                },
+                vec!["CTL45"],
             ),
             (
                 ExportNote::SymbolVariantChosen {

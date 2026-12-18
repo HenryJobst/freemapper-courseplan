@@ -190,6 +190,9 @@ pub fn conflict_key(o: &FieldOutcome, v: &Views, m: &Matching) -> String {
                 ControlField::Position => format!("control/{name}/position"),
                 ControlField::Column(c) => format!("control/{name}/column/{c}"),
                 ControlField::ColumnText => format!("control/{name}/column-text"),
+                ControlField::SheetText => format!("control/{name}/sheet/text"),
+                ControlField::SheetBefore => format!("control/{name}/sheet/before"),
+                ControlField::SheetAfter => format!("control/{name}/sheet/after"),
             }
         }
         // The identity of a special object's own field is its index among the special objects.
@@ -206,6 +209,9 @@ pub fn conflict_key(o: &FieldOutcome, v: &Views, m: &Matching) -> String {
             match field {
                 ControlField::Column(c) => format!("special/{name}/column/{c}"),
                 ControlField::ColumnText => format!("special/{name}/column-text"),
+                ControlField::SheetText => format!("special/{name}/sheet/text"),
+                ControlField::SheetBefore => format!("special/{name}/sheet/before"),
+                ControlField::SheetAfter => format!("special/{name}/sheet/after"),
                 // Only the description fields are made for a special object.
                 _ => format!("special/{name}"),
             }
@@ -248,6 +254,18 @@ pub fn conflict_key(o: &FieldOutcome, v: &Views, m: &Matching) -> String {
                 }
                 CourseField::Flip { control: c, .. } => {
                     format!("course/{name}/flip/{}", control(c))
+                }
+                CourseField::SheetBefore { control: c, visit } if visit > 1 => {
+                    format!("course/{name}/sheet/{}#{visit}/before", control(c))
+                }
+                CourseField::SheetBefore { control: c, .. } => {
+                    format!("course/{name}/sheet/{}/before", control(c))
+                }
+                CourseField::SheetAfter { control: c, visit } if visit > 1 => {
+                    format!("course/{name}/sheet/{}#{visit}/after", control(c))
+                }
+                CourseField::SheetAfter { control: c, .. } => {
+                    format!("course/{name}/sheet/{}/after", control(c))
                 }
             }
         }
@@ -624,6 +642,7 @@ mod tests {
             specials: vec![],
             courses: vec![course],
             notes: vec![],
+            descriptions: None,
         };
         let v = Views {
             base: import.clone(),
@@ -662,6 +681,7 @@ mod tests {
             specials: vec![],
             courses: vec![],
             notes: vec![],
+            descriptions: None,
         };
         let v = Views {
             base: empty.clone(),

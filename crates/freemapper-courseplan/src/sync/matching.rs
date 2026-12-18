@@ -317,6 +317,7 @@ mod tests {
             specials,
             courses: Vec::new(),
             notes: Vec::new(),
+            descriptions: None,
         }
     }
 

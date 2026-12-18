@@ -68,7 +68,7 @@ use freemapper_course::{
     CourseKind as PCourseKind, CourseSource, Description, DescriptionStandard, ItemScaling,
     KeptObject, Leg, LegFlagKind, LegFlagPart, LineEnding, MapStandard, PatchOptions, PpenMap,
     PpenWriteError, RawEvent, RawPoint, ScoreColumn, ScratchOptions, SourceFormat, Special, Stop,
-    WriteNote, course_obj_ratio, offset_from_placement, write_ppen_patch_styled, write_ppen_styled,
+    WriteNote, course_obj_ratio, offset_from_placement, write_ppen_full, write_ppen_patch_full,
 };
 use freemapper_course::{
     LineAppearance as CoreLine, LineKind as CoreLineKind, SpecialColor as CoreColor, SpecialStyles,
@@ -170,6 +170,10 @@ pub enum ExportNote {
         control: String,
         field: &'static str,
     },
+    /// A project linked before it could hold the texts of the description sheet took one over from the base
+    /// file (ADR 0134). `owner` is the control, start, finish, course or symbol; `what` is "text", "line
+    /// before", "line after", "standard", "language" or "symbol text".
+    SheetTextAdopted { owner: String, what: &'static str },
     /// A project that holds such descriptions of its own lacks this one of the base file, so it is
     /// removed.
     DescriptionRemoved {
@@ -333,7 +337,8 @@ pub fn export_ppen_as(
                 description_lang: target.lang.to_owned(),
                 line_ending: LineEnding::Crlf,
             };
-            let written = write_ppen_styled(&mapped.event, &styles, &options)?;
+            let extras = extras::build(event, &mapped.event, &controls, &courses, None, true);
+            let written = write_ppen_full(&mapped.event, &styles, &extras, &options)?;
             let overlaid = overlay::Overlaid {
                 event: mapped.event,
                 controls,
@@ -375,7 +380,27 @@ pub fn export_ppen_as(
                 delete: target.delete.clone(),
                 ids_from_base: target.linked,
             };
-            let written = write_ppen_patch_styled(bytes, &overlaid.event, &styles, &options)?;
+            // The texts are the project's when it holds them, or when the base is not the linked file; a linked
+            // project that does not hold them yet leaves the file's alone (ADR 0134).
+            let entries = !target.linked
+                || event.sources.ppen_extras >= 1
+                || crate::ppen_course_data::holds_sheet_texts(
+                    &event.controls,
+                    &event.specials,
+                    &event.courses,
+                    event.descriptions.as_ref(),
+                );
+            let file = extras::BaseFile::read(bytes);
+            let extras = extras::build(
+                event,
+                &overlaid.event,
+                &overlaid.controls,
+                &overlaid.courses,
+                file.as_ref(),
+                entries,
+            );
+            let written =
+                write_ppen_patch_full(bytes, &overlaid.event, &styles, &extras, &options)?;
             (overlaid, written, notes, inherited)
         }
     };
@@ -442,6 +467,7 @@ pub fn export_ppen_as(
                 | ExportNote::SymbolNotInStandard { control, .. }
                 | ExportNote::SymbolWrongColumn { control, .. }
                 | ExportNote::ColumnTextDropped { control }
+                | ExportNote::SheetTextAdopted { owner: control, .. }
                 | ExportNote::SymbolVariantChosen { control, .. } => name(control),
                 ExportNote::FlaggingImplied { from, to, .. }
                 | ExportNote::PartialFlaggingDropped { from, to, .. }
@@ -1640,6 +1666,7 @@ fn export_note(control: &str, standard: &str, note: ColumnNote) -> ExportNote {
     }
 }
 
+mod extras;
 mod order;
 mod overlay;
 

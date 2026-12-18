@@ -23,7 +23,9 @@ use self::merge3::Pick;
 use self::view::{Views, views};
 use crate::map::MapKind;
 use crate::omap::MapDocument;
-use crate::ppen_course_data::{adopt_course_data, holds_course_data};
+use crate::ppen_course_data::{
+    SHEET_TEXT_LEVEL, adopt_course_data, holds_course_data, holds_sheet_texts,
+};
 use crate::ppen_export::{ExportNote, Target, export_ppen_as, store_ids};
 use crate::ppen_import::import_ppen_as;
 
@@ -605,6 +607,19 @@ pub fn sync_ppen(input: SyncInput<'_>) -> Result<SyncPlan, SyncError> {
     event.sources.ppen_course_data |=
         holds_course_data(&seen.controls, &seen.specials, &seen.courses)
             || holds_course_data(&event.controls, &event.specials, &event.courses);
+    if holds_sheet_texts(
+        &seen.controls,
+        &seen.specials,
+        &seen.courses,
+        seen.descriptions.as_ref(),
+    ) || holds_sheet_texts(
+        &event.controls,
+        &event.specials,
+        &event.courses,
+        event.descriptions.as_ref(),
+    ) {
+        event.sources.ppen_extras = event.sources.ppen_extras.max(SHEET_TEXT_LEVEL);
+    }
 
     // Verify: the result reads back, and the merged project and the written file agree.
     let read_back = import_ppen_as(written.text.as_bytes(), map, kind)
@@ -658,6 +673,7 @@ mod tests {
             specials: Vec::new(),
             courses: Vec::new(),
             notes: Vec::new(),
+            descriptions: None,
         };
         let mut theirs = empty.clone();
         for (id, code) in ids {

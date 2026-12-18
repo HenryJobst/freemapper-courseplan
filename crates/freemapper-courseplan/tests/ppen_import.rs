@@ -565,3 +565,61 @@ fn import_reads_rectangle_and_ellipse_with_their_look() {
         got.notes
     );
 }
+
+#[test]
+fn import_reads_sheet_texts_and_description_settings() {
+    use freemapper_courseplan_model::DescriptionStandard;
+    let got = import("sheet-texts.ppen");
+    valid_event(&got);
+    let flamingo = got.controls.iter().find(|c| c.code.0 == "31").unwrap();
+    assert_eq!(
+        flamingo.sheet.text.as_deref(),
+        Some("Look for the flamingo")
+    );
+    assert_eq!(flamingo.sheet.before.as_deref(), Some("Above"));
+    assert_eq!(flamingo.sheet.after.as_deref(), Some("Below & <fence>"));
+    let plain = got.controls.iter().find(|c| c.code.0 == "32").unwrap();
+    assert!(plain.sheet.is_empty());
+    let sheet_of = |id: &str| match got.specials.iter().find(|s| s.id() == id).unwrap() {
+        SpecialObject::Start { sheet, .. } | SpecialObject::Finish { sheet, .. } => sheet.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        sheet_of("STA1").before.as_deref(),
+        Some("Start in the yard")
+    );
+    assert_eq!(sheet_of("FIN1").after.as_deref(), Some("Run to the hall"));
+    let visits = course_controls(course(&got, "Short"));
+    assert_eq!(visits[0].sheet_before.as_deref(), Some("Take care"));
+    assert_eq!(visits[0].sheet_after.as_deref(), Some("Two lines|apart"));
+    assert_eq!(visits[1].sheet_before, None);
+
+    let d = got.descriptions.as_ref().expect("description settings");
+    assert_eq!(d.standard, Some(DescriptionStandard::Iof2018));
+    assert_eq!(d.language.as_deref(), Some("de"));
+    assert_eq!(d.symbols.len(), 2);
+    assert_eq!(d.symbols[0].symbol, "6.2");
+    assert!(d.symbols[0].show_key);
+    assert_eq!(d.symbols[0].texts.len(), 3);
+    assert!(d.symbols[0].texts[1].plural);
+    assert_eq!(d.symbols[0].texts[2].gender, "n");
+    assert_eq!(d.symbols[0].texts[2].case, "dative");
+    assert_eq!(d.symbols[0].texts[2].modified_case, "genitive");
+    assert_eq!(d.symbols[1].texts[0].text, "fence & <post>");
+}
+
+#[test]
+fn a_file_without_texts_imports_none() {
+    let got = import("lincoln-park.ppen");
+    assert!(got.controls.iter().all(|c| c.sheet.is_empty()));
+    assert!(
+        course_controls(course(&got, "Short"))
+            .iter()
+            .all(|c| c.sheet_before.is_none() && c.sheet_after.is_none())
+    );
+    // The file names a language but no standard; the settings keep what the file says.
+    let d = got.descriptions.expect("the file names a language");
+    assert_eq!(d.language.as_deref(), Some("en"));
+    assert_eq!(d.standard, None);
+    assert!(d.symbols.is_empty());
+}

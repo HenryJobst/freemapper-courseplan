@@ -9,9 +9,10 @@
 use freemapper_courseplan_model::{
     AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
     Course, CourseControl, CourseDataError, CourseKind, Event, FindingKey, FlagPart, Flagging,
-    GapError, IssueLead, LegGap, LegRef, MapPoint, ModelError, NumberPlacement, SpecialObject,
-    check_first_control_number, check_length_override, check_load, normalise_circle_gaps,
-    normalise_leg_gaps, normalise_secondary_title, validate,
+    GapError, IssueLead, LegGap, LegRef, MapPoint, ModelError, NumberPlacement, SheetText,
+    SheetTextError, SpecialObject, check_first_control_number, check_length_override, check_load,
+    check_sheet_text, normalise_circle_gaps, normalise_leg_gaps, normalise_secondary_title,
+    validate,
 };
 
 mod score;
@@ -257,6 +258,21 @@ pub enum EditError {
     /// The special object is no start or finish, so it has no description.
     #[error("{id} is not a start or finish, so it has no description")]
     NoDescription { id: String },
+    /// A text of the description sheet that cannot be stored; `what` is "text", "line before" or "line after".
+    #[error("the {what} of the description sheet is refused: {reason}")]
+    BadSheetText {
+        what: &'static str,
+        reason: SheetTextError,
+    },
+    /// A visit of a course has two text lines but no text of its own; that belongs to the control.
+    #[error("a visit of a course has no text of its own; give the text to the control")]
+    VisitHasNoOwnText,
+    /// A description language or a standard that is none, or a symbol text that cannot be stored.
+    #[error("the description setting {what} \"{value}\" is not valid")]
+    BadDescriptionSetting { what: &'static str, value: String },
+    /// No custom text of this symbol (and language) to remove.
+    #[error("there is no custom text of symbol {symbol} to remove")]
+    NoSymbolText { symbol: String },
     /// A list of circle gaps or leg gaps that cannot be stored.
     #[error("course {course} cannot take these gaps: {reason}")]
     BadGap { course: String, reason: GapError },
@@ -742,7 +758,7 @@ pub fn move_control(
             map_mm: at,
             description: original.description,
             number: original.number,
-            sheet: Default::default(),
+            sheet: original.sheet.clone(),
         });
         let course = course_mut(e, &name)?;
         if let Some(lead) = course.map_issue.as_mut().filter(|l| &l.code == code) {
@@ -1173,6 +1189,128 @@ fn check_symbols(
         }
     }
     Ok(())
+}
+
+/// What [`set_control_text`], [`set_special_text_lines`] and [`set_visit_text`] change: a `Some` sets the text
+/// (an empty string clears it), a `None` leaves it, `clear` removes all of them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SheetPatch {
+    /// The own text of a control, start or finish; a visit has none.
+    pub text: Option<String>,
+    /// The line above the row.
+    pub before: Option<String>,
+    /// The line below the row.
+    pub after: Option<String>,
+    pub clear: bool,
+}
+
+impl SheetPatch {
+    fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// The new value of one sheet text after `change`: kept, cleared by an empty string, or checked and set.
+fn patched_text(
+    what: &'static str,
+    old: &Option<String>,
+    change: &Option<String>,
+    clear: bool,
+) -> Result<Option<String>, EditError> {
+    if clear {
+        return Ok(None);
+    }
+    match change {
+        None => Ok(old.clone()),
+        Some(text) if text.is_empty() => Ok(None),
+        Some(text) => {
+            check_sheet_text(text).map_err(|reason| EditError::BadSheetText { what, reason })?;
+            Ok(Some(text.clone()))
+        }
+    }
+}
+
+fn patched_sheet(old: &SheetText, change: &SheetPatch) -> Result<SheetText, EditError> {
+    if change.is_empty() {
+        return Err(EditError::NothingToChange);
+    }
+    Ok(SheetText {
+        text: patched_text("text", &old.text, &change.text, change.clear)?,
+        before: patched_text("line before", &old.before, &change.before, change.clear)?,
+        after: patched_text("line after", &old.after, &change.after, change.clear)?,
+    })
+}
+
+/// Sets, clears or leaves the own text and the two text lines of a control on the description sheet.
+///
+/// # Errors
+/// [`EditError::NothingToChange`] when `change` changes nothing, [`EditError::BadSheetText`] for a text over
+/// 200 characters or with a control character, and [`EditError::NotFound`] for an unknown control.
+pub fn set_control_text(
+    event: &mut Event,
+    code: &ControlCode,
+    change: &SheetPatch,
+) -> Result<(), EditError> {
+    apply(event, |e| {
+        let control = control_mut(e, code)?;
+        control.sheet = patched_sheet(&control.sheet, change)?;
+        Ok(())
+    })
+}
+
+/// Like [`set_control_text`], for a start or a finish. Any other special object refuses with
+/// [`EditError::NoDescription`].
+pub fn set_special_text_lines(
+    event: &mut Event,
+    id: &str,
+    change: &SheetPatch,
+) -> Result<(), EditError> {
+    apply(event, |e| {
+        let special = e
+            .specials
+            .iter_mut()
+            .find(|s| s.id() == id)
+            .ok_or_else(|| not_found("special object", id))?;
+        match special {
+            SpecialObject::Start { sheet, .. } | SpecialObject::Finish { sheet, .. } => {
+                *sheet = patched_sheet(sheet, change)?;
+                Ok(())
+            }
+            _ => Err(EditError::NoDescription { id: id.to_owned() }),
+        }
+    })
+}
+
+/// Sets, clears or leaves the two text lines of the control at `index` (from 0) in an individual course. The
+/// own text belongs to the control, so a `text` in `change` is refused with [`EditError::VisitHasNoOwnText`].
+pub fn set_visit_text(
+    event: &mut Event,
+    name: &str,
+    index: usize,
+    change: &SheetPatch,
+) -> Result<(), EditError> {
+    apply(event, |e| {
+        if change.text.is_some() {
+            return Err(EditError::VisitHasNoOwnText);
+        }
+        let course = course_mut(e, name)?;
+        let course_name = course.name.clone();
+        let cc = individual_mut(course)?
+            .get_mut(index)
+            .ok_or(EditError::BadIndex {
+                course: course_name,
+                index,
+            })?;
+        let old = SheetText {
+            text: None,
+            before: cc.sheet_before.clone(),
+            after: cc.sheet_after.clone(),
+        };
+        let new = patched_sheet(&old, change)?;
+        cc.sheet_before = new.before;
+        cc.sheet_after = new.after;
+        Ok(())
+    })
 }
 
 /// Sets or clears the default number placement of a control.

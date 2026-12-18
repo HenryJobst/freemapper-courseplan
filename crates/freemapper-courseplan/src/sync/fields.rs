@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlDescription, ControlKind, Course, CourseKind, Event, FlagKind,
-    FlagPart, LegGap, LineAppearance, MapPoint, SpecialColor, SpecialObject, TextStyle,
+    FlagPart, LegGap, LineAppearance, MapPoint, SheetText, SpecialColor, SpecialObject, TextStyle,
 };
 
 use super::matching::{Matching, Triple};
@@ -44,6 +44,12 @@ pub enum ControlField {
     Column(char),
     /// The free text of column F, merged apart from the symbol of that column.
     ColumnText,
+    /// The own text of the control on the description sheet (ADR 0134).
+    SheetText,
+    /// The text line above the row of the control.
+    SheetBefore,
+    /// The text line below the row of the control.
+    SheetAfter,
 }
 
 /// A field of a course.
@@ -85,6 +91,16 @@ pub enum CourseField {
     },
     /// The map issue point before the start and the leg from it (ADR 0131).
     Lead,
+    /// The text line above the row of the `visit`-th (1-based) stop at `control` (ADR 0134).
+    SheetBefore {
+        control: usize,
+        visit: u32,
+    },
+    /// The text line below the row of the visit.
+    SheetAfter {
+        control: usize,
+        visit: u32,
+    },
 }
 
 /// Names one field of one matched object.
@@ -398,6 +414,22 @@ fn control_fields(out: &mut BTreeMap<FieldKey, FieldValue>, identity: usize, c: 
     let (x, y) = point(&c.map_mm);
     out.insert(key(ControlField::Position), FieldValue::Point(x, y));
     description_fields(out, &c.description, key);
+    sheet_fields(out, &c.sheet, key);
+}
+
+/// The fields of the own text and the two text lines of a control, start or finish.
+fn sheet_fields(
+    out: &mut BTreeMap<FieldKey, FieldValue>,
+    sheet: &SheetText,
+    key: impl Fn(ControlField) -> FieldKey,
+) {
+    for (field, text) in [
+        (ControlField::SheetText, &sheet.text),
+        (ControlField::SheetBefore, &sheet.before),
+        (ControlField::SheetAfter, &sheet.after),
+    ] {
+        out.insert(key(field), FieldValue::Column(text.clone()));
+    }
 }
 
 /// The field of each description column and of the column F text, under the keys `key` makes.
@@ -565,6 +597,20 @@ fn course_fields(
                 }),
                 FieldValue::Flag(cc.flip),
             );
+            out.insert(
+                key(CourseField::SheetBefore {
+                    control: id,
+                    visit: *visit,
+                }),
+                FieldValue::OptText(cc.sheet_before.clone()),
+            );
+            out.insert(
+                key(CourseField::SheetAfter {
+                    control: id,
+                    visit: *visit,
+                }),
+                FieldValue::OptText(cc.sheet_after.clone()),
+            );
         }
     }
     chain.push(finish);
@@ -623,6 +669,9 @@ fn collect(side: &Side<'_>) -> BTreeMap<FieldKey, FieldValue> {
             );
             if let Some(d) = s.description() {
                 description_fields(&mut out, d, |f| FieldKey::SpecialColumn(identity, f));
+            }
+            if let SpecialObject::Start { sheet, .. } | SpecialObject::Finish { sheet, .. } = s {
+                sheet_fields(&mut out, sheet, |f| FieldKey::SpecialColumn(identity, f));
             }
             if let SpecialObject::Text { text, size_mm, .. } = s {
                 out.insert(
@@ -921,6 +970,7 @@ mod tests {
             specials: ends(),
             courses,
             notes: vec![],
+            descriptions: None,
         }
     }
 
