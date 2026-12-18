@@ -127,6 +127,8 @@ pub enum LookField {
     Stretch,
     /// The columns of a descriptions box.
     Columns,
+    /// The corner radius of a rectangle.
+    CornerRadius,
 }
 
 impl LookField {
@@ -139,6 +141,7 @@ impl LookField {
             LookField::Orientation => "orientation",
             LookField::Stretch => "stretch",
             LookField::Columns => "columns",
+            LookField::CornerRadius => "corner_radius",
         }
     }
 }
@@ -273,7 +276,10 @@ fn special_points(s: &SpecialObject) -> Vec<(i64, i64)> {
         | SpecialObject::RegistrationMark { map_mm, .. }
         | SpecialObject::OptionalCrossing { map_mm, .. }
         | SpecialObject::Water { map_mm, .. } => vec![point(map_mm)],
-        SpecialObject::Image { from, to, .. } | SpecialObject::Descriptions { from, to, .. } => {
+        SpecialObject::Image { from, to, .. }
+        | SpecialObject::Rectangle { from, to, .. }
+        | SpecialObject::Ellipse { from, to, .. }
+        | SpecialObject::Descriptions { from, to, .. } => {
             vec![point(from), point(to)]
         }
         SpecialObject::MarkedRoute { points: ps, .. }
@@ -292,6 +298,17 @@ fn look_fields(s: &SpecialObject) -> Vec<(LookField, String)> {
     match s {
         SpecialObject::Text { style, .. } => vec![(LookField::Style, style_text(style))],
         SpecialObject::Line { appearance, .. } => {
+            vec![(LookField::Appearance, appearance_text(appearance.as_ref()))]
+        }
+        SpecialObject::Rectangle {
+            appearance,
+            corner_radius_mm,
+            ..
+        } => vec![
+            (LookField::Appearance, appearance_text(appearance.as_ref())),
+            (LookField::CornerRadius, format!("{corner_radius_mm} mm")),
+        ],
+        SpecialObject::Ellipse { appearance, .. } => {
             vec![(LookField::Appearance, appearance_text(appearance.as_ref()))]
         }
         SpecialObject::Image {

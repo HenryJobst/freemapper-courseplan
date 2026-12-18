@@ -185,7 +185,7 @@ fn io_error(what: &Path, error: impl std::fmt::Display) -> PrintError {
 /// First freemapper-print version that draws a feature of a course; the id names the text
 /// `print-warning-needs-<id>` (ADR 0124). freemapper-print does not report the core version it was built
 /// with, so the versions of its own releases are all courseplan can compare.
-const NEEDS: [(&str, Version); 3] = [
+const NEEDS: [(&str, Version); 4] = [
     (
         "first-number",
         Version {
@@ -210,12 +210,34 @@ const NEEDS: [(&str, Version); 3] = [
             patch: 0,
         },
     ),
+    // Rectangles and ellipses (ADR 0133) are drawn by the overprint of freemapper-core 0.47. No print release
+    // is built on it yet; 0.21.0 is the next one and stands here until freemapper-print states its version.
+    (
+        "shapes",
+        Version {
+            major: 0,
+            minor: 21,
+            patch: 0,
+        },
+    ),
 ];
 
-fn uses(feature: &str, course: &freemapper_courseplan_model::Course) -> bool {
+fn uses(
+    feature: &str,
+    course: &freemapper_courseplan_model::Course,
+    specials: &[freemapper_courseplan_model::SpecialObject],
+) -> bool {
+    use freemapper_courseplan_model::SpecialObject;
     match feature {
         "first-number" => course.first_control_number > 1,
         "score" => matches!(course.kind, CourseKind::Score { .. }),
+        // A shape without a course list belongs to every course.
+        "shapes" => specials.iter().any(|s| {
+            matches!(
+                s,
+                SpecialObject::Rectangle { .. } | SpecialObject::Ellipse { .. }
+            ) && (s.courses().is_empty() || s.courses().contains(&course.name))
+        }),
         _ => {
             course.start_flag_part.is_some()
                 || match &course.kind {
@@ -231,11 +253,14 @@ fn uses(feature: &str, course: &freemapper_courseplan_model::Course) -> bool {
 /// The features the `courses` use that a print of `version` does not draw.
 pub fn unmet_needs(
     courses: &[&freemapper_courseplan_model::Course],
+    specials: &[freemapper_courseplan_model::SpecialObject],
     version: &Version,
 ) -> Vec<(&'static str, Version)> {
     NEEDS
         .iter()
-        .filter(|(feature, since)| version < since && courses.iter().any(|c| uses(feature, c)))
+        .filter(|(feature, since)| {
+            version < since && courses.iter().any(|c| uses(feature, c, specials))
+        })
         .map(|(feature, since)| (*feature, *since))
         .collect()
 }
@@ -341,7 +366,7 @@ pub fn prepare(opts: &PrintOptions) -> Result<Prepared, PrintError> {
             });
         }
     }
-    let needs = unmet_needs(&printable, &opts.program.version);
+    let needs = unmet_needs(&printable, &file.event.specials, &opts.program.version);
     Ok(Prepared {
         dir,
         layout_file,
@@ -752,6 +777,46 @@ mod tests {
             "{:?}",
             report.warnings
         );
+    }
+
+    #[test]
+    fn print_warns_for_a_rectangle_with_an_old_print() {
+        // ADR 0133: rectangles and ellipses reach the sheet with core 0.47; no print release before 0.21.0 has it.
+        let s = setup("", &StubScript::default());
+        let mut text = std::fs::read_to_string(&s.project).unwrap();
+        text.push_str(
+            "\n[[specials]]\nkind = \"rectangle\"\nid = \"RECT1\"\nfrom = [-60.0, -10.0]\nto = [-40.0, 0.0]\n",
+        );
+        std::fs::write(&s.project, &text).unwrap();
+        let report = run(&options(&s)).unwrap();
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|w| w.contains("0.15.0") && w.contains("0.21.0") && w.contains("rectangle")),
+            "{:?}",
+            report.warnings
+        );
+        // A print of the first version that draws them gets no warning.
+        let file = ProjectFile::load(&s.project).unwrap();
+        let courses: Vec<_> = file.event.courses.iter().collect();
+        let newer = Version {
+            major: 0,
+            minor: 21,
+            patch: 0,
+        };
+        assert!(unmet_needs(&courses, &file.event.specials, &newer).is_empty());
+        assert_eq!(
+            unmet_needs(&courses, &file.event.specials, &opts_version(&s))
+                .iter()
+                .map(|(feature, _)| *feature)
+                .collect::<Vec<_>>(),
+            ["shapes"]
+        );
+    }
+
+    fn opts_version(s: &Setup) -> Version {
+        options(s).program.version
     }
 
     #[test]

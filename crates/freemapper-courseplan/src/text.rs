@@ -2018,6 +2018,8 @@ mod tests {
             "text",
             "line",
             "white-out",
+            "rectangle",
+            "ellipse",
         ] {
             ids.insert(format!("word-import-special-{kind}"));
         }
@@ -2440,7 +2442,7 @@ mod tests {
             EditError::WrongKind {
                 id: s("B1"),
                 kind: "text",
-                expected: "line",
+                expected: "line, rectangle or ellipse",
             },
             EditError::FlatBox {
                 id: s("DESCRIPTIONS1"),

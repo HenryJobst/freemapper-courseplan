@@ -405,6 +405,8 @@ fn check_special_look(special: &SpecialObject) -> Result<(), String> {
         | SpecialObject::OptionalCrossing { .. }
         | SpecialObject::TemporaryConstruction { .. }
         | SpecialObject::Image { .. }
+        | SpecialObject::Rectangle { .. }
+        | SpecialObject::Ellipse { .. }
         | SpecialObject::Descriptions { .. } => check_points_on_sheet(special)?,
         _ => {}
     }
@@ -456,6 +458,28 @@ fn check_special_look(special: &SpecialObject) -> Result<(), String> {
             appearance: Some(a),
             ..
         } => check_line_appearance(a),
+        SpecialObject::Rectangle {
+            from,
+            to,
+            corner_radius_mm,
+            appearance,
+            ..
+        } => {
+            check_corners(from, to)?;
+            if !(0.0..=50.0).contains(corner_radius_mm) {
+                return Err("the corner radius must be from 0 to 50 mm".to_owned());
+            }
+            appearance.as_ref().map_or(Ok(()), check_line_appearance)
+        }
+        SpecialObject::Ellipse {
+            from,
+            to,
+            appearance,
+            ..
+        } => {
+            check_corners(from, to)?;
+            appearance.as_ref().map_or(Ok(()), check_line_appearance)
+        }
         _ => Ok(()),
     }
 }

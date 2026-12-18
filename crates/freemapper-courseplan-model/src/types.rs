@@ -349,6 +349,38 @@ pub enum SpecialObject {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         courses: Vec<String>,
     },
+    /// A rectangle between two opposite corners; its sides are parallel to the axes of the page. It has
+    /// no fill (Purple Pen has none).
+    Rectangle {
+        id: String,
+        /// Purple Pen's id of the special object, kept by the `.ppen` import (start and finish: the control id).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ppen_id: Option<u32>,
+        from: MapPoint,
+        to: MapPoint,
+        /// Radius of the rounded corners in mm, 0 to 50; 0 is square.
+        #[serde(default, skip_serializing_if = "is_zero")]
+        corner_radius_mm: f64,
+        /// Kind, colour and width of the outline; `None` is no look of its own.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        appearance: Option<LineAppearance>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        courses: Vec<String>,
+    },
+    /// An ellipse inscribed in the box between two opposite corners. No fill.
+    Ellipse {
+        id: String,
+        /// Purple Pen's id of the special object, kept by the `.ppen` import (start and finish: the control id).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ppen_id: Option<u32>,
+        from: MapPoint,
+        to: MapPoint,
+        /// Kind, colour and width of the outline; `None` is no look of its own.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        appearance: Option<LineAppearance>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        courses: Vec<String>,
+    },
     /// The space Purple Pen reserves for the control descriptions, between two corners.
     Descriptions {
         id: String,
@@ -489,6 +521,8 @@ impl SpecialObject {
             | Self::OptionalCrossing { id, .. }
             | Self::TemporaryConstruction { id, .. }
             | Self::Image { id, .. }
+            | Self::Rectangle { id, .. }
+            | Self::Ellipse { id, .. }
             | Self::Descriptions { id, .. }
             | Self::Water { id, .. } => id,
         }
@@ -512,6 +546,8 @@ impl SpecialObject {
             | Self::OptionalCrossing { ppen_id, .. }
             | Self::TemporaryConstruction { ppen_id, .. }
             | Self::Image { ppen_id, .. }
+            | Self::Rectangle { ppen_id, .. }
+            | Self::Ellipse { ppen_id, .. }
             | Self::Descriptions { ppen_id, .. }
             | Self::Water { ppen_id, .. } => *ppen_id,
         }
@@ -535,6 +571,8 @@ impl SpecialObject {
             | Self::OptionalCrossing { ppen_id, .. }
             | Self::TemporaryConstruction { ppen_id, .. }
             | Self::Image { ppen_id, .. }
+            | Self::Rectangle { ppen_id, .. }
+            | Self::Ellipse { ppen_id, .. }
             | Self::Descriptions { ppen_id, .. }
             | Self::Water { ppen_id, .. } => *ppen_id = id,
         }
@@ -564,6 +602,8 @@ impl SpecialObject {
             | Self::Line { .. }
             | Self::MarkedRoute { .. }
             | Self::Image { .. }
+            | Self::Rectangle { .. }
+            | Self::Ellipse { .. }
             | Self::Descriptions { .. } => 2,
             Self::WhiteOut { .. }
             | Self::OutOfBoundsArea { .. }
@@ -583,7 +623,10 @@ impl SpecialObject {
             | Self::RegistrationMark { map_mm, .. }
             | Self::OptionalCrossing { map_mm, .. }
             | Self::Text { map_mm, .. } => vec![map_mm],
-            Self::Image { from, to, .. } | Self::Descriptions { from, to, .. } => vec![from, to],
+            Self::Image { from, to, .. }
+            | Self::Rectangle { from, to, .. }
+            | Self::Ellipse { from, to, .. }
+            | Self::Descriptions { from, to, .. } => vec![from, to],
             Self::MarkedRoute { points, .. }
             | Self::ForbiddenRoute { points, .. }
             | Self::Boundary { points, .. }
@@ -605,7 +648,10 @@ impl SpecialObject {
             | Self::RegistrationMark { map_mm, .. }
             | Self::OptionalCrossing { map_mm, .. }
             | Self::Text { map_mm, .. } => vec![map_mm],
-            Self::Image { from, to, .. } | Self::Descriptions { from, to, .. } => vec![from, to],
+            Self::Image { from, to, .. }
+            | Self::Rectangle { from, to, .. }
+            | Self::Ellipse { from, to, .. }
+            | Self::Descriptions { from, to, .. } => vec![from, to],
             Self::MarkedRoute { points, .. }
             | Self::ForbiddenRoute { points, .. }
             | Self::Boundary { points, .. }
@@ -636,6 +682,8 @@ impl SpecialObject {
             Self::OptionalCrossing { .. } => "optional_crossing",
             Self::TemporaryConstruction { .. } => "temporary_construction",
             Self::Image { .. } => "image",
+            Self::Rectangle { .. } => "rectangle",
+            Self::Ellipse { .. } => "ellipse",
             Self::Descriptions { .. } => "descriptions",
         }
     }
@@ -657,6 +705,8 @@ impl SpecialObject {
             | Self::OptionalCrossing { courses, .. }
             | Self::TemporaryConstruction { courses, .. }
             | Self::Image { courses, .. }
+            | Self::Rectangle { courses, .. }
+            | Self::Ellipse { courses, .. }
             | Self::Descriptions { courses, .. }
             | Self::Water { courses, .. } => courses,
         }

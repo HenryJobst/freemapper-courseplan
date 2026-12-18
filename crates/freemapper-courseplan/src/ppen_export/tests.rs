@@ -1054,9 +1054,10 @@ fn map_points(raw: &RawEvent) -> Vec<(f64, f64)> {
             Special::TemporaryConstruction { rings, .. } => {
                 out.extend(rings.iter().flatten().copied())
             }
-            Special::Image { from, to, .. } | Special::Descriptions { from, to, .. } => {
-                out.extend([*from, *to])
-            }
+            Special::Image { from, to, .. }
+            | Special::Rectangle { from, to, .. }
+            | Special::Ellipse { from, to, .. }
+            | Special::Descriptions { from, to, .. } => out.extend([*from, *to]),
         }
     }
     out.into_iter().map(|p| (p.x_mm, -p.y_mm)).collect()

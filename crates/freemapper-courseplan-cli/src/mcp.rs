@@ -236,6 +236,12 @@ fn special_json(s: &SpecialObject) -> Value {
         SpecialObject::Image { from, to, .. } => {
             ("image", ("points", pts(&[from.clone(), to.clone()])))
         }
+        SpecialObject::Rectangle { from, to, .. } => {
+            ("rectangle", ("points", pts(&[from.clone(), to.clone()])))
+        }
+        SpecialObject::Ellipse { from, to, .. } => {
+            ("ellipse", ("points", pts(&[from.clone(), to.clone()])))
+        }
         SpecialObject::Descriptions { from, to, .. } => {
             ("descriptions", ("points", pts(&[from.clone(), to.clone()])))
         }
@@ -256,8 +262,24 @@ fn special_json(s: &SpecialObject) -> Value {
         SpecialObject::Line {
             appearance: Some(a),
             ..
+        }
+        | SpecialObject::Ellipse {
+            appearance: Some(a),
+            ..
         } => {
             out.insert("appearance".to_owned(), appearance_json(a));
+        }
+        SpecialObject::Rectangle {
+            appearance,
+            corner_radius_mm,
+            ..
+        } => {
+            if let Some(a) = appearance {
+                out.insert("appearance".to_owned(), appearance_json(a));
+            }
+            if *corner_radius_mm > 0.0 {
+                out.insert("corner_radius_mm".to_owned(), json!(corner_radius_mm));
+            }
         }
         SpecialObject::OptionalCrossing {
             orientation_deg,
@@ -2264,6 +2286,9 @@ impl CoursePlanServer {
             if !is_box && (req.from.is_some() || req.to.is_some()) {
                 return Err(wrong("mcp-error-corners-only-for-boxes"));
             }
+            if !matches!(kind, SpecialKindArg::Rectangle) && req.corner_radius_mm.is_some() {
+                return Err(wrong("mcp-error-corner-radius-only-for-rectangle"));
+            }
             if matches!(kind, SpecialKindArg::Start | SpecialKindArg::Finish) && !courses.is_empty()
             {
                 return Err(wrong("mcp-error-no-courses-for-kind"));
@@ -2303,6 +2328,20 @@ impl CoursePlanServer {
                     .unwrap_or(MapPoint { x: 0.0, y: 0.0 })
             };
             let corner = |p: Option<Point>| p.map_or(MapPoint { x: 0.0, y: 0.0 }, Point::map_point);
+            // A shape keeps its corners as top left and bottom right, as the import does.
+            let ordered = {
+                let (f, t) = (corner(req.from), corner(req.to));
+                (
+                    MapPoint {
+                        x: f.x.min(t.x),
+                        y: f.y.min(t.y),
+                    },
+                    MapPoint {
+                        x: f.x.max(t.x),
+                        y: f.y.max(t.y),
+                    },
+                )
+            };
             let points = map_points(points);
             let special = match kind {
                 SpecialKindArg::Start => SpecialObject::Start {
@@ -2413,6 +2452,23 @@ impl CoursePlanServer {
                         courses,
                     }
                 }
+                SpecialKindArg::Rectangle => SpecialObject::Rectangle {
+                    id,
+                    ppen_id: None,
+                    from: ordered.0,
+                    to: ordered.1,
+                    corner_radius_mm: req.corner_radius_mm.unwrap_or(0.0),
+                    appearance: None,
+                    courses,
+                },
+                SpecialKindArg::Ellipse => SpecialObject::Ellipse {
+                    id,
+                    ppen_id: None,
+                    from: ordered.0,
+                    to: ordered.1,
+                    appearance: None,
+                    courses,
+                },
                 SpecialKindArg::Descriptions => SpecialObject::Descriptions {
                     id,
                     ppen_id: None,
@@ -2520,18 +2576,32 @@ impl CoursePlanServer {
                 width_mm: req.width_mm,
                 gap_mm: req.gap_mm,
                 dash_mm: req.dash_mm,
+                corner_radius_mm: req.corner_radius_mm,
                 no_appearance: flag(req.no_appearance),
             };
             edit::set_line_appearance(&mut file.event, &req.id.0, patch)
                 .map_err(|e| self.refused(e))?;
             let appearance = file.event.specials.iter().find_map(|s| match s {
-                SpecialObject::Line { id, appearance, .. } if *id == req.id.0 => Some(*appearance),
+                SpecialObject::Line { id, appearance, .. }
+                | SpecialObject::Rectangle { id, appearance, .. }
+                | SpecialObject::Ellipse { id, appearance, .. }
+                    if *id == req.id.0 =>
+                {
+                    Some(*appearance)
+                }
                 _ => None,
             });
-            Ok(json!({
+            let mut answer = json!({
                 "id": req.id.0,
                 "appearance": appearance.flatten().map(|a| appearance_json(&a)),
-            }))
+            });
+            if let Some(SpecialObject::Rectangle {
+                corner_radius_mm, ..
+            }) = file.event.specials.iter().find(|s| s.id() == req.id.0)
+            {
+                answer["corner_radius_mm"] = json!(corner_radius_mm);
+            }
+            Ok(answer)
         })
     }
 

@@ -256,6 +256,45 @@ function drawLine(s, w, r, group) {
   }
 }
 
+// A rectangle or an ellipse: the outline in the look of a line, in the box between the two corners. A double line
+// is two outlines `(gap + width) / 2` outside and inside; the radius and the lengths are print millimetres times
+// `unit`, like the lines'. The wide transparent copy takes the clicks, so the inside stays free for what lies below.
+function drawShape(s, w, r, group) {
+  const look = s.appearance ?? {};
+  const unit = w / 0.35;
+  const width = look.width_mm != null ? look.width_mm * unit : w;
+  const colour = colourOf(look.color);
+  const [a, b] = s.points;
+  const [x, y] = [Math.min(a[0], b[0]), Math.min(a[1], b[1])];
+  const [bw, bh] = [Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])];
+  const radius = (s.corner_radius_mm ?? 0) * unit;
+  const outline = (grow, extra) => {
+    if (s.kind === "ellipse") {
+      return el("ellipse", {
+        cx: x + bw / 2, cy: y + bh / 2, rx: Math.max(bw / 2 + grow, 0), ry: Math.max(bh / 2 + grow, 0), fill: "none", ...extra,
+      }, group);
+    }
+    const rx = radius > 0 ? Math.max(radius + grow, 0) : 0;
+    return el("rect", {
+      x: x - grow, y: y - grow, width: Math.max(bw + 2 * grow, 0), height: Math.max(bh + 2 * grow, 0), rx, ry: rx, fill: "none", ...extra,
+    }, group);
+  };
+  outline(0, { class: "hit-shape", "stroke-width": Math.max(w * 4, r) });
+  const paint = (grow, extra = {}) => {
+    const node = outline(grow, { class: "shape-line", "stroke-width": width, ...extra });
+    if (colour) node.style.stroke = colour;
+  };
+  const gap = (look.gap_mm ?? 0.5) * unit;
+  if (look.kind === "double") {
+    paint((gap + width) / 2);
+    paint(-(gap + width) / 2);
+  } else if (look.kind === "dashed") {
+    paint(0, { "stroke-dasharray": `${(look.dash_mm ?? 1) * unit} ${gap}` });
+  } else {
+    paint(0);
+  }
+}
+
 function drawSpecial(s, o, selection, parent, halos) {
   const group = el("g", { class: `sym special ${s.kind}` }, parent);
   const w = o.sizes.line * 1.5;
@@ -287,6 +326,8 @@ function drawSpecial(s, o, selection, parent, halos) {
     // Solid lines of 0.35 mm on the map, the print's own width; the overlay's line width is that times the factor.
     boundary: () => line({ "stroke-width": w }),
     line: () => drawLine(s, w, r, group),
+    rectangle: () => drawShape(s, w, r, group),
+    ellipse: () => drawShape(s, w, r, group),
     // The S3b kinds: a circle with a cross, the crossing symbol turned, a hatched area, the picture itself and a
     // dashed box with a D.
     registration_mark: () => {

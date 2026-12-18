@@ -501,6 +501,21 @@ fn same_special(a: &SpecialObject, b: &SpecialObject) -> bool {
             },
         ) => f == g && t == u && a == b && d == e,
         (
+            S::Rectangle {
+                from: f,
+                to: t,
+                corner_radius_mm: r,
+                ..
+            },
+            S::Rectangle {
+                from: g,
+                to: u,
+                corner_radius_mm: q,
+                ..
+            },
+        ) => f == g && t == u && r == q,
+        (S::Ellipse { from: f, to: t, .. }, S::Ellipse { from: g, to: u, .. }) => f == g && t == u,
+        (
             S::Descriptions {
                 from: f,
                 to: t,

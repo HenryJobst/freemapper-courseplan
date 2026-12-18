@@ -171,7 +171,7 @@ pub(crate) struct OverlaySpecial {
     /// The look of a text, only the fields that are set (ADR 0116).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub style: Option<serde_json::Value>,
-    /// The look of a line.
+    /// The look of a line, a rectangle or an ellipse.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub appearance: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -187,6 +187,9 @@ pub(crate) struct OverlaySpecial {
     pub data_hash: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub columns: Option<u32>,
+    /// The corner radius of a rectangle in millimetres; absent for square corners.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corner_radius_mm: Option<f64>,
 }
 
 /// The leg from a map issue point to the start, drawn as a marked route.
@@ -258,6 +261,8 @@ fn special_shape(special: &SpecialObject) -> Option<(&'static str, Vec<MapPoint>
             ("temporary_construction", polygon.clone())
         }
         SpecialObject::Image { from, to, .. } => ("image", vec![from.clone(), to.clone()]),
+        SpecialObject::Rectangle { from, to, .. } => ("rectangle", vec![from.clone(), to.clone()]),
+        SpecialObject::Ellipse { from, to, .. } => ("ellipse", vec![from.clone(), to.clone()]),
         SpecialObject::Descriptions { from, to, .. } => {
             ("descriptions", vec![from.clone(), to.clone()])
         }
@@ -281,6 +286,7 @@ fn overlay_special(special: &SpecialObject) -> Option<OverlaySpecial> {
         data_bytes: None,
         data_hash: None,
         columns: None,
+        corner_radius_mm: None,
     };
     match special {
         SpecialObject::Text {
@@ -295,8 +301,16 @@ fn overlay_special(special: &SpecialObject) -> Option<OverlaySpecial> {
                 .then(|| serde_json::to_value(style).ok())
                 .flatten();
         }
-        SpecialObject::Line { appearance, .. } => {
+        SpecialObject::Line { appearance, .. } | SpecialObject::Ellipse { appearance, .. } => {
             out.appearance = appearance.and_then(|a| serde_json::to_value(a).ok());
+        }
+        SpecialObject::Rectangle {
+            appearance,
+            corner_radius_mm,
+            ..
+        } => {
+            out.appearance = appearance.and_then(|a| serde_json::to_value(a).ok());
+            out.corner_radius_mm = (*corner_radius_mm > 0.0).then_some(*corner_radius_mm);
         }
         SpecialObject::OptionalCrossing {
             orientation_deg,

@@ -430,3 +430,105 @@ fn course_list_of_new_kinds_must_name_existing_courses() {
         );
     }
 }
+
+const SHAPES: &str = r#"
+[[specials]]
+kind = "rectangle"
+id = "RECT1"
+from = [10.0, 10.0]
+to = [30.0, 20.0]
+corner_radius_mm = 2.0
+courses = ["A"]
+
+[specials.appearance]
+kind = "dashed"
+color = { cmyk = [0.0, 1.0, 1.0, 0.0] }
+width_mm = 0.6
+gap_mm = 0.4
+dash_mm = 1.5
+
+[[specials]]
+kind = "ellipse"
+id = "ELLIPSE1"
+from = [12.0, 14.0]
+to = [40.0, 30.0]
+"#;
+
+#[test]
+fn rectangle_and_ellipse_round_trip_through_toml() {
+    let e = event(SHAPES);
+    assert_eq!(validate(&e), vec![]);
+    let kinds: Vec<&str> = e.specials.iter().map(SpecialObject::kind_name).collect();
+    assert_eq!(&kinds[2..], ["rectangle", "ellipse"]);
+    assert_eq!(e.specials[2].min_points(), 2);
+    assert_eq!(e.specials[3].points().len(), 2);
+    assert_eq!(e.specials[2].courses(), ["A".to_owned()]);
+    let text = toml::to_string(&e).unwrap();
+    let back: Event = toml::from_str(&text).unwrap();
+    assert_eq!(back, e);
+    let SpecialObject::Rectangle {
+        corner_radius_mm,
+        appearance,
+        ..
+    } = &e.specials[2]
+    else {
+        panic!("rectangle");
+    };
+    assert_eq!(*corner_radius_mm, 2.0);
+    assert_eq!(appearance.unwrap().kind, LineKind::Dashed);
+}
+
+#[test]
+fn square_corners_and_no_look_are_skipped_in_the_file() {
+    let e = event(
+        "[[specials]]\nkind = \"rectangle\"\nid = \"R\"\nfrom = [1.0, 1.0]\nto = [5.0, 5.0]\n",
+    );
+    let out = toml::to_string(&e).unwrap();
+    assert!(
+        !out.contains("corner_radius") && !out.contains("appearance"),
+        "{out}"
+    );
+}
+
+#[test]
+fn shapes_need_two_different_corners_on_the_sheet() {
+    for (extra, id, word) in [
+        (
+            "kind = \"rectangle\"\nid = \"R\"\nfrom = [1.0, 1.0]\nto = [1.0, 5.0]\n",
+            "R",
+            "corners",
+        ),
+        (
+            "kind = \"ellipse\"\nid = \"E\"\nfrom = [1.0, 1.0]\nto = [5.0, 1.0]\n",
+            "E",
+            "corners",
+        ),
+        (
+            "kind = \"ellipse\"\nid = \"E\"\nfrom = [1.0, 1.0]\nto = [1e9, 5.0]\n",
+            "E",
+            "point",
+        ),
+        (
+            "kind = \"rectangle\"\nid = \"R\"\nfrom = [1.0, 1.0]\nto = [5.0, 5.0]\ncorner_radius_mm = 51.0\n",
+            "R",
+            "corner radius",
+        ),
+        (
+            "kind = \"rectangle\"\nid = \"R\"\nfrom = [1.0, 1.0]\nto = [5.0, 5.0]\ncorner_radius_mm = -1.0\n",
+            "R",
+            "corner radius",
+        ),
+        (
+            "kind = \"rectangle\"\nid = \"R\"\nfrom = [1.0, 1.0]\nto = [5.0, 5.0]\n[specials.appearance]\nkind = \"single\"\ncolor = \"black\"\nwidth_mm = 11.0\n",
+            "R",
+            "width",
+        ),
+        (
+            "kind = \"ellipse\"\nid = \"E\"\nfrom = [1.0, 1.0]\nto = [5.0, 5.0]\n[specials.appearance]\nkind = \"single\"\ncolor = \"black\"\nwidth_mm = 0.3\ngap_mm = 0.3\n",
+            "E",
+            "gap",
+        ),
+    ] {
+        refused(&format!("[[specials]]\n{extra}"), id, word);
+    }
+}

@@ -733,7 +733,7 @@ The assistant tool is `describe_special`. A start or finish with a description i
 *The "Special object" tool with the kind "Out-of-bounds area" and its id in the toolbar. The finished area (four points) is selected. The properties show id, kind, position and points, the fields to rotate and stretch, the courses it belongs to and the buttons for the layer order. Map: Remo Madella, MOO Challenge Berlin 2025, see examples/rummelsburger-bucht/ATTRIBUTION.txt.*
 
 - **Draw.** Choose "Special object", pick a kind (start, finish, first aid post, water point, marked route,
-  forbidden route, out-of-bounds area, dangerous area, boundary, line, white-out, text, registration mark, optional crossing point, temporary construction, image, descriptions box) and check the id in the toolbar. It is proposed as
+  forbidden route, out-of-bounds area, dangerous area, boundary, line, white-out, text, registration mark, optional crossing point, temporary construction, image, rectangle, ellipse, descriptions box) and check the id in the toolbar. It is proposed as
   `<kind>-<n>` and you may change it. A start, finish, first aid post or water point is placed by one click. A line
   or an area is drawn by clicking its points and finished with Enter or a double click. Esc cancels, Delete takes
   back the last point, and a dashed preview with dots shows the drawing. An area and a white-out need three points, a
@@ -741,16 +741,19 @@ The assistant tool is `describe_special`. A start or finish with a description i
   takes one click, which sets the top-left corner of the text box; its content (1 to 200 characters) and font height
   (1 to 50 mm, 3 by default) are fields in the properties panel and can be changed there later. A registration mark
   and an optional crossing point take one click. A temporary construction is drawn like an area (three points). An
-  image and a descriptions box take two opposite corners; for an image you first pick the file in the toolbar ("Image
-  file": PNG, JPEG, GIF or BMP, at most 6 MiB). Each object is one step for undo.
+  image, a descriptions box, a rectangle and an ellipse take two opposite corners; for an image you first pick the file
+  in the toolbar ("Image file": PNG, JPEG, GIF or BMP, at most 6 MiB). An ellipse is inscribed in the box between its
+  two corners. A rectangle and an ellipse have no fill. Each object is one step for undo.
 - **Signs on the map.** M marked route, a cross forbidden route, OB out-of-bounds area, ! dangerous area, plus first
   aid, W water, B boundary, L line, WO white-out, T text, RM registration mark, OC optional crossing point, TC
-  temporary construction, IMG image, DS descriptions box. An image shows its picture in its box, a construction is
-  hatched and a descriptions box is a dashed frame with a D.
-- **Look of a text or a line.** The properties of a text have a block "Look of the text" with font, bold, italic, box
+  temporary construction, IMG image, RE rectangle, EL ellipse, DS descriptions box. An image shows its picture in its box, a construction is
+  hatched and a descriptions box is a dashed frame with a D. A rectangle and an ellipse show only their outline. Only
+  the outline takes clicks, so the inside stays free for whatever lies below.
+- **Look of a text, line, rectangle or ellipse.** The properties of a text have a block "Look of the text" with font, bold, italic, box
   width and height ("No box" removes it) and colour (black, purple, lower purple; "As it is" keeps the current one).
   The block "Look of the line" has kind (single, double, dashed), colour, width, gap and dash. Gap applies to double
-  and dashed lines, dash to dashed ones. Each change is one step for undo. An object that has no look of its own is
+  and dashed lines, dash to dashed ones. A rectangle and an ellipse have the same block under the name "Look of the
+  outline"; a rectangle also has a corner radius (0 to 50 mm, 0 is square). Each change is one step for undo. An object that has no look of its own is
   drawn and written with Purple Pen's default (a text in Arial, a line single, purple, 0.35 mm). An optional crossing
   point has fields for orientation and stretch, a descriptions box one for its columns.
 - **Assign to courses.** In the properties of a selected object, tick the courses it belongs to. With none ticked it
@@ -764,7 +767,8 @@ The assistant tool is `describe_special`. A start or finish with a description i
   editor has no field for a pivot. The buttons are disabled for objects of one point (start, finish, first aid post,
   water point, text, registration mark, a forbidden route of one point). A text turns only its corner, and the
   lettering stays horizontal; a stretch scales the font height by the square root of the product of the factors and is
-  refused if that leaves 1 to 50 mm. An image and a descriptions box do not turn, a registration mark does not
+  refused if that leaves 1 to 50 mm. An image, a descriptions box, a rectangle and an ellipse do not turn. A stretch moves the two corners of a rectangle
+  or an ellipse and leaves the line width and the corner radius as they are. A registration mark does not
   stretch, and a descriptions box that lies on one line stretches only with a vertical factor of 1. An optional
   crossing point turns by adding the angle to its orientation, and a stretch multiplies its stretch by the factor in
   x. The editor says when a kind refuses a change.
@@ -783,6 +787,9 @@ freemapper-courseplan special add project.courseplan.toml --kind optional-crossi
 freemapper-courseplan special add project.courseplan.toml --kind temporary-construction --point 10,10 --point 30,10 --point 20,25
 freemapper-courseplan special add project.courseplan.toml --kind image --from 10,10 --to 40,30 --file plan.png
 freemapper-courseplan special add project.courseplan.toml --kind descriptions --from 100,10 --to 130,60 --columns 8
+freemapper-courseplan special add project.courseplan.toml --kind rectangle --id R1 --from 20,20 --to 60,45 --corner-radius 2
+freemapper-courseplan special add project.courseplan.toml --kind ellipse --id E1 --from 70,20 --to 110,45
+freemapper-courseplan special line-style project.courseplan.toml R1 --kind dashed --width-mm 0.6 --corner-radius 3
 freemapper-courseplan special move project.courseplan.toml B1 --by 2,-1.5
 freemapper-courseplan special order project.courseplan.toml B1 --front
 freemapper-courseplan special rotate project.courseplan.toml B1 --degrees 15
@@ -793,8 +800,10 @@ freemapper-courseplan special stretch project.courseplan.toml B1 --factor-x 1.2 
 pivot. Both factors 1 is an error, because nothing would change. The assistant tools are `move_special`,
 `rotate_special`, `stretch_special`, `set_special_text`, `set_text_style` and `set_line_appearance`; `add_special` also
 knows `boundary`, `line`, `white_out`, `text`, `registration_mark`, `optional_crossing`, `temporary_construction`,
-`image` and `descriptions`. Without an id the program takes the next free one of the kind (`REGMARK1`, `OPTCROSS1`,
-`TEMPCON1`, `IMAGE1`, `DESCRIPTIONS1`). `--color` is `black`, `purple`, `lower_purple` or `cmyk:C,M,Y,K` with four
+`image`, `rectangle`, `ellipse` and `descriptions`. Without an id the program takes the next free one of the kind
+(`REGMARK1`, `OPTCROSS1`, `TEMPCON1`, `IMAGE1`, `RECT1`, `ELLIPSE1`, `DESCRIPTIONS1`). `set_line_appearance` and
+`special line-style` work on a line, a rectangle and an ellipse; `corner_radius_mm` and `--corner-radius` set the corner
+radius of a rectangle. `--color` is `black`, `purple`, `lower_purple` or `cmyk:C,M,Y,K` with four
 numbers from 0 to 1. A box width needs a box height. A gap belongs to double and dashed lines only, a dash to dashed
 lines only, and the program names the kind when you mix them up.
 
@@ -1267,7 +1276,7 @@ size of texts; circle gaps and the distance of a number from its circle are meas
 The print area of a course becomes the box around its four moved corners, so a rotation can make it larger.
 
 The program refuses the whole change, and writes nothing, when one position would lie outside the map, when a text
-would get a size outside 1 to 50 mm, or when you rotate an event that holds an image or a descriptions box (both are
+would get a size outside 1 to 50 mm, or when you rotate an event that holds an image, a descriptions box, a rectangle or an ellipse (all are
 axis-aligned boxes). Scale in smaller steps or resize the text first. The editor has the same function as "Move
 event..." in the Event menu: it shows the box before you apply it, and one undo takes the move back. The assistant
 tool is `transform_event`. The decision is ADR 0127.
@@ -1352,7 +1361,7 @@ the map, the import stops. A special object with a point outside the map is left
 What does not arrive is listed as notes on the terminal after the import: variations and alternative controls,
 and score courses. All gaps in circles and legs arrive.
 Course data outside the limits of the table under "Course data" is left out and noted, and so is a partial flagging
-on a leg whose point is no bend. Registration marks, optional crossing points, temporary constructions, images and
+on a leg whose point is no bend. Registration marks, optional crossing points, temporary constructions, images, rectangles, ellipses and
 descriptions boxes arrive as special objects. A piece with fewer than two locations arrives as a note, and so does an image whose data is not in the format the file names. A temporary
 construction or white-out with several rings becomes one object per ring. A text keeps its top-left corner, font
 height, typeface, bold, italic, box and colour; a line keeps its kind, colour, width, gap and dash. A map exchange arrives as a stop of the course, with the flip, and a map issue point before or directly after the start. Courses with equal names get a number. The distance of a number from its circle is
@@ -1379,7 +1388,7 @@ the old one is lost. If there is no file, the export creates it, with descriptio
 event keeps its standard.
 
 The export writes boundaries, lines, white-outs, texts, registration marks, optional crossing points, temporary
-constructions, images and descriptions boxes. A line or a text you create without a look gets Purple Pen's default; one
+constructions, images, rectangles, ellipses and descriptions boxes. A line, rectangle, ellipse or text you create without a look gets Purple Pen's default; one
 with a look gets it. A part that did not change keeps its bytes, an image included. A new text has no box yet, so the
 export estimates one from its text and size and says so in a note: Purple Pen may fit the box again. If you remove a
 text in the project, it disappears from the file.
