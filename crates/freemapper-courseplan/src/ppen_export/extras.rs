@@ -10,9 +10,11 @@
 
 use std::collections::HashMap;
 
-use freemapper_course::extras::{ControlExtras, StopExtras};
+use freemapper_course::extras::{ControlExtras, CustomSymbol, StopExtras, SymbolText};
 use freemapper_course::{ControlKind as PKind, PpenExtras, RawEvent, read_ppen_full};
-use freemapper_courseplan_model::{CourseKind, Event, SheetText, SpecialObject, check_sheet_text};
+use freemapper_courseplan_model::{
+    CourseKind, DescriptionSettings, Event, SheetText, SpecialObject, check_sheet_text,
+};
 
 use super::overlay::Origin;
 
@@ -60,6 +62,29 @@ impl BaseFile {
     }
 }
 
+fn symbol_texts(settings: &DescriptionSettings) -> Vec<CustomSymbol> {
+    settings
+        .symbols
+        .iter()
+        .map(|s| CustomSymbol {
+            iof_ref: s.symbol.clone(),
+            show_key: s.show_key,
+            texts: s
+                .texts
+                .iter()
+                .map(|t| SymbolText {
+                    lang: t.lang.clone(),
+                    plural: t.plural,
+                    gender: t.gender.clone(),
+                    case: t.case.clone(),
+                    modified_case: t.modified_case.clone(),
+                    text: t.text.clone(),
+                })
+                .collect(),
+        })
+        .collect()
+}
+
 /// Whether the project can hold `text`.
 fn holdable(text: &Option<String>) -> bool {
     text.as_deref().is_none_or(|t| check_sheet_text(t).is_ok())
@@ -85,6 +110,16 @@ pub(super) fn build(
     entries: bool,
 ) -> PpenExtras {
     let mut extras = PpenExtras::default();
+    if let Some(settings) = &event.descriptions {
+        // The standard and the language are the project's when it has them; otherwise the file's stay.
+        extras.event.description_standard = settings.standard.map(|s| s.as_str().to_owned());
+        extras.event.description_lang.clone_from(&settings.language);
+        if entries {
+            extras.event.symbol_texts = Some(symbol_texts(settings));
+        }
+    } else if entries {
+        extras.event.symbol_texts = Some(Vec::new());
+    }
     if !entries {
         return extras;
     }

@@ -6222,3 +6222,127 @@ fn duplicate_course_copies_the_visit_lines_and_renaming_a_control_keeps_the_text
     let c = e.controls.iter().find(|c| c.code == code("41")).unwrap();
     assert_eq!(c.sheet.text.as_deref(), Some("Flamingo"));
 }
+
+// ---- Description settings and custom symbol texts (ADR 0134) ----
+
+fn entry(lang: &str, text: &str) -> freemapper_courseplan_model::SymbolTextEntry {
+    freemapper_courseplan_model::SymbolTextEntry {
+        lang: lang.to_owned(),
+        plural: false,
+        gender: String::new(),
+        case: String::new(),
+        modified_case: String::new(),
+        text: text.to_owned(),
+    }
+}
+
+#[test]
+fn the_standard_and_the_language_are_set_and_cleared() {
+    use freemapper_courseplan_model::DescriptionStandard;
+    let mut e = event();
+    set_description_settings(
+        &mut e,
+        &DescriptionChange {
+            standard: Some(Some(DescriptionStandard::Iof2004)),
+            language: Some(Some("de".into())),
+        },
+    )
+    .unwrap();
+    let d = e.descriptions.as_ref().unwrap();
+    assert_eq!(d.standard, Some(DescriptionStandard::Iof2004));
+    assert_eq!(d.language.as_deref(), Some("de"));
+    // A field left out stays.
+    set_description_settings(
+        &mut e,
+        &DescriptionChange {
+            standard: Some(None),
+            language: None,
+        },
+    )
+    .unwrap();
+    let d = e.descriptions.as_ref().unwrap();
+    assert_eq!((d.standard, d.language.as_deref()), (None, Some("de")));
+    // Nothing set any more: the settings go.
+    set_description_settings(
+        &mut e,
+        &DescriptionChange {
+            standard: None,
+            language: Some(None),
+        },
+    )
+    .unwrap();
+    assert_eq!(e.descriptions, None);
+    assert!(matches!(
+        set_description_settings(&mut e, &DescriptionChange::default()),
+        Err(EditError::NothingToChange)
+    ));
+    let before = e.clone();
+    assert!(matches!(
+        set_description_settings(
+            &mut e,
+            &DescriptionChange {
+                standard: None,
+                language: Some(Some("de de".into())),
+            },
+        ),
+        Err(EditError::BadDescriptionSetting { .. })
+    ));
+    assert_eq!(e, before);
+}
+
+#[test]
+fn a_symbol_text_is_added_replaced_keyed_and_removed() {
+    let mut e = event();
+    set_symbol_text(&mut e, "6.2", Some(entry("en", "Flamingo")), Some(true)).unwrap();
+    set_symbol_text(&mut e, "6.2", Some(entry("de", "Flamingo")), None).unwrap();
+    set_symbol_text(&mut e, "6.2", Some(entry("en", "Garden flamingo")), None).unwrap();
+    let s = &e.descriptions.as_ref().unwrap().symbols[0];
+    assert!(s.show_key);
+    assert_eq!(s.texts.len(), 2);
+    assert_eq!(
+        s.texts[0].text, "Garden flamingo",
+        "the same language replaces"
+    );
+    // The plural form is a text of its own.
+    let mut plural = entry("en", "Flamingos");
+    plural.plural = true;
+    set_symbol_text(&mut e, "6.2", Some(plural), None).unwrap();
+    assert_eq!(e.descriptions.as_ref().unwrap().symbols[0].texts.len(), 3);
+    // The key alone.
+    set_symbol_text(&mut e, "6.2", None, Some(false)).unwrap();
+    assert!(!e.descriptions.as_ref().unwrap().symbols[0].show_key);
+    // Remove one language, then the symbol.
+    remove_symbol_text(&mut e, "6.2", Some("de")).unwrap();
+    assert_eq!(e.descriptions.as_ref().unwrap().symbols[0].texts.len(), 2);
+    assert!(matches!(
+        remove_symbol_text(&mut e, "6.2", Some("fr")),
+        Err(EditError::NoSymbolText { .. })
+    ));
+    remove_symbol_text(&mut e, "6.2", None).unwrap();
+    assert_eq!(e.descriptions, None);
+    assert!(matches!(
+        remove_symbol_text(&mut e, "6.2", None),
+        Err(EditError::NoSymbolText { .. })
+    ));
+}
+
+#[test]
+fn an_unknown_symbol_or_a_bad_text_is_refused_and_changes_nothing() {
+    let mut e = event();
+    let before = e.clone();
+    for (symbol, text) in [("99.9", "x"), ("6.2", ""), ("6.2", "a\u{7}")] {
+        let r = set_symbol_text(&mut e, symbol, Some(entry("en", text)), None);
+        assert!(r.is_err(), "{symbol} {text:?}");
+        assert_eq!(e, before);
+    }
+    let mut bad = entry("e n", "x");
+    assert!(set_symbol_text(&mut e, "6.2", Some(bad.clone()), None).is_err());
+    bad.lang = "en".into();
+    bad.gender = "a b".into();
+    assert!(set_symbol_text(&mut e, "6.2", Some(bad), None).is_err());
+    assert_eq!(e, before);
+    assert!(matches!(
+        set_symbol_text(&mut e, "6.2", None, None),
+        Err(EditError::NothingToChange)
+    ));
+}

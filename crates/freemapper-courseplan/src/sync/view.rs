@@ -155,7 +155,10 @@ pub fn views(
         .filter(|n| {
             matches!(
                 n,
-                ImportNote::CourseValueDropped { .. } | ImportNote::FlagPartDropped { .. }
+                ImportNote::CourseValueDropped { .. }
+                    | ImportNote::FlagPartDropped { .. }
+                    | ImportNote::SheetTextDropped { .. }
+                    | ImportNote::DescriptionSettingDropped { .. }
             )
         })
         .collect();

@@ -315,12 +315,16 @@ pub fn export_ppen_as(
             let mut event = event.clone();
             let inherited = inherit_flag_parts(&mut event, None, target.linked);
             let event = &event;
+            let settings = event.descriptions.as_ref();
+            let standard = settings
+                .and_then(|d| d.standard)
+                .map_or(DESCRIPTION_STANDARD, |s| s.as_str());
             let mapped = to_raw_in(
                 event,
                 kind,
                 map_scale,
                 ItemScaling::None,
-                DESCRIPTION_STANDARD,
+                standard,
                 target.linked,
             );
             let (controls, courses, specials) = overlay::origins(event, &mapped);
@@ -333,8 +337,14 @@ pub fn export_ppen_as(
                     MapKind::Sprint | MapKind::Schoolyard => MapStandard::Issprom2019,
                     MapKind::Forest => MapStandard::Isom2017,
                 },
-                description_standard: DescriptionStandard::Iof2018,
-                description_lang: target.lang.to_owned(),
+                description_standard: if standard == "2004" {
+                    DescriptionStandard::Iof2004
+                } else {
+                    DescriptionStandard::Iof2018
+                },
+                description_lang: settings
+                    .and_then(|d| d.language.clone())
+                    .unwrap_or_else(|| target.lang.to_owned()),
                 line_ending: LineEnding::Crlf,
             };
             let extras = extras::build(event, &mapped.event, &controls, &courses, None, true);
@@ -366,7 +376,11 @@ pub fn export_ppen_as(
             let mut event = event.clone();
             let inherited = inherit_flag_parts(&mut event, Some(&import), target.linked);
             let event = &event;
-            let standard = base_standard(&base, bytes);
+            let standard = event
+                .descriptions
+                .as_ref()
+                .and_then(|d| d.standard)
+                .map_or_else(|| base_standard(&base, bytes), |s| s.as_str().to_owned());
             let scaling = base.source.item_scaling.unwrap_or_default();
             let mapped = to_raw_in(event, kind, map_scale, scaling, &standard, target.linked);
             let notes = mapped.notes.clone();

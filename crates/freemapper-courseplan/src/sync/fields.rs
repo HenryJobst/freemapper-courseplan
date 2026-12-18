@@ -17,8 +17,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use freemapper_courseplan_model::{
-    CircleGap, Control, ControlDescription, ControlKind, Course, CourseKind, Event, FlagKind,
-    FlagPart, LegGap, LineAppearance, MapPoint, SheetText, SpecialColor, SpecialObject, TextStyle,
+    CircleGap, Control, ControlDescription, ControlKind, Course, CourseKind, CustomSymbolText,
+    Event, FlagKind, FlagPart, LegGap, LineAppearance, MapPoint, SheetText, SpecialColor,
+    SpecialObject, TextStyle,
 };
 
 use super::matching::{Matching, Triple};
@@ -119,12 +120,41 @@ pub enum FieldKey {
     /// of a start or finish.
     SpecialColumn(usize, ControlField),
     Course(usize, CourseField),
+    /// A setting of the event (ADR 0134).
+    Event(EventField),
     /// The leg between two stop identities, event-wide.
     Leg(usize, usize),
     /// The gaps of the leg between two stop identities, event-wide.
     LegGaps(usize, usize),
     /// A whole object that exists on one side only, or the existence of one that does not.
     Object(ObjectKind, usize),
+}
+
+/// A setting of the whole event that sync merges: the description standard and language and the custom
+/// text of one symbol (ADR 0134).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum EventField {
+    Standard,
+    Language,
+    /// The symbol number as the bytes of its text, big-endian (at most 16 characters).
+    SymbolText(u128),
+}
+
+/// The bytes of a symbol number as a number, so that the key stays `Copy`.
+pub fn symbol_key(symbol: &str) -> u128 {
+    symbol
+        .bytes()
+        .take(16)
+        .fold(0, |n, b| (n << 8) | u128::from(b))
+}
+
+/// The symbol number a [`symbol_key`] stands for.
+pub fn symbol_of_key(key: u128) -> String {
+    key.to_be_bytes()
+        .iter()
+        .skip_while(|b| **b == 0)
+        .map(|b| char::from(*b))
+        .collect()
 }
 
 /// The part of a special object's look or extra data that is a field of its own (ADR 0116): the key is
@@ -195,6 +225,8 @@ pub enum FieldValue {
     /// A length in metres, or none, as the bits of the single-precision number a `.ppen` holds.
     Length(Option<u32>),
     Flag(bool),
+    /// The custom text of a symbol, none when the side has none.
+    Symbol(Option<CustomSymbolText>),
     /// The identity of the map issue point before the start, none without one, then the bends and the gaps of
     /// the leg from it.
     Lead(Option<usize>, Vec<(i64, i64)>, Vec<(i64, i64)>),
@@ -695,6 +727,25 @@ fn collect(side: &Side<'_>) -> BTreeMap<FieldKey, FieldValue> {
             course_fields(&mut out, side, identity, c);
         }
     }
+    let settings = side.imp.descriptions.as_ref();
+    out.insert(
+        FieldKey::Event(EventField::Standard),
+        FieldValue::OptText(
+            settings
+                .and_then(|d| d.standard)
+                .map(|s| s.as_str().to_owned()),
+        ),
+    );
+    out.insert(
+        FieldKey::Event(EventField::Language),
+        FieldValue::OptText(settings.and_then(|d| d.language.clone())),
+    );
+    for symbol in settings.into_iter().flat_map(|d| &d.symbols) {
+        out.insert(
+            FieldKey::Event(EventField::SymbolText(symbol_key(&symbol.symbol))),
+            FieldValue::Symbol(Some(symbol.clone())),
+        );
+    }
     out
 }
 
@@ -753,6 +804,7 @@ fn owner(key: &FieldKey) -> Option<(ObjectKind, usize)> {
         FieldKey::Leg(..)
         | FieldKey::LegGaps(..)
         | FieldKey::Object(..)
+        | FieldKey::Event(_)
         | FieldKey::SpecialOrder => None,
     }
 }
@@ -868,7 +920,10 @@ pub fn classify(v: &Views, m: &Matching, project: &Event) -> Vec<FieldOutcome> {
         let mut o = field_outcome(key, &base, &ours, &theirs);
         // D6: a leg that one side removed through its stops no longer exists; the other side's bends for
         // it are dropped (`apply` notes it), so the removal wins instead of asking.
-        if o.pick == Pick::Conflict && o.ours.is_some() != o.theirs.is_some() {
+        if o.pick == Pick::Conflict
+            && o.ours.is_some() != o.theirs.is_some()
+            && !matches!(o.key, FieldKey::Event(_))
+        {
             o.pick = if o.ours.is_none() {
                 Pick::Ours
             } else {

@@ -8,7 +8,10 @@ use std::str::FromStr;
 use freemapper_courseplan_model::{ControlKind, Side, SyncDecision};
 
 use super::base::fnv1a64;
-use super::fields::{ControlField, CourseField, FieldKey, FieldOutcome, FieldValue, ObjectKind};
+use super::fields::{
+    ControlField, CourseField, EventField, FieldKey, FieldOutcome, FieldValue, ObjectKind,
+    symbol_of_key,
+};
 use super::matching::{Matching, Triple};
 use super::merge3::Pick;
 use super::view::Views;
@@ -197,6 +200,11 @@ pub fn conflict_key(o: &FieldOutcome, v: &Views, m: &Matching) -> String {
         }
         // The identity of a special object's own field is its index among the special objects.
         FieldKey::SpecialOrder => "special/order".to_owned(),
+        FieldKey::Event(EventField::Standard) => "event/description-standard".to_owned(),
+        FieldKey::Event(EventField::Language) => "event/description-language".to_owned(),
+        FieldKey::Event(EventField::SymbolText(key)) => {
+            format!("event/symbol-text/{}", escape(&symbol_of_key(key)))
+        }
         FieldKey::Special(id) => format!("special/{}", escape(&special_name(id, v, m))),
         FieldKey::SpecialText(id) => format!("special/{}/text", escape(&special_name(id, v, m))),
         FieldKey::SpecialLook(id, field) => format!(
@@ -428,6 +436,13 @@ fn render_value(value: &FieldValue, v: &Views, m: &Matching) -> String {
             || "none".to_owned(),
             |bits| format!("{} m", f32::from_bits(bits)),
         ),
+        FieldValue::Symbol(None) => "none".to_owned(),
+        FieldValue::Symbol(Some(symbol)) => symbol
+            .texts
+            .iter()
+            .map(|t| format!("{}: \"{}\"", t.lang, t.text))
+            .collect::<Vec<_>>()
+            .join(", "),
         FieldValue::Flag(on) => if *on { "yes" } else { "no" }.to_owned(),
         FieldValue::Object(parts) => parts
             .iter()

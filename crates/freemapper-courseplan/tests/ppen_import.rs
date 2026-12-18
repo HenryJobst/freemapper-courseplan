@@ -623,3 +623,15 @@ fn a_file_without_texts_imports_none() {
     assert_eq!(d.standard, None);
     assert!(d.symbols.is_empty());
 }
+
+#[test]
+fn import_of_sampleevent8_reads_the_flamingo_text() {
+    let got = import("sampleevent8.ppen");
+    let d = got.descriptions.expect("a custom symbol text");
+    assert_eq!(d.symbols.len(), 1);
+    let s = &d.symbols[0];
+    assert_eq!(s.symbol, "6.2");
+    assert!(!s.show_key);
+    assert_eq!(s.texts[0].text, "garden flamingo");
+    assert!(s.texts[1].plural);
+}

@@ -3784,3 +3784,83 @@ fn sync_without_a_base_takes_the_texts_of_the_linked_file_for_an_old_project() {
         Some("Flamingo")
     );
 }
+
+fn symbol(symbol: &str, text: &str) -> freemapper_courseplan_model::CustomSymbolText {
+    freemapper_courseplan_model::CustomSymbolText {
+        symbol: symbol.to_owned(),
+        show_key: false,
+        texts: vec![freemapper_courseplan_model::SymbolTextEntry {
+            lang: "en".into(),
+            plural: false,
+            gender: String::new(),
+            case: String::new(),
+            modified_case: String::new(),
+            text: text.to_owned(),
+        }],
+    }
+}
+
+fn with_symbols(e: &mut Event, symbols: Vec<freemapper_courseplan_model::CustomSymbolText>) {
+    e.sources.ppen_extras = 1;
+    e.descriptions.get_or_insert_with(Default::default).symbols = symbols;
+}
+
+#[test]
+fn sync_takes_a_symbol_text_and_the_language_from_purple_pen() {
+    let s = setup_with(|e| with_symbols(e, vec![symbol("6.2", "garden flamingo")]));
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            with_symbols(
+                e,
+                vec![symbol("6.2", "garden flamingo"), symbol("5.2", "post")],
+            );
+            e.descriptions.as_mut().unwrap().language = Some("de".into());
+        },
+        false,
+    );
+    let (project, ppen, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    let d = project.descriptions.expect("settings");
+    assert_eq!(d.symbols.len(), 2);
+    assert_eq!(d.language.as_deref(), Some("de"));
+    let mut keys = changed_keys(&report);
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        ["event/description-language", "event/symbol-text/5.2"]
+    );
+    assert!(ppen.is_none());
+}
+
+#[test]
+fn sync_merges_two_symbols_and_reports_two_texts_for_one() {
+    let s = setup_with(|e| with_symbols(e, vec![symbol("6.2", "garden flamingo")]));
+    let mut ours = s.project.clone();
+    with_symbols(
+        &mut ours,
+        vec![symbol("6.2", "pink bird"), symbol("9.1", "bush")],
+    );
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| with_symbols(e, vec![symbol("6.2", "plastic bird")]),
+        false,
+    );
+    match s.run(&ours, &theirs, &[]).unwrap() {
+        SyncPlan::Conflicts(r) => {
+            let keys: Vec<_> = r.conflicts.iter().map(|c| c.key.as_str()).collect();
+            assert_eq!(keys, ["event/symbol-text/6.2"]);
+        }
+        SyncPlan::Ready { .. } => panic!("no conflict"),
+    }
+    let (project, ppen, _, _) = ready(s.run(
+        &ours,
+        &theirs,
+        &[Take::One("event/symbol-text/6.2".into(), Side::Ours)],
+    ));
+    assert_eq!(project.descriptions.unwrap().symbols.len(), 2);
+    let ppen = ppen.expect("our symbols go to the file");
+    assert!(
+        ppen.contains("pink bird") && ppen.contains("bush"),
+        "{ppen}"
+    );
+}

@@ -8,11 +8,12 @@
 
 use freemapper_courseplan_model::{
     AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
-    Course, CourseControl, CourseDataError, CourseKind, Event, FindingKey, FlagPart, Flagging,
-    GapError, IssueLead, LegGap, LegRef, MapPoint, ModelError, NumberPlacement, SheetText,
-    SheetTextError, SpecialObject, check_first_control_number, check_length_override, check_load,
-    check_sheet_text, normalise_circle_gaps, normalise_leg_gaps, normalise_secondary_title,
-    validate,
+    Course, CourseControl, CourseDataError, CourseKind, CustomSymbolText, DescriptionSettings,
+    DescriptionStandard, Event, FindingKey, FlagPart, Flagging, GapError, IssueLead, LegGap,
+    LegRef, MapPoint, ModelError, NumberPlacement, SheetText, SheetTextError, SpecialObject,
+    SymbolTextEntry, check_first_control_number, check_length_override, check_load,
+    check_sheet_text, is_code_word, is_symbol_id, normalise_circle_gaps, normalise_leg_gaps,
+    normalise_secondary_title, validate,
 };
 
 mod score;
@@ -1279,6 +1280,181 @@ pub fn set_special_text_lines(
             _ => Err(EditError::NoDescription { id: id.to_owned() }),
         }
     })
+}
+
+/// A change of the description standard and language of an event. `None` leaves a field as it is,
+/// `Some(None)` clears it and `Some(Some(v))` sets it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DescriptionChange {
+    pub standard: Option<Option<DescriptionStandard>>,
+    pub language: Option<Option<String>>,
+}
+
+/// Sets or clears the description standard and language of the event.
+///
+/// # Errors
+/// [`EditError::NothingToChange`] when no field is given and [`EditError::BadDescriptionSetting`] for a
+/// language that is no code word.
+pub fn set_description_settings(
+    event: &mut Event,
+    change: &DescriptionChange,
+) -> Result<(), EditError> {
+    if change.standard.is_none() && change.language.is_none() {
+        return Err(EditError::NothingToChange);
+    }
+    apply(event, |e| {
+        let mut settings = e.descriptions.take().unwrap_or_default();
+        if let Some(standard) = change.standard {
+            settings.standard = standard;
+        }
+        if let Some(language) = &change.language {
+            if let Some(value) = language
+                && !is_code_word(value)
+            {
+                return Err(EditError::BadDescriptionSetting {
+                    what: "description language",
+                    value: value.clone(),
+                });
+            }
+            settings.language.clone_from(language);
+        }
+        e.descriptions = keep_settings(settings);
+        Ok(())
+    })
+}
+
+fn keep_settings(settings: DescriptionSettings) -> Option<DescriptionSettings> {
+    (settings != DescriptionSettings::default()).then_some(settings)
+}
+
+/// Adds or replaces the custom text of a symbol in one language (and plural, gender and case) and sets
+/// whether the symbol key shows it. A text is replaced when entry and stored text agree in language, plural,
+/// gender and cases.
+///
+/// # Errors
+/// [`EditError::NothingToChange`] when neither `entry` nor `show_key` is given,
+/// [`EditError::BadDescriptionSetting`] for an unknown symbol number or a word that is no code word, and
+/// [`EditError::BadSheetText`] for a text that is empty, too long or has a control character.
+pub fn set_symbol_text(
+    event: &mut Event,
+    symbol: &str,
+    entry: Option<SymbolTextEntry>,
+    show_key: Option<bool>,
+) -> Result<(), EditError> {
+    if entry.is_none() && show_key.is_none() {
+        return Err(EditError::NothingToChange);
+    }
+    let bad = |what, value: &str| EditError::BadDescriptionSetting {
+        what,
+        value: value.to_owned(),
+    };
+    apply(event, |e| {
+        if !is_symbol_id(symbol) || !known_symbol(symbol) {
+            return Err(bad("symbol number", symbol));
+        }
+        if let Some(entry) = &entry {
+            check_sheet_text(&entry.text).map_err(|reason| EditError::BadSheetText {
+                what: "symbol text",
+                reason,
+            })?;
+            if !is_code_word(&entry.lang) {
+                return Err(bad("symbol text language", &entry.lang));
+            }
+            for (what, value) in [
+                ("symbol text gender", &entry.gender),
+                ("symbol text case", &entry.case),
+                ("symbol text modified case", &entry.modified_case),
+            ] {
+                if !value.is_empty() && !is_code_word(value) {
+                    return Err(bad(what, value));
+                }
+            }
+        }
+        let settings = e.descriptions.get_or_insert_with(Default::default);
+        let at = match settings.symbols.iter().position(|s| s.symbol == symbol) {
+            Some(at) => at,
+            None => {
+                settings.symbols.push(CustomSymbolText {
+                    symbol: symbol.to_owned(),
+                    show_key: false,
+                    texts: Vec::new(),
+                });
+                settings.symbols.len() - 1
+            }
+        };
+        let target = &mut settings.symbols[at];
+        if let Some(show) = show_key {
+            target.show_key = show;
+        }
+        if let Some(entry) = entry {
+            let same = |t: &SymbolTextEntry| {
+                (&t.lang, t.plural, &t.gender, &t.case, &t.modified_case)
+                    == (
+                        &entry.lang,
+                        entry.plural,
+                        &entry.gender,
+                        &entry.case,
+                        &entry.modified_case,
+                    )
+            };
+            match target.texts.iter_mut().find(|t| same(t)) {
+                Some(old) => *old = entry,
+                None => target.texts.push(entry),
+            }
+        }
+        Ok(())
+    })
+}
+
+/// Removes the custom text of a symbol in one language, or the whole custom text of the symbol without
+/// `lang`. The symbol goes when no text is left, and the settings when nothing is left in them.
+///
+/// # Errors
+/// [`EditError::NoSymbolText`] when there is nothing to remove.
+pub fn remove_symbol_text(
+    event: &mut Event,
+    symbol: &str,
+    lang: Option<&str>,
+) -> Result<(), EditError> {
+    let none = || EditError::NoSymbolText {
+        symbol: symbol.to_owned(),
+    };
+    apply(event, |e| {
+        let settings = e.descriptions.as_mut().ok_or_else(none)?;
+        let at = settings
+            .symbols
+            .iter()
+            .position(|s| s.symbol == symbol)
+            .ok_or_else(none)?;
+        match lang {
+            None => {
+                settings.symbols.remove(at);
+            }
+            Some(lang) => {
+                let target = &mut settings.symbols[at];
+                let before = target.texts.len();
+                target.texts.retain(|t| t.lang != lang);
+                if target.texts.len() == before {
+                    return Err(none());
+                }
+                if target.texts.is_empty() {
+                    settings.symbols.remove(at);
+                }
+            }
+        }
+        if let Some(settings) = e.descriptions.take() {
+            e.descriptions = keep_settings(settings);
+        }
+        Ok(())
+    })
+}
+
+/// Whether one of the standards of Purple Pen defines the symbol.
+fn known_symbol(symbol: &str) -> bool {
+    use freemapper_course::description_symbols::{Standard, exists};
+    [Standard::Iof2004, Standard::Iof2018]
+        .into_iter()
+        .any(|standard| exists(symbol, standard))
 }
 
 /// Sets, clears or leaves the two text lines of the control at `index` (from 0) in an individual course. The

@@ -10,14 +10,15 @@
 use std::collections::{HashMap, HashSet};
 
 use freemapper_courseplan_model::{
-    CircleGap, Control, ControlCode, ControlDescription, Course, CourseControl, CourseKind, Event,
-    FlagKind, FlagPart, IssueLead, LegGap, MapPoint, NumberPlacement, ScoreControl, Side,
-    SpecialObject, validate,
+    CircleGap, Control, ControlCode, ControlDescription, Course, CourseControl, CourseKind,
+    DescriptionSettings, DescriptionStandard, Event, FlagKind, FlagPart, IssueLead, LegGap,
+    MapPoint, NumberPlacement, ScoreControl, Side, SpecialObject, validate,
 };
 
 use super::SyncError;
 use super::fields::{
-    ControlField, CourseField, FieldKey, FieldOutcome, FieldValue, LookField, ObjectKind,
+    ControlField, CourseField, EventField, FieldKey, FieldOutcome, FieldValue, LookField,
+    ObjectKind, symbol_of_key,
 };
 use super::matching::Matching;
 use super::merge3::Pick;
@@ -357,6 +358,28 @@ struct Ctx<'a> {
 }
 
 impl<'a> Ctx<'a> {
+    /// Takes over one setting of the event from Purple Pen (ADR 0134).
+    fn set_event_field(&mut self, field: EventField, theirs: &Option<FieldValue>) {
+        let mut settings = self.ev.descriptions.take().unwrap_or_default();
+        match (field, theirs) {
+            (EventField::Standard, Some(FieldValue::OptText(t))) => {
+                settings.standard = t.as_deref().and_then(DescriptionStandard::parse);
+            }
+            (EventField::Language, Some(FieldValue::OptText(t))) => {
+                settings.language.clone_from(t);
+            }
+            (EventField::SymbolText(key), value) => {
+                let symbol = symbol_of_key(key);
+                settings.symbols.retain(|s| s.symbol != symbol);
+                if let Some(FieldValue::Symbol(Some(taken))) = value {
+                    settings.symbols.push(taken.clone());
+                }
+            }
+            _ => {}
+        }
+        self.ev.descriptions = (settings != DescriptionSettings::default()).then_some(settings);
+    }
+
     /// Takes over one field of a control from Purple Pen.
     fn set_control_field(&mut self, id: usize, field: ControlField, theirs: &Option<FieldValue>) {
         let Some(ci) = self.ctl[id].as_deref().and_then(|n| self.control_idx(n)) else {
@@ -1296,6 +1319,7 @@ pub fn apply(
                     }
                 }
             }
+            (FieldKey::Event(field), theirs) => cx.set_event_field(field, theirs),
             (FieldKey::Course(id, field), theirs) => {
                 let Some(ci) = cx.co[id].as_deref().and_then(|n| cx.course_idx(n)) else {
                     continue;

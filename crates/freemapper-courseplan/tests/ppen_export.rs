@@ -3298,3 +3298,120 @@ fn a_file_without_texts_does_not_raise_the_level() {
     );
     assert_eq!(event.sources.ppen_extras, 0);
 }
+
+// ---- Description settings and custom symbol texts (ADR 0134) ----
+
+fn settings(
+    standard: Option<freemapper_courseplan_model::DescriptionStandard>,
+    language: Option<&str>,
+) -> freemapper_courseplan_model::DescriptionSettings {
+    freemapper_courseplan_model::DescriptionSettings {
+        standard,
+        language: language.map(str::to_owned),
+        symbols: Vec::new(),
+    }
+}
+
+#[test]
+fn a_new_file_uses_the_standard_and_language_of_the_project() {
+    use freemapper_courseplan_model::DescriptionStandard;
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    // Absent: 2018 and the language of the call, as before.
+    event.descriptions = None;
+    let out = export_ppen(&event, &map, target(None, true)).unwrap();
+    assert!(out.text.contains(r#"description="2018""#), "{}", out.text);
+    assert!(
+        out.text.contains(r#"<descriptions lang="en""#),
+        "{}",
+        out.text
+    );
+    event.descriptions = Some(settings(Some(DescriptionStandard::Iof2004), Some("de")));
+    let out = export_ppen(&event, &map, target(None, true)).unwrap();
+    assert!(out.text.contains(r#"description="2004""#), "{}", out.text);
+    assert!(
+        out.text.contains(r#"<descriptions lang="de""#),
+        "{}",
+        out.text
+    );
+    // The file reads back as 2004 with the same descriptions.
+    let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+    assert_eq!(
+        back.descriptions.unwrap().standard,
+        Some(DescriptionStandard::Iof2004)
+    );
+    let _ = file;
+}
+
+#[test]
+fn a_2004_file_notes_what_2004_cannot_hold() {
+    use freemapper_courseplan_model::DescriptionStandard;
+    let (_, map, mut event) = imported("lincoln-park.ppen");
+    let c = &mut event.controls[0];
+    c.description = ControlDescription {
+        d: Some("2.10".into()),
+        e: Some("5.2".into()),
+        ..Default::default()
+    };
+    event.descriptions = Some(settings(Some(DescriptionStandard::Iof2004), None));
+    let out = export_ppen(&event, &map, target(None, true)).unwrap();
+    assert!(
+        out.notes.iter().any(|n| matches!(
+            n,
+            ExportNote::SymbolNotInStandard { id, standard, .. } if id == "2.10" && standard == "2004"
+        )),
+        "{:?}",
+        out.notes
+    );
+}
+
+#[test]
+fn a_symbol_text_round_trips_through_both_exports() {
+    use freemapper_courseplan_model::{CustomSymbolText, SymbolTextEntry};
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    let symbol = CustomSymbolText {
+        symbol: "6.2".into(),
+        show_key: true,
+        texts: vec![
+            SymbolTextEntry {
+                lang: "en".into(),
+                plural: false,
+                gender: String::new(),
+                case: String::new(),
+                modified_case: String::new(),
+                text: "garden <flamingo> & friends".into(),
+            },
+            SymbolTextEntry {
+                lang: "de".into(),
+                plural: true,
+                gender: "n".into(),
+                case: "dative".into(),
+                modified_case: "genitive".into(),
+                text: "Gartenflamingos".into(),
+            },
+        ],
+    };
+    event
+        .descriptions
+        .get_or_insert_with(Default::default)
+        .symbols
+        .push(symbol.clone());
+    for out in [
+        export_ppen(&event, &map, target(None, true)).unwrap(),
+        export(&event, &map, &file, true),
+        export(&event, &map, &file, false),
+    ] {
+        let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+        assert_eq!(
+            back.descriptions.unwrap().symbols,
+            vec![symbol.clone()],
+            "{}",
+            out.text
+        );
+    }
+    // Removing it removes it from the file, once the project holds the level.
+    event.sources.ppen_extras = 1;
+    let with = export(&event, &map, &file, true);
+    event.descriptions.as_mut().unwrap().symbols.clear();
+    let out = export(&event, &map, &with.text.as_bytes().to_vec(), true);
+    assert!(!out.text.contains("custom-symbol-text"), "{}", out.text);
+}
