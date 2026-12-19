@@ -726,6 +726,43 @@ freemapper-courseplan special describe project.courseplan.toml S1 --clear
 
 The assistant tool is `describe_special`. A start or finish with a description is listed in `list specials`.
 
+### Texts on the description sheet
+
+A control, a start and a finish can carry three texts on the sheet. The own text takes the place of the symbols in the
+row, for a hint that no symbol says. The line above and the line below are printed as lines of their own over and under
+the row. Each text has 1 to 200 characters; `|` and a line break stay as typed. A visit of a control in a course can have
+the two lines for that course only (the same control in another course keeps its lines), but no text of its own.
+
+In the editor, select a control, a start or a finish and fill "Texts on the description sheet" in its properties, or, for
+a control that is selected in a course, "Lines of this visit in the course". Apply sets all fields at once, and an empty
+field clears its text. Each application is one step for undo.
+
+```sh
+freemapper-courseplan control text project.courseplan.toml 31 --text "Gate|post" --line-before "Mind the fence"
+freemapper-courseplan special text-lines project.courseplan.toml S1 --line-after "Run to the hall"
+freemapper-courseplan course text project.courseplan.toml A --after 2 --line-before "Take care"
+freemapper-courseplan control text project.courseplan.toml 31 --clear
+```
+
+`course text` counts the visit from 1 as on the map, crossing points included. The assistant tools are `set_control_text`,
+`set_special_text_lines` and `set_visit_text`; `list_controls`, `list_specials` and `list_courses` show the texts.
+
+**Standard, language and symbol texts.** The event holds the description standard (2004 or 2018) and the language of
+the descriptions. They decide in what a new Purple Pen file is written. A file that exists keeps its own unless you set
+them. If you choose 2004, the symbols are mapped to the 2004 ids and the export names each one that 2004 does not have.
+You can also give a symbol a text of its own in one language, with plural, gender and case where the language needs them,
+and say whether the key of the sheet lists it. The symbol number must be one Purple Pen knows.
+
+```sh
+freemapper-courseplan event descriptions project.courseplan.toml --standard 2018 --language de
+freemapper-courseplan event symbol-text project.courseplan.toml 6.2 --lang en --text "garden flamingo" --key
+freemapper-courseplan event symbol-text project.courseplan.toml 6.2 --remove --lang en
+```
+
+The editor has the same fields under the event settings, in the block "Descriptions". The assistant tools are
+`set_description_settings` and `set_symbol_text`; `event_info` shows them. These texts go to and from Purple Pen in
+`export`, `import` and `sync`; the IOF XML does not carry them. The print preview of the editor does not draw them.
+
 ### Special objects
 
 ![The Special object tool with the kind Out-of-bounds area, a drawn area on the map and its properties on the right.](images/editor-special-object-en.jpg)
@@ -1384,14 +1421,20 @@ Course data and partial flagging are written. A course that is new to the file t
 shares with another course, because Purple Pen keeps one version of a leg. Circle gaps and leg gaps are written. Map exchanges are written as stops; a map issue point is
 written only into a file that has it already, before or after the start. The gaps that Purple Pen computes itself, where one leg crosses another or circles
 touch, are not stored, and Purple Pen draws them again. Only lines that differ are rewritten. With `--new` the file is written from scratch and
-the old one is lost. If there is no file, the export creates it, with descriptions in the 2018 standard. An existing
-event keeps its standard.
+the old one is lost. If there is no file, the export creates it, with descriptions in the standard and language of the
+project (2018 and the language of the program when the project sets none). An existing event keeps its standard unless
+the project sets one.
 
 The export writes boundaries, lines, white-outs, texts, registration marks, optional crossing points, temporary
 constructions, images, rectangles, ellipses and descriptions boxes. A line, rectangle, ellipse or text you create without a look gets Purple Pen's default; one
 with a look gets it. A part that did not change keeps its bytes, an image included. A new text has no box yet, so the
 export estimates one from its text and size and says so in a note: Purple Pen may fit the box again. If you remove a
 text in the project, it disappears from the file.
+
+**Texts of the description sheet.** A project linked before release 0.31.0 holds no sheet texts, so the first `export`
+onto the linked file and the first `sync` leave the texts of the file alone and take them into the project with a
+note for each. The project key `sources.ppen_extras = 1` records it. From then on a text you clear is removed from the
+file. Purple Pen's punch patterns and punch card stay as they are.
 
 **Projects linked by an older version.** A project that was linked to its `.ppen` before the project file could hold
 course data, partial flagging, gaps, column F texts or descriptions of start and finish has empty values where the

@@ -6,6 +6,17 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+### Added
+
+- Texts on the description sheet. A control, a start and a finish take their own text (it replaces the symbols in the row) and a line above and a line below the row. A visit of a control in a course takes the two lines for that course. They are set with `control text`, `special text-lines` and `course text`, the tools `set_control_text`, `set_special_text_lines` and `set_visit_text`, and the properties of the editor, and they come from a Purple Pen event, go back into it and merge in `sync`, each text alone (ADR 0134).
+- The event holds the description standard (2004 or 2018), the language of the descriptions and custom texts for symbols per language, with plural, gender and case. `event descriptions` and `event symbol-text`, the tools `set_description_settings` and `set_symbol_text` and the block "Descriptions" of the editor set them. A new Purple Pen file is written in that standard and language, and with 2004 the export names each symbol that 2004 does not have.
+- `list_controls`, `list_specials`, `list_courses` and `event_info` show the texts and settings.
+
+### Changed
+
+- A project linked to a `.ppen` before this release takes over the texts of the file at its first `export` onto it or `sync`, with a note for each, and records it as `sources.ppen_extras = 1`. Until then the texts of the file stay as they are; from then on a text you clear is removed from the file. Purple Pen's punch patterns and punch card are not touched.
+- The editor's size limits rise a little for the new fields.
+
 ## [0.30.0] - 2026-12-18
 
 ### Added

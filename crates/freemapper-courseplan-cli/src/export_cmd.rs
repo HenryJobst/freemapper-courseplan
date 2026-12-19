@@ -12,7 +12,9 @@ use freemapper_courseplan::map::map_kind_for_file;
 use freemapper_courseplan::omap::OmapError;
 use freemapper_courseplan::omap::model::MapDocument;
 use freemapper_courseplan::omap::read::read_map_file;
-use freemapper_courseplan::ppen_course_data::{adopt_course_data, holds_course_data};
+use freemapper_courseplan::ppen_course_data::{
+    SHEET_TEXT_LEVEL, adopt_course_data, holds_course_data, holds_sheet_texts,
+};
 use freemapper_courseplan::ppen_export::{
     Deletions, ExportNote, PpenExportError, Target, export_ppen_as, store_ids,
 };
@@ -373,6 +375,16 @@ pub(crate) fn export_ppen_file(
         // The marker is set once the linked file has course data. A new link starts from this file.
         let holds = holds_course_data(&event.controls, &event.specials, &event.courses);
         event.sources.ppen_course_data = holds || (!linked_now && event.sources.ppen_course_data);
+        // The same for the texts of the description sheet (ADR 0134): from now on the file's texts are the
+        // project's, so a text it no longer holds is removed from the file.
+        if holds_sheet_texts(
+            &event.controls,
+            &event.specials,
+            &event.courses,
+            event.descriptions.as_ref(),
+        ) {
+            event.sources.ppen_extras = event.sources.ppen_extras.max(SHEET_TEXT_LEVEL);
+        }
         ids_stored = store_ids(&mut event, &exported.ids);
         if linked_now {
             event.sources.ppen =

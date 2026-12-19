@@ -179,7 +179,7 @@ fn assets_stay_small() {
     let total: usize = Assets::iter()
         .map(|name| Assets::get(&name).unwrap().data.len())
         .sum();
-    assert!(total < 350 * 1024, "{total} bytes");
+    assert!(total < 360 * 1024, "{total} bytes");
 }
 
 fn asset(name: &str) -> String {
@@ -284,7 +284,7 @@ fn the_page_and_the_suite_assets_keep_the_suite_rules() {
             .map(|(name, content)| (name.as_str(), content.as_bytes())),
     );
     // The editor's own budget (`assets_stay_small`) and about 20 KiB of suite files.
-    freemapper_web::check_page_rules(&files, 372 * 1024).unwrap();
+    freemapper_web::check_page_rules(&files, 380 * 1024).unwrap();
 }
 
 #[tokio::test]

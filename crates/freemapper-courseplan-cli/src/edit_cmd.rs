@@ -126,6 +126,29 @@ pub enum ControlCmd {
         #[arg(long)]
         json: bool,
     },
+    /// Set or clear the texts of a control on the description sheet
+    #[command(group(
+        ArgGroup::new("change").required(true).multiple(true)
+            .args(["text", "line_before", "line_after", "clear"])
+    ))]
+    Text {
+        project: PathBuf,
+        code: String,
+        /// The own text of the control, at most 200 characters; empty clears it
+        #[arg(long, value_name = "TEXT", conflicts_with = "clear")]
+        text: Option<String>,
+        /// The line above the row of the control; empty clears it
+        #[arg(long, value_name = "TEXT", conflicts_with = "clear")]
+        line_before: Option<String>,
+        /// The line below the row of the control; empty clears it
+        #[arg(long, value_name = "TEXT", conflicts_with = "clear")]
+        line_after: Option<String>,
+        /// Remove all three texts
+        #[arg(long)]
+        clear: bool,
+        #[arg(long)]
+        json: bool,
+    },
     /// Set or clear the number placement of a control
     #[command(group(
         ArgGroup::new("mode").required(true).args(["direction", "clear"])
@@ -214,6 +237,29 @@ pub enum SpecialCmd {
         text: Option<String>,
         #[arg(long, value_name = "MM")]
         size_mm: Option<f64>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Set or clear the texts of a start or finish on the description sheet
+    #[command(group(
+        ArgGroup::new("change").required(true).multiple(true)
+            .args(["text", "line_before", "line_after", "clear"])
+    ))]
+    TextLines {
+        project: PathBuf,
+        id: String,
+        /// The own text of the start or finish, at most 200 characters; empty clears it
+        #[arg(long, value_name = "TEXT", conflicts_with = "clear")]
+        text: Option<String>,
+        /// The line above the row; empty clears it
+        #[arg(long, value_name = "TEXT", conflicts_with = "clear")]
+        line_before: Option<String>,
+        /// The line below the row; empty clears it
+        #[arg(long, value_name = "TEXT", conflicts_with = "clear")]
+        line_after: Option<String>,
+        /// Remove all three texts
+        #[arg(long)]
+        clear: bool,
         #[arg(long)]
         json: bool,
     },
@@ -696,6 +742,29 @@ pub enum CourseCmd {
         )]
         gap: Option<String>,
         #[arg(long, conflicts_with_all = ["direction", "gap"])]
+        clear: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Set or clear the lines above and below the row of one visit of a control
+    #[command(group(
+        ArgGroup::new("change").required(true).multiple(true)
+            .args(["line_before", "line_after", "clear"])
+    ))]
+    Text {
+        project: PathBuf,
+        name: String,
+        /// The position of the visit, counted from 1 as on the map
+        #[arg(long, value_name = "N")]
+        after: String,
+        /// The line above the row; empty clears it
+        #[arg(long, value_name = "TEXT", conflicts_with = "clear")]
+        line_before: Option<String>,
+        /// The line below the row; empty clears it
+        #[arg(long, value_name = "TEXT", conflicts_with = "clear")]
+        line_after: Option<String>,
+        /// Remove both lines
+        #[arg(long)]
         clear: bool,
         #[arg(long)]
         json: bool,
@@ -1257,6 +1326,34 @@ pub fn control(lang: &Lang, cmd: ControlCmd) -> Outcome {
                 ],
             );
         }
+        ControlCmd::Text {
+            project,
+            code,
+            text,
+            line_before,
+            line_after,
+            clear,
+            json,
+        } => {
+            let mut args = serde_json::json!({ "code": code });
+            for (key, value) in [
+                ("text", text),
+                ("line_before", line_before),
+                ("line_after", line_after),
+            ] {
+                if let Some(value) = value {
+                    args[key] = serde_json::json!(value);
+                }
+            }
+            if clear {
+                args["clear"] = serde_json::json!(true);
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "set_control_text", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            say(lang, "cli-edit-control-text-set", &[("code", v(code))]);
+        }
         ControlCmd::Number {
             project,
             code,
@@ -1534,6 +1631,34 @@ pub fn special(lang: &Lang, cmd: SpecialCmd) -> Outcome {
                 return crate::query_cmd::print_json(&value);
             }
             say(lang, "cli-edit-special-line-style-set", &[("id", v(id))]);
+        }
+        SpecialCmd::TextLines {
+            project,
+            id,
+            text,
+            line_before,
+            line_after,
+            clear,
+            json,
+        } => {
+            let mut args = serde_json::json!({ "id": id });
+            for (key, value) in [
+                ("text", text),
+                ("line_before", line_before),
+                ("line_after", line_after),
+            ] {
+                if let Some(value) = value {
+                    args[key] = serde_json::json!(value);
+                }
+            }
+            if clear {
+                args["clear"] = serde_json::json!(true);
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "set_special_text_lines", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            say(lang, "cli-edit-special-text-lines-set", &[("id", v(id))]);
         }
         SpecialCmd::Text {
             project,
@@ -2329,6 +2454,35 @@ pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
                 return crate::query_cmd::print_json(&value);
             }
             say(lang, "cli-edit-course-set", &[("name", v(name))]);
+        }
+        CourseCmd::Text {
+            project,
+            name,
+            after,
+            line_before,
+            line_after,
+            clear,
+            json,
+        } => {
+            let shown = parse_count(lang, &after)?;
+            let mut args = serde_json::json!({ "name": name, "after": shown });
+            for (key, value) in [("line_before", line_before), ("line_after", line_after)] {
+                if let Some(value) = value {
+                    args[key] = serde_json::json!(value);
+                }
+            }
+            if clear {
+                args["clear"] = serde_json::json!(true);
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "set_visit_text", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            say(
+                lang,
+                "cli-edit-visit-text-set",
+                &[("name", v(name)), ("index", v(shown.to_string()))],
+            );
         }
         CourseCmd::Number {
             project,

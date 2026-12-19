@@ -1619,6 +1619,7 @@ mod tests {
     fn sample_args() -> Vec<(&'static str, FluentValue<'static>)> {
         [
             "owner",
+            "language",
             "found",
             "load",
             "measured",

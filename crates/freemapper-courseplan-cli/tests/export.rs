@@ -941,3 +941,73 @@ fn described_symbols_survive_the_purple_pen_round_trip() {
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(descriptions_of(&back), before);
 }
+
+#[test]
+fn export_ppen_writes_the_texts_of_the_sheet_and_removes_a_cleared_one() {
+    let (dir, project) = example_linked("out.ppen");
+    let target = dir.path().join("out.ppen");
+    let p = project.to_str().unwrap();
+    for args in [
+        vec![
+            "control",
+            "text",
+            p,
+            "31",
+            "--text",
+            "Gate",
+            "--line-before",
+            "Above",
+        ],
+        vec![
+            "course",
+            "text",
+            p,
+            "A",
+            "--after",
+            "1",
+            "--line-after",
+            "Care",
+        ],
+        vec![
+            "event",
+            "descriptions",
+            p,
+            "--standard",
+            "2018",
+            "--language",
+            "de",
+        ],
+        vec![
+            "event",
+            "symbol-text",
+            p,
+            "6.2",
+            "--lang",
+            "en",
+            "--text",
+            "garden flamingo",
+        ],
+    ] {
+        let o = run(dir.path(), "en", &args);
+        assert!(o.status.success(), "{args:?}: {}", stderr(&o));
+    }
+    let o = export_ppen(dir.path(), "en", &project, &target, &[]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    let ppen = std::fs::read_to_string(&target).unwrap();
+    for needle in ["Gate", "Above", "Care", "garden flamingo", r#"lang="de""#] {
+        assert!(ppen.contains(needle), "{needle} missing: {ppen}");
+    }
+    let saved = std::fs::read_to_string(&project).unwrap();
+    assert!(saved.contains("ppen_extras = 1"), "{saved}");
+    // Clearing a text removes it from the linked file.
+    let o = run(
+        dir.path(),
+        "en",
+        &["control", "text", p, "31", "--line-before", ""],
+    );
+    assert!(o.status.success(), "{}", stderr(&o));
+    let o = export_ppen(dir.path(), "en", &project, &target, &[]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    let ppen = std::fs::read_to_string(&target).unwrap();
+    assert!(!ppen.contains("Above") && ppen.contains("Gate"), "{ppen}");
+}

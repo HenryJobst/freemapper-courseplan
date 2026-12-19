@@ -462,6 +462,64 @@ pub(super) struct SetLineAppearance {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(super) struct SetControlText {
+    pub(super) project: String,
+    pub(super) code: Code,
+    pub(super) text: Option<String>,
+    pub(super) line_before: Option<String>,
+    pub(super) line_after: Option<String>,
+    pub(super) clear: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SetSpecialTextLines {
+    pub(super) project: String,
+    pub(super) id: Name,
+    pub(super) text: Option<String>,
+    pub(super) line_before: Option<String>,
+    pub(super) line_after: Option<String>,
+    pub(super) clear: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SetVisitText {
+    pub(super) project: String,
+    pub(super) name: Name,
+    pub(super) after: u32,
+    pub(super) line_before: Option<String>,
+    pub(super) line_after: Option<String>,
+    pub(super) clear: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SetDescriptionSettings {
+    pub(super) project: String,
+    pub(super) standard: Option<String>,
+    pub(super) language: Option<String>,
+    pub(super) no_standard: Option<bool>,
+    pub(super) no_language: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SetSymbolText {
+    pub(super) project: String,
+    pub(super) symbol: Name,
+    pub(super) lang: Option<String>,
+    pub(super) text: Option<String>,
+    pub(super) plural: Option<bool>,
+    pub(super) gender: Option<String>,
+    pub(super) case: Option<String>,
+    pub(super) modified_case: Option<String>,
+    pub(super) show_key: Option<bool>,
+    pub(super) remove: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(super) struct SetSpecialText {
     pub(super) project: String,
     pub(super) id: Name,

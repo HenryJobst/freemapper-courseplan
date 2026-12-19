@@ -27,9 +27,9 @@ use freemapper_courseplan::rules::{
 use freemapper_courseplan::text::{FluentValue, Lang, Localize, text};
 use freemapper_courseplan_model::{
     AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
-    Course, CourseControl, CourseKind, Event, FlagKind, FlagPart, Flagging, LegGap, LegRef,
-    LineAppearance, LineKind, MapPoint, NumberPlacement, ProjectError, ProjectFile, SpecialColor,
-    SpecialObject, TextStyle,
+    Course, CourseControl, CourseKind, DescriptionStandard, Event, FlagKind, FlagPart, Flagging,
+    LegGap, LegRef, LineAppearance, LineKind, MapPoint, NumberPlacement, ProjectError, ProjectFile,
+    SpecialColor, SpecialObject, SymbolTextEntry, TextStyle,
 };
 use rmcp::handler::server::tool::ToolCallContext;
 use rmcp::handler::server::{router::tool::ToolRouter, wrapper::Parameters};
@@ -193,8 +193,23 @@ fn round(x: f64, digits: i32) -> f64 {
     (x * f).round() / f
 }
 
+/// The texts of the description sheet that are set, as `text`, `line_before` and `line_after`.
+fn sheet_json(sheet: &freemapper_courseplan_model::SheetText) -> Value {
+    let mut out = Map::new();
+    for (key, value) in [
+        ("text", &sheet.text),
+        ("line_before", &sheet.before),
+        ("line_after", &sheet.after),
+    ] {
+        if let Some(value) = value {
+            out.insert(key.to_owned(), json!(value));
+        }
+    }
+    Value::Object(out)
+}
+
 fn control_json(c: &Control) -> Value {
-    json!({
+    let mut out = json!({
         "code": c.code.0,
         "kind": match c.kind {
             ControlKind::Control => "control",
@@ -205,7 +220,11 @@ fn control_json(c: &Control) -> Value {
         "map_mm": pt(&c.map_mm),
         "description": serde_json::to_value(&c.description).unwrap_or(Value::Null),
         "number": placement(&c.number),
-    })
+    });
+    if !c.sheet.is_empty() {
+        out["texts"] = sheet_json(&c.sheet);
+    }
+    out
 }
 
 fn special_json(s: &SpecialObject) -> Value {
@@ -319,6 +338,11 @@ fn special_json(s: &SpecialObject) -> Value {
             "description".to_owned(),
             serde_json::to_value(d).unwrap_or(Value::Null),
         );
+    }
+    if let SpecialObject::Start { sheet, .. } | SpecialObject::Finish { sheet, .. } = s
+        && !sheet.is_empty()
+    {
+        out.insert("texts".to_owned(), sheet_json(sheet));
     }
     Value::Object(out)
 }
@@ -497,6 +521,21 @@ fn course_json(event: &Event, course: &Course, map_scale: u32, lang: &Lang) -> A
         out["length_km"] = json!(round(length / 1000.0, 3));
         if let Some(gaps) = gaps_json(course, controls) {
             out["gaps"] = gaps;
+        }
+        let visits: Vec<Value> = controls
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.sheet_before.is_some() || c.sheet_after.is_some())
+            .map(|(i, c)| {
+                json!({
+                    "after": i + 1,
+                    "line_before": c.sheet_before,
+                    "line_after": c.sheet_after,
+                })
+            })
+            .collect();
+        if !visits.is_empty() {
+            out["visit_texts"] = json!(visits);
         }
     }
     if let CourseKind::Score {
@@ -1038,6 +1077,16 @@ fn flag(value: Option<bool>) -> bool {
     value.unwrap_or(false)
 }
 
+/// The answer of the tools that set the texts of a control, a start or a finish.
+fn sheet_answer(key: &str, owner: &str, sheet: &freemapper_courseplan_model::SheetText) -> Value {
+    json!({
+        key: owner,
+        "text": sheet.text,
+        "line_before": sheet.before,
+        "line_after": sheet.after,
+    })
+}
+
 // ---------------------------------------------------------------------------------------------
 // The server
 
@@ -1237,6 +1286,15 @@ impl CoursePlanServer {
 
     fn refused(&self, e: edit::EditError) -> String {
         e.localize(&self.lang)
+    }
+
+    /// The refusal for two parameters that exclude each other.
+    fn conflicting(&self, first: &str, second: &str) -> String {
+        text(
+            &self.lang,
+            "mcp-error-both-given",
+            &[("first", first.into()), ("second", second.into())],
+        )
     }
 
     /// The rule set the event names.
@@ -1461,6 +1519,56 @@ impl CoursePlanServer {
         Parameters(req): Parameters<SetSpecialCourses>,
     ) -> Result<CallToolResult, McpError> {
         reply(self.set_special_courses_op(req))
+    }
+
+    #[tool(
+        description = "Set or clear the own text of a control on the description sheet and the lines above and below its row"
+    )]
+    async fn set_control_text(
+        &self,
+        Parameters(req): Parameters<SetControlText>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.set_control_text_op(req))
+    }
+
+    #[tool(
+        description = "Set or clear the own text of a start or finish on the description sheet and the lines above and below its row"
+    )]
+    async fn set_special_text_lines(
+        &self,
+        Parameters(req): Parameters<SetSpecialTextLines>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.set_special_text_lines_op(req))
+    }
+
+    #[tool(
+        description = "Set or clear the lines above and below the row of one visit of a control in an individual course"
+    )]
+    async fn set_visit_text(
+        &self,
+        Parameters(req): Parameters<SetVisitText>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.set_visit_text_op(req))
+    }
+
+    #[tool(
+        description = "Set or clear the description standard (2004 or 2018) and the description language of the event"
+    )]
+    async fn set_description_settings(
+        &self,
+        Parameters(req): Parameters<SetDescriptionSettings>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.set_description_settings_op(req))
+    }
+
+    #[tool(
+        description = "Set or remove the custom description text of a symbol in one language, or whether the key of the sheet shows it"
+    )]
+    async fn set_symbol_text(
+        &self,
+        Parameters(req): Parameters<SetSymbolText>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.set_symbol_text_op(req))
     }
 
     #[tool(description = "Change the text or the size of a text special object")]
@@ -1925,7 +2033,7 @@ impl CoursePlanServer {
                 .iter()
                 .map(|c| course_json(event, c, scale, &self.lang))
                 .collect::<Result<Vec<_>, _>>()?;
-            Ok(json!({
+            let mut answer = json!({
                 "title": event.event.title,
                 "date": event.event.date.as_ref().map(ToString::to_string),
                 "organizer": event.event.organizer,
@@ -1942,7 +2050,26 @@ impl CoursePlanServer {
                     "courses": event.courses.len(),
                 },
                 "courses": courses,
-            }))
+            });
+            if let Some(d) = &event.descriptions {
+                answer["descriptions"] = json!({
+                    "standard": d.standard.map(DescriptionStandard::as_str),
+                    "language": d.language,
+                    "symbols": d.symbols.iter().map(|s| json!({
+                        "symbol": s.symbol,
+                        "show_key": s.show_key,
+                        "texts": s.texts.iter().map(|t| json!({
+                            "lang": t.lang,
+                            "plural": t.plural,
+                            "gender": t.gender,
+                            "case": t.case,
+                            "modified_case": t.modified_case,
+                            "text": t.text,
+                        })).collect::<Vec<_>>(),
+                    })).collect::<Vec<_>>(),
+                });
+            }
+            Ok(answer)
         }
     }
 
@@ -2484,6 +2611,161 @@ impl CoursePlanServer {
             let extent = self.extent(file)?;
             edit::add_special(&mut file.event, extent, special).map_err(|e| self.refused(e))?;
             Ok(json!({ "id": new_id }))
+        })
+    }
+
+    fn set_control_text_op(&self, req: SetControlText) -> Answer {
+        self.edit(&req.project, |file| {
+            let code = ControlCode(req.code.0.clone());
+            let patch = edit::SheetPatch {
+                text: req.text,
+                before: req.line_before,
+                after: req.line_after,
+                clear: flag(req.clear),
+            };
+            edit::set_control_text(&mut file.event, &code, &patch).map_err(|e| self.refused(e))?;
+            let sheet = file
+                .event
+                .controls
+                .iter()
+                .find(|c| c.code == code)
+                .map(|c| c.sheet.clone())
+                .unwrap_or_default();
+            Ok(sheet_answer("code", &req.code.0, &sheet))
+        })
+    }
+
+    fn set_special_text_lines_op(&self, req: SetSpecialTextLines) -> Answer {
+        self.edit(&req.project, |file| {
+            let patch = edit::SheetPatch {
+                text: req.text,
+                before: req.line_before,
+                after: req.line_after,
+                clear: flag(req.clear),
+            };
+            edit::set_special_text_lines(&mut file.event, &req.id.0, &patch)
+                .map_err(|e| self.refused(e))?;
+            let sheet = file
+                .event
+                .specials
+                .iter()
+                .find_map(|s| match s {
+                    SpecialObject::Start { id, sheet, .. }
+                    | SpecialObject::Finish { id, sheet, .. }
+                        if *id == req.id.0 =>
+                    {
+                        Some(sheet.clone())
+                    }
+                    _ => None,
+                })
+                .unwrap_or_default();
+            Ok(sheet_answer("id", &req.id.0, &sheet))
+        })
+    }
+
+    fn set_visit_text_op(&self, req: SetVisitText) -> Answer {
+        self.edit(&req.project, |file| {
+            // The assistant counts from 1 as on the map; the library counts from 0.
+            let bad_index = || {
+                self.refused(edit::EditError::BadIndex {
+                    course: req.name.0.clone(),
+                    index: req.after as usize,
+                })
+            };
+            if req.after == 0 {
+                return Err(bad_index());
+            }
+            let patch = edit::SheetPatch {
+                text: None,
+                before: req.line_before,
+                after: req.line_after,
+                clear: flag(req.clear),
+            };
+            edit::set_visit_text(&mut file.event, &req.name.0, req.after as usize - 1, &patch)
+                .map_err(|e| match e {
+                    edit::EditError::BadIndex { .. } => bad_index(),
+                    other => self.refused(other),
+                })?;
+            let visit = file.event.courses.iter().find_map(|c| match &c.kind {
+                CourseKind::Individual { controls } if c.name == req.name.0 => {
+                    controls.get(req.after as usize - 1)
+                }
+                _ => None,
+            });
+            Ok(json!({
+                "name": req.name.0,
+                "after": req.after,
+                "line_before": visit.and_then(|v| v.sheet_before.clone()),
+                "line_after": visit.and_then(|v| v.sheet_after.clone()),
+            }))
+        })
+    }
+
+    fn set_description_settings_op(&self, req: SetDescriptionSettings) -> Answer {
+        self.edit(&req.project, |file| {
+            let standard = match (&req.standard, flag(req.no_standard)) {
+                (Some(_), true) => return Err(self.conflicting("standard", "no_standard")),
+                (Some(s), false) => Some(Some(DescriptionStandard::parse(s).ok_or_else(|| {
+                    self.refused(edit::EditError::BadDescriptionSetting {
+                        what: "description standard",
+                        value: s.clone(),
+                    })
+                })?)),
+                (None, true) => Some(None),
+                (None, false) => None,
+            };
+            let language = match (&req.language, flag(req.no_language)) {
+                (Some(_), true) => return Err(self.conflicting("language", "no_language")),
+                (Some(l), false) => Some(Some(l.clone())),
+                (None, true) => Some(None),
+                (None, false) => None,
+            };
+            let change = edit::DescriptionChange { standard, language };
+            edit::set_description_settings(&mut file.event, &change)
+                .map_err(|e| self.refused(e))?;
+            let settings = file.event.descriptions.clone().unwrap_or_default();
+            Ok(json!({
+                "standard": settings.standard.map(DescriptionStandard::as_str),
+                "language": settings.language,
+            }))
+        })
+    }
+
+    fn set_symbol_text_op(&self, req: SetSymbolText) -> Answer {
+        self.edit(&req.project, |file| {
+            let symbol = req.symbol.0.clone();
+            if flag(req.remove) {
+                if req.text.is_some() || req.show_key.is_some() {
+                    return Err(self.conflicting("remove", "text"));
+                }
+                edit::remove_symbol_text(&mut file.event, &symbol, req.lang.as_deref())
+                    .map_err(|e| self.refused(e))?;
+                return Ok(json!({ "symbol": symbol, "removed": true }));
+            }
+            let entry = match (&req.lang, &req.text) {
+                (Some(lang), Some(text)) => Some(SymbolTextEntry {
+                    lang: lang.clone(),
+                    plural: flag(req.plural),
+                    gender: req.gender.clone().unwrap_or_default(),
+                    case: req.case.clone().unwrap_or_default(),
+                    modified_case: req.modified_case.clone().unwrap_or_default(),
+                    text: text.clone(),
+                }),
+                (None, None) => None,
+                _ => return Err(self.conflicting("lang", "text")),
+            };
+            edit::set_symbol_text(&mut file.event, &symbol, entry, req.show_key)
+                .map_err(|e| self.refused(e))?;
+            let stored = file
+                .event
+                .descriptions
+                .as_ref()
+                .and_then(|d| d.symbols.iter().find(|s| s.symbol == symbol));
+            Ok(json!({
+                "symbol": symbol,
+                "show_key": stored.is_some_and(|s| s.show_key),
+                "texts": stored.map_or(0, |s| s.texts.len()),
+            }))
         })
     }
 
@@ -3891,6 +4173,11 @@ pub(crate) const EDITOR_TOOLS: &[&str] = &[
     "remove_special",
     "set_special_courses",
     "set_special_text",
+    "set_control_text",
+    "set_special_text_lines",
+    "set_visit_text",
+    "set_description_settings",
+    "set_symbol_text",
     "set_text_style",
     "set_line_appearance",
     "add_class",
@@ -4062,6 +4349,13 @@ impl CoursePlanServer {
             "remove_special" => run!(RemoveSpecial, remove_special_op),
             "set_special_courses" => run!(SetSpecialCourses, set_special_courses_op),
             "set_special_text" => run!(SetSpecialText, set_special_text_op),
+            "set_control_text" => run!(SetControlText, set_control_text_op),
+            "set_special_text_lines" => run!(SetSpecialTextLines, set_special_text_lines_op),
+            "set_visit_text" => run!(SetVisitText, set_visit_text_op),
+            "set_description_settings" => {
+                run!(SetDescriptionSettings, set_description_settings_op)
+            }
+            "set_symbol_text" => run!(SetSymbolText, set_symbol_text_op),
             "set_text_style" => run!(SetTextStyle, set_text_style_op),
             "set_line_appearance" => run!(SetLineAppearance, set_line_appearance_op),
             "move_special" => run!(MoveSpecial, move_special_op),
@@ -4657,7 +4951,7 @@ mod tests {
         for lang in available() {
             let server = CoursePlanServer::new(lang.clone());
             let tools = server.tool_router.list_all();
-            assert_eq!(tools.len(), 77);
+            assert_eq!(tools.len(), 82);
             let mut seen = 0;
             for tool in &tools {
                 let id = format!("mcp-tool-{}", tool.name.replace('_', "-"));

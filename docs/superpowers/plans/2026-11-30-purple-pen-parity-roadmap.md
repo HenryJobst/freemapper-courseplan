@@ -70,7 +70,7 @@ Size: S (days), M, L, XL. "Core" means freemapper-core must change first (a core
 
 | # | Gap | Size |
 |---|---|---|
-| A1 | Column F text, text lines before/after a description | S (core reads `column_f_text` since v0.29.1). Column F text done (ADR 0107); text lines open |
+| A1 | Column F text, text lines before/after a description | S (core reads `column_f_text` since v0.29.1). Column F text done (ADR 0107); text lines before and after, own text of a control and the lines of a visit done (ADR 0134, courseplan 0.31.0) |
 | A2 | Descriptions on start and finish | S. Done (ADR 0107) |
 | A3 | Circle gaps | M (core reads them). Done (ADR 0108) |
 | A4 | Leg gaps, manual and automatic | M (core reads them). Manual part done (ADR 0108); automatic gaps open, Purple Pen computes them |
@@ -78,7 +78,7 @@ Size: S (days), M, L, XL. "Core" means freemapper-core must change first (a core
 | A6 | Course secondary title, length override, load, hide from reports, first control number | S. Done (ADR 0111) |
 | A7 | Control orientation and stretch of crossing points | S, core |
 | A8 | Punch pattern per control, punch card | M, core |
-| A9 | Custom description text per language, key, description standard per event | M, core |
+| A9 | Custom description text per language, key, description standard per event | M, core. Done (ADR 0134, courseplan 0.31.0, core 0.47.1) |
 | A10 | Appearance settings (circle size, purple, scaling) | M, core; belongs to the print side, see H |
 
 Core reads only part of the `.ppen` attribute set: it does not read, for example, `relay`, `relay-branch`,

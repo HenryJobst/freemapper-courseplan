@@ -3412,6 +3412,6 @@ fn a_symbol_text_round_trips_through_both_exports() {
     event.sources.ppen_extras = 1;
     let with = export(&event, &map, &file, true);
     event.descriptions.as_mut().unwrap().symbols.clear();
-    let out = export(&event, &map, &with.text.as_bytes().to_vec(), true);
+    let out = export(&event, &map, with.text.as_bytes(), true);
     assert!(!out.text.contains("custom-symbol-text"), "{}", out.text);
 }

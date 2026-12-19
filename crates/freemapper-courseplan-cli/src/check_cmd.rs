@@ -114,6 +114,67 @@ pub enum EventCmd {
         #[arg(long)]
         json: bool,
     },
+    /// Set or remove the description standard and language
+    #[command(group(
+        ArgGroup::new("what").required(true).multiple(true)
+            .args(["standard", "language", "no_standard", "no_language"])
+    ))]
+    Descriptions {
+        project: PathBuf,
+        /// The description standard, 2004 or 2018
+        #[arg(long, value_name = "2004|2018", conflicts_with = "no_standard")]
+        standard: Option<String>,
+        /// The language of the descriptions, a language code such as en or de
+        #[arg(long, value_name = "CODE", conflicts_with = "no_language")]
+        language: Option<String>,
+        #[arg(long)]
+        no_standard: bool,
+        #[arg(long)]
+        no_language: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Set or remove the custom description text of a symbol
+    #[command(group(
+        ArgGroup::new("what").required(true).multiple(true)
+            .args(["text", "key", "no_key", "remove"])
+    ))]
+    SymbolText {
+        project: PathBuf,
+        /// The symbol number, such as 6.2
+        symbol: String,
+        /// The language code of the text; with --remove, only the text in this language goes
+        #[arg(long, value_name = "CODE")]
+        lang: Option<String>,
+        /// The text, at most 200 characters
+        #[arg(
+            long,
+            value_name = "TEXT",
+            requires = "lang",
+            conflicts_with = "remove"
+        )]
+        text: Option<String>,
+        /// The text is the plural form
+        #[arg(long, requires = "text")]
+        plural: bool,
+        #[arg(long, value_name = "WORD", requires = "text")]
+        gender: Option<String>,
+        #[arg(long = "case", value_name = "WORD", requires = "text")]
+        grammatical_case: Option<String>,
+        #[arg(long, value_name = "WORD", requires = "text")]
+        modified_case: Option<String>,
+        /// The key of the sheet lists the symbol
+        #[arg(long, conflicts_with_all = ["no_key", "remove"])]
+        key: bool,
+        /// The key of the sheet does not list the symbol
+        #[arg(long, conflicts_with_all = ["key", "remove"])]
+        no_key: bool,
+        /// Remove the text in --lang, or every text of the symbol without --lang
+        #[arg(long)]
+        remove: bool,
+        #[arg(long)]
+        json: bool,
+    },
     /// Point the event at another map file of the same scale
     SetMap {
         project: PathBuf,
@@ -697,6 +758,90 @@ pub fn event(lang: &Lang, cmd: EventCmd) -> Outcome {
                     v(value["map"].as_str().unwrap_or_default().to_owned()),
                 )],
             );
+        }
+        EventCmd::Descriptions {
+            project,
+            standard,
+            language,
+            no_standard,
+            no_language,
+            json,
+        } => {
+            let mut args = serde_json::Map::new();
+            if let Some(standard) = standard {
+                args.insert("standard".to_owned(), standard.into());
+            }
+            if let Some(language) = language {
+                args.insert("language".to_owned(), language.into());
+            }
+            if no_standard {
+                args.insert("no_standard".to_owned(), true.into());
+            }
+            if no_language {
+                args.insert("no_language".to_owned(), true.into());
+            }
+            let value = run_tool(lang, &project, "set_description_settings", args.into())?;
+            if json {
+                return print_json(&value);
+            }
+            let shown = |key: &str| {
+                value[key]
+                    .as_str()
+                    .map_or_else(|| "-".to_owned(), str::to_owned)
+            };
+            say(
+                lang,
+                "cli-event-descriptions-set",
+                &[
+                    ("standard", v(shown("standard"))),
+                    ("language", v(shown("language"))),
+                ],
+            );
+        }
+        EventCmd::SymbolText {
+            project,
+            symbol,
+            lang: text_lang,
+            text,
+            plural,
+            gender,
+            grammatical_case,
+            modified_case,
+            key,
+            no_key,
+            remove,
+            json,
+        } => {
+            let mut args = serde_json::json!({ "symbol": symbol });
+            for (name, value) in [
+                ("lang", text_lang),
+                ("text", text),
+                ("gender", gender),
+                ("case", grammatical_case),
+                ("modified_case", modified_case),
+            ] {
+                if let Some(value) = value {
+                    args[name] = serde_json::json!(value);
+                }
+            }
+            for (name, on) in [("plural", plural), ("remove", remove)] {
+                if on {
+                    args[name] = serde_json::json!(true);
+                }
+            }
+            if key || no_key {
+                args["show_key"] = serde_json::json!(key);
+            }
+            let value = run_tool(lang, &project, "set_symbol_text", args)?;
+            if json {
+                return print_json(&value);
+            }
+            let id = if remove {
+                "cli-event-symbol-text-removed"
+            } else {
+                "cli-event-symbol-text-set"
+            };
+            say(lang, id, &[("symbol", v(symbol))]);
         }
         EventCmd::Set {
             project,

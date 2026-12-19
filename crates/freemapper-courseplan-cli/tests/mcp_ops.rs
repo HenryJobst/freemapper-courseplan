@@ -1752,3 +1752,94 @@ fn order_special_answers_position_and_count_and_refuses_two_choices() {
         json!({ "project": project, "id": "A", "front": true, "back": true }),
     );
 }
+
+#[test]
+fn description_texts_are_set_listed_and_refused_when_bad() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    course_a(&mut session, &project, &extent);
+    let answer = session.ok(
+        "set_control_text",
+        json!({ "project": project, "code": "31", "text": "Gate", "line_before": "Above" }),
+    );
+    assert_eq!(answer["text"], "Gate");
+    assert_eq!(answer["line_before"], "Above");
+    assert_eq!(answer["line_after"], Value::Null);
+    session.ok(
+        "set_special_text_lines",
+        json!({ "project": project, "id": "S", "line_after": "Go" }),
+    );
+    let visit = session.ok(
+        "set_visit_text",
+        json!({ "project": project, "name": "A", "after": 2, "line_before": "Care" }),
+    );
+    assert_eq!(visit["line_before"], "Care");
+    session.ok(
+        "set_symbol_text",
+        json!({ "project": project, "symbol": "6.2", "lang": "en", "text": "flamingo" }),
+    );
+    session.ok(
+        "set_description_settings",
+        json!({ "project": project, "standard": "2004", "language": "en" }),
+    );
+    let controls = session.ok("list_controls", json!({ "project": project }));
+    let first = controls["controls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["code"] == "31")
+        .unwrap();
+    assert_eq!(first["texts"]["text"], "Gate");
+    let specials = session.ok("list_specials", json!({ "project": project }));
+    let start = specials["specials"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == "S")
+        .unwrap();
+    assert_eq!(start["texts"]["line_after"], "Go");
+    let courses = session.ok("list_courses", json!({ "project": project }));
+    assert_eq!(courses["courses"][0]["visit_texts"][0]["after"], 2);
+    let info = session.ok("event_info", json!({ "project": project }));
+    assert_eq!(info["descriptions"]["standard"], "2004");
+    assert_eq!(info["descriptions"]["symbols"][0]["symbol"], "6.2");
+    // Refusals leave the project as it was.
+    for (tool, args) in [
+        ("set_control_text", json!({ "code": "31" })),
+        ("set_control_text", json!({ "code": "99", "text": "x" })),
+        (
+            "set_control_text",
+            json!({ "code": "31", "text": "x".repeat(201) }),
+        ),
+        ("set_special_text_lines", json!({ "id": "A", "text": "x" })),
+        (
+            "set_visit_text",
+            json!({ "name": "A", "after": 0, "line_before": "x" }),
+        ),
+        (
+            "set_visit_text",
+            json!({ "name": "A", "after": 9, "line_before": "x" }),
+        ),
+        ("set_description_settings", json!({ "standard": "1999" })),
+        (
+            "set_description_settings",
+            json!({ "standard": "2004", "no_standard": true }),
+        ),
+        (
+            "set_symbol_text",
+            json!({ "symbol": "99.9", "lang": "en", "text": "x" }),
+        ),
+        ("set_symbol_text", json!({ "symbol": "6.2", "lang": "en" })),
+        (
+            "set_symbol_text",
+            json!({ "symbol": "5.2", "remove": true }),
+        ),
+    ] {
+        let mut args = args;
+        args["project"] = json!(project);
+        let text = session.refused(tool, args);
+        assert!(!text.is_empty(), "{tool}");
+    }
+    let again = session.ok("list_controls", json!({ "project": project }));
+    assert_eq!(again, controls);
+}
