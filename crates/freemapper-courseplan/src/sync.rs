@@ -668,6 +668,7 @@ mod tests {
     fn views_of(ids: &[(u32, &str)]) -> Views {
         let empty = crate::ppen_import::PpenImport {
             punch_card: None,
+            appearance: None,
             controls: Vec::new(),
             specials: Vec::new(),
             courses: Vec::new(),

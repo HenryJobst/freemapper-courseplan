@@ -1086,6 +1086,7 @@ mod tests {
     fn import(controls: Vec<Control>, courses: Vec<Course>) -> PpenImport {
         PpenImport {
             punch_card: None,
+            appearance: None,
             controls,
             specials: ends(),
             courses,
@@ -1109,6 +1110,7 @@ mod tests {
     fn project(controls: Vec<Control>, courses: Vec<Course>) -> Event {
         Event {
             punch_card: None,
+            appearance: None,
             format: 1,
             event: EventMeta {
                 title: "t".to_owned(),

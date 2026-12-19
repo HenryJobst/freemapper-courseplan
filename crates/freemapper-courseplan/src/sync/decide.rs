@@ -656,6 +656,7 @@ mod tests {
         };
         let import = PpenImport {
             punch_card: None,
+            appearance: None,
             controls: vec![],
             specials: vec![],
             courses: vec![course],
@@ -696,6 +697,7 @@ mod tests {
     fn names_that_look_like_words_are_quoted_and_a_missing_base_is_none() {
         let empty = crate::ppen_import::PpenImport {
             punch_card: None,
+            appearance: None,
             controls: vec![],
             specials: vec![],
             courses: vec![],

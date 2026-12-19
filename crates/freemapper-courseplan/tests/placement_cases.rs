@@ -186,6 +186,7 @@ fn event_of(stops: &[Stop], start: Pt, finish: Pt, start_bends: &[Pt]) -> Event 
     let code = |i: usize| ControlCode(format!("{}", 31 + i));
     Event {
         punch_card: None,
+        appearance: None,
         format: FORMAT_VERSION,
         event: EventMeta {
             title: "cases".to_owned(),

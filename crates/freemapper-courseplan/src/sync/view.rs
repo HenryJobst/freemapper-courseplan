@@ -148,6 +148,7 @@ pub fn views(
             notes: Vec::new(),
             descriptions: None,
             punch_card: None,
+            appearance: None,
         },
     };
     let mut theirs_view = import_ppen_as(theirs, map, kind).map_err(SyncError::Theirs)?;

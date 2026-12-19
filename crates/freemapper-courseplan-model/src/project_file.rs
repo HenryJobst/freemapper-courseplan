@@ -65,6 +65,9 @@ pub enum ModelError {
     /// A punch card with rows or columns outside 1 to 16.
     #[error("the punch card has {value} {what}; use 1 to 16")]
     BadPunchCard { what: &'static str, value: u32 },
+    /// An appearance value outside its range.
+    #[error("the appearance is not valid: {0}")]
+    BadAppearance(crate::AppearanceError),
     /// A custom symbol text for a symbol that is listed twice.
     #[error("the custom symbol texts list symbol {0} twice")]
     DuplicateSymbolText(String),

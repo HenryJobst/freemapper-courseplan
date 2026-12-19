@@ -83,6 +83,7 @@ pub fn frame_map(file: &[u8]) -> MapDocument {
 pub fn valid_event(import: &PpenImport) -> Event {
     let event = Event {
         punch_card: import.punch_card.clone(),
+        appearance: import.appearance.clone(),
         format: FORMAT_VERSION,
         event: EventMeta {
             title: "Import".to_owned(),

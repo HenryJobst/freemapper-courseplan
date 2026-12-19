@@ -275,6 +275,9 @@ pub enum EditError {
     /// A punch card with rows or columns outside 1 to 16.
     #[error("the punch card has {value} {what}; use 1 to 16")]
     BadPunchCard { what: &'static str, value: u32 },
+    /// An appearance value outside its range (ADR 0136).
+    #[error("{0}")]
+    BadAppearance(freemapper_courseplan_model::AppearanceError),
     /// A map issue point is never written with texts, so it takes none.
     #[error("{code} is a map issue point and takes no description sheet text")]
     MapIssueHasNoText { code: String },

@@ -204,6 +204,7 @@ pub(crate) fn course(name: &str, codes: &[&str]) -> Course {
 pub(crate) fn event(controls: &[(&str, f64, f64)], courses: Vec<Course>) -> Event {
     Event {
         punch_card: None,
+        appearance: None,
         format: FORMAT_VERSION,
         event: EventMeta {
             title: "Test".to_owned(),

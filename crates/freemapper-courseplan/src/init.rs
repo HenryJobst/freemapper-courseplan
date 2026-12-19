@@ -109,6 +109,7 @@ pub fn new_event(
         rejected_sites: Vec::new(),
         descriptions: None,
         punch_card: None,
+        appearance: None,
     })
 }
 

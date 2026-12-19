@@ -49,14 +49,15 @@ use freemapper_course::{
     TextStyle as CoreText,
 };
 use freemapper_courseplan_model::{
-    CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course, CourseControl,
-    CourseKind, CustomSymbolText, DescriptionSettings, DescriptionStandard, FlagKind, FlagPart,
-    IssueLead, LegGap, LineAppearance, LineKind, MAX_CUSTOM_SYMBOLS, MAX_GAPS_PER_SITE,
-    MAX_IMAGE_BASE64, MAX_PUNCH_CARD_EDGE, MAX_SYMBOL_TEXTS, MapPoint, NumberPlacement, Punch,
-    PunchCard, ScoreControl, SheetText, SpecialColor, SpecialObject, SymbolTextEntry,
-    TEXT_MAX_CHARS, TEXT_SIZE_MM, TextStyle, check_first_control_number, check_length_override,
-    check_load, check_sheet_text, check_special_text, is_code_word, is_symbol_id,
-    normalise_circle_gaps, normalise_leg_gaps, normalise_secondary_title,
+    Appearance, Blend, CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course,
+    CourseControl, CourseKind, CustomSymbolText, DescriptionSettings, DescriptionStandard,
+    FlagKind, FlagPart, IssueLead, LegGap, LineAppearance, LineKind, MAX_CUSTOM_SYMBOLS,
+    MAX_GAPS_PER_SITE, MAX_IMAGE_BASE64, MAX_PUNCH_CARD_EDGE, MAX_SYMBOL_TEXTS, MapPoint,
+    NumberPlacement, Punch, PunchCard, ScaleSizes, ScoreControl, SheetText, SpecialColor,
+    SpecialObject, SymbolTextEntry, TEXT_MAX_CHARS, TEXT_SIZE_MM, TextStyle,
+    check_first_control_number, check_length_override, check_load, check_sheet_text,
+    check_special_text, is_code_word, is_symbol_id, normalise_circle_gaps, normalise_leg_gaps,
+    normalise_secondary_title,
 };
 
 use crate::map::{MapKind, map_kind};
@@ -74,6 +75,9 @@ pub struct PpenImport {
     pub descriptions: Option<DescriptionSettings>,
     /// The punch card of the file; `None` when it has none or only values the project cannot hold.
     pub punch_card: Option<PunchCard>,
+    /// The appearance of the file; `None` when it has none. A value outside the range the project holds is
+    /// left out and noted.
+    pub appearance: Option<Appearance>,
     pub notes: Vec<ImportNote>,
 }
 
@@ -159,6 +163,10 @@ pub enum ImportNote {
     PunchPatternDropped { code: String },
     /// A punch card with rows or columns outside 1 to 16 in the file; the project holds the other values.
     PunchCardValueDropped { what: &'static str },
+    /// An appearance value of the file outside the range the project holds (a ratio 0.1 to 10, a length 0 to
+    /// 20 mm, a CMYK value 0 to 1, a font other than Roboto and Arial); the project leaves it out. `what` is
+    /// the field name.
+    AppearanceValueDropped { what: &'static str },
 }
 
 /// Why a `.ppen` could not be imported.
@@ -366,6 +374,7 @@ fn from_fitted_in(
         courses: out.courses,
         descriptions: description_settings(&extras.event, &mut out.notes),
         punch_card: punch_card(&extras.event, &mut out.notes),
+        appearance: appearance(&extras.event, &mut out.notes),
         notes: out.notes,
     }
 }
@@ -463,6 +472,41 @@ fn punch_card(event: &EventExtras, notes: &mut Vec<ImportNote>) -> Option<PunchC
         left_to_right: c.left_to_right,
         top_to_bottom: c.top_to_bottom,
     })
+}
+
+/// The appearance of the file; a value outside the ranges of the project is left out and noted. An appearance
+/// with no value is none.
+fn appearance(event: &EventExtras, notes: &mut Vec<ImportNote>) -> Option<Appearance> {
+    use freemapper_course::ItemScaling;
+    use freemapper_course::extras::PurpleBlend;
+    let a = event.appearance.as_ref()?;
+    let mut m = Appearance {
+        circle_size_ratio: a.circle_size_ratio,
+        line_width_ratio: a.line_width_ratio,
+        center_dot_mm: a.center_dot_mm,
+        number_size_ratio: a.number_size_ratio,
+        number_bold: a.number_bold,
+        number_font: a.number_font.clone(),
+        number_outline_mm: a.number_outline_mm,
+        auto_leg_gap_mm: a.auto_leg_gap_mm,
+        scale_sizes: a.scale_sizes.map(|s| match s {
+            ItemScaling::None => ScaleSizes::None,
+            ItemScaling::RelativeToMap => ScaleSizes::RelativeToMap,
+            ItemScaling::RelativeTo15000 => ScaleSizes::RelativeTo15000,
+        }),
+        blend: a.blend.map(|b| match b {
+            PurpleBlend::Off => Blend::Off,
+            PurpleBlend::Blend => Blend::Blend,
+            PurpleBlend::Layer { map_layer } => Blend::Layer { map_layer },
+        }),
+        purple_cmyk: a.purple_cmyk,
+        descriptions_purple: a.descriptions_purple,
+        ocad_overprint: a.ocad_overprint,
+    };
+    for what in m.drop_invalid() {
+        notes.push(ImportNote::AppearanceValueDropped { what });
+    }
+    Some(m).filter(|m| !m.is_empty())
 }
 
 /// A sheet text of the file when the project can hold it; otherwise it is left out and noted.

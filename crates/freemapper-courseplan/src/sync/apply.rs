@@ -1764,6 +1764,7 @@ mod tests {
     fn import(controls: Vec<Control>, courses: Vec<Course>) -> PpenImport {
         PpenImport {
             punch_card: None,
+            appearance: None,
             controls,
             specials: ends(),
             courses,
@@ -1782,6 +1783,7 @@ mod tests {
     fn project(imp: &PpenImport) -> Event {
         Event {
             punch_card: None,
+            appearance: None,
             format: 1,
             event: EventMeta {
                 title: "t".to_owned(),
@@ -1824,6 +1826,7 @@ mod tests {
     fn setup_from(base: PpenImport, project: Event, theirs: PpenImport) -> Run {
         let ours = PpenImport {
             punch_card: None,
+            appearance: None,
             controls: project.controls.clone(),
             specials: project.specials.clone(),
             courses: project

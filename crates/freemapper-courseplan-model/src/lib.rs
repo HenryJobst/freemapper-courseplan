@@ -6,6 +6,7 @@
 //! This crate has no map or rendering dependencies, so freemapper-print can read courseplan events
 //! through it later instead of a reader of its own (design §5). Terms follow `docs/glossary.md`.
 
+mod appearance;
 pub mod base64;
 mod gaps;
 mod project_file;
@@ -14,6 +15,7 @@ mod sheet;
 mod types;
 mod validate;
 
+pub use appearance::*;
 pub use gaps::*;
 pub use project_file::{ModelError, ProjectError, ProjectFile, write_atomic};
 pub use punch::*;

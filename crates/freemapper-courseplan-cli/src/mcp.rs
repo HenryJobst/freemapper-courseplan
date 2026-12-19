@@ -4683,6 +4683,7 @@ mod tests {
         let path = dir.join("event.courseplan.toml");
         let event = Event {
             punch_card: None,
+            appearance: None,
             format: FORMAT_VERSION,
             event: EventMeta {
                 title: "T".to_owned(),

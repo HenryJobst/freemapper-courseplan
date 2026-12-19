@@ -315,6 +315,7 @@ mod tests {
     fn import(controls: Vec<Control>, specials: Vec<SpecialObject>) -> PpenImport {
         PpenImport {
             punch_card: None,
+            appearance: None,
             controls,
             specials,
             courses: Vec::new(),
