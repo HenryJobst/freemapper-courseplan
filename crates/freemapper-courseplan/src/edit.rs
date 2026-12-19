@@ -3568,6 +3568,7 @@ fn rename_decision_keys(event: &mut Event, is_control: bool, from: &str, to: &st
             ["control", name, ..] if is_control => out[1] = swap(name),
             ["course", name, ..] if !is_control => out[1] = swap(name),
             ["course", _, "number" | "circle-gaps", c] if is_control => out[3] = swap(c),
+            ["course", _, "sheet", c, "before" | "after"] if is_control => out[3] = swap(c),
             ["leg", ends] | ["leg", ends, "gaps"] if is_control => {
                 if let Some((a, b)) = ends.split_once('-') {
                     out[1] = format!("{}-{}", swap(a), swap(b));

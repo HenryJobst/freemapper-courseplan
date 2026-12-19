@@ -1797,6 +1797,47 @@ fn renaming_a_control_or_course_rewrites_sync_decisions() {
 }
 
 #[test]
+fn renaming_a_control_rewrites_the_sheet_text_decisions_of_its_visits() {
+    use freemapper_courseplan_model::{Side, SyncDecision, SyncState};
+    let mut e = event();
+    let d = |key: &str| SyncDecision {
+        key: key.to_owned(),
+        take: Side::Ours,
+        fingerprint: "f".to_owned(),
+    };
+    e.sync = Some(SyncState {
+        decisions: vec![
+            d("control/31/sheet/text"),
+            d("course/A/sheet/31/before"),
+            d("course/A/sheet/31#2/after"),
+            d("course/A/sheet/310/before"),
+            d("course/B/sheet/31/after"),
+        ],
+        ..Default::default()
+    });
+    change_code(&mut e, &code("31"), &code("41"), false).unwrap();
+    change_course_name(&mut e, "A", "Lang").unwrap();
+    let keys: Vec<&str> = e
+        .sync
+        .as_ref()
+        .unwrap()
+        .decisions
+        .iter()
+        .map(|d| d.key.as_str())
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "control/41/sheet/text",
+            "course/Lang/sheet/41/before",
+            "course/Lang/sheet/41#2/after",
+            "course/Lang/sheet/310/before",
+            "course/B/sheet/41/after",
+        ]
+    );
+}
+
+#[test]
 fn set_leg_checks_the_extent_and_caps_the_bends() {
     let mut e = event();
     let before = e.clone();
