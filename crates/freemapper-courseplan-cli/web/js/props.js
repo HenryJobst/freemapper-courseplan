@@ -10,6 +10,7 @@ import * as score from "./score.js";
 import * as transform from "./transform.js";
 import * as passage from "./passage.js";
 import * as sheet from "./sheet.js";
+import * as punch from "./punch.js";
 import * as specialsBody from "./specials.js";
 import { idsOf, isMulti } from "./selection.js";
 import { canTurn, hasLineLook } from "./specials.js";
@@ -260,6 +261,7 @@ function controlRows(host, list, state, code, actions, overlay) {
   const drawn = overlay?.controls.find((c) => c.code === String(code) && c.index != null);
   const isControl = (control.kind ?? "control") === "control";
   if (drawn && isControl) gapPanel(host, drawn, true, actions);
+  if (isControl) punch.patternPanel(host, String(control.code), control.punch, actions);
   if (isControl || (control.kind ?? "control") === "map_exchange") {
     sheet.ownPanel(host, control.sheet, (fields) => actions.setControlText(String(control.code), fields));
   }
@@ -730,6 +732,7 @@ export function show(host, state, selection, overlay, actions) {
     case "event":
       eventPanel(host, list, state, actions);
       sheet.settingsPanel(host, state.event.descriptions, actions);
+      punch.cardPanel(host, state.event.punch_card, actions);
       break;
     case "number": {
       const n = overlay?.numbers.find((x) => String(x.index) === String(selection.id));
