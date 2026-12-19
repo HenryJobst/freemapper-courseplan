@@ -9,12 +9,14 @@
 pub mod base64;
 mod gaps;
 mod project_file;
+mod punch;
 mod sheet;
 mod types;
 mod validate;
 
 pub use gaps::*;
 pub use project_file::{ModelError, ProjectError, ProjectFile, write_atomic};
+pub use punch::*;
 pub use sheet::*;
 pub use types::*;
 pub use validate::{
