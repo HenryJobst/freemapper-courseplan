@@ -6,6 +6,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+## [0.33.1] - 2026-12-19
+
 ### Behoben
 
 - Die Kartenebene im Erscheinungsbild ist auf 0 bis 1000 begrenzt. `event appearance --layer`, `set_appearance` und die Projektdatei lehnen andere Werte ab; ein Wert außerhalb des Bereichs in einer Purple-Pen-Datei wird beim Import weggelassen und gemeldet (ADR 0136).

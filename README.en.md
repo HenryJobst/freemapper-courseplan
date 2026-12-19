@@ -96,7 +96,7 @@ source never updates itself. Details: user manual, chapter 2.
 
 ## Status
 
-The current version is [v0.33.0](https://github.com/HenryJobst/freemapper-courseplan/releases/tag/v0.33.0) of
+The current version is [v0.33.1](https://github.com/HenryJobst/freemapper-courseplan/releases/tag/v0.33.1) of
 19 December 2026 (see the [changes](CHANGELOG.en.md) for what is new).
 
 freemapper-courseplan is in early development. On a sprint or schoolyard map (`.omap`) you can already set whole

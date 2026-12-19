@@ -6,6 +6,8 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+## [0.33.1] - 2026-12-19
+
 ### Fixed
 
 - The map layer of the appearance is limited to 0 to 1000. `event appearance --layer`, `set_appearance` and the project file refuse other values; a value out of range in a Purple Pen file is left out on import and reported (ADR 0136).
