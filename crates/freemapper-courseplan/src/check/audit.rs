@@ -307,6 +307,33 @@ pub(super) fn missing_climb(
     }
 }
 
+/// `missing_punch_pattern`: a control on a course has no punch pattern while another control has one.
+/// An event without any pattern is silent, so a project that does not use them gets no finding (ADR 0135).
+pub(super) fn missing_punch_pattern(
+    ctx: &CheckContext<'_>,
+    run: &RuleRun<'_>,
+    findings: &mut Vec<Finding>,
+    _skipped: &mut Vec<Skipped>,
+) {
+    if !ctx.event.controls.iter().any(|c| c.punch.is_some()) {
+        return;
+    }
+    let used = used_codes(ctx.event);
+    for control in &ctx.event.controls {
+        if control.kind == ControlKind::Control
+            && control.punch.is_none()
+            && used.contains(&control.code)
+        {
+            findings.push(control_finding(
+                run,
+                control,
+                "check-audit-missing-punch-pattern",
+                Vec::new(),
+            ));
+        }
+    }
+}
+
 /// `audit_closeness`: two controls with the same feature in column D at most `metres` apart.
 pub(super) fn audit_closeness(
     ctx: &CheckContext<'_>,

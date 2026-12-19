@@ -243,6 +243,11 @@ pub static SCHEMA: Schema = Schema {
             without_filters: &[],
         },
         KeySchema {
+            key: "missing_punch_pattern",
+            values: None,
+            without_filters: &[],
+        },
+        KeySchema {
             key: "audit_closeness",
             values: None,
             without_filters: &[],

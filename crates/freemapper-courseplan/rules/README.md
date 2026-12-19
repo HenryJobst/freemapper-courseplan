@@ -111,6 +111,7 @@ Schlüssel:
 | `unused_control` | Ein Posten oder eine Querungsstelle liegt auf keiner Bahn |
 | `empty_description` | Bei einem Posten auf einer Bahn ist Spalte D leer, oder Spalte E ist leer, obwohl Spalte F oder G ein zweites Objekt verlangt |
 | `missing_climb` | Einer Einzelbahn fehlt die Steigung |
+| `missing_punch_pattern` | Einem Posten auf einer Bahn fehlt die Lochzange, während ein anderer Posten eine hat |
 | `audit_closeness` | Zwei Posten mit demselben Symbol in Spalte D höchstens `metres` auseinander |
 
 Die Schwellen der Score-Regeln (Ring, Reihenfolge, Mischung) sind Vorschläge dieses Programms, keine Werte einer Quelle.

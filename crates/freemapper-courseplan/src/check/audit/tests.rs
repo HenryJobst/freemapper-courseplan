@@ -205,6 +205,33 @@ fn empty_box_names_column_d_or_e() {
 }
 
 #[test]
+fn missing_punch_patterns_are_reported_only_when_another_control_has_one() {
+    let mut e = event(
+        &[
+            ("31", 10.0, 10.0),
+            ("32", 50.0, 10.0),
+            ("33", 90.0, 10.0),
+            ("36", 90.0, 50.0),
+        ],
+        vec![course("A", &["31", "32", "36"])],
+    );
+    assert!(audit(&e, "missing_punch_pattern").is_empty());
+    e.controls[0].punch = freemapper_courseplan_model::Punch::parse_list("10,01").ok();
+    crossing(&mut e, "36");
+    let findings = audit(&e, "missing_punch_pattern");
+    let shown: Vec<(Vec<&str>, String)> = findings
+        .iter()
+        .map(|f| (controls_of(&f.location), en(f)))
+        .collect();
+    // 31 has one, 32 lacks it; 33 is on no course and the crossing point takes none.
+    assert_eq!(
+        shown,
+        [(vec!["32"], "control 32 has no punch pattern".to_owned())]
+    );
+    assert_eq!(findings[0].severity, freemapper_rules::Severity::Hint);
+}
+
+#[test]
 fn missing_climb_is_a_hint() {
     let mut with_climb = course("B", &["31"]);
     with_climb.climb_m = Some(0);

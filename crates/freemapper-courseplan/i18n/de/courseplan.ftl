@@ -392,6 +392,7 @@ check-audit-unused-control = { $kind ->
 check-audit-empty-column-d = Spalte D der Beschreibung von Posten { $code } ist leer
 check-audit-empty-column-e = Spalte E der Beschreibung von Posten { $code } ist leer, obwohl Spalte F oder G ein zweites Objekt verlangt
 check-audit-missing-climb = Bei Bahn { $course } fehlt die Angabe zur Steigung
+check-audit-missing-punch-pattern = Posten { $code } hat keine Lochzange
 check-audit-closeness = Die Posten { $first } und { $second } haben dasselbe Objekt in Spalte D ({ $symbol }) und stehen { $metres } m auseinander, also höchstens { $limit } m
 check-source-claude = Vorschlag von freemapper-courseplan
 check-source-user = Entscheidung des Projektinhabers

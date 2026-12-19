@@ -392,6 +392,7 @@ check-audit-unused-control = { $kind ->
 check-audit-empty-column-d = column D of the description of control { $code } is empty
 check-audit-empty-column-e = column E of the description of control { $code } is empty, but column F or G needs a second feature
 check-audit-missing-climb = course { $course } has no climb
+check-audit-missing-punch-pattern = control { $code } has no punch pattern
 check-audit-closeness = controls { $first } and { $second } have the same feature in column D ({ $symbol }) and are { $metres } m apart, within { $limit } m
 check-source-claude = proposal of freemapper-courseplan
 check-source-user = decision of the project owner

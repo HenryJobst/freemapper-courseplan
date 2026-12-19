@@ -697,6 +697,12 @@ severity = "hint"
 source = { doc = "PPA", section = "Event Audit" }
 
 [[rules]]
+id = "wkb2026.audit.missing_punch"
+key = "missing_punch_pattern"
+severity = "hint"
+source = { doc = "PPA", section = "Event Audit" }
+
+[[rules]]
 id = "wkb2026.audit.closeness"
 key = "audit_closeness"
 severity = "hint"
