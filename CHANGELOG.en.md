@@ -6,6 +6,8 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-19
+
 ### Added
 
 - Texts on the description sheet. A control, a start and a finish take their own text (it replaces the symbols in the row) and a line above and a line below the row. A visit of a control in a course takes the two lines for that course. They are set with `control text`, `special text-lines` and `course text`, the tools `set_control_text`, `set_special_text_lines` and `set_visit_text`, and the properties of the editor, and they come from a Purple Pen event, go back into it and merge in `sync`, each text alone (ADR 0134).

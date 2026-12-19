@@ -6,6 +6,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+## [0.31.0] - 2026-12-19
+
 ### Hinzugefügt
 
 - Texte im Beschreibungsblatt. Ein Posten, ein Start und ein Ziel haben einen eigenen Text (er ersetzt die Symbole in der Reihe) und je eine Zeile über und unter der Reihe. Ein Besuch eines Postens in einer Bahn hat die beiden Zeilen für diese Bahn. Gesetzt werden sie mit `control text`, `special text-lines` und `course text`, den Werkzeugen `set_control_text`, `set_special_text_lines` und `set_visit_text` und den Eigenschaften des Editors. Sie kommen aus einem Purple-Pen-Event, gehen dorthin zurück und werden bei `sync` je für sich abgeglichen (ADR 0134).
