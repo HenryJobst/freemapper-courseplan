@@ -837,22 +837,23 @@ Das Erscheinungsbild legt fest, wie Purple Pen die Bahnen und das Beschreibungsb
 und die Breite der Linien (beide im Verhältnis zum Standard, 0,1 bis 10), den Mittelpunkt, die Umrandung der Nummern und
 die Lücke, die Purple Pen selbst in Strecken schneidet (0 bis 20 mm), Größe, Stärke und Schrift der Nummern (Roboto oder
 Arial), die Skalierung der Symbolgrößen (`none`, `relative_to_map` oder `relative_to_15000`), wie das Purpur auf die Karte
-trifft (`off`, `blend` oder `layer` unter einer Kartenebene), das Purpur als vier Zahlen von 0 bis 1, die Farbe des
+trifft (`off`, `blend` oder `layer` unter einer Kartenebene 0 bis 1000), das Purpur als vier Zahlen von 0 bis 1, die Farbe des
 Beschreibungsblatts und die OCAD-Überdruckfarben. Ein Wert, den du nie setzt, bleibt leer, und Purple Pen nimmt seinen
 Standard. Ein Wert außerhalb des Bereichs wird abgelehnt, und nichts ändert sich.
 
 Im Editor steht der Block "Erscheinungsbild" bei den Einstellungen der Veranstaltung. "Purpur von Purple Pen nehmen"
-entfernt das Purpur, "Erscheinungsbild entfernen" löscht alle Werte. Jede Änderung ist ein Schritt für Rückgängig.
+entfernt das Purpur, "Erscheinungsbild entfernen" löscht alle Werte. Ein Feld auf "Nicht gesetzt" nimmt beim Anwenden einen Wert auf "nicht gesetzt" zurück; ein Purpur mit einem bis drei der vier Werte wird mit einer Meldung im Formular abgelehnt. Jede Änderung ist ein Schritt für Rückgängig.
 
 ```sh
 freemapper-courseplan event appearance projekt.courseplan.toml --circle-size 1.5 --number-font Arial --number-bold true
 freemapper-courseplan event appearance projekt.courseplan.toml --blend layer --layer 3 --purple 0.1,0.9,0.2,0
 freemapper-courseplan event appearance projekt.courseplan.toml --scale-sizes relative_to_map --leg-gap 4
 freemapper-courseplan event appearance projekt.courseplan.toml --default-purple
+freemapper-courseplan event appearance projekt.courseplan.toml --unset number_bold --unset blend
 freemapper-courseplan event appearance projekt.courseplan.toml --reset
 ```
 
-`event appearance` ändert nur die Werte, die du angibst. Das Assistenten-Werkzeug heißt `set_appearance`; `event_info`
+`event appearance` ändert nur die Werte, die du angibst; `--unset NAME` (Werkzeugparameter `unset`) nimmt einzelne Werte auf "nicht gesetzt" zurück. Das Assistenten-Werkzeug heißt `set_appearance`; `event_info`
 zeigt den Block als `appearance`. Die Skalierung bestimmt, unter welchem Maßstab Purple Pen die Kreislücken ablegt, deshalb
 schreibt `export` die Kreislücken und die Nummernabstände in der Skalierung des Projekts.
 

@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 pub const MIN_RATIO: f64 = 0.1;
 /// Largest ratio of a symbol size, line width or number size.
 pub const MAX_RATIO: f64 = 10.0;
+/// Largest number of a map layer below which the purple lies.
+pub const MAX_MAP_LAYER: i32 = 1000;
 /// Largest length in millimetres (centre dot, number outline, automatic leg gap).
 pub const MAX_LENGTH_MM: f64 = 20.0;
 /// The fonts Purple Pen offers for the control numbers.
@@ -25,6 +27,8 @@ pub enum AppearanceError {
         "the purple has the value {value}; each of cyan, magenta, yellow and black must be 0 to 1"
     )]
     Cmyk { value: f64 },
+    #[error("the map layer is {value}; use 0 to 1000")]
+    Layer { value: i32 },
     #[error("the number font \"{value}\" is not offered; use Roboto or Arial")]
     Font { value: String },
 }
@@ -68,7 +72,7 @@ pub enum Blend {
     Off,
     /// The purple blends with the map.
     Blend,
-    /// The purple lies below the map layer `map_layer`.
+    /// The purple lies below the map layer `map_layer`, 0 to 1000.
     Layer { map_layer: i32 },
 }
 
@@ -333,6 +337,7 @@ impl Appearance {
             number_font,
             number_outline_mm,
             auto_leg_gap_mm,
+            blend,
             purple_cmyk
         );
         dropped
@@ -350,6 +355,11 @@ impl Appearance {
             && let Some(value) = cmyk.into_iter().find(|v| !(0.0..=1.0).contains(v))
         {
             return Err(AppearanceError::Cmyk { value });
+        }
+        if let Some(Blend::Layer { map_layer }) = self.blend
+            && !(0..=MAX_MAP_LAYER).contains(&map_layer)
+        {
+            return Err(AppearanceError::Layer { value: map_layer });
         }
         if let Some(font) = &self.number_font
             && !NUMBER_FONTS.contains(&font.as_str())

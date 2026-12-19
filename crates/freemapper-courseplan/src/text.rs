@@ -139,6 +139,9 @@ fn appearance_reason(lang: &Lang, reason: &freemapper_courseplan_model::Appearan
         AppearanceError::Cmyk { value } => {
             text(lang, "error-appearance-cmyk", &[("value", v(value))])
         }
+        AppearanceError::Layer { value } => {
+            text(lang, "error-appearance-layer", &[("value", v(value))])
+        }
         AppearanceError::Font { value } => {
             text(lang, "error-appearance-font", &[("value", v(value))])
         }
@@ -1393,6 +1396,9 @@ impl Localize for EditError {
             ),
             EditError::BlendNeedsLayer => text(lang, "error-edit-blend-needs-layer", &[]),
             EditError::LayerNeedsBlend => text(lang, "error-edit-layer-needs-blend", &[]),
+            EditError::UnsetAndSet { what } => {
+                text(lang, "error-edit-unset-and-set", &[("what", v(what))])
+            }
             EditError::PurpleBothWays => text(lang, "error-edit-purple-both-ways", &[]),
             EditError::BadPunchCard { what, value } => text(
                 lang,
@@ -2386,6 +2392,9 @@ mod tests {
             ModelError::BadAppearance(freemapper_courseplan_model::AppearanceError::Cmyk {
                 value: 1.5,
             }),
+            ModelError::BadAppearance(freemapper_courseplan_model::AppearanceError::Layer {
+                value: 1001,
+            }),
             ModelError::BadAppearance(freemapper_courseplan_model::AppearanceError::Font {
                 value: s("Comic"),
             }),
@@ -2680,6 +2689,7 @@ mod tests {
             EditError::BadAppearance(freemapper_courseplan_model::AppearanceError::Font {
                 value: s("Comic"),
             }),
+            EditError::UnsetAndSet { what: "blend" },
             EditError::BadDescriptionSetting {
                 what: "description language",
                 value: s("d e"),

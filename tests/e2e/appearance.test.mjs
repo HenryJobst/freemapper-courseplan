@@ -88,6 +88,20 @@ test("the appearance is saved, refused when out of range, survives a reload and 
   await new Promise((r) => setTimeout(r, 1500));
   assert.equal(fs.readFileSync(project, "utf8"), before, "a refused value changes nothing");
 
+  // An empty click on Apply and a half-filled purple say so in the form and write nothing.
+  await page.fill("#appearance-circle_size_ratio", "1.5");
+  await page.click("#appearance-apply");
+  await page.locator("#appearance-problem").waitFor({ state: "visible", timeout: 5000 });
+  await page.fill("#appearance-purple_k", "");
+  await page.click("#appearance-apply");
+  assert.match(await page.locator("#appearance-problem").innerText(), /purple/i);
+  assert.equal(fs.readFileSync(project, "utf8"), before, "a half-filled purple writes nothing");
+  await page.fill("#appearance-purple_k", "0");
+  // A yes/no field goes back to not set.
+  await page.selectOption("#appearance-number_bold", "");
+  await page.click("#appearance-apply");
+  assert.ok(await fileHas("number_bold", false), "the bold flag is taken back to not set");
+
   await page.reload({ waitUntil: "domcontentloaded" });
   await select("event:settings", "event");
   await page.locator("#appearance-apply").waitFor({ timeout: 30000 });

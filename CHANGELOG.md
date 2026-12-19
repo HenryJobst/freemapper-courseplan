@@ -6,6 +6,11 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- Die Kartenebene im Erscheinungsbild ist auf 0 bis 1000 begrenzt. `event appearance --layer`, `set_appearance` und die Projektdatei lehnen andere Werte ab; ein Wert außerhalb des Bereichs in einer Purple-Pen-Datei wird beim Import weggelassen und gemeldet (ADR 0136).
+- Im Formular des Erscheinungsbilds meldet ein Purpur mit nur einem bis drei der vier Werte jetzt einen Fehler, statt ignoriert zu werden. Ein Klick auf Anwenden ohne Änderung sagt, dass nichts zu ändern ist. Ein gesetzter Wert geht mit "Nicht gesetzt" zurück; dafür gibt es `--unset NAME` und den Parameter `unset` von `set_appearance`.
+
 ## [0.33.0] - 2026-12-19
 
 ### Hinzugefügt

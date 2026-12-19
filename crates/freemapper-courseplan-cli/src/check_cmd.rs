@@ -176,6 +176,7 @@ pub enum EventCmd {
             "default_purple",
             "descriptions_purple",
             "ocad_overprint",
+            "unset",
             "reset",
         ])
     ))]
@@ -231,6 +232,9 @@ pub enum EventCmd {
         /// Use the OCAD overprint colours
         #[arg(long, value_name = "BOOL", conflicts_with = "reset")]
         ocad_overprint: Option<bool>,
+        /// Take a value back to not set, by its name (repeatable)
+        #[arg(long, value_name = "FIELD", conflicts_with = "reset")]
+        unset: Vec<String>,
         /// Remove the appearance of the event
         #[arg(long)]
         reset: bool,
@@ -962,6 +966,7 @@ pub fn event(lang: &Lang, cmd: EventCmd) -> Outcome {
             default_purple,
             descriptions_purple,
             ocad_overprint,
+            unset,
             reset,
             json,
         } => {
@@ -986,6 +991,7 @@ pub fn event(lang: &Lang, cmd: EventCmd) -> Outcome {
             put("default_purple", default_purple.then(|| true.into()));
             put("descriptions_purple", descriptions_purple.map(Into::into));
             put("ocad_overprint", ocad_overprint.map(Into::into));
+            put("unset", (!unset.is_empty()).then(|| unset.into()));
             put("reset", reset.then(|| true.into()));
             let given = args.len();
             let value = run_tool(lang, &project, "set_appearance", args.into())?;

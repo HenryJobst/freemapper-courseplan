@@ -7,11 +7,11 @@
 //! edited in M2a; score courses have their own operations (ADR 0067). Terms follow `docs/glossary.md`.
 
 use freemapper_courseplan_model::{
-    AcceptedFinding, Blend, CircleGap, Class, Control, ControlCode, ControlDescription,
-    ControlKind, Course, CourseControl, CourseDataError, CourseKind, CustomSymbolText,
-    DescriptionSettings, DescriptionStandard, Event, FindingKey, FlagPart, Flagging, GapError,
-    IssueLead, LegGap, LegRef, MapPoint, ModelError, NumberPlacement, Punch, PunchError,
-    ScaleSizes, SheetText, SheetTextError, SpecialObject, SymbolTextEntry,
+    AcceptedFinding, AppearanceField, Blend, CircleGap, Class, Control, ControlCode,
+    ControlDescription, ControlKind, Course, CourseControl, CourseDataError, CourseKind,
+    CustomSymbolText, DescriptionSettings, DescriptionStandard, Event, FindingKey, FlagPart,
+    Flagging, GapError, IssueLead, LegGap, LegRef, MapPoint, ModelError, NumberPlacement, Punch,
+    PunchError, ScaleSizes, SheetText, SheetTextError, SpecialObject, SymbolTextEntry,
     check_first_control_number, check_length_override, check_load, check_sheet_text, is_code_word,
     is_symbol_id, normalise_circle_gaps, normalise_leg_gaps, normalise_secondary_title, validate,
 };
@@ -287,6 +287,9 @@ pub enum EditError {
     /// A map layer number without the blend `layer`.
     #[error("a map layer number belongs to the blend layer only")]
     LayerNeedsBlend,
+    /// A value given and the same value to take back in one change.
+    #[error("{what} is given and is to be taken back in one change; give only one")]
+    UnsetAndSet { what: &'static str },
     /// A purple and the default purple in one change.
     #[error("give either a purple or the default purple, not both")]
     PurpleBothWays,
@@ -1346,6 +1349,44 @@ pub struct AppearanceChange {
     pub default_purple: bool,
     pub descriptions_purple: Option<bool>,
     pub ocad_overprint: Option<bool>,
+    /// Fields to take back to not set, one by one.
+    pub unset: Vec<AppearanceField>,
+}
+
+/// The fields a list of names stands for.
+///
+/// # Errors
+/// [`EditError::BadAppearanceChoice`] for a name that is no field of the appearance.
+pub fn parse_unset(names: &[String]) -> Result<Vec<AppearanceField>, EditError> {
+    names
+        .iter()
+        .map(|n| {
+            AppearanceField::parse(n).ok_or_else(|| EditError::BadAppearanceChoice {
+                what: "unset",
+                value: n.clone(),
+            })
+        })
+        .collect()
+}
+
+/// Whether the change gives a value for the field.
+fn gives(change: &AppearanceChange, field: AppearanceField) -> bool {
+    use AppearanceField as F;
+    match field {
+        F::CircleSizeRatio => change.circle_size_ratio.is_some(),
+        F::LineWidthRatio => change.line_width_ratio.is_some(),
+        F::CenterDot => change.center_dot_mm.is_some(),
+        F::NumberSizeRatio => change.number_size_ratio.is_some(),
+        F::NumberBold => change.number_bold.is_some(),
+        F::NumberFont => change.number_font.is_some(),
+        F::NumberOutline => change.number_outline_mm.is_some(),
+        F::AutoLegGap => change.auto_leg_gap_mm.is_some(),
+        F::ScaleSizes => change.scale_sizes.is_some(),
+        F::Blend => change.blend.is_some(),
+        F::PurpleCmyk => change.purple_cmyk.is_some() || change.default_purple,
+        F::DescriptionsPurple => change.descriptions_purple.is_some(),
+        F::OcadOverprint => change.ocad_overprint.is_some(),
+    }
 }
 
 /// The scaling a word names.
@@ -1393,6 +1434,9 @@ pub fn set_appearance(event: &mut Event, change: &AppearanceChange) -> Result<()
     if change.purple_cmyk.is_some() && change.default_purple {
         return Err(EditError::PurpleBothWays);
     }
+    if let Some(field) = change.unset.iter().find(|f| gives(change, **f)) {
+        return Err(EditError::UnsetAndSet { what: field.name() });
+    }
     apply(event, |e| {
         let mut a = e.appearance.take().unwrap_or_default();
         a.circle_size_ratio = change.circle_size_ratio.or(a.circle_size_ratio);
@@ -1412,6 +1456,9 @@ pub fn set_appearance(event: &mut Event, change: &AppearanceChange) -> Result<()
         };
         a.descriptions_purple = change.descriptions_purple.or(a.descriptions_purple);
         a.ocad_overprint = change.ocad_overprint.or(a.ocad_overprint);
+        for field in &change.unset {
+            a.set_text(*field, None);
+        }
         a.check().map_err(EditError::BadAppearance)?;
         e.appearance = (!a.is_empty()).then_some(a);
         Ok(())
