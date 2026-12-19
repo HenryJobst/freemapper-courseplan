@@ -328,3 +328,40 @@ fn every_field_reads_and_writes_as_text() {
     }
     assert!(back.is_empty());
 }
+
+#[test]
+fn a_map_layer_outside_0_to_1000_is_refused() {
+    for layer in [0, 1, 1000] {
+        let a = Appearance {
+            blend: Some(Blend::Layer { map_layer: layer }),
+            ..Default::default()
+        };
+        assert_eq!(a.check(), Ok(()), "{layer}");
+    }
+    for layer in [-1, 1001, i32::MAX, i32::MIN] {
+        let a = Appearance {
+            blend: Some(Blend::Layer { map_layer: layer }),
+            ..Default::default()
+        };
+        assert_eq!(refused(a), AppearanceError::Layer { value: layer });
+    }
+}
+
+#[test]
+fn a_file_with_a_bad_map_layer_is_found_by_validate_and_dropped_alone() {
+    let e = event("[appearance]\nblend = { kind = \"layer\", map_layer = 5000 }\n");
+    assert!(matches!(
+        validate(&e).as_slice(),
+        [ModelError::BadAppearance(AppearanceError::Layer {
+            value: 5000
+        })]
+    ));
+    let mut a = Appearance {
+        blend: Some(Blend::Layer { map_layer: -3 }),
+        number_bold: Some(true),
+        ..Default::default()
+    };
+    assert_eq!(a.drop_invalid(), ["blend"]);
+    assert_eq!(a.blend, None);
+    assert_eq!(a.number_bold, Some(true));
+}

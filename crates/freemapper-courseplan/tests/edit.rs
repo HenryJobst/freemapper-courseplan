@@ -6678,6 +6678,14 @@ fn an_appearance_value_out_of_range_is_refused_and_changes_nothing() {
             number_font: Some("Comic Sans".into()),
             ..Default::default()
         },
+        AppearanceChange {
+            blend: Some(Blend::Layer { map_layer: 1001 }),
+            ..Default::default()
+        },
+        AppearanceChange {
+            blend: Some(Blend::Layer { map_layer: -1 }),
+            ..Default::default()
+        },
         // one bad value among good ones refuses the whole change
         AppearanceChange {
             circle_size_ratio: Some(3.0),
@@ -6771,4 +6779,76 @@ fn renumber_and_swap_leave_the_appearance_alone() {
     e.courses = vec![course("A", individual(&["33", "32", "31"]))];
     renumber_controls(&mut e, 31, true, false).unwrap();
     assert_eq!(e.appearance, appearance);
+}
+
+#[test]
+fn unset_takes_single_appearance_values_back_to_not_set() {
+    use freemapper_courseplan_model::AppearanceField as F;
+    let mut e = event();
+    set_appearance(
+        &mut e,
+        &AppearanceChange {
+            number_bold: Some(true),
+            ocad_overprint: Some(false),
+            circle_size_ratio: Some(1.5),
+            blend: Some(Blend::Layer { map_layer: 2 }),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    set_appearance(
+        &mut e,
+        &AppearanceChange {
+            unset: vec![F::NumberBold, F::OcadOverprint, F::Blend],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        e.appearance,
+        Some(Appearance {
+            circle_size_ratio: Some(1.5),
+            ..Default::default()
+        })
+    );
+    // the last value gone leaves no appearance at all
+    set_appearance(
+        &mut e,
+        &AppearanceChange {
+            unset: vec![F::CircleSizeRatio],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(e.appearance, None);
+}
+
+#[test]
+fn unset_and_a_value_for_the_same_field_are_refused() {
+    use freemapper_courseplan_model::AppearanceField as F;
+    let mut e = event();
+    let before = e.clone();
+    for change in [
+        AppearanceChange {
+            number_bold: Some(true),
+            unset: vec![F::NumberBold],
+            ..Default::default()
+        },
+        AppearanceChange {
+            blend: Some(Blend::Off),
+            unset: vec![F::Blend],
+            ..Default::default()
+        },
+    ] {
+        assert!(matches!(
+            set_appearance(&mut e, &change),
+            Err(EditError::UnsetAndSet { .. })
+        ));
+        assert_eq!(e, before);
+    }
+    assert!(matches!(
+        parse_unset(&["number_bold".to_owned(), "colour".to_owned()]),
+        Err(EditError::BadAppearanceChoice { .. })
+    ));
+    assert_eq!(parse_unset(&["blend".to_owned()]).unwrap(), vec![F::Blend]);
 }

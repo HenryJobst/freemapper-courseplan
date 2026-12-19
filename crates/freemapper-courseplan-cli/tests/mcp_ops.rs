@@ -1990,6 +1990,8 @@ fn the_appearance_is_set_listed_refused_when_bad_and_reset() {
         json!({ "blend": "mix" }),
         json!({ "blend": "layer" }),
         json!({ "blend": "off", "layer": 3 }),
+        json!({ "blend": "layer", "layer": 1001 }),
+        json!({ "blend": "layer", "layer": -1 }),
         json!({ "layer": 3 }),
         json!({ "purple_cmyk": [0, 0, 0, 0], "default_purple": true }),
         json!({ "reset": true, "circle_size_ratio": 2 }),
@@ -2012,4 +2014,32 @@ fn the_appearance_is_set_listed_refused_when_bad_and_reset() {
     );
     let info = session.ok("event_info", json!({ "project": project }));
     assert!(info.get("appearance").is_none());
+}
+
+#[test]
+fn unset_takes_appearance_values_back_to_not_set() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    course_a(&mut session, &project, &extent);
+    session.ok(
+        "set_appearance",
+        json!({ "project": project, "number_bold": true, "circle_size_ratio": 2 }),
+    );
+    let answer = session.ok(
+        "set_appearance",
+        json!({ "project": project, "unset": ["number_bold"] }),
+    );
+    assert_eq!(answer["number_bold"], Value::Null);
+    assert_eq!(answer["circle_size_ratio"], 2.0);
+    for args in [
+        json!({ "unset": ["colour"] }),
+        json!({ "unset": ["circle_size_ratio"], "circle_size_ratio": 3 }),
+        json!({ "unset": ["circle_size_ratio"], "reset": true }),
+    ] {
+        let mut args = args;
+        args["project"] = json!(project);
+        session.refused("set_appearance", args);
+    }
+    let info = session.ok("event_info", json!({ "project": project }));
+    assert_eq!(info["appearance"]["circle_size_ratio"], 2.0);
 }

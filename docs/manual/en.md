@@ -799,22 +799,23 @@ The appearance is how Purple Pen draws the courses and the description sheet: th
 width of the lines (both as a ratio to the standard, 0.1 to 10), the centre dot, the outline of the numbers and the gap
 Purple Pen cuts into legs by itself (0 to 20 mm), the size, weight and font of the numbers (Roboto or Arial), the scaling
 of the symbol sizes (`none`, `relative_to_map` or `relative_to_15000`), how the purple meets the map (`off`, `blend`, or
-`layer` below a map layer), the purple as four numbers from 0 to 1, the colour of the description sheet and the OCAD
+`layer` below a map layer 0 to 1000), the purple as four numbers from 0 to 1, the colour of the description sheet and the OCAD
 overprint colours. A value you never set stays empty, so Purple Pen keeps its default. A value out of range is refused and
 nothing changes.
 
 In the editor the block "Appearance" is under the event settings. "Use Purple Pen's purple" removes the purple, "Remove
-appearance" clears all values. Each change is one step for undo.
+appearance" clears all values. A field set to "Not set" takes a value back to not set when Apply is pressed; a purple with one to three of its four values is refused with a message in the form. Each change is one step for undo.
 
 ```sh
 freemapper-courseplan event appearance project.courseplan.toml --circle-size 1.5 --number-font Arial --number-bold true
 freemapper-courseplan event appearance project.courseplan.toml --blend layer --layer 3 --purple 0.1,0.9,0.2,0
 freemapper-courseplan event appearance project.courseplan.toml --scale-sizes relative_to_map --leg-gap 4
 freemapper-courseplan event appearance project.courseplan.toml --default-purple
+freemapper-courseplan event appearance project.courseplan.toml --unset number_bold --unset blend
 freemapper-courseplan event appearance project.courseplan.toml --reset
 ```
 
-`event appearance` changes only the values you give. The assistant tool is `set_appearance`; `event_info` shows the block as
+`event appearance` changes only the values you give; `--unset NAME` (tool parameter `unset`) takes single values back to not set. The assistant tool is `set_appearance`; `event_info` shows the block as
 `appearance`. The scaling decides under which scale Purple Pen keeps the circle gaps, so `export` writes the circle gaps
 and the number offsets in the scaling of the project.
 

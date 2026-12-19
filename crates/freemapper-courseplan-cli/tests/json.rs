@@ -1030,6 +1030,19 @@ fn control_special_class_refusals_keep_message_exit_code_and_file() {
         "error: x is not a whole number",
     );
     refused(
+        &[
+            "event",
+            "appearance",
+            "{P}",
+            "--blend",
+            "layer",
+            "--layer",
+            "1001",
+        ],
+        1,
+        "error: the map layer is 1001; use 0 to 1000",
+    );
+    refused(
         &["class", "add", "{P}", "Offen"],
         1,
         "error: the change would make the event inconsistent: class Offen is defined more than once",
@@ -2644,6 +2657,20 @@ fn appearance_commands_json_are_the_mcp_answers() {
         &["event", "appearance", "{P}", "--default-purple"],
         "set_appearance",
         json!({ "default_purple": true }),
+    );
+    parity_after(
+        &[&["event", "appearance", "{P}", "--number-bold", "true"]],
+        &[
+            "event",
+            "appearance",
+            "{P}",
+            "--unset",
+            "number_bold",
+            "--unset",
+            "blend",
+        ],
+        "set_appearance",
+        json!({ "unset": ["number_bold", "blend"] }),
     );
     parity_after(
         &[&[

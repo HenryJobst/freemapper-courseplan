@@ -22,30 +22,47 @@ export const SCALINGS = ["none", "relative_to_map", "relative_to_15000"];
 export const BLENDS = ["off", "blend", "layer"];
 export const PURPLE = ["c", "m", "y", "k"];
 
-// The body of set_appearance from the form values. "" leaves a value alone. The purple counts only when all four
-// numbers are there.
-export function appearanceBody(fields) {
+// The body of set_appearance from the form values and the values the event holds now (`fieldsOf` of its
+// appearance). A value that differs from the event's is set. An empty field whose value the event holds is listed
+// in `unset`, so every field has three states: not set, or a value. A purple of one to three numbers is a mistake
+// and sends nothing. Returns { body } or { error } with the id of a text.
+export function appearanceBody(fields, current = {}) {
   const body = {};
+  const unset = [];
+  const same = (key, value) => String(current[key] ?? "") === String(value);
+  const take = (key, value) => {
+    if (value === undefined || value === "") {
+      if (String(current[key] ?? "") !== "") unset.push(key);
+    } else if (!same(key, value)) body[key] = value;
+  };
   for (const [key] of NUMBERS) {
     const n = Number.parseFloat(fields[key]);
-    if (Number.isFinite(n)) body[key] = n;
+    take(key, Number.isFinite(n) ? n : "");
   }
-  for (const [key] of FLAGS) {
-    if (fields[key] === "true") body[key] = true;
-    if (fields[key] === "false") body[key] = false;
-  }
-  if (FONTS.includes(fields.number_font)) body.number_font = fields.number_font;
-  if (SCALINGS.includes(fields.scale_sizes)) body.scale_sizes = fields.scale_sizes;
+  for (const [key] of FLAGS) take(key, { true: true, false: false }[fields[key]] ?? "");
+  take("number_font", FONTS.includes(fields.number_font) ? fields.number_font : "");
+  take("scale_sizes", SCALINGS.includes(fields.scale_sizes) ? fields.scale_sizes : "");
+  const layer = Number.parseInt(fields.layer, 10);
   if (BLENDS.includes(fields.blend)) {
-    body.blend = fields.blend;
-    if (fields.blend === "layer") {
-      const layer = Number.parseInt(fields.layer, 10);
-      if (Number.isInteger(layer)) body.layer = layer;
+    const withLayer = fields.blend === "layer" && Number.isInteger(layer);
+    const unchanged = same("blend", fields.blend) && (fields.blend !== "layer" || same("layer", layer));
+    if (!unchanged) {
+      body.blend = fields.blend;
+      if (withLayer) body.layer = layer;
     }
-  }
+  } else if (String(current.blend ?? "") !== "") unset.push("blend");
   const purple = PURPLE.map((k) => Number.parseFloat(fields[`purple_${k}`]));
-  if (purple.every(Number.isFinite)) body.purple_cmyk = purple;
-  return body;
+  const given = purple.filter(Number.isFinite).length;
+  if (given === 4) {
+    if (!PURPLE.every((k, i) => same(`purple_${k}`, purple[i]))) body.purple_cmyk = purple;
+  } else if (given === 0) {
+    if (PURPLE.some((k) => String(current[`purple_${k}`] ?? "") !== "")) unset.push("purple_cmyk");
+  } else {
+    return { error: "editor-appearance-purple-incomplete" };
+  }
+  if (unset.length > 0) body.unset = unset;
+  if (Object.keys(body).length === 0) return { error: "editor-appearance-nothing" };
+  return { body };
 }
 
 // The form values of an event's appearance (the shape of the project file: the blend is an object).
@@ -151,7 +168,19 @@ export function panel(host, appearance, actions) {
     inputs[`purple_${k}`] = numberInput(group, `appearance-purple_${k}`, `editor-appearance-purple-${k}`, values[`purple_${k}`], 0, 1, 0.05);
   }
   const read = () => Object.fromEntries(Object.entries(inputs).map(([k, input]) => [k, input.value]));
-  button(group, "appearance-apply", "editor-prop-text-apply", () => actions.setAppearance(appearanceBody(read())));
+  const problem = document.createElement("p");
+  problem.id = "appearance-problem";
+  problem.className = "hint";
+  problem.setAttribute("role", "alert");
+  problem.hidden = true;
+  const apply = () => {
+    const { body, error } = appearanceBody(read(), values);
+    problem.hidden = !error;
+    problem.textContent = error ? t(error) : "";
+    if (body) actions.setAppearance(body);
+  };
+  button(group, "appearance-apply", "editor-prop-text-apply", apply);
   button(group, "appearance-default-purple", "editor-appearance-default-purple", () => actions.setAppearance({ default_purple: true }));
   button(group, "appearance-reset", "editor-appearance-reset", () => actions.setAppearance({ reset: true }));
+  group.append(problem);
 }

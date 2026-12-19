@@ -749,3 +749,21 @@ fn a_value_outside_the_range_is_left_out_and_noted_and_the_others_stay() {
         ["circle_size_ratio", "center_dot_mm", "number_font"]
     );
 }
+
+#[test]
+fn a_map_layer_outside_the_range_is_left_out_and_noted() {
+    let file = String::from_utf8(bytes("appearance.ppen"))
+        .unwrap()
+        .replace("lower-purple-layer=\"4\"", "lower-purple-layer=\"5000\"");
+    let got = import_ppen(file.as_bytes(), &frame_map(file.as_bytes())).unwrap();
+    let a = got.appearance.expect("the other values stay");
+    assert_eq!(a.blend, None);
+    assert_eq!(a.line_width_ratio, Some(0.8));
+    assert!(
+        got.notes
+            .iter()
+            .any(|n| matches!(n, ImportNote::AppearanceValueDropped { what: "blend" })),
+        "{:?}",
+        got.notes
+    );
+}

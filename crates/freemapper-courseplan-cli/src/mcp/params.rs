@@ -510,6 +510,7 @@ pub(super) struct SetAppearance {
     pub(super) default_purple: Option<bool>,
     pub(super) descriptions_purple: Option<bool>,
     pub(super) ocad_overprint: Option<bool>,
+    pub(super) unset: Option<Vec<String>>,
     pub(super) reset: Option<bool>,
 }
 

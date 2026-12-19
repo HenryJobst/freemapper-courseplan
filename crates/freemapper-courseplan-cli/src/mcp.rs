@@ -2798,6 +2798,8 @@ impl CoursePlanServer {
                 default_purple: flag(req.default_purple),
                 descriptions_purple: req.descriptions_purple,
                 ocad_overprint: req.ocad_overprint,
+                unset: edit::parse_unset(req.unset.as_deref().unwrap_or_default())
+                    .map_err(|e| self.refused(e))?,
             };
             if flag(req.reset) {
                 if change != edit::AppearanceChange::default() {
