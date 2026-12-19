@@ -51,6 +51,7 @@ const CLI_FOR_TOOL: &[(&str, &str)] = &[
     ("set_control_text", "control text"),
     ("set_punch_pattern", "control punch"),
     ("set_punch_card", "event punch-card"),
+    ("set_appearance", "event appearance"),
     ("set_visit_text", "course text"),
     ("set_description_settings", "event descriptions"),
     ("set_symbol_text", "event symbol-text"),

@@ -1940,3 +1940,76 @@ fn punch_patterns_and_the_card_are_set_listed_and_refused_when_bad() {
     let info = session.ok("event_info", json!({ "project": project }));
     assert!(info.get("punch_card").is_none());
 }
+
+#[test]
+fn the_appearance_is_set_listed_refused_when_bad_and_reset() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    course_a(&mut session, &project, &extent);
+    let info = session.ok("event_info", json!({ "project": project }));
+    assert!(info.get("appearance").is_none());
+    let answer = session.ok(
+        "set_appearance",
+        json!({
+            "project": project,
+            "circle_size_ratio": 1.5,
+            "blend": "layer",
+            "layer": 2,
+            "purple_cmyk": [0.1, 0.2, 0.3, 0.4],
+        }),
+    );
+    assert_eq!(answer["circle_size_ratio"], 1.5);
+    assert_eq!(answer["blend"], "layer");
+    assert_eq!(answer["layer"], 2);
+    assert_eq!(answer["line_width_ratio"], Value::Null);
+    assert_eq!(answer["scale_sizes"], Value::Null);
+    // a second call changes only the values it gives
+    let answer = session.ok(
+        "set_appearance",
+        json!({ "project": project, "number_font": "Arial", "scale_sizes": "relative_to_15000" }),
+    );
+    assert_eq!(answer["circle_size_ratio"], 1.5);
+    assert_eq!(answer["number_font"], "Arial");
+    assert_eq!(answer["scale_sizes"], "relative_to_15000");
+    let info = session.ok("event_info", json!({ "project": project }));
+    let mut shown = answer.clone();
+    shown.as_object_mut().unwrap().remove("ok");
+    assert_eq!(info["appearance"], shown);
+    // Refusals leave the project as it was.
+    let before = info;
+    for args in [
+        json!({}),
+        json!({ "circle_size_ratio": 0.05 }),
+        json!({ "circle_size_ratio": 11 }),
+        json!({ "center_dot_mm": -1 }),
+        json!({ "auto_leg_gap_mm": 21 }),
+        json!({ "purple_cmyk": [0, 0, 2, 0] }),
+        json!({ "purple_cmyk": [0, 0, 0] }),
+        json!({ "number_font": "Comic Sans" }),
+        json!({ "scale_sizes": "huge" }),
+        json!({ "blend": "mix" }),
+        json!({ "blend": "layer" }),
+        json!({ "blend": "off", "layer": 3 }),
+        json!({ "layer": 3 }),
+        json!({ "purple_cmyk": [0, 0, 0, 0], "default_purple": true }),
+        json!({ "reset": true, "circle_size_ratio": 2 }),
+    ] {
+        let mut args = args;
+        args["project"] = json!(project);
+        session.refused("set_appearance", args);
+    }
+    let after = session.ok("event_info", json!({ "project": project }));
+    assert_eq!(after, before);
+    let answer = session.ok(
+        "set_appearance",
+        json!({ "project": project, "default_purple": true }),
+    );
+    assert_eq!(answer["purple_cmyk"], Value::Null);
+    assert_eq!(answer["circle_size_ratio"], 1.5);
+    session.ok(
+        "set_appearance",
+        json!({ "project": project, "reset": true }),
+    );
+    let info = session.ok("event_info", json!({ "project": project }));
+    assert!(info.get("appearance").is_none());
+}
