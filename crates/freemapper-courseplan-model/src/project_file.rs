@@ -58,7 +58,10 @@ pub enum ModelError {
     BadDescriptionSetting { what: &'static str, value: String },
     /// A punch pattern that is not a square of `0` and `1` of at most 32 rows.
     #[error("the punch pattern of control {code} is not valid: {reason}")]
-    BadPunch { code: String, reason: String },
+    BadPunch {
+        code: String,
+        reason: crate::PunchError,
+    },
     /// A punch card with rows or columns outside 1 to 16.
     #[error("the punch card has {value} {what}; use 1 to 16")]
     BadPunchCard { what: &'static str, value: u32 },

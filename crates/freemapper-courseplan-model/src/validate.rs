@@ -67,7 +67,7 @@ pub fn validate(event: &Event) -> Vec<ModelError> {
         {
             errors.push(ModelError::BadPunch {
                 code: control.code.0.clone(),
-                reason: e.to_string(),
+                reason: e,
             });
         }
         check_name(&mut errors, "control code", &control.code.0);

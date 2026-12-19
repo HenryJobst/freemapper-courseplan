@@ -320,7 +320,7 @@ impl Localize for ModelError {
             ModelError::BadPunch { code, reason } => text(
                 lang,
                 "error-model-bad-punch",
-                &[("code", v(code)), ("reason", v(reason))],
+                &[("code", v(code)), ("reason", v(punch_reason(lang, reason)))],
             ),
             ModelError::BadPunchCard { what, value } => text(
                 lang,
@@ -2304,7 +2304,7 @@ mod tests {
             ModelError::DuplicateSymbolText(s("6.2")),
             ModelError::BadPunch {
                 code: s("31"),
-                reason: s("not square"),
+                reason: freemapper_courseplan_model::PunchError::NotSquare,
             },
             ModelError::BadPunchCard {
                 what: "rows",
@@ -2823,6 +2823,18 @@ mod tests {
 
     /// Every value renders a finished sentence in both languages: the German one differs from the
     /// English one, no message id or placeholder is left in it, and every argument shows up.
+    #[test]
+    fn a_bad_punch_pattern_of_the_model_is_german_in_german() {
+        use freemapper_courseplan_model::PunchError;
+        let e = ModelError::BadPunch {
+            code: s("31"),
+            reason: PunchError::NotSquare,
+        };
+        let out = e.localize(&de());
+        assert!(out.contains("quadratisch"), "{out}");
+        assert!(!out.contains("punch pattern"), "{out}");
+    }
+
     fn speaks(value: &impl Localize, needles: &[&str]) {
         let en = value.localize(&Lang::english());
         let german = value.localize(&de());
