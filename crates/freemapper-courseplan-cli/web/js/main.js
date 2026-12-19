@@ -4,6 +4,7 @@ import { createView, bindMapLayer } from "./view.js";
 import * as overlay from "./overlay.js";
 import { buildTree } from "./tree.js";
 import * as props from "./props.js";
+import * as sheet from "./sheet.js";
 import * as status from "./status.js";
 import * as tools from "./tools.js";
 import * as keys from "./keys.js";
@@ -693,6 +694,38 @@ async function setSpecialText(id, text, size) {
   if (done) status.say("editor-status-special-text-changed");
 }
 
+// The texts of the description sheet (ADR 0134): one operation each.
+async function setControlText(code, fields) {
+  const done = await runOp("set_control_text", sheet.ownBody("code", code, fields));
+  if (done) status.say("editor-status-sheet-text-changed");
+}
+
+async function setSpecialTextLines(id, fields) {
+  const done = await runOp("set_special_text_lines", sheet.ownBody("id", id, fields));
+  if (done) status.say("editor-status-sheet-text-changed");
+}
+
+async function setVisitText(course, after, fields) {
+  const done = await runOp("set_visit_text", sheet.visitBody(course, after, fields));
+  if (done) status.say("editor-status-sheet-text-changed");
+}
+
+async function setDescriptions(body) {
+  const done = await runOp("set_description_settings", body);
+  if (done) status.say("editor-status-descriptions-changed");
+}
+
+async function setSymbolText(body) {
+  const done = await runOp("set_symbol_text", body);
+  if (done) status.say("editor-status-symbol-text-changed");
+}
+
+// Removes the one text shown, not every form of its language.
+async function removeSymbolText(symbol, entry) {
+  const done = await runOp("set_symbol_text", sheet.removeBody(symbol, entry));
+  if (done) status.say("editor-status-symbol-text-changed");
+}
+
 async function setTextStyle(body) {
   const done = await runOp("set_text_style", body);
   if (done) status.say("editor-status-text-style");
@@ -1155,6 +1188,13 @@ const propActions = {
   removeIssue,
   setSpecialCourses,
   setSpecialText,
+  course: () => state.course,
+  setControlText,
+  setSpecialTextLines,
+  setVisitText,
+  setDescriptions,
+  setSymbolText,
+  removeSymbolText,
   setTextStyle,
   setLineAppearance,
   rotateSpecial,

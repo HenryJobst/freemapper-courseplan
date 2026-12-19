@@ -18,11 +18,12 @@ use freemapper_courseplan_model::{
     Discipline, Event, EventMeta, FORMAT_VERSION, Sources, validate,
 };
 
-pub const FIXTURES: [&str; 4] = [
+pub const FIXTURES: [&str; 5] = [
     "lincoln-park.ppen",
     "overlapper.ppen",
     "sampleevent8.ppen",
     "specials.ppen",
+    "sheet-texts.ppen",
 ];
 
 const SYMBOLS: &str = r#"<map><georeferencing scale="1"/><colors count="0"></colors><symbols count="1" id="test"><symbol type="1" id="0" code="999" name="corner"><point_symbol/></symbol></symbols><view><grid/></view></map>"#;
@@ -95,6 +96,7 @@ pub fn valid_event(import: &PpenImport) -> Event {
             ppen_course_data: false,
             map: "map.omap".into(),
             ppen: Some("event.ppen".into()),
+            ppen_extras: 0,
         },
         classes: vec![],
         controls: import.controls.clone(),
@@ -104,6 +106,7 @@ pub fn valid_event(import: &PpenImport) -> Event {
         sync: None,
         score: None,
         rejected_sites: Vec::new(),
+        descriptions: import.descriptions.clone(),
     };
     assert_eq!(validate(&event), vec![]);
     event

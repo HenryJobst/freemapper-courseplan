@@ -32,7 +32,9 @@
 
 use std::collections::{HashMap, HashSet};
 
+use freemapper_course::PpenExtras;
 use freemapper_course::description_symbols::{BEND_2024, Mapped, iof_2024};
+use freemapper_course::extras::{ControlExtras, EventExtras};
 use freemapper_course::fit::FitOptions;
 /// The largest course file the reader takes, for callers that read the file from disk.
 pub use freemapper_course::model::MAX_COURSE_FILE_BYTES;
@@ -40,7 +42,7 @@ use freemapper_course::model::{Description, Offset};
 use freemapper_course::{
     ControlKind as PKind, CourseError, CourseFilter, CourseKind as PCourseKind, CourseNote,
     FitError, FitNote, FittedEvent, LegFlagKind, LegFlagPart, RawEvent, Special, SpecialStyles,
-    fit, placement_from_offset, read_ppen, read_ppen_styled,
+    fit, placement_from_offset, read_ppen, read_ppen_full, read_ppen_styled,
 };
 use freemapper_course::{
     LineAppearance as CoreLine, LineKind as CoreLineKind, SpecialColor as CoreColor,
@@ -48,10 +50,12 @@ use freemapper_course::{
 };
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course, CourseControl,
-    CourseKind, FlagKind, FlagPart, IssueLead, LegGap, LineAppearance, LineKind, MAX_GAPS_PER_SITE,
-    MAX_IMAGE_BASE64, MapPoint, NumberPlacement, ScoreControl, SpecialColor, SpecialObject,
-    TEXT_MAX_CHARS, TEXT_SIZE_MM, TextStyle, check_first_control_number, check_length_override,
-    check_load, check_special_text, normalise_circle_gaps, normalise_leg_gaps,
+    CourseKind, CustomSymbolText, DescriptionSettings, DescriptionStandard, FlagKind, FlagPart,
+    IssueLead, LegGap, LineAppearance, LineKind, MAX_CUSTOM_SYMBOLS, MAX_GAPS_PER_SITE,
+    MAX_IMAGE_BASE64, MAX_SYMBOL_TEXTS, MapPoint, NumberPlacement, ScoreControl, SheetText,
+    SpecialColor, SpecialObject, SymbolTextEntry, TEXT_MAX_CHARS, TEXT_SIZE_MM, TextStyle,
+    check_first_control_number, check_length_override, check_load, check_sheet_text,
+    check_special_text, is_code_word, is_symbol_id, normalise_circle_gaps, normalise_leg_gaps,
     normalise_secondary_title,
 };
 
@@ -66,6 +70,8 @@ pub struct PpenImport {
     /// Starts and finishes first, in file order, then the other special objects.
     pub specials: Vec<SpecialObject>,
     pub courses: Vec<Course>,
+    /// The description standard, language and custom symbol texts of the file; `None` when it names none.
+    pub descriptions: Option<DescriptionSettings>,
     pub notes: Vec<ImportNote>,
 }
 
@@ -140,6 +146,12 @@ pub enum ImportNote {
     },
     /// The reader kept only its first notes.
     NotesTruncated,
+    /// A text of the description sheet or a custom symbol text that the project cannot hold (over 200
+    /// characters, or a control character), left out. `owner` is the control, start, finish or course the
+    /// text belongs to, or the symbol; `what` is "text", "line before", "line after" or "symbol text".
+    SheetTextDropped { owner: String, what: &'static str },
+    /// A description setting of the file that the project cannot hold, left out: "language" or "symbol".
+    DescriptionSettingDropped { what: &'static str },
 }
 
 /// Why a `.ppen` could not be imported.
@@ -166,6 +178,15 @@ pub fn read(bytes: &[u8]) -> Result<RawEvent, PpenImportError> {
 /// [`PpenImportError::Read`] when the file cannot be read.
 pub fn read_styled(bytes: &[u8]) -> Result<(RawEvent, SpecialStyles), PpenImportError> {
     Ok(read_ppen_styled(bytes)?)
+}
+
+/// Reads a `.ppen` with the look of its texts and lines and what the model leaves out ([`PpenExtras`]): own
+/// texts and text lines, custom symbol texts, the description standard and language.
+///
+/// # Errors
+/// [`PpenImportError::Read`] when the file cannot be read.
+pub fn read_full(bytes: &[u8]) -> Result<(RawEvent, SpecialStyles, PpenExtras), PpenImportError> {
+    Ok(read_ppen_full(bytes)?)
 }
 
 /// Reads a `.ppen`, fits it to `map` and maps it onto the model.
@@ -205,9 +226,15 @@ pub(crate) fn import_with(
     kind: MapKind,
     widths: Widths,
 ) -> Result<PpenImport, PpenImportError> {
-    let (raw, styles) = read_styled(bytes)?;
+    let (raw, styles, extras) = read_full(bytes)?;
     let fitted = fit(raw, map, &FitOptions::default())?;
-    let mut import = from_fitted_in(fitted.event, &styles, kind, map_bounds(map), widths);
+    let mut import = from_fitted_in(
+        fitted.event,
+        (&styles, &extras),
+        kind,
+        map_bounds(map),
+        widths,
+    );
     let fit_notes = fitted
         .notes
         .into_iter()
@@ -254,7 +281,7 @@ fn worth_reporting(note: &FitNote) -> bool {
 pub fn from_fitted(event: FittedEvent, kind: MapKind) -> PpenImport {
     from_fitted_in(
         event,
-        &SpecialStyles::default(),
+        (&SpecialStyles::default(), &PpenExtras::default()),
         kind,
         None,
         Widths::Printed,
@@ -264,7 +291,7 @@ pub fn from_fitted(event: FittedEvent, kind: MapKind) -> PpenImport {
 /// Like [`from_fitted`]; special objects with a point outside `bounds` are left out and noted.
 fn from_fitted_in(
     event: FittedEvent,
-    styles: &SpecialStyles,
+    (styles, extras): (&SpecialStyles, &PpenExtras),
     kind: MapKind,
     bounds: Option<Bounds>,
     widths: Widths,
@@ -305,13 +332,15 @@ fn from_fitted_in(
         bounds,
         widths,
         issue,
+        extras: extras.clone(),
         ..Builder::default()
     };
-    for c in &event.controls {
-        out.control(c);
+    for (i, c) in event.controls.iter().enumerate() {
+        out.control(c, extras.controls.get(&i));
     }
     let mut names: HashMap<&str, Vec<String>> = HashMap::new();
-    for course in &event.courses {
+    for (i, course) in event.courses.iter().enumerate() {
+        out.current_course = i;
         if let Some(name) = out.course(course, kind) {
             names.entry(course.name.as_str()).or_default().push(name);
         }
@@ -328,7 +357,102 @@ fn from_fitted_in(
             .chain(out.specials)
             .collect(),
         courses: out.courses,
+        descriptions: description_settings(&extras.event, &mut out.notes),
         notes: out.notes,
+    }
+}
+
+/// The description settings of the file as far as the project can hold them; what it cannot is noted.
+fn description_settings(
+    event: &EventExtras,
+    notes: &mut Vec<ImportNote>,
+) -> Option<DescriptionSettings> {
+    let standard = event
+        .description_standard
+        .as_deref()
+        .and_then(DescriptionStandard::parse);
+    let language = match event.description_lang.as_deref() {
+        Some(l) if is_code_word(l) => Some(l.to_owned()),
+        Some(_) => {
+            notes.push(ImportNote::DescriptionSettingDropped { what: "language" });
+            None
+        }
+        None => None,
+    };
+    let mut symbols: Vec<CustomSymbolText> = Vec::new();
+    for symbol in event.symbol_texts.iter().flatten() {
+        if !is_symbol_id(&symbol.iof_ref)
+            || symbols.iter().any(|s| s.symbol == symbol.iof_ref)
+            || symbols.len() >= MAX_CUSTOM_SYMBOLS
+        {
+            notes.push(ImportNote::DescriptionSettingDropped { what: "symbol" });
+            continue;
+        }
+        let mut texts = Vec::new();
+        for t in &symbol.texts {
+            let words = [&t.lang, &t.gender, &t.case, &t.modified_case];
+            let fine = check_sheet_text(&t.text).is_ok()
+                && is_code_word(&t.lang)
+                && words[1..].iter().all(|w| w.is_empty() || is_code_word(w))
+                && texts.len() < MAX_SYMBOL_TEXTS;
+            if fine {
+                texts.push(SymbolTextEntry {
+                    lang: t.lang.clone(),
+                    plural: t.plural,
+                    gender: t.gender.clone(),
+                    case: t.case.clone(),
+                    modified_case: t.modified_case.clone(),
+                    text: t.text.clone(),
+                });
+            } else {
+                notes.push(ImportNote::SheetTextDropped {
+                    owner: symbol.iof_ref.clone(),
+                    what: "symbol text",
+                });
+            }
+        }
+        symbols.push(CustomSymbolText {
+            symbol: symbol.iof_ref.clone(),
+            show_key: symbol.show_key,
+            texts,
+        });
+    }
+    let settings = DescriptionSettings {
+        standard,
+        language,
+        symbols,
+    };
+    (!settings.is_empty()).then_some(settings)
+}
+
+/// A sheet text of the file when the project can hold it; otherwise it is left out and noted.
+fn sheet_text(
+    notes: &mut Vec<ImportNote>,
+    owner: &str,
+    what: &'static str,
+    text: &Option<String>,
+) -> Option<String> {
+    let text = text.as_ref()?;
+    if check_sheet_text(text).is_ok() {
+        Some(text.clone())
+    } else {
+        notes.push(ImportNote::SheetTextDropped {
+            owner: owner.to_owned(),
+            what,
+        });
+        None
+    }
+}
+
+/// The sheet texts of a control of the file.
+fn sheet_of(notes: &mut Vec<ImportNote>, owner: &str, x: Option<&ControlExtras>) -> SheetText {
+    let Some(x) = x else {
+        return SheetText::default();
+    };
+    SheetText {
+        text: sheet_text(notes, owner, "text", &x.description_text),
+        before: sheet_text(notes, owner, "line before", &x.text_before),
+        after: sheet_text(notes, owner, "line after", &x.text_after),
     }
 }
 
@@ -413,6 +537,13 @@ struct Builder {
     widths: Widths,
     /// Codes of the map issue points that are controls of kind `MapIssue`, not starts (see [`issue_points`]).
     issue: HashSet<String>,
+    /// What the file keeps beyond the model, by the index of the control and of the stop in the file.
+    extras: PpenExtras,
+    /// The index in the file of the course being imported.
+    current_course: usize,
+    /// How many stops were taken off the front of the course being imported (a map issue point before
+    /// the start), so that its stop `j` is the file's stop `j + stop_shift`.
+    stop_shift: usize,
 }
 
 fn point(c: MapCoord) -> MapPoint {
@@ -593,7 +724,7 @@ pub(crate) fn import_columns(columns: [Option<String>; 6]) -> ControlDescription
 }
 
 impl Builder {
-    fn control(&mut self, c: &freemapper_course::Control<MapCoord>) {
+    fn control(&mut self, c: &freemapper_course::Control<MapCoord>, x: Option<&ControlExtras>) {
         // The fit places every control it can; a control no course uses may come without a position.
         let Some(at) = c.position.map(point) else {
             self.notes.push(ImportNote::ControlWithoutPosition {
@@ -612,6 +743,7 @@ impl Builder {
                 description: ControlDescription::default(),
                 number: None,
                 ppen_id: c.id,
+                sheet: Default::default(),
             });
             return;
         }
@@ -622,12 +754,14 @@ impl Builder {
                     None => ControlDescription::default(),
                 };
                 let id = c.code.clone();
+                let sheet = sheet_of(&mut self.notes, &id, x);
                 self.starts_finishes.push(if c.kind == PKind::Start {
                     SpecialObject::Start {
                         id,
                         ppen_id: c.id,
                         map_mm: at,
                         description,
+                        sheet,
                     }
                 } else {
                     SpecialObject::Finish {
@@ -635,6 +769,7 @@ impl Builder {
                         ppen_id: c.id,
                         map_mm: at,
                         description,
+                        sheet,
                     }
                 });
             }
@@ -660,6 +795,7 @@ impl Builder {
                     description,
                     number: None,
                     ppen_id: c.id,
+                    sheet: sheet_of(&mut self.notes, &c.code, x),
                 });
             }
         }
@@ -736,7 +872,10 @@ impl Builder {
         let mut rest = pc.clone();
         let point = rest.stops.remove(0);
         let leg = (!rest.legs.is_empty()).then(|| rest.legs.remove(0));
-        let name = self.course_from_start(&rest, kind)?;
+        self.stop_shift = 1;
+        let name = self.course_from_start(&rest, kind);
+        self.stop_shift = 0;
+        let name = name?;
         let (leg_gaps, cut) = leg
             .as_ref()
             .map(|l| import_leg_gaps(&l.gaps))
@@ -867,6 +1006,14 @@ impl Builder {
                     });
             }
             let mut cc = CourseControl::new(ControlCode(stop.control.clone()));
+            let lines = self
+                .extras
+                .stops
+                .get(&(self.current_course, j + self.stop_shift))
+                .cloned()
+                .unwrap_or_default();
+            cc.sheet_before = sheet_text(&mut self.notes, &name, "line before", &lines.text_before);
+            cc.sheet_after = sheet_text(&mut self.notes, &name, "line after", &lines.text_after);
             cc.exchange = kinds[j] == PKind::Control && stop.kind == Some(PKind::MapExchange);
             cc.flip = stop.map_flip && (cc.exchange || kinds[j] == PKind::MapExchange);
             if kinds[j] == PKind::Control {

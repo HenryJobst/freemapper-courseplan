@@ -473,6 +473,7 @@ fn luebeck() -> (Event, MapDocument) {
         description: Default::default(),
         number: None,
         ppen_id: None,
+        sheet: Default::default(),
     });
     ccs(&mut event.courses[0]).insert(
         4,
@@ -486,6 +487,8 @@ fn luebeck() -> (Event, MapDocument) {
             bends: vec![],
             taped: false,
             flag_part: None,
+            sheet_after: None,
+            sheet_before: None,
         },
     );
     event.specials.extend([
@@ -3030,4 +3033,436 @@ fn a_recoloured_ellipse_and_a_changed_radius_reach_the_file() {
         "{appearance:?}"
     );
     assert!(!out.text.contains("line-kind=\"dashed\""), "{}", out.text);
+}
+
+// ---- Texts of the description sheet (ADR 0134) ----
+
+use freemapper_course::read_ppen_full;
+
+fn extras_of(text: &str) -> freemapper_course::PpenExtras {
+    read_ppen_full(text.as_bytes()).unwrap().2
+}
+
+fn control_extras(
+    text: &str,
+    extras: &freemapper_course::PpenExtras,
+    code: &str,
+) -> freemapper_course::extras::ControlExtras {
+    let raw = read(text);
+    let i = raw.controls.iter().position(|c| c.code == code).unwrap();
+    extras.controls.get(&i).cloned().unwrap_or_default()
+}
+
+#[test]
+fn a_changed_sheet_text_is_written_into_the_file_and_nothing_else() {
+    let (file, map, mut event) = imported("sheet-texts.ppen");
+    event.sources.ppen_extras = 1;
+    let c = event
+        .controls
+        .iter_mut()
+        .find(|c| c.code.0 == "31")
+        .unwrap();
+    c.sheet.text = Some("Look left".into());
+    for linked in [true, false] {
+        let out = export(&event, &map, &file, linked);
+        let extras = extras_of(&out.text);
+        let got = control_extras(&out.text, &extras, "31");
+        assert_eq!(got.description_text.as_deref(), Some("Look left"));
+        assert_eq!(got.text_before.as_deref(), Some("Above"));
+        assert_eq!(got.text_after.as_deref(), Some("Below & <fence>"));
+        let text = String::from_utf8(file.clone()).unwrap();
+        assert_eq!(
+            changed_lines(&text.replace("\r\n", "\n"), &out.text.replace("\r\n", "\n")).len(),
+            1,
+            "{}",
+            out.text
+        );
+    }
+}
+
+#[test]
+fn visit_lines_and_start_and_finish_texts_round_trip_through_a_patch() {
+    let (file, map, mut event) = imported("sheet-texts.ppen");
+    event.sources.ppen_extras = 1;
+    ccs(course_mut(&mut event, "Short"))[1].sheet_after = Some("After 32".into());
+    ccs(course_mut(&mut event, "Short"))[0].sheet_before = None;
+    for s in &mut event.specials {
+        if let SpecialObject::Finish { sheet, .. } = s {
+            sheet.after = None;
+            sheet.before = Some("Last".into());
+        }
+    }
+    let out = export(&event, &map, &file, true);
+    let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+    let CourseKind::Individual { controls } = &back.courses[0].kind else {
+        panic!()
+    };
+    assert_eq!(controls[0].sheet_before, None);
+    assert_eq!(controls[0].sheet_after.as_deref(), Some("Two lines|apart"));
+    assert_eq!(controls[1].sheet_after.as_deref(), Some("After 32"));
+    let fin = back
+        .specials
+        .iter()
+        .find_map(|s| match s {
+            SpecialObject::Finish { sheet, .. } => Some(sheet.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!((fin.before.as_deref(), fin.after), (Some("Last"), None));
+}
+
+#[test]
+fn a_new_file_gets_the_texts_of_the_project() {
+    let (file, map, event) = imported("sheet-texts.ppen");
+    let out = export_ppen(&event, &map, target(None, true)).unwrap();
+    let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+    let from = import_ppen(&file, &map).unwrap();
+    for (a, b) in back.controls.iter().zip(&from.controls) {
+        assert_eq!(a.sheet, b.sheet, "{}", a.code.0);
+    }
+    assert_eq!(back.courses[0].kind, from.courses[0].kind);
+}
+
+#[test]
+fn texts_with_markup_and_line_breaks_survive_and_a_linked_project_below_the_level_keeps_the_files()
+{
+    let (file, map, mut event) = imported("sheet-texts.ppen");
+    // A project that does not hold the level yet writes no entries: the file's texts stay.
+    as_linked_before_texts(&mut event);
+    let out = export(&event, &map, &file, true);
+    assert!(out.text.as_bytes() == file.as_slice(), "the file changed");
+    // On a file that is not the linked one, the project's texts are the truth, empty ones included.
+    let out = export(&event, &map, &file, false);
+    let extras = extras_of(&out.text);
+    let got = control_extras(&out.text, &extras, "31");
+    assert_eq!(got.description_text, None);
+    // Markup and a line break are escaped and come back.
+    event.sources.ppen_extras = 1;
+    event
+        .controls
+        .iter_mut()
+        .find(|c| c.code.0 == "31")
+        .unwrap()
+        .sheet
+        .text = Some("a <b> & \"c\"\nd".into());
+    let out = export(&event, &map, &file, true);
+    let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+    let c = back.controls.iter().find(|c| c.code.0 == "31").unwrap();
+    assert_eq!(c.sheet.text.as_deref(), Some("a <b> & \"c\"\nd"));
+}
+
+#[test]
+fn an_entry_keeps_the_punch_pattern_and_a_text_the_project_cannot_hold() {
+    // The file has punch patterns; the project holds the texts (level 1) but not yet the patterns.
+    let (file, map, mut event) = imported("sampleevent8.ppen");
+    event.sources.ppen_extras = 1;
+    for linked in [true, false] {
+        let out = export(&event, &map, &file, linked);
+        assert_eq!(out.text.as_bytes(), file.as_slice(), "linked {linked}");
+    }
+    assert!(
+        !extras_of(&String::from_utf8(file).unwrap())
+            .controls
+            .is_empty()
+    );
+
+    // A line of 250 characters is left out of the project; the entry carries it over.
+    let long = "x".repeat(250);
+    let text = String::from_utf8(bytes("sheet-texts.ppen")).unwrap();
+    let file = text.replace(">Above<", &format!(">{long}<")).into_bytes();
+    let map = frame_map(&file);
+    let import = import_ppen(&file, &map).unwrap();
+    assert!(import.notes.iter().any(|n| matches!(
+        n,
+        freemapper_courseplan::ppen_import::ImportNote::SheetTextDropped { .. }
+    )));
+    let mut event = valid_event(&import);
+    event.sources.ppen_extras = 1;
+    let out = export(&event, &map, &file, true);
+    assert_eq!(out.text.as_bytes(), file.as_slice());
+}
+
+// ---- Take-over of the texts for a project linked before (level 1, ADR 0134) ----
+
+/// The project as a version before the texts left it: linked, without texts and description settings,
+/// and without the level.
+fn as_linked_before_texts(event: &mut Event) {
+    event.sources.ppen_extras = 0;
+    event.descriptions = None;
+    for c in &mut event.controls {
+        c.sheet = Default::default();
+    }
+    for s in &mut event.specials {
+        if let SpecialObject::Start { sheet, .. } | SpecialObject::Finish { sheet, .. } = s {
+            *sheet = Default::default();
+        }
+    }
+    for c in &mut event.courses {
+        ccs(c).iter_mut().for_each(|cc| {
+            cc.sheet_before = None;
+            cc.sheet_after = None;
+        });
+    }
+}
+
+#[test]
+fn a_project_linked_before_keeps_the_files_texts_on_export() {
+    let (file, map, original) = imported("sheet-texts.ppen");
+    let mut event = original.clone();
+    as_linked_before_texts(&mut event);
+    // Without the take-over a plain export leaves the file's texts alone.
+    assert_eq!(export(&event, &map, &file, true).text.as_bytes(), file);
+
+    let notes = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    let adopted = |what: &str| {
+        notes
+            .iter()
+            .any(|n| matches!(n, ExportNote::SheetTextAdopted { what: w, .. } if *w == what))
+    };
+    assert!(
+        adopted("text") && adopted("line before") && adopted("line after"),
+        "{notes:?}"
+    );
+    assert!(
+        adopted("standard") && adopted("language") && adopted("symbol text"),
+        "{notes:?}"
+    );
+    assert_eq!(event.sources.ppen_extras, 1);
+    assert_eq!(event.controls, original.controls);
+    assert_eq!(event.specials, original.specials);
+    assert_eq!(event.courses, original.courses);
+    assert_eq!(event.descriptions, original.descriptions);
+    let out = export(&event, &map, &file, true);
+    assert_eq!(out.text.as_bytes(), file.as_slice());
+    // Taking over twice changes nothing.
+    assert!(
+        adopt_course_data(&mut event, &map, map_kind(&map), &file)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_project_that_holds_some_texts_keeps_its_own_and_takes_the_missing_ones() {
+    let (file, map, original) = imported("sheet-texts.ppen");
+    let mut event = original.clone();
+    as_linked_before_texts(&mut event);
+    let c = event
+        .controls
+        .iter_mut()
+        .find(|c| c.code.0 == "31")
+        .unwrap();
+    c.sheet.text = Some("Mine".into());
+    adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    let c = event.controls.iter().find(|c| c.code.0 == "31").unwrap();
+    assert_eq!(c.sheet.text.as_deref(), Some("Mine"));
+    assert_eq!(c.sheet.before.as_deref(), Some("Above"));
+    assert_eq!(event.sources.ppen_extras, 1);
+}
+
+#[test]
+fn after_the_take_over_a_cleared_line_is_removed_from_the_file() {
+    let (file, map, mut event) = imported("sheet-texts.ppen");
+    as_linked_before_texts(&mut event);
+    adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    event
+        .controls
+        .iter_mut()
+        .find(|c| c.code.0 == "31")
+        .unwrap()
+        .sheet
+        .before = None;
+    let out = export(&event, &map, &file, true);
+    assert!(!out.text.contains(">Above<"), "{}", out.text);
+    assert!(out.text.contains(">Below &amp; &lt;fence&gt;<"));
+    let text = String::from_utf8(file).unwrap();
+    assert_eq!(text.lines().count(), out.text.lines().count() + 1);
+}
+
+#[test]
+fn a_file_without_texts_does_not_raise_the_level() {
+    // A file with neither texts nor a description language.
+    let text = String::from_utf8(bytes("lincoln-park.ppen")).unwrap();
+    let file = text
+        .replace("    <descriptions lang=\"en\" />\r\n", "")
+        .into_bytes();
+    assert!(!String::from_utf8_lossy(&file).contains("<descriptions"));
+    let map = frame_map(&file);
+    let mut event = valid_event(&import_ppen(&file, &map).unwrap());
+    as_linked_before_texts(&mut event);
+    let notes = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    assert!(
+        !notes
+            .iter()
+            .any(|n| matches!(n, ExportNote::SheetTextAdopted { .. }))
+    );
+    assert_eq!(event.sources.ppen_extras, 0);
+}
+
+// ---- Description settings and custom symbol texts (ADR 0134) ----
+
+fn settings(
+    standard: Option<freemapper_courseplan_model::DescriptionStandard>,
+    language: Option<&str>,
+) -> freemapper_courseplan_model::DescriptionSettings {
+    freemapper_courseplan_model::DescriptionSettings {
+        standard,
+        language: language.map(str::to_owned),
+        symbols: Vec::new(),
+    }
+}
+
+#[test]
+fn a_new_file_uses_the_standard_and_language_of_the_project() {
+    use freemapper_courseplan_model::DescriptionStandard;
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    // Absent: 2018 and the language of the call, as before.
+    event.descriptions = None;
+    let out = export_ppen(&event, &map, target(None, true)).unwrap();
+    assert!(out.text.contains(r#"description="2018""#), "{}", out.text);
+    assert!(
+        out.text.contains(r#"<descriptions lang="en""#),
+        "{}",
+        out.text
+    );
+    event.descriptions = Some(settings(Some(DescriptionStandard::Iof2004), Some("de")));
+    let out = export_ppen(&event, &map, target(None, true)).unwrap();
+    assert!(out.text.contains(r#"description="2004""#), "{}", out.text);
+    assert!(
+        out.text.contains(r#"<descriptions lang="de""#),
+        "{}",
+        out.text
+    );
+    // The file reads back as 2004 with the same descriptions.
+    let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+    assert_eq!(
+        back.descriptions.unwrap().standard,
+        Some(DescriptionStandard::Iof2004)
+    );
+    let _ = file;
+}
+
+#[test]
+fn a_2004_file_notes_what_2004_cannot_hold() {
+    use freemapper_courseplan_model::DescriptionStandard;
+    let (_, map, mut event) = imported("lincoln-park.ppen");
+    let c = &mut event.controls[0];
+    c.description = ControlDescription {
+        d: Some("2.10".into()),
+        e: Some("5.2".into()),
+        ..Default::default()
+    };
+    event.descriptions = Some(settings(Some(DescriptionStandard::Iof2004), None));
+    let out = export_ppen(&event, &map, target(None, true)).unwrap();
+    assert!(
+        out.notes.iter().any(|n| matches!(
+            n,
+            ExportNote::SymbolNotInStandard { id, standard, .. } if id == "2.10" && standard == "2004"
+        )),
+        "{:?}",
+        out.notes
+    );
+}
+
+#[test]
+fn a_symbol_text_round_trips_through_both_exports() {
+    use freemapper_courseplan_model::{CustomSymbolText, SymbolTextEntry};
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    let symbol = CustomSymbolText {
+        symbol: "6.2".into(),
+        show_key: true,
+        texts: vec![
+            SymbolTextEntry {
+                lang: "en".into(),
+                plural: false,
+                gender: String::new(),
+                case: String::new(),
+                modified_case: String::new(),
+                text: "garden <flamingo> & friends".into(),
+            },
+            SymbolTextEntry {
+                lang: "de".into(),
+                plural: true,
+                gender: "n".into(),
+                case: "dative".into(),
+                modified_case: "genitive".into(),
+                text: "Gartenflamingos".into(),
+            },
+        ],
+    };
+    event
+        .descriptions
+        .get_or_insert_with(Default::default)
+        .symbols
+        .push(symbol.clone());
+    for out in [
+        export_ppen(&event, &map, target(None, true)).unwrap(),
+        export(&event, &map, &file, true),
+        export(&event, &map, &file, false),
+    ] {
+        let back = import_ppen(out.text.as_bytes(), &map).unwrap();
+        assert_eq!(
+            back.descriptions.unwrap().symbols,
+            vec![symbol.clone()],
+            "{}",
+            out.text
+        );
+    }
+    // Removing it removes it from the file, once the project holds the level.
+    event.sources.ppen_extras = 1;
+    let with = export(&event, &map, &file, true);
+    event.descriptions.as_mut().unwrap().symbols.clear();
+    let out = export(&event, &map, with.text.as_bytes(), true);
+    assert!(!out.text.contains("custom-symbol-text"), "{}", out.text);
+}
+
+#[test]
+fn visit_lines_follow_their_control_when_the_course_changed() {
+    let (file, map, original) = imported("sheet-texts.ppen");
+    let mut event = original.clone();
+    as_linked_before_texts(&mut event);
+    // The lines of the file sit on the first visit of "Short"; the project put another control before it.
+    let wanted = original
+        .courses
+        .iter()
+        .find(|c| c.name == "Short")
+        .map(|c| {
+            ccs_ref(c)
+                .iter()
+                .find(|cc| cc.sheet_before.is_some() || cc.sheet_after.is_some())
+                .cloned()
+                .expect("a visit with lines")
+        })
+        .unwrap();
+    {
+        let short = event
+            .courses
+            .iter_mut()
+            .find(|c| c.name == "Short")
+            .unwrap();
+        let visits = ccs(short);
+        let last = visits.last().unwrap().clone();
+        assert!(last.code != wanted.code);
+        let mut front = last;
+        front.sheet_before = None;
+        front.sheet_after = None;
+        visits.insert(0, front);
+    }
+    adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    let short = event.courses.iter().find(|c| c.name == "Short").unwrap();
+    let got = ccs_ref(short)
+        .iter()
+        .find(|cc| cc.code == wanted.code)
+        .unwrap();
+    assert_eq!(got.sheet_before, wanted.sheet_before);
+    assert_eq!(got.sheet_after, wanted.sheet_after);
+}
+
+fn ccs_ref(
+    course: &freemapper_courseplan_model::Course,
+) -> &Vec<freemapper_courseplan_model::CourseControl> {
+    match &course.kind {
+        freemapper_courseplan_model::CourseKind::Individual { controls } => controls,
+        _ => panic!("not individual"),
+    }
 }

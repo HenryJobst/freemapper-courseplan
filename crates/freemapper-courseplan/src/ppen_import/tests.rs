@@ -168,12 +168,14 @@ fn start_and_finish_become_special_objects() {
                 ppen_id: Some(1),
                 map_mm: pt(10.0, -10.0),
                 description: Default::default(),
+                sheet: Default::default(),
             },
             SpecialObject::Finish {
                 id: "FIN1".to_owned(),
                 ppen_id: Some(2),
                 map_mm: pt(100.0, -10.0),
                 description: Default::default(),
+                sheet: Default::default(),
             },
         ]
     );

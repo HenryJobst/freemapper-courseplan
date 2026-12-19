@@ -297,6 +297,7 @@ mod tests {
             description: ControlDescription::default(),
             number: None,
             ppen_id: id,
+            sheet: Default::default(),
         }
     }
 
@@ -306,6 +307,7 @@ mod tests {
             ppen_id,
             map_mm: MapPoint { x, y: 0.0 },
             description: Default::default(),
+            sheet: Default::default(),
         }
     }
 
@@ -315,6 +317,7 @@ mod tests {
             specials,
             courses: Vec::new(),
             notes: Vec::new(),
+            descriptions: None,
         }
     }
 

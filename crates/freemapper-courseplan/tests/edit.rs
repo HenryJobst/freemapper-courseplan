@@ -31,6 +31,8 @@ fn cc(s: &str) -> CourseControl {
         bends: vec![],
         taped: false,
         flag_part: None,
+        sheet_after: None,
+        sheet_before: None,
     }
 }
 
@@ -42,6 +44,7 @@ fn control(s: &str) -> Control {
         map_mm: pt(10.0, 10.0),
         description: ControlDescription::default(),
         number: None,
+        sheet: Default::default(),
     }
 }
 
@@ -93,6 +96,7 @@ fn event() -> Event {
             ppen_course_data: false,
             map: "a.omap".into(),
             ppen: None,
+            ppen_extras: 0,
         },
         classes: vec![Class {
             name: "H21".to_owned(),
@@ -106,12 +110,14 @@ fn event() -> Event {
                 ppen_id: None,
                 map_mm: pt(0.0, 0.0),
                 description: Default::default(),
+                sheet: Default::default(),
             },
             SpecialObject::Finish {
                 id: "F1".to_owned(),
                 ppen_id: None,
                 map_mm: pt(1.0, 1.0),
                 description: Default::default(),
+                sheet: Default::default(),
             },
         ],
         courses: vec![
@@ -122,6 +128,7 @@ fn event() -> Event {
         sync: None,
         score: None,
         rejected_sites: Vec::new(),
+        descriptions: None,
     }
 }
 
@@ -787,6 +794,7 @@ fn bent_course() -> Event {
         ppen_id: None,
         map_mm: pt(40.0, 0.0),
         description: Default::default(),
+        sheet: Default::default(),
     };
     let course = &mut e.courses[0];
     course.start_bends = vec![pt(5.0, 5.0)];
@@ -1784,6 +1792,47 @@ fn renaming_a_control_or_course_rewrites_sync_decisions() {
             "leg/41-32",
             "leg/S1-41",
             "course/B/stops",
+        ]
+    );
+}
+
+#[test]
+fn renaming_a_control_rewrites_the_sheet_text_decisions_of_its_visits() {
+    use freemapper_courseplan_model::{Side, SyncDecision, SyncState};
+    let mut e = event();
+    let d = |key: &str| SyncDecision {
+        key: key.to_owned(),
+        take: Side::Ours,
+        fingerprint: "f".to_owned(),
+    };
+    e.sync = Some(SyncState {
+        decisions: vec![
+            d("control/31/sheet/text"),
+            d("course/A/sheet/31/before"),
+            d("course/A/sheet/31#2/after"),
+            d("course/A/sheet/310/before"),
+            d("course/B/sheet/31/after"),
+        ],
+        ..Default::default()
+    });
+    change_code(&mut e, &code("31"), &code("41"), false).unwrap();
+    change_course_name(&mut e, "A", "Lang").unwrap();
+    let keys: Vec<&str> = e
+        .sync
+        .as_ref()
+        .unwrap()
+        .decisions
+        .iter()
+        .map(|d| d.key.as_str())
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "control/41/sheet/text",
+            "course/Lang/sheet/41/before",
+            "course/Lang/sheet/41#2/after",
+            "course/Lang/sheet/310/before",
+            "course/B/sheet/41/after",
         ]
     );
 }
@@ -5294,6 +5343,7 @@ fn lane() -> Event {
         ppen_id: None,
         map_mm: pt(40.0, 0.0),
         description: Default::default(),
+        sheet: Default::default(),
     };
     e
 }
@@ -6073,4 +6123,310 @@ mod shapes {
         set_special_courses(&mut e, "R", vec!["A".to_owned()]).unwrap();
         assert_eq!(find(&e, "R").courses(), ["A".to_owned()]);
     }
+}
+
+// ---- Texts of the description sheet (ADR 0134) ----
+
+fn patch(text: Option<&str>, before: Option<&str>, after: Option<&str>) -> SheetPatch {
+    SheetPatch {
+        text: text.map(str::to_owned),
+        before: before.map(str::to_owned),
+        after: after.map(str::to_owned),
+        clear: false,
+    }
+}
+
+#[test]
+fn a_control_takes_its_own_text_and_two_lines_and_gives_them_back() {
+    let mut e = event();
+    set_control_text(
+        &mut e,
+        &code("31"),
+        &patch(Some("Flamingo"), Some("Up"), None),
+    )
+    .unwrap();
+    let sheet = &e.controls[0].sheet;
+    assert_eq!(sheet.text.as_deref(), Some("Flamingo"));
+    assert_eq!(sheet.before.as_deref(), Some("Up"));
+    assert_eq!(sheet.after, None);
+    // A field left out stays; an empty one clears.
+    set_control_text(&mut e, &code("31"), &patch(None, Some(""), Some("Down"))).unwrap();
+    let sheet = &e.controls[0].sheet;
+    assert_eq!(sheet.text.as_deref(), Some("Flamingo"));
+    assert_eq!(sheet.before, None);
+    assert_eq!(sheet.after.as_deref(), Some("Down"));
+    let all = SheetPatch {
+        clear: true,
+        ..SheetPatch::default()
+    };
+    set_control_text(&mut e, &code("31"), &all).unwrap();
+    assert!(e.controls[0].sheet.is_empty());
+}
+
+#[test]
+fn a_sheet_text_that_is_too_long_or_has_a_control_character_is_refused_and_changes_nothing() {
+    let mut e = event();
+    let before = e.clone();
+    let long = "x".repeat(201);
+    for bad in [long.as_str(), "a\u{7}b"] {
+        let err = set_control_text(&mut e, &code("31"), &patch(Some(bad), None, None)).unwrap_err();
+        assert!(matches!(err, EditError::BadSheetText { .. }), "{err:?}");
+        assert_eq!(e, before);
+    }
+    // A line break and the bar are kept as given, `<` and `&` too.
+    set_control_text(&mut e, &code("31"), &patch(Some("a|b\nc <&>"), None, None)).unwrap();
+    assert_eq!(e.controls[0].sheet.text.as_deref(), Some("a|b\nc <&>"));
+}
+
+#[test]
+fn nothing_to_change_is_refused() {
+    let mut e = event();
+    assert!(matches!(
+        set_control_text(&mut e, &code("31"), &SheetPatch::default()),
+        Err(EditError::NothingToChange)
+    ));
+    assert!(matches!(
+        set_control_text(&mut e, &code("99"), &patch(Some("x"), None, None)),
+        Err(EditError::NotFound { .. })
+    ));
+}
+
+#[test]
+fn a_start_and_a_finish_take_the_same_texts_and_other_specials_none() {
+    let mut e = event();
+    set_special_text_lines(&mut e, "S1", &patch(Some("Start"), Some("Map"), Some("Go"))).unwrap();
+    set_special_text_lines(&mut e, "F1", &patch(None, None, Some("Done"))).unwrap();
+    let SpecialObject::Start { sheet, .. } = &e.specials[0] else {
+        panic!()
+    };
+    assert_eq!(sheet.before.as_deref(), Some("Map"));
+    let SpecialObject::Finish { sheet, .. } = &e.specials[1] else {
+        panic!()
+    };
+    assert_eq!(sheet.after.as_deref(), Some("Done"));
+    e.specials.push(SpecialObject::FirstAid {
+        id: "FA1".to_owned(),
+        ppen_id: None,
+        map_mm: pt(5.0, 5.0),
+        courses: Vec::new(),
+    });
+    assert!(matches!(
+        set_special_text_lines(&mut e, "FA1", &patch(Some("x"), None, None)),
+        Err(EditError::NoDescription { .. })
+    ));
+}
+
+#[test]
+fn a_visit_takes_two_lines_for_that_course_only() {
+    let mut e = event();
+    set_visit_text(&mut e, "A", 1, &patch(None, Some("Gate"), Some("Fence"))).unwrap();
+    let CourseKind::Individual { controls } = &e.courses[0].kind else {
+        panic!()
+    };
+    assert_eq!(controls[1].sheet_before.as_deref(), Some("Gate"));
+    assert_eq!(controls[1].sheet_after.as_deref(), Some("Fence"));
+    let CourseKind::Individual { controls } = &e.courses[1].kind else {
+        panic!()
+    };
+    assert_eq!(controls[1].sheet_before, None);
+    // The own text belongs to the control, not to the visit.
+    assert!(matches!(
+        set_visit_text(&mut e, "A", 1, &patch(Some("x"), None, None)),
+        Err(EditError::VisitHasNoOwnText)
+    ));
+    assert!(matches!(
+        set_visit_text(&mut e, "A", 9, &patch(None, Some("x"), None)),
+        Err(EditError::BadIndex { .. })
+    ));
+    let clear = SheetPatch {
+        clear: true,
+        ..SheetPatch::default()
+    };
+    set_visit_text(&mut e, "A", 1, &clear).unwrap();
+    let CourseKind::Individual { controls } = &e.courses[0].kind else {
+        panic!()
+    };
+    assert_eq!(controls[1].sheet_before, None);
+}
+
+#[test]
+fn duplicate_course_copies_the_visit_lines_and_renaming_a_control_keeps_the_texts() {
+    let mut e = event();
+    set_visit_text(&mut e, "A", 0, &patch(None, Some("Gate"), None)).unwrap();
+    set_control_text(&mut e, &code("31"), &patch(Some("Flamingo"), None, None)).unwrap();
+    duplicate_course(&mut e, "A", "A2").unwrap();
+    let CourseKind::Individual { controls } = &e.courses[2].kind else {
+        panic!()
+    };
+    assert_eq!(controls[0].sheet_before.as_deref(), Some("Gate"));
+    change_code(&mut e, &code("31"), &code("41"), false).unwrap();
+    let c = e.controls.iter().find(|c| c.code == code("41")).unwrap();
+    assert_eq!(c.sheet.text.as_deref(), Some("Flamingo"));
+}
+
+// ---- Description settings and custom symbol texts (ADR 0134) ----
+
+fn entry(lang: &str, text: &str) -> freemapper_courseplan_model::SymbolTextEntry {
+    freemapper_courseplan_model::SymbolTextEntry {
+        lang: lang.to_owned(),
+        plural: false,
+        gender: String::new(),
+        case: String::new(),
+        modified_case: String::new(),
+        text: text.to_owned(),
+    }
+}
+
+#[test]
+fn the_standard_and_the_language_are_set_and_cleared() {
+    use freemapper_courseplan_model::DescriptionStandard;
+    let mut e = event();
+    set_description_settings(
+        &mut e,
+        &DescriptionChange {
+            standard: Some(Some(DescriptionStandard::Iof2004)),
+            language: Some(Some("de".into())),
+        },
+    )
+    .unwrap();
+    let d = e.descriptions.as_ref().unwrap();
+    assert_eq!(d.standard, Some(DescriptionStandard::Iof2004));
+    assert_eq!(d.language.as_deref(), Some("de"));
+    // A field left out stays.
+    set_description_settings(
+        &mut e,
+        &DescriptionChange {
+            standard: Some(None),
+            language: None,
+        },
+    )
+    .unwrap();
+    let d = e.descriptions.as_ref().unwrap();
+    assert_eq!((d.standard, d.language.as_deref()), (None, Some("de")));
+    // Nothing set any more: the settings go.
+    set_description_settings(
+        &mut e,
+        &DescriptionChange {
+            standard: None,
+            language: Some(None),
+        },
+    )
+    .unwrap();
+    assert_eq!(e.descriptions, None);
+    assert!(matches!(
+        set_description_settings(&mut e, &DescriptionChange::default()),
+        Err(EditError::NothingToChange)
+    ));
+    let before = e.clone();
+    assert!(matches!(
+        set_description_settings(
+            &mut e,
+            &DescriptionChange {
+                standard: None,
+                language: Some(Some("de de".into())),
+            },
+        ),
+        Err(EditError::BadDescriptionSetting { .. })
+    ));
+    assert_eq!(e, before);
+}
+
+#[test]
+fn a_symbol_text_is_added_replaced_keyed_and_removed() {
+    let mut e = event();
+    set_symbol_text(&mut e, "6.2", Some(entry("en", "Flamingo")), Some(true)).unwrap();
+    set_symbol_text(&mut e, "6.2", Some(entry("de", "Flamingo")), None).unwrap();
+    set_symbol_text(&mut e, "6.2", Some(entry("en", "Garden flamingo")), None).unwrap();
+    let s = &e.descriptions.as_ref().unwrap().symbols[0];
+    assert!(s.show_key);
+    assert_eq!(s.texts.len(), 2);
+    assert_eq!(
+        s.texts[0].text, "Garden flamingo",
+        "the same language replaces"
+    );
+    // The plural form is a text of its own.
+    let mut plural = entry("en", "Flamingos");
+    plural.plural = true;
+    set_symbol_text(&mut e, "6.2", Some(plural), None).unwrap();
+    assert_eq!(e.descriptions.as_ref().unwrap().symbols[0].texts.len(), 3);
+    // The key alone.
+    set_symbol_text(&mut e, "6.2", None, Some(false)).unwrap();
+    assert!(!e.descriptions.as_ref().unwrap().symbols[0].show_key);
+    // Remove one language, then the symbol.
+    remove_symbol_text(&mut e, "6.2", Some("de")).unwrap();
+    assert_eq!(e.descriptions.as_ref().unwrap().symbols[0].texts.len(), 2);
+    assert!(matches!(
+        remove_symbol_text(&mut e, "6.2", Some("fr")),
+        Err(EditError::NoSymbolText { .. })
+    ));
+    remove_symbol_text(&mut e, "6.2", None).unwrap();
+    assert_eq!(e.descriptions, None);
+    assert!(matches!(
+        remove_symbol_text(&mut e, "6.2", None),
+        Err(EditError::NoSymbolText { .. })
+    ));
+}
+
+#[test]
+fn an_unknown_symbol_or_a_bad_text_is_refused_and_changes_nothing() {
+    let mut e = event();
+    let before = e.clone();
+    for (symbol, text) in [("99.9", "x"), ("6.2", ""), ("6.2", "a\u{7}")] {
+        let r = set_symbol_text(&mut e, symbol, Some(entry("en", text)), None);
+        assert!(r.is_err(), "{symbol} {text:?}");
+        assert_eq!(e, before);
+    }
+    let mut bad = entry("e n", "x");
+    assert!(set_symbol_text(&mut e, "6.2", Some(bad.clone()), None).is_err());
+    bad.lang = "en".into();
+    bad.gender = "a b".into();
+    assert!(set_symbol_text(&mut e, "6.2", Some(bad), None).is_err());
+    assert_eq!(e, before);
+    assert!(matches!(
+        set_symbol_text(&mut e, "6.2", None, None),
+        Err(EditError::NothingToChange)
+    ));
+}
+
+#[test]
+fn a_map_issue_point_takes_no_sheet_text() {
+    let mut e = event();
+    e.controls
+        .iter_mut()
+        .find(|c| c.code == code("32"))
+        .unwrap()
+        .kind = ControlKind::MapIssue;
+    let before = e.clone();
+    let patch = SheetPatch {
+        text: Some("x".into()),
+        ..SheetPatch::default()
+    };
+    assert!(matches!(
+        set_control_text(&mut e, &code("32"), &patch),
+        Err(EditError::MapIssueHasNoText { .. })
+    ));
+    assert_eq!(e, before);
+}
+
+#[test]
+fn one_form_of_a_symbol_text_is_removed_alone() {
+    let mut e = event();
+    set_symbol_text(&mut e, "6.2", Some(entry("en", "Flamingo")), None).unwrap();
+    let mut plural = entry("en", "Flamingos");
+    plural.plural = true;
+    set_symbol_text(&mut e, "6.2", Some(plural.clone()), None).unwrap();
+    set_symbol_text(&mut e, "6.2", Some(entry("de", "Flamingo")), None).unwrap();
+    remove_symbol_entry(&mut e, "6.2", &plural).unwrap();
+    let texts = &e.descriptions.as_ref().unwrap().symbols[0].texts;
+    assert_eq!(texts.len(), 2);
+    assert!(texts.iter().all(|t| !t.plural));
+    // The same form twice is no longer there.
+    assert!(matches!(
+        remove_symbol_entry(&mut e, "6.2", &plural),
+        Err(EditError::NoSymbolText { .. })
+    ));
+    // The last text takes the symbol and the settings with it.
+    remove_symbol_entry(&mut e, "6.2", &entry("en", "")).unwrap();
+    remove_symbol_entry(&mut e, "6.2", &entry("de", "")).unwrap();
+    assert_eq!(e.descriptions, None);
 }

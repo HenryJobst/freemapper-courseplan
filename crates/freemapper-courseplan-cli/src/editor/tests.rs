@@ -179,7 +179,7 @@ fn assets_stay_small() {
     let total: usize = Assets::iter()
         .map(|name| Assets::get(&name).unwrap().data.len())
         .sum();
-    assert!(total < 350 * 1024, "{total} bytes");
+    assert!(total < 360 * 1024, "{total} bytes");
 }
 
 fn asset(name: &str) -> String {
@@ -284,7 +284,7 @@ fn the_page_and_the_suite_assets_keep_the_suite_rules() {
             .map(|(name, content)| (name.as_str(), content.as_bytes())),
     );
     // The editor's own budget (`assets_stay_small`) and about 20 KiB of suite files.
-    freemapper_web::check_page_rules(&files, 372 * 1024).unwrap();
+    freemapper_web::check_page_rules(&files, 380 * 1024).unwrap();
 }
 
 #[tokio::test]
@@ -585,6 +585,7 @@ mod overlay {
             map_mm: at,
             description: ControlDescription::default(),
             number,
+            sheet: Default::default(),
         }
     }
 
@@ -599,6 +600,8 @@ mod overlay {
             bends: vec![],
             taped: false,
             flag_part: None,
+            sheet_after: None,
+            sheet_before: None,
         }
     }
 
@@ -619,6 +622,7 @@ mod overlay {
                 ppen_course_data: false,
                 map: "a.omap".into(),
                 ppen: None,
+                ppen_extras: 0,
             },
             classes: vec![],
             controls: vec![
@@ -631,12 +635,14 @@ mod overlay {
                     ppen_id: None,
                     map_mm: p(0.0, 0.0),
                     description: Default::default(),
+                    sheet: Default::default(),
                 },
                 SpecialObject::Finish {
                     id: "F1".to_owned(),
                     ppen_id: None,
                     map_mm: p(200.0, 100.0),
                     description: Default::default(),
+                    sheet: Default::default(),
                 },
                 SpecialObject::Water {
                     id: "W1".to_owned(),
@@ -674,6 +680,7 @@ mod overlay {
             sync: None,
             score: None,
             rejected_sites: Vec::new(),
+            descriptions: None,
         }
     }
 
@@ -1265,6 +1272,7 @@ mod state {
                 ppen_course_data: false,
                 map: "map.omap".into(),
                 ppen: None,
+                ppen_extras: 0,
             },
             classes: vec![],
             controls: vec![],
@@ -1274,6 +1282,7 @@ mod state {
             sync: None,
             score: None,
             rejected_sites: Vec::new(),
+            descriptions: None,
         };
         change(&mut event);
         ProjectFile::create(&path, event).unwrap();
@@ -1441,12 +1450,14 @@ mod state {
                     ppen_id: None,
                     map_mm: at(50.0, 50.0),
                     description: Default::default(),
+                    sheet: Default::default(),
                 },
                 SpecialObject::Finish {
                     id: "F1".to_owned(),
                     ppen_id: None,
                     map_mm: at(150.0, 150.0),
                     description: Default::default(),
+                    sheet: Default::default(),
                 },
             ];
             event.controls = vec![Control {
@@ -1456,6 +1467,7 @@ mod state {
                 map_mm: at(100.0, 100.0),
                 description: ControlDescription::default(),
                 number: None,
+                sheet: Default::default(),
             }];
             event.courses = vec![Course {
                 start_leg_gaps: Vec::new(),
@@ -1481,6 +1493,8 @@ mod state {
                         bends: vec![],
                         taped: false,
                         flag_part: None,
+                        sheet_after: None,
+                        sheet_before: None,
                     }],
                 },
                 secondary_title: None,
@@ -1740,12 +1754,14 @@ mod state {
                     ppen_id: None,
                     map_mm: at.clone(),
                     description: Default::default(),
+                    sheet: Default::default(),
                 },
                 SpecialObject::Finish {
                     id: "F1".to_owned(),
                     ppen_id: None,
                     map_mm: at,
                     description: Default::default(),
+                    sheet: Default::default(),
                 },
             ];
             event.courses = vec![Course {

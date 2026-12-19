@@ -9,6 +9,7 @@ import * as describe from "./describe.js";
 import * as score from "./score.js";
 import * as transform from "./transform.js";
 import * as passage from "./passage.js";
+import * as sheet from "./sheet.js";
 import * as specialsBody from "./specials.js";
 import { idsOf, isMulti } from "./selection.js";
 import { canTurn, hasLineLook } from "./specials.js";
@@ -259,6 +260,14 @@ function controlRows(host, list, state, code, actions, overlay) {
   const drawn = overlay?.controls.find((c) => c.code === String(code) && c.index != null);
   const isControl = (control.kind ?? "control") === "control";
   if (drawn && isControl) gapPanel(host, drawn, true, actions);
+  if (isControl || (control.kind ?? "control") === "map_exchange") {
+    sheet.ownPanel(host, control.sheet, (fields) => actions.setControlText(String(control.code), fields));
+  }
+  const course = actions.course?.();
+  const visits = state.event.courses.find((c) => c.name === course)?.controls;
+  if (course && drawn && isControl && visits && visits[drawn.index]) {
+    sheet.visitPanel(host, visits[drawn.index], (fields) => actions.setVisitText(course, drawn.index + 1, fields));
+  }
   const lead = overlay?.controls.find((c) => c.code === String(code) && c.lead);
   passage.stopPanel(host, control.kind ?? "control", lead ?? drawn, actions);
   // A crossing point has no control description. The map objects at the control sit right after the D picker.
@@ -669,6 +678,7 @@ function specialRows(host, list, state, id, actions) {
     host.append(group);
   }
   if (special.kind === "start" || special.kind === "finish") {
+    sheet.ownPanel(host, special.sheet, (fields) => actions.setSpecialTextLines(special.id, fields));
     // The description of a start or finish: all six columns and the text for a start, one symbol for a finish.
     describe.panel(
       host,
@@ -717,7 +727,10 @@ export function show(host, state, selection, overlay, actions) {
       else specialRows(host, list, state, selection.id, actions);
       break;
     case "class": classPanel(host, list, state, selection.id, actions); break;
-    case "event": eventPanel(host, list, state, actions); break;
+    case "event":
+      eventPanel(host, list, state, actions);
+      sheet.settingsPanel(host, state.event.descriptions, actions);
+      break;
     case "number": {
       const n = overlay?.numbers.find((x) => String(x.index) === String(selection.id));
       if (n) {

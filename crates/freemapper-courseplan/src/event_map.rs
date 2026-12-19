@@ -84,6 +84,7 @@ mod tests {
             description: ControlDescription::default(),
             number: None,
             ppen_id: None,
+            sheet: Default::default(),
         }];
         e
     }

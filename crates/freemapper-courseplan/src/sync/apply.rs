@@ -10,14 +10,15 @@
 use std::collections::{HashMap, HashSet};
 
 use freemapper_courseplan_model::{
-    CircleGap, Control, ControlCode, ControlDescription, Course, CourseControl, CourseKind, Event,
-    FlagKind, FlagPart, IssueLead, LegGap, MapPoint, NumberPlacement, ScoreControl, Side,
-    SpecialObject, validate,
+    CircleGap, Control, ControlCode, ControlDescription, Course, CourseControl, CourseKind,
+    DescriptionSettings, DescriptionStandard, Event, FlagKind, FlagPart, IssueLead, LegGap,
+    MapPoint, NumberPlacement, ScoreControl, Side, SpecialObject, validate,
 };
 
 use super::SyncError;
 use super::fields::{
-    ControlField, CourseField, FieldKey, FieldOutcome, FieldValue, LookField, ObjectKind,
+    ControlField, CourseField, EventField, FieldKey, FieldOutcome, FieldValue, LookField,
+    ObjectKind, symbol_of_key,
 };
 use super::matching::Matching;
 use super::merge3::Pick;
@@ -357,6 +358,28 @@ struct Ctx<'a> {
 }
 
 impl<'a> Ctx<'a> {
+    /// Takes over one setting of the event from Purple Pen (ADR 0134).
+    fn set_event_field(&mut self, field: EventField, theirs: &Option<FieldValue>) {
+        let mut settings = self.ev.descriptions.take().unwrap_or_default();
+        match (field, theirs) {
+            (EventField::Standard, Some(FieldValue::OptText(t))) => {
+                settings.standard = t.as_deref().and_then(DescriptionStandard::parse);
+            }
+            (EventField::Language, Some(FieldValue::OptText(t))) => {
+                settings.language.clone_from(t);
+            }
+            (EventField::SymbolText(key), value) => {
+                let symbol = symbol_of_key(key);
+                settings.symbols.retain(|s| s.symbol != symbol);
+                if let Some(FieldValue::Symbol(Some(taken))) = value {
+                    settings.symbols.push(taken.clone());
+                }
+            }
+            _ => {}
+        }
+        self.ev.descriptions = (settings != DescriptionSettings::default()).then_some(settings);
+    }
+
     /// Takes over one field of a control from Purple Pen.
     fn set_control_field(&mut self, id: usize, field: ControlField, theirs: &Option<FieldValue>) {
         let Some(ci) = self.ctl[id].as_deref().and_then(|n| self.control_idx(n)) else {
@@ -377,6 +400,15 @@ impl<'a> Ctx<'a> {
             (ControlField::ColumnText, Some(FieldValue::Column(text))) => {
                 c.description.f_text.clone_from(text);
             }
+            (ControlField::SheetText, Some(FieldValue::Column(text))) => {
+                c.sheet.text.clone_from(text);
+            }
+            (ControlField::SheetBefore, Some(FieldValue::Column(text))) => {
+                c.sheet.before.clone_from(text);
+            }
+            (ControlField::SheetAfter, Some(FieldValue::Column(text))) => {
+                c.sheet.after.clone_from(text);
+            }
             _ => {}
         }
     }
@@ -386,13 +418,18 @@ impl<'a> Ctx<'a> {
         let Some(name) = self.sp.get(id).cloned().flatten() else {
             return;
         };
-        let d = self
-            .ev
-            .specials
-            .iter_mut()
-            .find(|s| s.id() == name)
-            .and_then(SpecialObject::description_mut);
-        if let Some(d) = d {
+        let Some(special) = self.ev.specials.iter_mut().find(|s| s.id() == name) else {
+            return;
+        };
+        if let SpecialObject::Start { sheet, .. } | SpecialObject::Finish { sheet, .. } = special {
+            match field {
+                ControlField::SheetText => sheet.text.clone_from(text),
+                ControlField::SheetBefore => sheet.before.clone_from(text),
+                ControlField::SheetAfter => sheet.after.clone_from(text),
+                _ => {}
+            }
+        }
+        if let Some(d) = special.description_mut() {
             match field {
                 ControlField::Column(l) => set_column(d, l, text),
                 ControlField::ColumnText => d.f_text.clone_from(text),
@@ -738,6 +775,8 @@ impl<'a> Ctx<'a> {
                 bends,
                 taped,
                 flag_part,
+                sheet_after: None,
+                sheet_before: None,
             });
         }
         *controls = out;
@@ -1280,6 +1319,7 @@ pub fn apply(
                     }
                 }
             }
+            (FieldKey::Event(field), theirs) => cx.set_event_field(field, theirs),
             (FieldKey::Course(id, field), theirs) => {
                 let Some(ci) = cx.co[id].as_deref().and_then(|n| cx.course_idx(n)) else {
                     continue;
@@ -1392,6 +1432,30 @@ pub fn apply(
                                 .nth(visit as usize - 1)
                         {
                             cc.flip = *on;
+                        }
+                    }
+                    (
+                        CourseField::SheetBefore { control, visit },
+                        Some(FieldValue::OptText(text)),
+                    )
+                    | (
+                        CourseField::SheetAfter { control, visit },
+                        Some(FieldValue::OptText(text)),
+                    ) => {
+                        let Some(code) = cx.ctl[control].clone() else {
+                            continue;
+                        };
+                        if let CourseKind::Individual { controls } = &mut cx.ev.courses[ci].kind
+                            && let Some(cc) = controls
+                                .iter_mut()
+                                .filter(|c| c.code.0 == code)
+                                .nth(visit as usize - 1)
+                        {
+                            if matches!(field, CourseField::SheetBefore { .. }) {
+                                cc.sheet_before.clone_from(text);
+                            } else {
+                                cc.sheet_after.clone_from(text);
+                            }
                         }
                     }
                     (CourseField::FinishCircleGaps, Some(FieldValue::Ranges(ranges))) => {
@@ -1605,6 +1669,7 @@ mod tests {
             description: ControlDescription::default(),
             number: None,
             ppen_id: Some(id),
+            sheet: Default::default(),
         }
     }
 
@@ -1642,6 +1707,8 @@ mod tests {
                         bends: vec![],
                         taped: false,
                         flag_part: None,
+                        sheet_after: None,
+                        sheet_before: None,
                     })
                     .collect(),
             },
@@ -1663,12 +1730,14 @@ mod tests {
                 ppen_id: Some(100),
                 map_mm: MapPoint { x: -5.0, y: 0.0 },
                 description: Default::default(),
+                sheet: Default::default(),
             },
             SpecialObject::Finish {
                 id: "F".to_owned(),
                 ppen_id: Some(101),
                 map_mm: MapPoint { x: 99.0, y: 0.0 },
                 description: Default::default(),
+                sheet: Default::default(),
             },
         ]
     }
@@ -1688,6 +1757,7 @@ mod tests {
             specials: ends(),
             courses,
             notes: vec![],
+            descriptions: None,
         }
     }
 
@@ -1714,6 +1784,7 @@ mod tests {
                 ppen_course_data: false,
                 map: "m.omap".into(),
                 ppen: None,
+                ppen_extras: 0,
             },
             classes: vec![],
             controls: imp.controls.clone(),
@@ -1723,6 +1794,7 @@ mod tests {
             sync: None,
             score: None,
             rejected_sites: Vec::new(),
+            descriptions: None,
         }
     }
 
@@ -1748,6 +1820,7 @@ mod tests {
                 .cloned()
                 .collect(),
             notes: vec![],
+            descriptions: None,
         };
         let ids = ExportIds {
             flag_parts: Vec::new(),
@@ -1938,6 +2011,8 @@ mod tests {
                 bends: vec![],
                 taped: false,
                 flag_part: None,
+                sheet_after: None,
+                sheet_before: None,
             }],
             free: vec![ControlCode("34".to_owned())],
         };
@@ -2095,6 +2170,7 @@ mod tests {
             ppen_id: Some(555),
             map_mm: MapPoint { x: 0.0, y: 0.0 },
             description: Default::default(),
+            sheet: Default::default(),
         });
         let a = run(&setup_from(old.clone(), project(&base()), old), &none());
         assert!(special(&a.event, "S2").is_none());

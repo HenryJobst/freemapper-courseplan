@@ -272,6 +272,7 @@ mod tests {
             description: ControlDescription::default(),
             number: None,
             ppen_id: None,
+            sheet: Default::default(),
         }
     }
 
@@ -286,12 +287,14 @@ mod tests {
                 ppen_id: None,
                 map_mm: pt(40.0, 50.0),
                 description: ControlDescription::default(),
+                sheet: Default::default(),
             },
             SpecialObject::Finish {
                 id: "F1".into(),
                 ppen_id: None,
                 map_mm: pt(80.0, 50.0),
                 description: ControlDescription::default(),
+                sheet: Default::default(),
             },
         ];
         let mut first = cc("31");

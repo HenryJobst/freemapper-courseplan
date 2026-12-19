@@ -757,6 +757,48 @@ Eigenschaften das Score-Fenster.
 - **Verbindungen und abgelehnte Standorte.** Zwei Listen mit den Posten der Bahn und „Verbindung hinzufügen“ legen eine Pflichtverbindung an; das Programm lehnt denselben Posten zweimal, eine dritte Verbindung an einem Posten und einen Ring ab, und das Banner nennt den Grund. Unter den Verbindungen listet „Abgelehnte Standorte“ jeden mit `reject_site` abgelehnten Standort; „Zurücknehmen“ neben einem Standort macht das rückgängig, wie `score unreject`.
 - Bahnmodus und Druckvorschau gibt es nur für Einzelbahnen.
 
+### Texte im Beschreibungsblatt
+
+Ein Posten, ein Start und ein Ziel können drei Texte im Blatt tragen. Der eigene Text steht in der Reihe anstelle der
+Symbole, für einen Hinweis, den kein Symbol sagt. Die Zeile darüber und die Zeile darunter werden als eigene Zeilen
+über und unter der Reihe gedruckt. Jeder Text hat 1 bis 200 Zeichen; `|` und ein Zeilenumbruch bleiben, wie getippt.
+Ein Besuch eines Postens in einer Bahn kann die beiden Zeilen nur für diese Bahn haben (derselbe Posten in einer
+anderen Bahn behält seine Zeilen), aber keinen eigenen Text.
+
+Im Editor wählst du einen Posten, einen Start oder ein Ziel und füllst in den Eigenschaften "Texte im
+Beschreibungsblatt" aus, bei einem Posten, der in einer Bahn gewählt ist, auch "Zeilen dieses Besuchs in der Bahn".
+"Übernehmen" setzt alle Felder auf einmal, und ein leeres Feld löscht seinen Text. Jedes Übernehmen ist ein Schritt für
+Rückgängig.
+
+```sh
+freemapper-courseplan control text projekt.courseplan.toml 31 --text "Tor|Pfosten" --line-before "Zaun beachten"
+freemapper-courseplan special text-lines projekt.courseplan.toml S1 --line-after "Weiter zur Halle"
+freemapper-courseplan course text projekt.courseplan.toml A --after 2 --line-before "Vorsicht"
+freemapper-courseplan control text projekt.courseplan.toml 31 --clear
+```
+
+`course text` zählt den Besuch ab 1 wie auf der Karte, Kreuzungspunkte eingeschlossen. Die Assistenten-Werkzeuge heißen
+`set_control_text`, `set_special_text_lines` und `set_visit_text`; `list_controls`, `list_specials` und `list_courses`
+zeigen die Texte.
+
+**Standard, Sprache und Symboltexte.** Die Veranstaltung hält den Beschreibungsstandard (2004 oder 2018) und die Sprache
+der Beschreibungen. Sie bestimmen, wie eine neue Purple-Pen-Datei geschrieben wird. Eine vorhandene Datei behält ihre
+eigenen, solange du sie nicht setzt. Wählst du 2004, werden die Symbole auf die 2004-Nummern abgebildet, und der Export
+nennt jedes, das 2004 nicht kennt. Außerdem kannst du einem Symbol in einer Sprache einen eigenen Text geben, mit
+Mehrzahl, Geschlecht und Fall, wo die Sprache sie braucht, und festlegen, ob der Schlüssel des Blatts es aufführt. Die
+Symbolnummer muss eine sein, die Purple Pen kennt.
+
+```sh
+freemapper-courseplan event descriptions projekt.courseplan.toml --standard 2018 --language de
+freemapper-courseplan event symbol-text projekt.courseplan.toml 6.2 --lang de --text "Gartenflamingo" --key
+freemapper-courseplan event symbol-text projekt.courseplan.toml 6.2 --remove --lang de
+```
+
+Der Editor hat dieselben Felder bei den Einstellungen der Veranstaltung, im Block "Beschreibungen". Die
+Assistenten-Werkzeuge heißen `set_description_settings` und `set_symbol_text`; `event_info` zeigt sie. Diese Texte
+gehen bei `export`, `import` und `sync` zu Purple Pen und von dort zurück; das IOF-XML trägt sie nicht. Die
+Druckvorschau des Editors zeichnet sie nicht.
+
 ### Sonderobjekte
 
 ![Das Werkzeug Sonderobjekt mit der Art Sperrgebiet, ein gezeichnetes Gebiet auf der Karte und rechts seine Eigenschaften.](images/editor-special-object-de.jpg)
@@ -1455,13 +1497,19 @@ hält. Kreis- und Streckenlücken schreibt der Export; Kartenwechsel schreibt er
 eine Strecke eine andere kreuzt oder sich Kreise berühren, speichert das Programm nicht, und Purple Pen zeichnet sie
 neu. Nur Zeilen, die sich unterscheiden, werden neu
 geschrieben. Mit `--new` entsteht die Datei neu, und die alte geht verloren. Ohne vorhandene Datei legt der Export
-sie an; die Beschreibungen folgen dann dem Standard 2018. Ein vorhandenes Event behält seinen Standard.
+sie an; die Beschreibungen folgen dann dem Standard und der Sprache des Projekts (ohne Angabe 2018 und die
+Sprache des Programms). Ein vorhandenes Event behält seinen Standard, solange das Projekt keinen setzt.
 
 Der Export schreibt Begrenzungen, Linien, Weißflächen, Texte, Passermarken, optionale Querungen, vorübergehende
 Baustellen, Bilder, Rechtecke, Ellipsen und Beschreibungsflächen. Eine Linie, ein Rechteck, eine Ellipse oder ein Text, die du ohne Aussehen anlegst, bekommen den Standard
 von Purple Pen; mit Aussehen bekommen sie es. Ein Teil, der sich nicht änderte, behält seine Bytes, ein Bild eingeschlossen.
 Ein neuer Text hat noch keine Box; der Export schätzt eine aus Text und Größe und sagt das in einem Hinweis, denn Purple
 Pen kann die Box neu einpassen. Entfernst du einen Text im Projekt, verschwindet er aus der Datei.
+
+**Texte des Beschreibungsblatts.** Ein Projekt, das vor Version 0.31.0 verknüpft wurde, hält keine Blatttexte. Der
+erste `export` auf die verknüpfte Datei und der erste `sync` lassen deshalb die Texte der Datei unangetastet und
+übernehmen sie mit je einem Hinweis ins Projekt. Der Projektschlüssel `sources.ppen_extras = 1` hält das fest. Danach
+entfernt ein Text, den du löschst, ihn auch aus der Datei. Purple Pens Stempelmuster und Stempelkarte bleiben, wie sie sind.
 
 **Projekte, die eine ältere Version verknüpft hat.** Wurde ein Projekt mit seiner `.ppen` verknüpft, bevor die
 Projektdatei Bahndaten, Teilabflaggungen, Lücken, Texte der Spalte F oder Beschreibungen von Start und Ziel fassen

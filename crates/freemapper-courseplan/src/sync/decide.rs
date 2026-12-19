@@ -8,7 +8,10 @@ use std::str::FromStr;
 use freemapper_courseplan_model::{ControlKind, Side, SyncDecision};
 
 use super::base::fnv1a64;
-use super::fields::{ControlField, CourseField, FieldKey, FieldOutcome, FieldValue, ObjectKind};
+use super::fields::{
+    ControlField, CourseField, EventField, FieldKey, FieldOutcome, FieldValue, ObjectKind,
+    symbol_of_key,
+};
 use super::matching::{Matching, Triple};
 use super::merge3::Pick;
 use super::view::Views;
@@ -190,10 +193,18 @@ pub fn conflict_key(o: &FieldOutcome, v: &Views, m: &Matching) -> String {
                 ControlField::Position => format!("control/{name}/position"),
                 ControlField::Column(c) => format!("control/{name}/column/{c}"),
                 ControlField::ColumnText => format!("control/{name}/column-text"),
+                ControlField::SheetText => format!("control/{name}/sheet/text"),
+                ControlField::SheetBefore => format!("control/{name}/sheet/before"),
+                ControlField::SheetAfter => format!("control/{name}/sheet/after"),
             }
         }
         // The identity of a special object's own field is its index among the special objects.
         FieldKey::SpecialOrder => "special/order".to_owned(),
+        FieldKey::Event(EventField::Standard) => "event/description-standard".to_owned(),
+        FieldKey::Event(EventField::Language) => "event/description-language".to_owned(),
+        FieldKey::Event(EventField::SymbolText(key)) => {
+            format!("event/symbol-text/{}", escape(&symbol_of_key(key)))
+        }
         FieldKey::Special(id) => format!("special/{}", escape(&special_name(id, v, m))),
         FieldKey::SpecialText(id) => format!("special/{}/text", escape(&special_name(id, v, m))),
         FieldKey::SpecialLook(id, field) => format!(
@@ -206,6 +217,9 @@ pub fn conflict_key(o: &FieldOutcome, v: &Views, m: &Matching) -> String {
             match field {
                 ControlField::Column(c) => format!("special/{name}/column/{c}"),
                 ControlField::ColumnText => format!("special/{name}/column-text"),
+                ControlField::SheetText => format!("special/{name}/sheet/text"),
+                ControlField::SheetBefore => format!("special/{name}/sheet/before"),
+                ControlField::SheetAfter => format!("special/{name}/sheet/after"),
                 // Only the description fields are made for a special object.
                 _ => format!("special/{name}"),
             }
@@ -248,6 +262,18 @@ pub fn conflict_key(o: &FieldOutcome, v: &Views, m: &Matching) -> String {
                 }
                 CourseField::Flip { control: c, .. } => {
                     format!("course/{name}/flip/{}", control(c))
+                }
+                CourseField::SheetBefore { control: c, visit } if visit > 1 => {
+                    format!("course/{name}/sheet/{}#{visit}/before", control(c))
+                }
+                CourseField::SheetBefore { control: c, .. } => {
+                    format!("course/{name}/sheet/{}/before", control(c))
+                }
+                CourseField::SheetAfter { control: c, visit } if visit > 1 => {
+                    format!("course/{name}/sheet/{}#{visit}/after", control(c))
+                }
+                CourseField::SheetAfter { control: c, .. } => {
+                    format!("course/{name}/sheet/{}/after", control(c))
                 }
             }
         }
@@ -410,6 +436,13 @@ fn render_value(value: &FieldValue, v: &Views, m: &Matching) -> String {
             || "none".to_owned(),
             |bits| format!("{} m", f32::from_bits(bits)),
         ),
+        FieldValue::Symbol(None) => "none".to_owned(),
+        FieldValue::Symbol(Some(symbol)) => symbol
+            .texts
+            .iter()
+            .map(|t| format!("{}: \"{}\"", t.lang, t.text))
+            .collect::<Vec<_>>()
+            .join(", "),
         FieldValue::Flag(on) => if *on { "yes" } else { "no" }.to_owned(),
         FieldValue::Object(parts) => parts
             .iter()
@@ -624,6 +657,7 @@ mod tests {
             specials: vec![],
             courses: vec![course],
             notes: vec![],
+            descriptions: None,
         };
         let v = Views {
             base: import.clone(),
@@ -662,6 +696,7 @@ mod tests {
             specials: vec![],
             courses: vec![],
             notes: vec![],
+            descriptions: None,
         };
         let v = Views {
             base: empty.clone(),

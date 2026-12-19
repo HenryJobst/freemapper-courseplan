@@ -68,7 +68,7 @@ use freemapper_course::{
     CourseKind as PCourseKind, CourseSource, Description, DescriptionStandard, ItemScaling,
     KeptObject, Leg, LegFlagKind, LegFlagPart, LineEnding, MapStandard, PatchOptions, PpenMap,
     PpenWriteError, RawEvent, RawPoint, ScoreColumn, ScratchOptions, SourceFormat, Special, Stop,
-    WriteNote, course_obj_ratio, offset_from_placement, write_ppen_patch_styled, write_ppen_styled,
+    WriteNote, course_obj_ratio, offset_from_placement, write_ppen_full, write_ppen_patch_full,
 };
 use freemapper_course::{
     LineAppearance as CoreLine, LineKind as CoreLineKind, SpecialColor as CoreColor, SpecialStyles,
@@ -170,6 +170,10 @@ pub enum ExportNote {
         control: String,
         field: &'static str,
     },
+    /// A project linked before it could hold the texts of the description sheet took one over from the base
+    /// file (ADR 0134). `owner` is the control, start, finish, course or symbol; `what` is "text", "line
+    /// before", "line after", "standard", "language" or "symbol text".
+    SheetTextAdopted { owner: String, what: &'static str },
     /// A project that holds such descriptions of its own lacks this one of the base file, so it is
     /// removed.
     DescriptionRemoved {
@@ -311,12 +315,16 @@ pub fn export_ppen_as(
             let mut event = event.clone();
             let inherited = inherit_flag_parts(&mut event, None, target.linked);
             let event = &event;
+            let settings = event.descriptions.as_ref();
+            let standard = settings
+                .and_then(|d| d.standard)
+                .map_or(DESCRIPTION_STANDARD, |s| s.as_str());
             let mapped = to_raw_in(
                 event,
                 kind,
                 map_scale,
                 ItemScaling::None,
-                DESCRIPTION_STANDARD,
+                standard,
                 target.linked,
             );
             let (controls, courses, specials) = overlay::origins(event, &mapped);
@@ -329,11 +337,18 @@ pub fn export_ppen_as(
                     MapKind::Sprint | MapKind::Schoolyard => MapStandard::Issprom2019,
                     MapKind::Forest => MapStandard::Isom2017,
                 },
-                description_standard: DescriptionStandard::Iof2018,
-                description_lang: target.lang.to_owned(),
+                description_standard: if standard == "2004" {
+                    DescriptionStandard::Iof2004
+                } else {
+                    DescriptionStandard::Iof2018
+                },
+                description_lang: settings
+                    .and_then(|d| d.language.clone())
+                    .unwrap_or_else(|| target.lang.to_owned()),
                 line_ending: LineEnding::Crlf,
             };
-            let written = write_ppen_styled(&mapped.event, &styles, &options)?;
+            let extras = extras::build(event, &mapped.event, &controls, &courses, None, true);
+            let written = write_ppen_full(&mapped.event, &styles, &extras, &options)?;
             let overlaid = overlay::Overlaid {
                 event: mapped.event,
                 controls,
@@ -361,7 +376,11 @@ pub fn export_ppen_as(
             let mut event = event.clone();
             let inherited = inherit_flag_parts(&mut event, Some(&import), target.linked);
             let event = &event;
-            let standard = base_standard(&base, bytes);
+            let standard = event
+                .descriptions
+                .as_ref()
+                .and_then(|d| d.standard)
+                .map_or_else(|| base_standard(&base, bytes), |s| s.as_str().to_owned());
             let scaling = base.source.item_scaling.unwrap_or_default();
             let mapped = to_raw_in(event, kind, map_scale, scaling, &standard, target.linked);
             let notes = mapped.notes.clone();
@@ -375,7 +394,27 @@ pub fn export_ppen_as(
                 delete: target.delete.clone(),
                 ids_from_base: target.linked,
             };
-            let written = write_ppen_patch_styled(bytes, &overlaid.event, &styles, &options)?;
+            // The texts are the project's when it holds them, or when the base is not the linked file; a linked
+            // project that does not hold them yet leaves the file's alone (ADR 0134).
+            let entries = !target.linked
+                || event.sources.ppen_extras >= 1
+                || crate::ppen_course_data::holds_sheet_texts(
+                    &event.controls,
+                    &event.specials,
+                    &event.courses,
+                    event.descriptions.as_ref(),
+                );
+            let file = extras::BaseFile::read(bytes);
+            let extras = extras::build(
+                event,
+                &overlaid.event,
+                &overlaid.controls,
+                &overlaid.courses,
+                file.as_ref(),
+                entries,
+            );
+            let written =
+                write_ppen_patch_full(bytes, &overlaid.event, &styles, &extras, &options)?;
             (overlaid, written, notes, inherited)
         }
     };
@@ -442,6 +481,7 @@ pub fn export_ppen_as(
                 | ExportNote::SymbolNotInStandard { control, .. }
                 | ExportNote::SymbolWrongColumn { control, .. }
                 | ExportNote::ColumnTextDropped { control }
+                | ExportNote::SheetTextAdopted { owner: control, .. }
                 | ExportNote::SymbolVariantChosen { control, .. } => name(control),
                 ExportNote::FlaggingImplied { from, to, .. }
                 | ExportNote::PartialFlaggingDropped { from, to, .. }
@@ -756,12 +796,14 @@ fn to_raw_in(
                 ppen_id,
                 map_mm,
                 description,
+                ..
             } => (PKind::Start, id, ppen_id, map_mm, description),
             SpecialObject::Finish {
                 id,
                 ppen_id,
                 map_mm,
                 description,
+                ..
             } => (PKind::Finish, id, ppen_id, map_mm, description),
             _ => continue,
         };
@@ -1638,6 +1680,7 @@ fn export_note(control: &str, standard: &str, note: ColumnNote) -> ExportNote {
     }
 }
 
+mod extras;
 mod order;
 mod overlay;
 

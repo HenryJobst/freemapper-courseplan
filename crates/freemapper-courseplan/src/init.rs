@@ -97,6 +97,7 @@ pub fn new_event(
             ppen_course_data: false,
             map: relative_path(&project_dir, &map_abs),
             ppen: None,
+            ppen_extras: 0,
         },
         classes: Vec::new(),
         controls: Vec::new(),
@@ -106,6 +107,7 @@ pub fn new_event(
         sync: None,
         score: None,
         rejected_sites: Vec::new(),
+        descriptions: None,
     })
 }
 

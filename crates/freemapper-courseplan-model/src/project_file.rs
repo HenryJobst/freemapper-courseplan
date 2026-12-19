@@ -53,6 +53,12 @@ pub enum ModelError {
     /// `U+202E`.
     #[error("{what} contains the control or invisible character {point}")]
     InvalidCharacter { what: &'static str, point: String },
+    /// A description setting with a value that is no language code, grammar code or symbol number.
+    #[error("{what} \"{value}\" is not valid")]
+    BadDescriptionSetting { what: &'static str, value: String },
+    /// A custom symbol text for a symbol that is listed twice.
+    #[error("the custom symbol texts list symbol {0} twice")]
+    DuplicateSymbolText(String),
     /// An accepted finding needs a note; only an empty or blank one is refused.
     #[error("the note of accepted finding {rule} is empty")]
     BlankNote { rule: String },

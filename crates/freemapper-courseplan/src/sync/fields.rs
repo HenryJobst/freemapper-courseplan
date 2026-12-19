@@ -17,8 +17,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use freemapper_courseplan_model::{
-    CircleGap, Control, ControlDescription, ControlKind, Course, CourseKind, Event, FlagKind,
-    FlagPart, LegGap, LineAppearance, MapPoint, SpecialColor, SpecialObject, TextStyle,
+    CircleGap, Control, ControlDescription, ControlKind, Course, CourseKind, CustomSymbolText,
+    Event, FlagKind, FlagPart, LegGap, LineAppearance, MapPoint, SheetText, SpecialColor,
+    SpecialObject, TextStyle,
 };
 
 use super::matching::{Matching, Triple};
@@ -44,6 +45,12 @@ pub enum ControlField {
     Column(char),
     /// The free text of column F, merged apart from the symbol of that column.
     ColumnText,
+    /// The own text of the control on the description sheet (ADR 0134).
+    SheetText,
+    /// The text line above the row of the control.
+    SheetBefore,
+    /// The text line below the row of the control.
+    SheetAfter,
 }
 
 /// A field of a course.
@@ -85,6 +92,16 @@ pub enum CourseField {
     },
     /// The map issue point before the start and the leg from it (ADR 0131).
     Lead,
+    /// The text line above the row of the `visit`-th (1-based) stop at `control` (ADR 0134).
+    SheetBefore {
+        control: usize,
+        visit: u32,
+    },
+    /// The text line below the row of the visit.
+    SheetAfter {
+        control: usize,
+        visit: u32,
+    },
 }
 
 /// Names one field of one matched object.
@@ -103,12 +120,41 @@ pub enum FieldKey {
     /// of a start or finish.
     SpecialColumn(usize, ControlField),
     Course(usize, CourseField),
+    /// A setting of the event (ADR 0134).
+    Event(EventField),
     /// The leg between two stop identities, event-wide.
     Leg(usize, usize),
     /// The gaps of the leg between two stop identities, event-wide.
     LegGaps(usize, usize),
     /// A whole object that exists on one side only, or the existence of one that does not.
     Object(ObjectKind, usize),
+}
+
+/// A setting of the whole event that sync merges: the description standard and language and the custom
+/// text of one symbol (ADR 0134).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum EventField {
+    Standard,
+    Language,
+    /// The symbol number as the bytes of its text, big-endian (at most 16 characters).
+    SymbolText(u128),
+}
+
+/// The bytes of a symbol number as a number, so that the key stays `Copy`.
+pub fn symbol_key(symbol: &str) -> u128 {
+    symbol
+        .bytes()
+        .take(16)
+        .fold(0, |n, b| (n << 8) | u128::from(b))
+}
+
+/// The symbol number a [`symbol_key`] stands for.
+pub fn symbol_of_key(key: u128) -> String {
+    key.to_be_bytes()
+        .iter()
+        .skip_while(|b| **b == 0)
+        .map(|b| char::from(*b))
+        .collect()
 }
 
 /// The part of a special object's look or extra data that is a field of its own (ADR 0116): the key is
@@ -179,6 +225,8 @@ pub enum FieldValue {
     /// A length in metres, or none, as the bits of the single-precision number a `.ppen` holds.
     Length(Option<u32>),
     Flag(bool),
+    /// The custom text of a symbol, none when the side has none.
+    Symbol(Option<CustomSymbolText>),
     /// The identity of the map issue point before the start, none without one, then the bends and the gaps of
     /// the leg from it.
     Lead(Option<usize>, Vec<(i64, i64)>, Vec<(i64, i64)>),
@@ -398,6 +446,22 @@ fn control_fields(out: &mut BTreeMap<FieldKey, FieldValue>, identity: usize, c: 
     let (x, y) = point(&c.map_mm);
     out.insert(key(ControlField::Position), FieldValue::Point(x, y));
     description_fields(out, &c.description, key);
+    sheet_fields(out, &c.sheet, key);
+}
+
+/// The fields of the own text and the two text lines of a control, start or finish.
+fn sheet_fields(
+    out: &mut BTreeMap<FieldKey, FieldValue>,
+    sheet: &SheetText,
+    key: impl Fn(ControlField) -> FieldKey,
+) {
+    for (field, text) in [
+        (ControlField::SheetText, &sheet.text),
+        (ControlField::SheetBefore, &sheet.before),
+        (ControlField::SheetAfter, &sheet.after),
+    ] {
+        out.insert(key(field), FieldValue::Column(text.clone()));
+    }
 }
 
 /// The field of each description column and of the column F text, under the keys `key` makes.
@@ -565,6 +629,20 @@ fn course_fields(
                 }),
                 FieldValue::Flag(cc.flip),
             );
+            out.insert(
+                key(CourseField::SheetBefore {
+                    control: id,
+                    visit: *visit,
+                }),
+                FieldValue::OptText(cc.sheet_before.clone()),
+            );
+            out.insert(
+                key(CourseField::SheetAfter {
+                    control: id,
+                    visit: *visit,
+                }),
+                FieldValue::OptText(cc.sheet_after.clone()),
+            );
         }
     }
     chain.push(finish);
@@ -624,6 +702,9 @@ fn collect(side: &Side<'_>) -> BTreeMap<FieldKey, FieldValue> {
             if let Some(d) = s.description() {
                 description_fields(&mut out, d, |f| FieldKey::SpecialColumn(identity, f));
             }
+            if let SpecialObject::Start { sheet, .. } | SpecialObject::Finish { sheet, .. } = s {
+                sheet_fields(&mut out, sheet, |f| FieldKey::SpecialColumn(identity, f));
+            }
             if let SpecialObject::Text { text, size_mm, .. } = s {
                 out.insert(
                     FieldKey::SpecialText(identity),
@@ -645,6 +726,25 @@ fn collect(side: &Side<'_>) -> BTreeMap<FieldKey, FieldValue> {
         if let Some(identity) = side.courses[i] {
             course_fields(&mut out, side, identity, c);
         }
+    }
+    let settings = side.imp.descriptions.as_ref();
+    out.insert(
+        FieldKey::Event(EventField::Standard),
+        FieldValue::OptText(
+            settings
+                .and_then(|d| d.standard)
+                .map(|s| s.as_str().to_owned()),
+        ),
+    );
+    out.insert(
+        FieldKey::Event(EventField::Language),
+        FieldValue::OptText(settings.and_then(|d| d.language.clone())),
+    );
+    for symbol in settings.into_iter().flat_map(|d| &d.symbols) {
+        out.insert(
+            FieldKey::Event(EventField::SymbolText(symbol_key(&symbol.symbol))),
+            FieldValue::Symbol(Some(symbol.clone())),
+        );
     }
     out
 }
@@ -704,6 +804,7 @@ fn owner(key: &FieldKey) -> Option<(ObjectKind, usize)> {
         FieldKey::Leg(..)
         | FieldKey::LegGaps(..)
         | FieldKey::Object(..)
+        | FieldKey::Event(_)
         | FieldKey::SpecialOrder => None,
     }
 }
@@ -819,7 +920,10 @@ pub fn classify(v: &Views, m: &Matching, project: &Event) -> Vec<FieldOutcome> {
         let mut o = field_outcome(key, &base, &ours, &theirs);
         // D6: a leg that one side removed through its stops no longer exists; the other side's bends for
         // it are dropped (`apply` notes it), so the removal wins instead of asking.
-        if o.pick == Pick::Conflict && o.ours.is_some() != o.theirs.is_some() {
+        if o.pick == Pick::Conflict
+            && o.ours.is_some() != o.theirs.is_some()
+            && !matches!(o.key, FieldKey::Event(_))
+        {
             o.pick = if o.ours.is_none() {
                 Pick::Ours
             } else {
@@ -848,6 +952,7 @@ mod tests {
             description: ControlDescription::default(),
             number: None,
             ppen_id: code.parse().ok(),
+            sheet: Default::default(),
         }
     }
 
@@ -862,6 +967,8 @@ mod tests {
             bends: vec![],
             taped: false,
             flag_part: None,
+            sheet_after: None,
+            sheet_before: None,
         }
     }
 
@@ -900,12 +1007,14 @@ mod tests {
                 ppen_id: Some(100),
                 map_mm: MapPoint { x: -5.0, y: 0.0 },
                 description: Default::default(),
+                sheet: Default::default(),
             },
             SpecialObject::Finish {
                 id: "F".to_owned(),
                 ppen_id: Some(101),
                 map_mm: MapPoint { x: 99.0, y: 0.0 },
                 description: Default::default(),
+                sheet: Default::default(),
             },
         ]
     }
@@ -916,6 +1025,7 @@ mod tests {
             specials: ends(),
             courses,
             notes: vec![],
+            descriptions: None,
         }
     }
 
@@ -947,6 +1057,7 @@ mod tests {
                 ppen_course_data: false,
                 map: "m.omap".into(),
                 ppen: None,
+                ppen_extras: 0,
             },
             classes: vec![],
             controls,
@@ -956,6 +1067,7 @@ mod tests {
             sync: None,
             score: None,
             rejected_sites: Vec::new(),
+            descriptions: None,
         }
     }
 

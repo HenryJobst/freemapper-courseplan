@@ -199,6 +199,7 @@ fn event_of(stops: &[Stop], start: Pt, finish: Pt, start_bends: &[Pt]) -> Event 
             ppen_course_data: false,
             map: "a.omap".into(),
             ppen: None,
+            ppen_extras: 0,
         },
         classes: vec![],
         controls: stops
@@ -215,6 +216,7 @@ fn event_of(stops: &[Stop], start: Pt, finish: Pt, start_bends: &[Pt]) -> Event 
                 map_mm: mp(s.at),
                 description: ControlDescription::default(),
                 number: None,
+                sheet: Default::default(),
             })
             .collect(),
         specials: vec![
@@ -223,12 +225,14 @@ fn event_of(stops: &[Stop], start: Pt, finish: Pt, start_bends: &[Pt]) -> Event 
                 ppen_id: None,
                 map_mm: mp(start),
                 description: Default::default(),
+                sheet: Default::default(),
             },
             SpecialObject::Finish {
                 id: "F1".to_owned(),
                 ppen_id: None,
                 map_mm: mp(finish),
                 description: Default::default(),
+                sheet: Default::default(),
             },
         ],
         courses: vec![Course {
@@ -261,6 +265,8 @@ fn event_of(stops: &[Stop], start: Pt, finish: Pt, start_bends: &[Pt]) -> Event 
                         bends: s.bends.iter().map(|p| mp(*p)).collect(),
                         taped: false,
                         flag_part: None,
+                        sheet_after: None,
+                        sheet_before: None,
                     })
                     .collect(),
             },
@@ -277,6 +283,7 @@ fn event_of(stops: &[Stop], start: Pt, finish: Pt, start_bends: &[Pt]) -> Event 
         sync: None,
         score: None,
         rejected_sites: Vec::new(),
+        descriptions: None,
     }
 }
 

@@ -165,6 +165,8 @@ pub(crate) fn course_control(s: &str) -> CourseControl {
         bends: vec![],
         taped: false,
         flag_part: None,
+        sheet_after: None,
+        sheet_before: None,
     }
 }
 
@@ -215,6 +217,7 @@ pub(crate) fn event(controls: &[(&str, f64, f64)], courses: Vec<Course>) -> Even
             ppen_course_data: false,
             map: "map.omap".into(),
             ppen: None,
+            ppen_extras: 0,
         },
         classes: vec![Class {
             name: "H21".to_owned(),
@@ -230,6 +233,7 @@ pub(crate) fn event(controls: &[(&str, f64, f64)], courses: Vec<Course>) -> Even
                 map_mm: pt(*x, *y),
                 description: ControlDescription::default(),
                 number: None,
+                sheet: Default::default(),
             })
             .collect(),
         specials: vec![
@@ -238,12 +242,14 @@ pub(crate) fn event(controls: &[(&str, f64, f64)], courses: Vec<Course>) -> Even
                 ppen_id: None,
                 map_mm: pt(0.0, 0.0),
                 description: Default::default(),
+                sheet: Default::default(),
             },
             SpecialObject::Finish {
                 id: "F1".to_owned(),
                 ppen_id: None,
                 map_mm: pt(100.0, 0.0),
                 description: Default::default(),
+                sheet: Default::default(),
             },
         ],
         courses,
@@ -251,6 +257,7 @@ pub(crate) fn event(controls: &[(&str, f64, f64)], courses: Vec<Course>) -> Even
         sync: None,
         score: None,
         rejected_sites: Vec::new(),
+        descriptions: None,
     }
 }
 

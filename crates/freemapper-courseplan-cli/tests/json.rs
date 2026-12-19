@@ -2477,3 +2477,92 @@ fn special_order_refusals_exit_1_and_keep_the_file() {
         "error: there is no special object nope",
     );
 }
+
+#[test]
+fn description_text_commands_json_are_the_mcp_answers() {
+    parity(
+        &[
+            "control",
+            "text",
+            "{P}",
+            "34",
+            "--text",
+            "Gate|post",
+            "--line-before",
+            "Above",
+        ],
+        "set_control_text",
+        json!({ "code": "34", "text": "Gate|post", "line_before": "Above" }),
+    );
+    parity(
+        &["control", "text", "{P}", "34", "--clear"],
+        "set_control_text",
+        json!({ "code": "34", "clear": true }),
+    );
+    parity(
+        &["special", "text-lines", "{P}", "S1", "--line-after", "Go"],
+        "set_special_text_lines",
+        json!({ "id": "S1", "line_after": "Go" }),
+    );
+    parity(
+        &[
+            "course",
+            "text",
+            "{P}",
+            "A",
+            "--after",
+            "1",
+            "--line-before",
+            "Take care",
+        ],
+        "set_visit_text",
+        json!({ "name": "A", "after": 1, "line_before": "Take care" }),
+    );
+    parity(
+        &[
+            "event",
+            "descriptions",
+            "{P}",
+            "--standard",
+            "2004",
+            "--language",
+            "de",
+        ],
+        "set_description_settings",
+        json!({ "standard": "2004", "language": "de" }),
+    );
+    parity(
+        &[
+            "event",
+            "symbol-text",
+            "{P}",
+            "6.2",
+            "--lang",
+            "en",
+            "--text",
+            "garden flamingo",
+            "--plural",
+            "--key",
+        ],
+        "set_symbol_text",
+        json!({
+            "symbol": "6.2", "lang": "en", "text": "garden flamingo", "plural": true,
+            "show_key": true
+        }),
+    );
+    parity_after(
+        &[&[
+            "event",
+            "symbol-text",
+            "{P}",
+            "6.2",
+            "--lang",
+            "en",
+            "--text",
+            "x",
+        ]],
+        &["event", "symbol-text", "{P}", "6.2", "--remove"],
+        "set_symbol_text",
+        json!({ "symbol": "6.2", "remove": true }),
+    );
+}

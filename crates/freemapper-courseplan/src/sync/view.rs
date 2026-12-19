@@ -146,6 +146,7 @@ pub fn views(
             specials: Vec::new(),
             courses: Vec::new(),
             notes: Vec::new(),
+            descriptions: None,
         },
     };
     let mut theirs_view = import_ppen_as(theirs, map, kind).map_err(SyncError::Theirs)?;
@@ -154,7 +155,10 @@ pub fn views(
         .filter(|n| {
             matches!(
                 n,
-                ImportNote::CourseValueDropped { .. } | ImportNote::FlagPartDropped { .. }
+                ImportNote::CourseValueDropped { .. }
+                    | ImportNote::FlagPartDropped { .. }
+                    | ImportNote::SheetTextDropped { .. }
+                    | ImportNote::DescriptionSettingDropped { .. }
             )
         })
         .collect();

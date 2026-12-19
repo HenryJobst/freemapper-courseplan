@@ -48,6 +48,7 @@ fn add_start(event: &mut Event, id: &str, x: f64, y: f64) {
         ppen_id: None,
         map_mm: pt(x, y),
         description: Default::default(),
+        sheet: Default::default(),
     });
 }
 

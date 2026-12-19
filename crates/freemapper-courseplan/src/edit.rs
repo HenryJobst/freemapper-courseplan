@@ -8,10 +8,12 @@
 
 use freemapper_courseplan_model::{
     AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
-    Course, CourseControl, CourseDataError, CourseKind, Event, FindingKey, FlagPart, Flagging,
-    GapError, IssueLead, LegGap, LegRef, MapPoint, ModelError, NumberPlacement, SpecialObject,
-    check_first_control_number, check_length_override, check_load, normalise_circle_gaps,
-    normalise_leg_gaps, normalise_secondary_title, validate,
+    Course, CourseControl, CourseDataError, CourseKind, CustomSymbolText, DescriptionSettings,
+    DescriptionStandard, Event, FindingKey, FlagPart, Flagging, GapError, IssueLead, LegGap,
+    LegRef, MapPoint, ModelError, NumberPlacement, SheetText, SheetTextError, SpecialObject,
+    SymbolTextEntry, check_first_control_number, check_length_override, check_load,
+    check_sheet_text, is_code_word, is_symbol_id, normalise_circle_gaps, normalise_leg_gaps,
+    normalise_secondary_title, validate,
 };
 
 mod score;
@@ -257,6 +259,24 @@ pub enum EditError {
     /// The special object is no start or finish, so it has no description.
     #[error("{id} is not a start or finish, so it has no description")]
     NoDescription { id: String },
+    /// A text of the description sheet that cannot be stored; `what` is "text", "line before" or "line after".
+    #[error("the {what} of the description sheet is refused: {reason}")]
+    BadSheetText {
+        what: &'static str,
+        reason: SheetTextError,
+    },
+    /// A map issue point is never written with texts, so it takes none.
+    #[error("{code} is a map issue point and takes no description sheet text")]
+    MapIssueHasNoText { code: String },
+    /// A visit of a course has two text lines but no text of its own; that belongs to the control.
+    #[error("a visit of a course has no text of its own; give the text to the control")]
+    VisitHasNoOwnText,
+    /// A description language or a standard that is none, or a symbol text that cannot be stored.
+    #[error("the description setting {what} \"{value}\" is not valid")]
+    BadDescriptionSetting { what: &'static str, value: String },
+    /// No custom text of this symbol (and language) to remove.
+    #[error("there is no custom text of symbol {symbol} to remove")]
+    NoSymbolText { symbol: String },
     /// A list of circle gaps or leg gaps that cannot be stored.
     #[error("course {course} cannot take these gaps: {reason}")]
     BadGap { course: String, reason: GapError },
@@ -634,6 +654,7 @@ pub fn add_control(
             map_mm: at,
             description: ControlDescription::default(),
             number: None,
+            sheet: Default::default(),
         });
         Ok(code)
     })
@@ -741,6 +762,7 @@ pub fn move_control(
             map_mm: at,
             description: original.description,
             number: original.number,
+            sheet: original.sheet.clone(),
         });
         let course = course_mut(e, &name)?;
         if let Some(lead) = course.map_issue.as_mut().filter(|l| &l.code == code) {
@@ -1171,6 +1193,354 @@ fn check_symbols(
         }
     }
     Ok(())
+}
+
+/// What [`set_control_text`], [`set_special_text_lines`] and [`set_visit_text`] change: a `Some` sets the text
+/// (an empty string clears it), a `None` leaves it, `clear` removes all of them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SheetPatch {
+    /// The own text of a control, start or finish; a visit has none.
+    pub text: Option<String>,
+    /// The line above the row.
+    pub before: Option<String>,
+    /// The line below the row.
+    pub after: Option<String>,
+    pub clear: bool,
+}
+
+impl SheetPatch {
+    fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// The new value of one sheet text after `change`: kept, cleared by an empty string, or checked and set.
+fn patched_text(
+    what: &'static str,
+    old: &Option<String>,
+    change: &Option<String>,
+    clear: bool,
+) -> Result<Option<String>, EditError> {
+    if clear {
+        return Ok(None);
+    }
+    match change {
+        None => Ok(old.clone()),
+        Some(text) if text.is_empty() => Ok(None),
+        Some(text) => {
+            check_sheet_text(text).map_err(|reason| EditError::BadSheetText { what, reason })?;
+            Ok(Some(text.clone()))
+        }
+    }
+}
+
+fn patched_sheet(old: &SheetText, change: &SheetPatch) -> Result<SheetText, EditError> {
+    if change.is_empty() {
+        return Err(EditError::NothingToChange);
+    }
+    Ok(SheetText {
+        text: patched_text("text", &old.text, &change.text, change.clear)?,
+        before: patched_text("line before", &old.before, &change.before, change.clear)?,
+        after: patched_text("line after", &old.after, &change.after, change.clear)?,
+    })
+}
+
+/// Sets, clears or leaves the own text and the two text lines of a control on the description sheet.
+///
+/// # Errors
+/// [`EditError::NothingToChange`] when `change` changes nothing, [`EditError::BadSheetText`] for a text over
+/// 200 characters or with a control character, and [`EditError::NotFound`] for an unknown control.
+pub fn set_control_text(
+    event: &mut Event,
+    code: &ControlCode,
+    change: &SheetPatch,
+) -> Result<(), EditError> {
+    apply(event, |e| {
+        let control = control_mut(e, code)?;
+        if control.kind == ControlKind::MapIssue {
+            return Err(EditError::MapIssueHasNoText {
+                code: code.0.clone(),
+            });
+        }
+        control.sheet = patched_sheet(&control.sheet, change)?;
+        Ok(())
+    })
+}
+
+/// Like [`set_control_text`], for a start or a finish. Any other special object refuses with
+/// [`EditError::NoDescription`].
+pub fn set_special_text_lines(
+    event: &mut Event,
+    id: &str,
+    change: &SheetPatch,
+) -> Result<(), EditError> {
+    apply(event, |e| {
+        let special = e
+            .specials
+            .iter_mut()
+            .find(|s| s.id() == id)
+            .ok_or_else(|| not_found("special object", id))?;
+        match special {
+            SpecialObject::Start { sheet, .. } | SpecialObject::Finish { sheet, .. } => {
+                *sheet = patched_sheet(sheet, change)?;
+                Ok(())
+            }
+            _ => Err(EditError::NoDescription { id: id.to_owned() }),
+        }
+    })
+}
+
+/// A change of the description standard and language of an event. `None` leaves a field as it is,
+/// `Some(None)` clears it and `Some(Some(v))` sets it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DescriptionChange {
+    pub standard: Option<Option<DescriptionStandard>>,
+    pub language: Option<Option<String>>,
+}
+
+/// Sets or clears the description standard and language of the event.
+///
+/// # Errors
+/// [`EditError::NothingToChange`] when no field is given and [`EditError::BadDescriptionSetting`] for a
+/// language that is no code word.
+pub fn set_description_settings(
+    event: &mut Event,
+    change: &DescriptionChange,
+) -> Result<(), EditError> {
+    if change.standard.is_none() && change.language.is_none() {
+        return Err(EditError::NothingToChange);
+    }
+    apply(event, |e| {
+        let mut settings = e.descriptions.take().unwrap_or_default();
+        if let Some(standard) = change.standard {
+            settings.standard = standard;
+        }
+        if let Some(language) = &change.language {
+            if let Some(value) = language
+                && !is_code_word(value)
+            {
+                return Err(EditError::BadDescriptionSetting {
+                    what: "description language",
+                    value: value.clone(),
+                });
+            }
+            settings.language.clone_from(language);
+        }
+        e.descriptions = keep_settings(settings);
+        Ok(())
+    })
+}
+
+fn keep_settings(settings: DescriptionSettings) -> Option<DescriptionSettings> {
+    (settings != DescriptionSettings::default()).then_some(settings)
+}
+
+/// Adds or replaces the custom text of a symbol in one language (and plural, gender and case) and sets
+/// whether the symbol key shows it. A text is replaced when entry and stored text agree in language, plural,
+/// gender and cases.
+///
+/// # Errors
+/// [`EditError::NothingToChange`] when neither `entry` nor `show_key` is given,
+/// [`EditError::BadDescriptionSetting`] for an unknown symbol number or a word that is no code word, and
+/// [`EditError::BadSheetText`] for a text that is empty, too long or has a control character.
+pub fn set_symbol_text(
+    event: &mut Event,
+    symbol: &str,
+    entry: Option<SymbolTextEntry>,
+    show_key: Option<bool>,
+) -> Result<(), EditError> {
+    if entry.is_none() && show_key.is_none() {
+        return Err(EditError::NothingToChange);
+    }
+    let bad = |what, value: &str| EditError::BadDescriptionSetting {
+        what,
+        value: value.to_owned(),
+    };
+    apply(event, |e| {
+        if !is_symbol_id(symbol) || !known_symbol(symbol) {
+            return Err(bad("symbol number", symbol));
+        }
+        if let Some(entry) = &entry {
+            check_sheet_text(&entry.text).map_err(|reason| EditError::BadSheetText {
+                what: "symbol text",
+                reason,
+            })?;
+            if !is_code_word(&entry.lang) {
+                return Err(bad("symbol text language", &entry.lang));
+            }
+            for (what, value) in [
+                ("symbol text gender", &entry.gender),
+                ("symbol text case", &entry.case),
+                ("symbol text modified case", &entry.modified_case),
+            ] {
+                if !value.is_empty() && !is_code_word(value) {
+                    return Err(bad(what, value));
+                }
+            }
+        }
+        let settings = e.descriptions.get_or_insert_with(Default::default);
+        let at = match settings.symbols.iter().position(|s| s.symbol == symbol) {
+            Some(at) => at,
+            None => {
+                settings.symbols.push(CustomSymbolText {
+                    symbol: symbol.to_owned(),
+                    show_key: false,
+                    texts: Vec::new(),
+                });
+                settings.symbols.len() - 1
+            }
+        };
+        let target = &mut settings.symbols[at];
+        if let Some(show) = show_key {
+            target.show_key = show;
+        }
+        if let Some(entry) = entry {
+            let same = |t: &SymbolTextEntry| {
+                (&t.lang, t.plural, &t.gender, &t.case, &t.modified_case)
+                    == (
+                        &entry.lang,
+                        entry.plural,
+                        &entry.gender,
+                        &entry.case,
+                        &entry.modified_case,
+                    )
+            };
+            match target.texts.iter_mut().find(|t| same(t)) {
+                Some(old) => *old = entry,
+                None => target.texts.push(entry),
+            }
+        }
+        Ok(())
+    })
+}
+
+/// Removes the custom text of a symbol in one language, or the whole custom text of the symbol without
+/// `lang`. The symbol goes when no text is left, and the settings when nothing is left in them.
+///
+/// # Errors
+/// [`EditError::NoSymbolText`] when there is nothing to remove.
+pub fn remove_symbol_text(
+    event: &mut Event,
+    symbol: &str,
+    lang: Option<&str>,
+) -> Result<(), EditError> {
+    let none = || EditError::NoSymbolText {
+        symbol: symbol.to_owned(),
+    };
+    apply(event, |e| {
+        let settings = e.descriptions.as_mut().ok_or_else(none)?;
+        let at = settings
+            .symbols
+            .iter()
+            .position(|s| s.symbol == symbol)
+            .ok_or_else(none)?;
+        match lang {
+            None => {
+                settings.symbols.remove(at);
+            }
+            Some(lang) => {
+                let target = &mut settings.symbols[at];
+                let before = target.texts.len();
+                target.texts.retain(|t| t.lang != lang);
+                if target.texts.len() == before {
+                    return Err(none());
+                }
+                if target.texts.is_empty() {
+                    settings.symbols.remove(at);
+                }
+            }
+        }
+        if let Some(settings) = e.descriptions.take() {
+            e.descriptions = keep_settings(settings);
+        }
+        Ok(())
+    })
+}
+
+/// Removes the one custom text of a symbol that has the language, plural, gender and cases of `form` (its
+/// text is not compared). The symbol goes when no text is left, and the settings when nothing is left in them.
+///
+/// # Errors
+/// [`EditError::NoSymbolText`] when no text has that form.
+pub fn remove_symbol_entry(
+    event: &mut Event,
+    symbol: &str,
+    form: &SymbolTextEntry,
+) -> Result<(), EditError> {
+    let none = || EditError::NoSymbolText {
+        symbol: symbol.to_owned(),
+    };
+    apply(event, |e| {
+        let settings = e.descriptions.as_mut().ok_or_else(none)?;
+        let at = settings
+            .symbols
+            .iter()
+            .position(|s| s.symbol == symbol)
+            .ok_or_else(none)?;
+        let target = &mut settings.symbols[at];
+        let same = |t: &SymbolTextEntry| {
+            (&t.lang, t.plural, &t.gender, &t.case, &t.modified_case)
+                == (
+                    &form.lang,
+                    form.plural,
+                    &form.gender,
+                    &form.case,
+                    &form.modified_case,
+                )
+        };
+        let before = target.texts.len();
+        target.texts.retain(|t| !same(t));
+        if target.texts.len() == before {
+            return Err(none());
+        }
+        if target.texts.is_empty() {
+            settings.symbols.remove(at);
+        }
+        if let Some(settings) = e.descriptions.take() {
+            e.descriptions = keep_settings(settings);
+        }
+        Ok(())
+    })
+}
+
+/// Whether one of the standards of Purple Pen defines the symbol.
+fn known_symbol(symbol: &str) -> bool {
+    use freemapper_course::description_symbols::{Standard, exists};
+    [Standard::Iof2004, Standard::Iof2018]
+        .into_iter()
+        .any(|standard| exists(symbol, standard))
+}
+
+/// Sets, clears or leaves the two text lines of the control at `index` (from 0) in an individual course. The
+/// own text belongs to the control, so a `text` in `change` is refused with [`EditError::VisitHasNoOwnText`].
+pub fn set_visit_text(
+    event: &mut Event,
+    name: &str,
+    index: usize,
+    change: &SheetPatch,
+) -> Result<(), EditError> {
+    apply(event, |e| {
+        if change.text.is_some() {
+            return Err(EditError::VisitHasNoOwnText);
+        }
+        let course = course_mut(e, name)?;
+        let course_name = course.name.clone();
+        let cc = individual_mut(course)?
+            .get_mut(index)
+            .ok_or(EditError::BadIndex {
+                course: course_name,
+                index,
+            })?;
+        let old = SheetText {
+            text: None,
+            before: cc.sheet_before.clone(),
+            after: cc.sheet_after.clone(),
+        };
+        let new = patched_sheet(&old, change)?;
+        cc.sheet_before = new.before;
+        cc.sheet_after = new.after;
+        Ok(())
+    })
 }
 
 /// Sets or clears the default number placement of a control.
@@ -1889,6 +2259,8 @@ pub fn set_course_controls(
                         bends: vec![],
                         taped: false,
                         flag_part: None,
+                        sheet_after: None,
+                        sheet_before: None,
                     }),
             );
         }
@@ -2108,6 +2480,7 @@ pub fn add_passage(
             map_mm: at,
             description: ControlDescription::default(),
             number: None,
+            sheet: Default::default(),
         });
         let new_ids = stop_ids(course_mut(e, name)?);
         remap_accepted_legs(e, name, &old_ids, &new_ids);
@@ -2196,6 +2569,7 @@ pub fn add_issue_lead(
             map_mm: at,
             description: ControlDescription::default(),
             number: None,
+            sheet: Default::default(),
         });
         Ok(code)
     })
@@ -3248,6 +3622,7 @@ fn rename_decision_keys(event: &mut Event, is_control: bool, from: &str, to: &st
             ["control", name, ..] if is_control => out[1] = swap(name),
             ["course", name, ..] if !is_control => out[1] = swap(name),
             ["course", _, "number" | "circle-gaps", c] if is_control => out[3] = swap(c),
+            ["course", _, "sheet", c, "before" | "after"] if is_control => out[3] = swap(c),
             ["leg", ends] | ["leg", ends, "gaps"] if is_control => {
                 if let Some((a, b)) = ends.split_once('-') {
                     out[1] = format!("{}-{}", swap(a), swap(b));
@@ -3384,6 +3759,8 @@ mod tests {
             bends: vec![],
             taped: false,
             flag_part: None,
+            sheet_after: None,
+            sheet_before: None,
         }
     }
 

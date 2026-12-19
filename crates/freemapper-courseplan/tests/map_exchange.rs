@@ -31,6 +31,8 @@ fn cc(s: &str) -> CourseControl {
         bends: vec![],
         taped: false,
         flag_part: None,
+        sheet_after: None,
+        sheet_before: None,
     }
 }
 
@@ -42,6 +44,7 @@ fn control(s: &str) -> Control {
         map_mm: pt(10.0, 10.0),
         description: ControlDescription::default(),
         number: None,
+        sheet: Default::default(),
     }
 }
 
@@ -93,6 +96,7 @@ fn event() -> Event {
             ppen_course_data: false,
             map: "a.omap".into(),
             ppen: None,
+            ppen_extras: 0,
         },
         classes: vec![Class {
             name: "H21".to_owned(),
@@ -106,12 +110,14 @@ fn event() -> Event {
                 ppen_id: None,
                 map_mm: pt(0.0, 0.0),
                 description: Default::default(),
+                sheet: Default::default(),
             },
             SpecialObject::Finish {
                 id: "F1".to_owned(),
                 ppen_id: None,
                 map_mm: pt(1.0, 1.0),
                 description: Default::default(),
+                sheet: Default::default(),
             },
         ],
         courses: vec![
@@ -122,6 +128,7 @@ fn event() -> Event {
         sync: None,
         score: None,
         rejected_sites: Vec::new(),
+        descriptions: None,
     }
 }
 
@@ -135,6 +142,7 @@ fn lane() -> Event {
         ppen_id: None,
         map_mm: pt(40.0, 0.0),
         description: Default::default(),
+        sheet: Default::default(),
     };
     e
 }

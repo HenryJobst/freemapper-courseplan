@@ -8,11 +8,13 @@ use std::collections::{HashMap, HashSet};
 use crate::base64;
 
 use crate::{
-    ControlCode, ControlKind, Course, CourseKind, Event, FORMAT_VERSION, FlagPart, FlagPartError,
-    GapError, LineAppearance, LineKind, MAX_COORD_MM, MapPoint, ModelError, RelayPart,
-    ScoreControl, ScoreLink, ScoreSettings, SpecialColor, SpecialObject, TextStyle,
+    ControlCode, ControlKind, Course, CourseKind, DescriptionSettings, Event, FORMAT_VERSION,
+    FlagPart, FlagPartError, GapError, LineAppearance, LineKind, MAX_COORD_MM, MAX_CUSTOM_SYMBOLS,
+    MAX_SHEET_TEXT_CHARS, MAX_SYMBOL_TEXTS, MapPoint, ModelError, RelayPart, ScoreControl,
+    ScoreLink, ScoreSettings, SheetText, SpecialColor, SpecialObject, TextStyle,
     check_first_control_number, check_length_override, check_load, check_special_text,
-    normalise_circle_gaps, normalise_leg_gaps, normalise_secondary_title,
+    is_code_word, is_symbol_id, normalise_circle_gaps, normalise_leg_gaps,
+    normalise_secondary_title,
 };
 
 /// Longest control code or special object id, in characters (the limit of freemapper-course).
@@ -59,6 +61,7 @@ pub fn validate(event: &Event) -> Vec<ModelError> {
     let mut codes: HashSet<&ControlCode> = HashSet::new();
     let mut reported: HashSet<&ControlCode> = HashSet::new();
     for control in &event.controls {
+        check_sheet(&mut errors, &control.sheet);
         check_name(&mut errors, "control code", &control.code.0);
         check_len(&mut errors, "control code", &control.code.0, MAX_CODE_CHARS);
         if !codes.insert(&control.code) && reported.insert(&control.code) {
@@ -86,6 +89,9 @@ pub fn validate(event: &Event) -> Vec<ModelError> {
         let id = special.id();
         check_name(&mut errors, "special object id", id);
         check_len(&mut errors, "special object id", id, MAX_CODE_CHARS);
+        if let SpecialObject::Start { sheet, .. } | SpecialObject::Finish { sheet, .. } = special {
+            check_sheet(&mut errors, sheet);
+        }
         if let Some((kind, needed, have)) = shape(special)
             && have < needed
         {
@@ -165,6 +171,10 @@ pub fn validate(event: &Event) -> Vec<ModelError> {
         check_score_settings(&mut errors, score);
     }
 
+    if let Some(settings) = &event.descriptions {
+        check_descriptions(&mut errors, settings);
+    }
+
     let mut course_names: HashSet<&str> = HashSet::new();
     for course in &event.courses {
         let name = &course.name;
@@ -190,6 +200,13 @@ pub fn validate(event: &Event) -> Vec<ModelError> {
         check_course_data(&mut errors, course);
         check_flag_parts(&mut errors, course);
         check_exchanges(&mut errors, event, course);
+        if let CourseKind::Individual { controls } = &course.kind {
+            for cc in controls {
+                for line in [&cc.sheet_before, &cc.sheet_after].into_iter().flatten() {
+                    check_sheet_text(&mut errors, "sheet text", line);
+                }
+            }
+        }
 
         let mut used: Vec<&ControlCode> = Vec::new();
         if let Some(lead) = &course.map_issue {
@@ -371,6 +388,92 @@ fn check_course_data(errors: &mut Vec<ModelError>, course: &Course) {
 }
 
 /// Reports a text of more than `limit` characters.
+/// Checks the three texts of a [`SheetText`].
+fn check_sheet(errors: &mut Vec<ModelError>, sheet: &SheetText) {
+    for text in [&sheet.text, &sheet.before, &sheet.after]
+        .into_iter()
+        .flatten()
+    {
+        check_sheet_text(errors, "sheet text", text);
+    }
+}
+
+/// Checks one text of the description sheet: not empty, at most [`MAX_SHEET_TEXT_CHARS`] characters, no
+/// control or invisible character other than a line break.
+fn check_sheet_text(errors: &mut Vec<ModelError>, what: &'static str, value: &str) {
+    if value.is_empty() {
+        errors.push(ModelError::BlankName {
+            what,
+            value: String::new(),
+        });
+        return;
+    }
+    check_len(errors, what, value, MAX_SHEET_TEXT_CHARS);
+    if let Some(bad) = value
+        .chars()
+        .find(|c| *c != '\n' && is_invisible_control(*c))
+    {
+        errors.push(ModelError::InvalidCharacter {
+            what,
+            point: format!("U+{:04X}", u32::from(bad)),
+        });
+    }
+}
+
+/// Checks the description settings: the language, the symbols and their texts.
+fn check_descriptions(errors: &mut Vec<ModelError>, settings: &DescriptionSettings) {
+    if let Some(language) = &settings.language
+        && !is_code_word(language)
+    {
+        errors.push(ModelError::BadDescriptionSetting {
+            what: "description language",
+            value: language.clone(),
+        });
+    }
+    if settings.symbols.len() > MAX_CUSTOM_SYMBOLS {
+        errors.push(ModelError::TooLong {
+            what: "custom symbol texts",
+            limit: MAX_CUSTOM_SYMBOLS,
+            len: settings.symbols.len(),
+        });
+    }
+    let mut seen: HashSet<&str> = HashSet::new();
+    for symbol in &settings.symbols {
+        if !is_symbol_id(&symbol.symbol) {
+            errors.push(ModelError::BadDescriptionSetting {
+                what: "symbol number",
+                value: symbol.symbol.clone(),
+            });
+        } else if !seen.insert(symbol.symbol.as_str()) {
+            errors.push(ModelError::DuplicateSymbolText(symbol.symbol.clone()));
+        }
+        if symbol.texts.len() > MAX_SYMBOL_TEXTS {
+            errors.push(ModelError::TooLong {
+                what: "texts of a symbol",
+                limit: MAX_SYMBOL_TEXTS,
+                len: symbol.texts.len(),
+            });
+        }
+        for entry in &symbol.texts {
+            check_sheet_text(errors, "symbol text", &entry.text);
+            for (what, value) in [
+                ("symbol text language", &entry.lang),
+                ("symbol text gender", &entry.gender),
+                ("symbol text case", &entry.case),
+                ("symbol text modified case", &entry.modified_case),
+            ] {
+                let empty_ok = what != "symbol text language" && value.is_empty();
+                if !empty_ok && !is_code_word(value) {
+                    errors.push(ModelError::BadDescriptionSetting {
+                        what,
+                        value: value.clone(),
+                    });
+                }
+            }
+        }
+    }
+}
+
 fn check_len(errors: &mut Vec<ModelError>, what: &'static str, value: &str, limit: usize) {
     let len = value.chars().count();
     if len > limit {
@@ -565,7 +668,7 @@ fn check_line_appearance(a: &LineAppearance) -> Result<(), String> {
 /// A control character or an invisible formatting character that no name or code may contain: it
 /// makes XML ill-formed (NUL, most C0 controls) or hides what a name says (direction overrides, zero
 /// width characters).
-fn is_invisible_control(c: char) -> bool {
+pub(crate) fn is_invisible_control(c: char) -> bool {
     c.is_control()
         || matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
 }
