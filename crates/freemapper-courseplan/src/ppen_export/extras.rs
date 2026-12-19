@@ -161,9 +161,6 @@ pub(super) fn build(
         // stays in the file (ADR 0135).
         extras.event.punch_card = event.punch_card.as_ref().map(core_card);
     }
-    if !held.texts && !held.punch {
-        return extras;
-    }
     if let Some(settings) = &event.descriptions {
         // The standard and the language are the project's when it has them; otherwise the file's stay.
         extras.event.description_standard = settings.standard.map(|s| s.as_str().to_owned());
@@ -173,6 +170,9 @@ pub(super) fn build(
         }
     } else if entries {
         extras.event.symbol_texts = Some(Vec::new());
+    }
+    if !held.texts && !held.punch {
+        return extras;
     }
     let sheet_of = |origin: &Origin| -> Option<&SheetText> {
         match origin {

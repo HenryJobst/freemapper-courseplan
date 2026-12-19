@@ -3669,3 +3669,25 @@ fn a_removed_card_stays_in_the_file_and_a_file_without_one_gets_none() {
     let out = export(&event, &map, bare.as_bytes(), true);
     assert!(!out.text.contains("punch-card"));
 }
+
+#[test]
+fn the_standard_and_language_are_written_on_a_linked_file_below_both_levels() {
+    // A file without a punch card, a project that holds neither texts nor punch, but names a standard.
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    let bare = String::from_utf8(file).unwrap().replace(
+        "    <punch-card rows=\"3\" columns=\"8\" left-to-right=\"true\" top-to-bottom=\"false\" />\r\n",
+        "",
+    );
+    assert!(!bare.contains("punch-card"));
+    event.sources.ppen_extras = 0;
+    event.punch_card = None;
+    event.descriptions = Some(freemapper_courseplan_model::DescriptionSettings {
+        standard: Some(freemapper_courseplan_model::DescriptionStandard::Iof2004),
+        language: Some("de".into()),
+        symbols: Vec::new(),
+    });
+    let out = export(&event, &map, bare.as_bytes(), true);
+    let extras = extras_of(&out.text);
+    assert_eq!(extras.event.description_standard.as_deref(), Some("2004"));
+    assert_eq!(extras.event.description_lang.as_deref(), Some("de"));
+}
