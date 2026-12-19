@@ -3979,3 +3979,44 @@ fn a_project_linked_before_keeps_the_files_punch_on_sync() {
         .count();
     assert_eq!(with, 1, "only control 32 keeps its pattern");
 }
+
+#[test]
+fn setting_the_default_card_on_purpose_resets_a_file_that_has_another_card() {
+    let s = punch_setup();
+    let mut ours = s.project.clone();
+    ours.punch_card = Some(freemapper_courseplan_model::PunchCard {
+        rows: Some(3),
+        columns: Some(8),
+        left_to_right: Some(true),
+        top_to_bottom: Some(false),
+    });
+    let (project, ppen, _, report) = ready(s.run(&ours, &s.base, &[]));
+    assert_eq!(project.punch_card, ours.punch_card);
+    assert_eq!(changed_keys(&report), ["event/punch-card"]);
+    let ppen = ppen.expect("the reset goes to the file");
+    let card = freemapper_course::read_ppen_full(ppen.as_bytes())
+        .unwrap()
+        .2
+        .event
+        .punch_card
+        .unwrap();
+    assert_eq!((card.rows, card.columns), (Some(3), Some(8)));
+    assert_eq!(card.top_to_bottom, Some(false));
+}
+
+#[test]
+fn the_default_card_of_a_file_and_no_card_stay_the_same_event() {
+    // A file with Purple Pen's card and a project that holds explicit defaults: nothing to merge.
+    let s = setup_with(|e| {
+        e.sources.ppen_extras = 2;
+        e.punch_card = Some(freemapper_courseplan_model::PunchCard {
+            rows: Some(3),
+            columns: Some(8),
+            left_to_right: Some(true),
+            top_to_bottom: Some(false),
+        });
+    });
+    let (_, ppen, _, report) = ready(s.run(&s.project, &s.base, &[]));
+    assert!(ppen.is_none());
+    assert!(report.changes.is_empty(), "{:?}", report.changes);
+}
