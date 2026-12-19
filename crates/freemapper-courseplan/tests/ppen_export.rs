@@ -3691,3 +3691,12 @@ fn the_standard_and_language_are_written_on_a_linked_file_below_both_levels() {
     assert_eq!(extras.event.description_standard.as_deref(), Some("2004"));
     assert_eq!(extras.event.description_lang.as_deref(), Some("de"));
 }
+
+#[test]
+fn taking_over_the_texts_keeps_the_punch_bit() {
+    let (file, map, mut event) = imported("sheet-texts.ppen");
+    as_linked_before_texts(&mut event);
+    event.sources.ppen_extras = 2;
+    adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    assert_eq!(event.sources.ppen_extras, 3);
+}

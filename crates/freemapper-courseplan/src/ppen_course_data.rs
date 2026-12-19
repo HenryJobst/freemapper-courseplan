@@ -200,7 +200,7 @@ fn adopt_texts(event: &mut Event, file: &PpenImport) -> Vec<ExportNote> {
     if !file_holds && !project_holds {
         return Vec::new();
     }
-    event.sources.ppen_extras = event.sources.ppen_extras.max(SHEET_TEXT_LEVEL);
+    event.sources.ppen_extras |= SHEET_TEXT_LEVEL;
     let mut out = Vec::new();
     let codes = project_codes(event, file);
     for theirs in &file.controls {
