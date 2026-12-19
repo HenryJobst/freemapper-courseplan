@@ -147,6 +147,7 @@ pub fn views(
             courses: Vec::new(),
             notes: Vec::new(),
             descriptions: None,
+            punch_card: None,
         },
     };
     let mut theirs_view = import_ppen_as(theirs, map, kind).map_err(SyncError::Theirs)?;

@@ -291,6 +291,7 @@ mod tests {
 
     fn control(code: &str, id: Option<u32>, kind: ControlKind) -> Control {
         Control {
+            punch: None,
             code: ControlCode(code.to_owned()),
             kind,
             map_mm: MapPoint { x: 1.0, y: 2.0 },
@@ -313,6 +314,7 @@ mod tests {
 
     fn import(controls: Vec<Control>, specials: Vec<SpecialObject>) -> PpenImport {
         PpenImport {
+            punch_card: None,
             controls,
             specials,
             courses: Vec::new(),

@@ -635,3 +635,36 @@ fn import_of_sampleevent8_reads_the_flamingo_text() {
     assert_eq!(s.texts[0].text, "garden flamingo");
     assert!(s.texts[1].plural);
 }
+
+#[test]
+fn import_of_sampleevent8_reads_the_punch_pattern_of_control_38() {
+    let got = import("sampleevent8.ppen");
+    let c = got.controls.iter().find(|c| c.code.0 == "38").unwrap();
+    let p = c.punch.as_ref().expect("a punch pattern");
+    assert_eq!(p.size(), 7);
+    assert_eq!(
+        p.rows(),
+        [
+            "0100010", "0000000", "0000000", "0010100", "0000000", "0000000", "0001000"
+        ]
+    );
+    // Every control of that file has one.
+    assert!(
+        got.controls
+            .iter()
+            .filter(|c| c.kind == freemapper_courseplan_model::ControlKind::Control)
+            .all(|c| c.punch.is_some())
+    );
+    let card = got.punch_card.expect("the file has a punch card");
+    assert_eq!((card.rows, card.columns), (Some(3), Some(8)));
+    assert_eq!(
+        (card.left_to_right, card.top_to_bottom),
+        (Some(true), Some(false))
+    );
+}
+
+#[test]
+fn a_file_without_punch_patterns_imports_none() {
+    let got = import("lincoln-park.ppen");
+    assert!(got.controls.iter().all(|c| c.punch.is_none()));
+}

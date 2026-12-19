@@ -62,6 +62,14 @@ pub fn validate(event: &Event) -> Vec<ModelError> {
     let mut reported: HashSet<&ControlCode> = HashSet::new();
     for control in &event.controls {
         check_sheet(&mut errors, &control.sheet);
+        if let Some(punch) = &control.punch
+            && let Err(e) = punch.check()
+        {
+            errors.push(ModelError::BadPunch {
+                code: control.code.0.clone(),
+                reason: e,
+            });
+        }
         check_name(&mut errors, "control code", &control.code.0);
         check_len(&mut errors, "control code", &control.code.0, MAX_CODE_CHARS);
         if !codes.insert(&control.code) && reported.insert(&control.code) {
@@ -173,6 +181,9 @@ pub fn validate(event: &Event) -> Vec<ModelError> {
 
     if let Some(settings) = &event.descriptions {
         check_descriptions(&mut errors, settings);
+    }
+    if let Some(Err((what, value))) = event.punch_card.as_ref().map(|c| c.check()) {
+        errors.push(ModelError::BadPunchCard { what, value });
     }
 
     let mut course_names: HashSet<&str> = HashSet::new();

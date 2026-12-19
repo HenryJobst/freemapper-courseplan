@@ -347,7 +347,14 @@ pub fn export_ppen_as(
                     .unwrap_or_else(|| target.lang.to_owned()),
                 line_ending: LineEnding::Crlf,
             };
-            let extras = extras::build(event, &mapped.event, &controls, &courses, None, true);
+            let extras = extras::build(
+                event,
+                &mapped.event,
+                &controls,
+                &courses,
+                None,
+                extras::Held::ALL,
+            );
             let written = write_ppen_full(&mapped.event, &styles, &extras, &options)?;
             let overlaid = overlay::Overlaid {
                 event: mapped.event,
@@ -394,16 +401,24 @@ pub fn export_ppen_as(
                 delete: target.delete.clone(),
                 ids_from_base: target.linked,
             };
-            // The texts are the project's when it holds them, or when the base is not the linked file; a linked
-            // project that does not hold them yet leaves the file's alone (ADR 0134).
-            let entries = !target.linked
-                || event.sources.ppen_extras >= 1
-                || crate::ppen_course_data::holds_sheet_texts(
-                    &event.controls,
-                    &event.specials,
-                    &event.courses,
-                    event.descriptions.as_ref(),
-                );
+            // The texts and the punch are the project's when it holds them, or when the base is not the linked
+            // file; a linked project that does not hold them yet leaves the file's alone (ADR 0134, 0135).
+            let held = extras::Held {
+                texts: !target.linked
+                    || event.sources.ppen_extras & crate::ppen_course_data::SHEET_TEXT_LEVEL != 0
+                    || crate::ppen_course_data::holds_sheet_texts(
+                        &event.controls,
+                        &event.specials,
+                        &event.courses,
+                        event.descriptions.as_ref(),
+                    ),
+                punch: !target.linked
+                    || event.sources.ppen_extras & crate::ppen_course_data::PUNCH_LEVEL != 0
+                    || crate::ppen_course_data::holds_punch(
+                        &event.controls,
+                        event.punch_card.as_ref(),
+                    ),
+            };
             let file = extras::BaseFile::read(bytes);
             let extras = extras::build(
                 event,
@@ -411,7 +426,7 @@ pub fn export_ppen_as(
                 &overlaid.controls,
                 &overlaid.courses,
                 file.as_ref(),
-                entries,
+                held,
             );
             let written =
                 write_ppen_patch_full(bytes, &overlaid.event, &styles, &extras, &options)?;

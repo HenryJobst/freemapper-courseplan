@@ -10,7 +10,7 @@ use freemapper_courseplan::map::{MapKind, map_kind_for_file};
 use freemapper_courseplan::omap::OmapError;
 use freemapper_courseplan::omap::model::MapDocument;
 use freemapper_courseplan::omap::read::read_map_file;
-use freemapper_courseplan::ppen_course_data::{holds_course_data, holds_sheet_texts};
+use freemapper_courseplan::ppen_course_data::{holds_course_data, levels_held};
 use freemapper_courseplan::ppen_import::{
     ImportNote, MAX_COURSE_FILE_BYTES, PpenImportError, import_ppen_as,
 };
@@ -178,17 +178,19 @@ fn bring_in(
     event.specials = import.specials;
     event.courses = import.courses;
     event.descriptions = import.descriptions;
+    event.punch_card = import.punch_card;
     // The marker describes the linked file: a new link starts from this one. An upload has no link
     // and says nothing about the linked file.
     if link.is_some() {
         event.sources.ppen_course_data =
             holds_course_data(&event.controls, &event.specials, &event.courses);
-        event.sources.ppen_extras = u32::from(holds_sheet_texts(
+        event.sources.ppen_extras = levels_held(
             &event.controls,
             &event.specials,
             &event.courses,
             event.descriptions.as_ref(),
-        ));
+            event.punch_card.as_ref(),
+        );
         event.sources.ppen = link;
     }
     Ok(report)

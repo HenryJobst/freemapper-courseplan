@@ -82,6 +82,7 @@ pub fn frame_map(file: &[u8]) -> MapDocument {
 /// The import as an event, which must pass the model's validation.
 pub fn valid_event(import: &PpenImport) -> Event {
     let event = Event {
+        punch_card: import.punch_card.clone(),
         format: FORMAT_VERSION,
         event: EventMeta {
             title: "Import".to_owned(),

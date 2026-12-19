@@ -179,7 +179,7 @@ fn assets_stay_small() {
     let total: usize = Assets::iter()
         .map(|name| Assets::get(&name).unwrap().data.len())
         .sum();
-    assert!(total < 360 * 1024, "{total} bytes");
+    assert!(total < 370 * 1024, "{total} bytes");
 }
 
 fn asset(name: &str) -> String {
@@ -284,7 +284,7 @@ fn the_page_and_the_suite_assets_keep_the_suite_rules() {
             .map(|(name, content)| (name.as_str(), content.as_bytes())),
     );
     // The editor's own budget (`assets_stay_small`) and about 20 KiB of suite files.
-    freemapper_web::check_page_rules(&files, 380 * 1024).unwrap();
+    freemapper_web::check_page_rules(&files, 392 * 1024).unwrap();
 }
 
 #[tokio::test]
@@ -579,6 +579,7 @@ mod overlay {
 
     fn control(code: &str, at: MapPoint, number: Option<NumberPlacement>) -> Control {
         Control {
+            punch: None,
             ppen_id: None,
             code: ControlCode(code.to_owned()),
             kind: ControlKind::Control,
@@ -608,6 +609,7 @@ mod overlay {
     /// Start (0,0), controls 31 (0,-50) and 32 (100,100), finish (200,100); course "A" visits 31 and 32.
     fn event() -> Event {
         Event {
+            punch_card: None,
             format: FORMAT_VERSION,
             event: EventMeta {
                 title: "T".to_owned(),
@@ -1258,6 +1260,7 @@ mod state {
         .unwrap();
         let path = dir.join("event.courseplan.toml");
         let mut event = Event {
+            punch_card: None,
             format: FORMAT_VERSION,
             event: EventMeta {
                 title: "T".to_owned(),
@@ -1461,6 +1464,7 @@ mod state {
                 },
             ];
             event.controls = vec![Control {
+                punch: None,
                 ppen_id: None,
                 code: ControlCode("31".to_owned()),
                 kind: ControlKind::Control,
@@ -5015,6 +5019,8 @@ mod exchange {
         assert!(fa.event.sources.ppen.is_none());
         assert!(fb.event.sources.ppen.is_some());
         fb.event.sources.ppen = None;
+        // The markers describe the linked file; an upload has no link and says nothing about it.
+        fb.event.sources.ppen_extras = 0;
         assert_eq!(fa.event, fb.event);
         assert!(!fa.event.controls.is_empty());
     }

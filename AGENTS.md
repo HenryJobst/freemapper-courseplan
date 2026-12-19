@@ -110,10 +110,22 @@ Tell the person these limits before you start:
   linked to a 2018 file maps the symbols into 2004 and says which ones 2004 cannot hold. A project linked by an older
   release takes over the file's texts at its first `export` onto that file or `sync`, with notes, and keeps the
   marker `ppen_extras` in the project file; before that, an `export` leaves the texts of the file as they are. After
-  it, a text the project no longer holds is removed from the file. Purple Pen's punch patterns and punch card stay
-  in the file untouched. The IOF XML carries none of these texts. `print` hands them to
+  it, a text the project no longer holds is removed from the file. The IOF XML carries none of these texts. `print` hands them to
   freemapper-print; the print preview of the editor does not draw them. The files made by hand for the tests
   (`tests/fixtures/ppen/sheet-texts.ppen`) were not opened in Purple Pen.
+- The punch pattern of a control (a square grid of 1 to 32 by 1 to 32 dots, stored as rows of `0` and `1`) and the
+  punch card of the event (rows and columns 1 to 16, numbered left to right and top to bottom) go to and from Purple
+  Pen (ADR 0135). Only a normal control has a pattern. A value that was never set stays absent, so Purple Pen keeps
+  its default; Purple Pen writes the card 3 rows by 8 columns into every file it saves, and `sync` treats that card
+  and an absent one as the same. A project linked by an older release takes over the file's patterns and card at its
+  first `export` onto that file or `sync`, with notes, and sets bit 2 of the marker `ppen_extras` (bit 1 is the texts);
+  before that an `export` leaves them as they are. After it, a pattern the project no longer holds is removed from the
+  file. A card that a file has stays in the file when the project drops its card with `event punch-card
+  --none`, because a value that is absent keeps what the file has. `check` gives the hint `wkb2026.audit.missing_punch` for each control on a course
+  without a pattern, but only when another control has one. They reach freemapper-print in the event file, but `print` does
+  not draw the patterns or the card (freemapper-print does not, and does not plan to), and neither does the print
+  preview of the editor. `print` gives no warning for them. The IOF XML carries none of this. Purple Pen has not opened a file written
+  from a project pattern except by the test fixtures taken from its own sample event.
 - The IOF XML export has not been tried in OE, because nobody on the project has OE. The Purple Pen export opens in
   Purple Pen 4.0 (checked once by the author).
 - Purple Pen must be closed for the event before a `sync`, and opened again afterwards. Otherwise Purple Pen may
@@ -232,7 +244,7 @@ setting.
 
 If you can run commands on the person's computer (Claude Code, Codex and similar), use the command line. Each call
 is a blocking command, and you can chain a whole course into one shell call, so it takes few turns; through MCP
-every step is a tool turn that re-reads the whole context, and the schemas of 82 tools sit in that context
+every step is a tool turn that re-reads the whole context, and the schemas of 84 tools sit in that context
 as well. Use MCP only when you cannot run commands (see the next section).
 
 `freemapper-courseplan --help` lists the commands, `freemapper-courseplan <command> --help` their switches and
@@ -262,6 +274,7 @@ freemapper-courseplan check hall.courseplan.toml
 | `score reject`, `score unreject` | `reject --at X,Y` leaves a candidate site out of every later `suggest` and `draft`; the position is stored in the project file (`rejected_sites`) and a site within 3 m counts as the same. `unreject --at X,Y` takes it back. Use them when the person says a site is wrong; never reject on your own. Each takes `--json`. |
 | `score suggest`, `score draft`, `score length` | `suggest` ranks control sites by route choice (`--limit`, `--min-distance MM`, `--course NAME` for the start and finish of a score course, `--start`, `--finish`) and writes nothing. `draft NAME --time-limit MIN` works out a set of controls with codes so that both runner profiles reach the target length bands, within a tolerance; it writes only with `--apply`, then creates the score course or replaces the controls of an existing one. `--link "X,Y;X,Y"` (repeatable) names two candidate positions to run one after the other. A draft that misses a band beyond the tolerance exits with 1 and names each miss and what would help; one near the target exits with 0 and names the deviation. `length NAME` analyses an existing course and changes nothing. Each takes `--json`. |
 | `export --csv FILE --course NAME`, `export --sheet FILE --course NAME` | Control list (`code,value,x_mm,y_mm`, map millimetres) and Markdown evaluation sheet of a score course; other courses are refused. |
+| `control punch`, `event punch-card` | `control punch PROJECT CODE --rows 0100010,0000000,... \| --clear` sets or removes the punch pattern of a normal control (square, 1 to 32 rows of `0` and `1`, top row first). `event punch-card PROJECT [--rows N] [--columns N] [--left-to-right BOOL] [--top-to-bottom BOOL] \| --none` changes only the values given (rows and columns 1 to 16) or removes the card. Each takes `--json`. |
 | `event descriptions`, `event symbol-text` | `event descriptions PROJECT [--standard 2004\|2018] [--language CODE] [--no-standard] [--no-language]` sets what a new Purple Pen file is written in; `event symbol-text PROJECT SYMBOL --lang CODE --text TEXT [--plural] [--gender W] [--case W] [--modified-case W] [--key\|--no-key]` adds or replaces the custom text of a symbol (an unknown symbol number is refused), `--key` alone only changes whether the key of the sheet lists it, `--remove [--lang CODE]` removes one language or all. Each takes `--json`. |
 | `event profile`, `event start-window` | Rule profile with overlays, and the start window (`--none` removes it). |
 | `event set-map` | Points the event at another `.omap` or `.xmap`: `event set-map PROJECT MAP`, `--json`. Refused, with the file unchanged, when the new map has another scale (the person redraws it in Mapper) or when a control or a point of a special object lies outside it; the answer names the first one. The `.ppen` link keeps its path. A forest map must be ISOM 2017-2 as at `init` (ADR 0128). |
@@ -379,6 +392,8 @@ whole number.
 | `set_control_text` | `code`, `text?`, `line_before?`, `line_after?`, `clear?` | Sets or clears the own text of a control on the description sheet and the lines above and below its row; an empty string clears one text, `clear` all three; give at least one. Answers `code`, `text`, `line_before`, `line_after`. `list_controls` shows them as `texts`. |
 | `set_special_text_lines` | `id`, `text?`, `line_before?`, `line_after?`, `clear?` | The same for a start or a finish (`list_specials` shows `texts`). Other special objects are refused. |
 | `set_visit_text` | `name`, `after`, `line_before?`, `line_after?`, `clear?` | The two lines of one visit of a control in an individual course; `after` counts from 1 with crossing points. The own text belongs to the control. `list_courses` shows the visits that have lines as `visit_texts`. |
+| `set_punch_pattern` | `code`, `rows?`, `clear?` | Sets the punch pattern of a normal control from `rows` (a list of strings of `0` and `1`, square, at most 32) or removes it with `clear`; give one of the two. Answers `code`, `size`, `rows` (both null after a removal). `list_controls` shows the pattern as `punch`. |
+| `set_punch_card` | `rows?`, `columns?`, `left_to_right?`, `top_to_bottom?`, `none?` | Changes only the given values of the punch card of the event (rows and columns 1 to 16), or removes the card with `none`. Answers the four values, null where absent. `event_info` shows the card as `punch_card`. |
 | `set_description_settings` | `standard?`, `language?`, `no_standard?`, `no_language?` | The description standard (`2004` or `2018`) and language of the event; a new Purple Pen file is written in them. `event_info` shows `descriptions`. |
 | `set_symbol_text` | `symbol`, `lang?`, `text?`, `plural?`, `gender?`, `case?`, `modified_case?`, `show_key?`, `remove?` | Adds or replaces the custom description text of a symbol in one language (with `lang` and `text`), sets `show_key`, or removes (`remove`: with `lang` every form of that language, with `lang` and `plural`, `gender`, `case` or `modified_case` only the text of exactly that form, without `lang` all texts of the symbol; the editor removes one form at a time). An unknown symbol number is refused. |
 | `set_special_text` | `id`, `text?`, `size_mm?` | Changes the text or the font height of a text special object; give at least one. The `.ppen` export writes it. |

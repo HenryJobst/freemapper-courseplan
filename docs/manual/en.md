@@ -763,6 +763,36 @@ The editor has the same fields under the event settings, in the block "Descripti
 `set_description_settings` and `set_symbol_text`; `event_info` shows them. These texts go to and from Purple Pen in
 `export`, `import` and `sync`; the IOF XML does not carry them. The print preview of the editor does not draw them.
 
+### Punch patterns and the punch card
+
+Each normal control can carry a punch pattern, the dots of its punch in a square grid of 1 to 32 dots per side. The event
+can carry a punch card, the layout of the card on which runners collect the punches: rows and columns (1 to 16) and the
+direction in which the boxes are numbered. A value you never set stays empty, so Purple Pen keeps its default.
+
+In the editor, select a control and use "Punch pattern" in its properties: choose the dots per row, click the dots, and
+press Apply. "Remove pattern" clears it. The punch card is under the event settings. Each change is one step for undo.
+
+```sh
+freemapper-courseplan control punch project.courseplan.toml 31 --rows 0100010,0000000,0000000,0010100,0000000,0000000,0001000
+freemapper-courseplan control punch project.courseplan.toml 31 --clear
+freemapper-courseplan event punch-card project.courseplan.toml --rows 3 --columns 8 --left-to-right true
+freemapper-courseplan event punch-card project.courseplan.toml --none
+```
+
+The rows are separated by commas, each of `0` and `1`, and there are as many rows as dots per row. A grid that is not
+square or has another character is refused. `event punch-card` changes only the values you give. A card that a Purple Pen file already has stays in it when you
+remove the card from the project. The assistant tools are
+`set_punch_pattern` and `set_punch_card`; `list_controls` shows the pattern as `punch` and `event_info` the card as
+`punch_card`.
+
+Patterns and card go to and from Purple Pen in `export`, `import` and `sync`, each pattern and the card on their own, so a
+pattern changed here and another changed in Purple Pen do not conflict. A project that was linked to a file before this
+version takes over the file's patterns and card at its first `export` onto that file or `sync` and reports it; Purple Pen
+writes a card of 3 rows and 8 columns into every file, and `sync` counts that card and no card as the same. `check` adds
+a hint for each control on a course without a pattern, but only when another control has one. `print` does not draw
+patterns or the card: freemapper-print does not, and gives no warning for it. The print preview of the editor does not
+draw them either. The IOF XML does not carry them.
+
 ### Special objects
 
 ![The Special object tool with the kind Out-of-bounds area, a drawn area on the map and its properties on the right.](images/editor-special-object-en.jpg)
@@ -1214,6 +1244,8 @@ scale, and their ids start with `wkb2026.audit.`:
 - `empty_box` (hint): a control on a course has nothing in column D, or nothing in column E although column F says
   crossing (10.1) or junction (10.2) or column G says between (12.14). Crossing points are left out.
 - `missing_climb` (hint): an individual course has no climb. `course set --climb` enters it.
+- `missing_punch` (hint): a control on a course has no punch pattern while another control has one. A project without
+  any pattern gets no such hint. `control punch` sets the pattern.
 - `closeness` (hint): two controls with the same symbol in column D are 100.5 m apart or less on the ground. Crossing
   points are left out. The distance rules of the WKB (`wkb2026.distance.*`) apply besides it.
 

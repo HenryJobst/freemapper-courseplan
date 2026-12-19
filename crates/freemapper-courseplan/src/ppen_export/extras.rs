@@ -10,7 +10,9 @@
 
 use std::collections::HashMap;
 
-use freemapper_course::extras::{ControlExtras, CustomSymbol, StopExtras, SymbolText};
+use freemapper_course::extras::{
+    ControlExtras, CustomSymbol, PunchCard as CorePunchCard, PunchPattern, StopExtras, SymbolText,
+};
 use freemapper_course::{ControlKind as PKind, PpenExtras, RawEvent, read_ppen_full};
 use freemapper_courseplan_model::{
     CourseKind, DescriptionSettings, Event, SheetText, SpecialObject, check_sheet_text,
@@ -85,6 +87,18 @@ fn symbol_texts(settings: &DescriptionSettings) -> Vec<CustomSymbol> {
         .collect()
 }
 
+/// The kind of the control an origin names.
+fn own_kind(event: &Event, origin: &Origin) -> Option<freemapper_courseplan_model::ControlKind> {
+    match origin {
+        Origin::Control(code) => event
+            .controls
+            .iter()
+            .find(|c| &c.code == code)
+            .map(|c| c.kind),
+        Origin::Special(_) => None,
+    }
+}
+
 /// Whether the project can hold `text`.
 fn holdable(text: &Option<String>) -> bool {
     text.as_deref().is_none_or(|t| check_sheet_text(t).is_ok())
@@ -99,17 +113,54 @@ fn carried(own: &Option<String>, file: Option<&Option<String>>) -> Option<String
     }
 }
 
-/// The extras of the texts of `event` for the raw event `raw`, whose controls come from `origins` and whose
-/// courses are named `courses`. With `entries` false there are none (the file's texts stay).
+/// Which levels of what the file keeps the project holds (`sources.ppen_extras`, ADR 0134, 0135). The export
+/// writes the project's values for a held level and leaves the file's alone for the others.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Held {
+    pub texts: bool,
+    pub punch: bool,
+}
+
+impl Held {
+    pub(super) const ALL: Held = Held {
+        texts: true,
+        punch: true,
+    };
+}
+
+fn core_card(card: &freemapper_courseplan_model::PunchCard) -> CorePunchCard {
+    CorePunchCard {
+        rows: card.rows,
+        columns: card.columns,
+        left_to_right: card.left_to_right,
+        top_to_bottom: card.top_to_bottom,
+    }
+}
+
+fn core_punch(punch: &freemapper_courseplan_model::Punch) -> PunchPattern {
+    PunchPattern {
+        size: u8::try_from(punch.size()).unwrap_or(u8::MAX),
+        dots: punch.dots(),
+    }
+}
+
+/// The extras of `event` for the raw event `raw`, whose controls come from `origins` and whose courses are
+/// named `courses`. For a level not held there are none (the file's values stay).
 pub(super) fn build(
     event: &Event,
     raw: &RawEvent,
     origins: &[Origin],
     courses: &[String],
     base: Option<&BaseFile>,
-    entries: bool,
+    held: Held,
 ) -> PpenExtras {
+    let entries = held.texts;
     let mut extras = PpenExtras::default();
+    if held.punch {
+        // Core keeps what the file has for a value that is absent, so a card the project no longer holds
+        // stays in the file (ADR 0135).
+        extras.event.punch_card = event.punch_card.as_ref().map(core_card);
+    }
     if let Some(settings) = &event.descriptions {
         // The standard and the language are the project's when it has them; otherwise the file's stay.
         extras.event.description_standard = settings.standard.map(|s| s.as_str().to_owned());
@@ -120,7 +171,7 @@ pub(super) fn build(
     } else if entries {
         extras.event.symbol_texts = Some(Vec::new());
     }
-    if !entries {
+    if !held.texts && !held.punch {
         return extras;
     }
     let sheet_of = |origin: &Origin| -> Option<&SheetText> {
@@ -149,18 +200,47 @@ pub(super) fn build(
         let Some(rc) = raw.controls.get(i) else {
             continue;
         };
+        // Without the texts, only a normal control gets an entry (for its punch pattern); the others have
+        // nothing but texts, so the file's stay.
+        if !held.texts
+            && own_kind(event, origin) != Some(freemapper_courseplan_model::ControlKind::Control)
+        {
+            continue;
+        }
         let file = base.and_then(|b| b.control(&rc.code, rc.id));
+        let own_punch = match origin {
+            Origin::Control(code) => event
+                .controls
+                .iter()
+                .find(|c| &c.code == code)
+                .and_then(|c| c.punch.as_ref()),
+            Origin::Special(_) => None,
+        };
+        // A level not held keeps the file's values in the entry, which is the whole truth for the control.
+        let texts = |own: &Option<String>, theirs: Option<&Option<String>>| {
+            if held.texts {
+                carried(own, theirs)
+            } else {
+                theirs.cloned().flatten()
+            }
+        };
         extras.controls.insert(
             i,
             ControlExtras {
-                // Held by a later level (ADR 0134): the file's stay.
-                punch: file.and_then(|f| f.punch.clone()),
-                description_text: carried(&sheet.text, file.map(|f| &f.description_text)),
-                text_before: carried(&sheet.before, file.map(|f| &f.text_before)),
-                text_after: carried(&sheet.after, file.map(|f| &f.text_after)),
+                punch: if held.punch {
+                    own_punch.map(core_punch)
+                } else {
+                    file.and_then(|f| f.punch.clone())
+                },
+                description_text: texts(&sheet.text, file.map(|f| &f.description_text)),
+                text_before: texts(&sheet.before, file.map(|f| &f.text_before)),
+                text_after: texts(&sheet.after, file.map(|f| &f.text_after)),
                 map_issue: None,
             },
         );
+    }
+    if !held.texts {
+        return extras;
     }
     let by_name: HashMap<&str, &freemapper_courseplan_model::Course> =
         event.courses.iter().map(|c| (c.name.as_str(), c)).collect();

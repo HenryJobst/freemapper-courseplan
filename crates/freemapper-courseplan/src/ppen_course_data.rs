@@ -17,13 +17,17 @@
 //!
 //! The texts of the description sheet and the description settings (ADR 0134) have a marker of their own,
 //! `sources.ppen_extras`, level 1. Below it a project takes over what the file has and the project lacks,
-//! value by value, and the level is raised once the file or the project holds any of it.
+//! value by value, and the level is raised once the file or the project holds any of it. The punch patterns
+//! and the punch card (ADR 0135) are level 2. The levels are bits of the marker (1 texts, 2 punch, 3 both), so
+//! that taking over the punch of a file that has no texts does not claim the texts: a text added in Purple Pen
+//! later is still taken over before a write can delete it.
 
 use std::collections::{HashMap, HashSet};
 
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlDescription, ControlKind, Course, CourseControl, CourseKind,
-    DescriptionSettings, Event, FlagPart, MapPoint, NumberPlacement, SheetText, SpecialObject,
+    DescriptionSettings, Event, FlagPart, MapPoint, NumberPlacement, PunchCard, SheetText,
+    SpecialObject,
 };
 
 use crate::map::MapKind;
@@ -67,8 +71,9 @@ pub fn adopt_course_data(
     base: &[u8],
 ) -> Result<Vec<ExportNote>, PpenImportError> {
     let wants_course_data = !event.sources.ppen_course_data;
-    let wants_texts = event.sources.ppen_extras < SHEET_TEXT_LEVEL;
-    if !wants_course_data && !wants_texts {
+    let wants_texts = event.sources.ppen_extras & SHEET_TEXT_LEVEL == 0;
+    let wants_punch = event.sources.ppen_extras & PUNCH_LEVEL == 0;
+    if !wants_course_data && !wants_texts && !wants_punch {
         return Ok(Vec::new());
     }
     let file = import_ppen_as(base, map, kind)?;
@@ -80,12 +85,78 @@ pub fn adopt_course_data(
     if wants_texts {
         notes.extend(adopt_texts(event, &file));
     }
+    if wants_punch {
+        notes.extend(adopt_punch(event, &file));
+    }
     Ok(notes)
 }
 
 /// The level of `sources.ppen_extras` that stands for the texts of the description sheet and the description
 /// settings.
 pub const SHEET_TEXT_LEVEL: u32 = 1;
+
+/// The level of `sources.ppen_extras` that stands for the punch patterns and the punch card (ADR 0135).
+pub const PUNCH_LEVEL: u32 = 2;
+
+/// Whether there is a punch pattern or a punch card.
+pub fn holds_punch(controls: &[Control], card: Option<&PunchCard>) -> bool {
+    card.is_some() || controls.iter().any(|c| c.punch.is_some())
+}
+
+/// The levels of `sources.ppen_extras` for what an event holds: [`SHEET_TEXT_LEVEL`] for texts and
+/// description settings, [`PUNCH_LEVEL`] for punch patterns and the punch card.
+pub fn levels_held(
+    controls: &[Control],
+    specials: &[SpecialObject],
+    courses: &[Course],
+    descriptions: Option<&DescriptionSettings>,
+    card: Option<&PunchCard>,
+) -> u32 {
+    let texts = holds_sheet_texts(controls, specials, courses, descriptions);
+    let punch = holds_punch(controls, card);
+    (if texts { SHEET_TEXT_LEVEL } else { 0 }) | (if punch { PUNCH_LEVEL } else { 0 })
+}
+
+/// Gives the project the punch patterns and the punch card the file has where the project has none, and
+/// raises the level when the file or the project holds any. The project's own value always wins.
+fn adopt_punch(event: &mut Event, file: &PpenImport) -> Vec<ExportNote> {
+    let file_holds = holds_punch(&file.controls, file.punch_card.as_ref());
+    let project_holds = holds_punch(&event.controls, event.punch_card.as_ref());
+    if !file_holds && !project_holds {
+        return Vec::new();
+    }
+    event.sources.ppen_extras |= PUNCH_LEVEL;
+    let mut out = Vec::new();
+    let codes = project_codes(event, file);
+    for theirs in &file.controls {
+        let code = codes.get(&theirs.code.0).unwrap_or(&theirs.code.0);
+        if let Some(mine) = event.controls.iter_mut().find(|c| &c.code.0 == code)
+            && mine.punch.is_none()
+            && theirs.punch.is_some()
+        {
+            mine.punch.clone_from(&theirs.punch);
+            out.push(ExportNote::SheetTextAdopted {
+                owner: mine.code.0.clone(),
+                what: "punch pattern",
+            });
+        }
+    }
+    if let Some(theirs) = &file.punch_card {
+        let before = event.punch_card.clone();
+        let mine = event.punch_card.get_or_insert_with(PunchCard::default);
+        mine.rows = mine.rows.or(theirs.rows);
+        mine.columns = mine.columns.or(theirs.columns);
+        mine.left_to_right = mine.left_to_right.or(theirs.left_to_right);
+        mine.top_to_bottom = mine.top_to_bottom.or(theirs.top_to_bottom);
+        if event.punch_card != before {
+            out.push(ExportNote::SheetTextAdopted {
+                owner: String::new(),
+                what: "punch card",
+            });
+        }
+    }
+    out
+}
 
 /// Whether there is a text of the description sheet or a custom symbol text. The standard and the language of
 /// the descriptions do not count: a `None` leaves what the file has, so nothing of them can be deleted.
@@ -129,7 +200,7 @@ fn adopt_texts(event: &mut Event, file: &PpenImport) -> Vec<ExportNote> {
     if !file_holds && !project_holds {
         return Vec::new();
     }
-    event.sources.ppen_extras = event.sources.ppen_extras.max(SHEET_TEXT_LEVEL);
+    event.sources.ppen_extras |= SHEET_TEXT_LEVEL;
     let mut out = Vec::new();
     let codes = project_codes(event, file);
     for theirs in &file.controls {

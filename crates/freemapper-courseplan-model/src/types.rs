@@ -7,7 +7,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use crate::{CircleGap, DescriptionSettings, LegGap, SheetText};
+use crate::{CircleGap, DescriptionSettings, LegGap, Punch, PunchCard, SheetText};
 use serde::de::{self, Visitor};
 use std::ops::RangeInclusive;
 use thiserror::Error;
@@ -173,6 +173,9 @@ pub struct Control {
     /// Own text and text lines of the control on the description sheet (ADR 0134).
     #[serde(default, skip_serializing_if = "SheetText::is_empty")]
     pub sheet: SheetText,
+    /// Punch pattern of the control, rows of `0` and `1` (ADR 0135).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub punch: Option<Punch>,
 }
 
 /// A course object that is not a control. `courses` names the courses the object belongs to; empty
@@ -1410,8 +1413,9 @@ pub struct Sources {
     /// values over at its next export or sync.
     #[serde(default, skip_serializing_if = "is_false")]
     pub ppen_course_data: bool,
-    /// How much of what a `.ppen` keeps beyond the courses the project holds (ADR 0134): level 1 is the
-    /// texts of the description sheet and the description settings. Below a level, export and sync take that
+    /// How much of what a `.ppen` keeps beyond the courses the project holds (ADR 0134, 0135): level 1 is the
+    /// texts of the description sheet and the description settings, level 2 the punch patterns and the punch
+    /// card. Below a level, export and sync take that
     /// level's values from the linked file first, so that writing does not delete them.
     #[serde(default, skip_serializing_if = "is_zero_level")]
     pub ppen_extras: u32,
@@ -1446,6 +1450,9 @@ pub struct Event {
     /// Standard, language and custom symbol texts of the description sheet; absent until set (ADR 0134).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub descriptions: Option<DescriptionSettings>,
+    /// Layout of the punch card of the sheet; absent until set (ADR 0135).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub punch_card: Option<PunchCard>,
 }
 
 /// Distance in metres on the ground within which a candidate site counts as the rejected one (ADR 0089).
@@ -1686,6 +1693,7 @@ mod tests {
                     gap_mm: 1.0,
                 }),
                 sheet: Default::default(),
+                punch: Punch::parse_list("010,101,010").ok(),
             }],
             specials: vec![
                 SpecialObject::Start {
@@ -1787,6 +1795,10 @@ mod tests {
             score: Some(ScoreSettings::default()),
             rejected_sites: vec![MapPoint { x: 1.5, y: 2.5 }],
             descriptions: None,
+            punch_card: Some(PunchCard {
+                rows: Some(5),
+                ..Default::default()
+            }),
         };
         let text = toml::to_string(&event).unwrap();
         let back: Event = toml::from_str(&text).unwrap();

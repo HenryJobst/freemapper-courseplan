@@ -811,6 +811,11 @@ pub const CHECKS: &[Check] = &[
     ),
     Check::at("missing_climb", audit::missing_climb, &[Place::Course]),
     Check::at(
+        "missing_punch_pattern",
+        audit::missing_punch_pattern,
+        &[Place::Control],
+    ),
+    Check::at(
         "audit_closeness",
         audit::audit_closeness,
         &[Place::Controls],

@@ -23,9 +23,7 @@ use self::merge3::Pick;
 use self::view::{Views, views};
 use crate::map::MapKind;
 use crate::omap::MapDocument;
-use crate::ppen_course_data::{
-    SHEET_TEXT_LEVEL, adopt_course_data, holds_course_data, holds_sheet_texts,
-};
+use crate::ppen_course_data::{adopt_course_data, holds_course_data, levels_held};
 use crate::ppen_export::{ExportNote, Target, export_ppen_as, store_ids};
 use crate::ppen_import::import_ppen_as;
 
@@ -607,19 +605,19 @@ pub fn sync_ppen(input: SyncInput<'_>) -> Result<SyncPlan, SyncError> {
     event.sources.ppen_course_data |=
         holds_course_data(&seen.controls, &seen.specials, &seen.courses)
             || holds_course_data(&event.controls, &event.specials, &event.courses);
-    if holds_sheet_texts(
+    event.sources.ppen_extras |= levels_held(
         &seen.controls,
         &seen.specials,
         &seen.courses,
         seen.descriptions.as_ref(),
-    ) || holds_sheet_texts(
+        seen.punch_card.as_ref(),
+    ) | levels_held(
         &event.controls,
         &event.specials,
         &event.courses,
         event.descriptions.as_ref(),
-    ) {
-        event.sources.ppen_extras = event.sources.ppen_extras.max(SHEET_TEXT_LEVEL);
-    }
+        event.punch_card.as_ref(),
+    );
 
     // Verify: the result reads back, and the merged project and the written file agree.
     let read_back = import_ppen_as(written.text.as_bytes(), map, kind)
@@ -669,6 +667,7 @@ mod tests {
 
     fn views_of(ids: &[(u32, &str)]) -> Views {
         let empty = crate::ppen_import::PpenImport {
+            punch_card: None,
             controls: Vec::new(),
             specials: Vec::new(),
             courses: Vec::new(),
@@ -678,6 +677,7 @@ mod tests {
         let mut theirs = empty.clone();
         for (id, code) in ids {
             theirs.controls.push(freemapper_courseplan_model::Control {
+                punch: None,
                 code: freemapper_courseplan_model::ControlCode((*code).to_owned()),
                 kind: ControlKind::Control,
                 map_mm: freemapper_courseplan_model::MapPoint { x: 0.0, y: 0.0 },

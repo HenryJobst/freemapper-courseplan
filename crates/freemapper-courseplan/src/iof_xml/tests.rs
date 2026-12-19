@@ -16,6 +16,7 @@ fn p(x: f64, y: f64) -> MapPoint {
 
 fn ctrl(code: &str, x: f64, y: f64, kind: ControlKind) -> Control {
     Control {
+        punch: None,
         ppen_id: None,
         code: ControlCode(code.to_owned()),
         kind,
@@ -80,6 +81,7 @@ fn individual(name: &str, codes: &[&str]) -> Course {
 /// Start at (0,0), finish at (0,100), controls 31 (100,0), 32 (100,100), crossing point 33.
 fn event() -> Event {
     Event {
+        punch_card: None,
         format: FORMAT_VERSION,
         event: EventMeta {
             title: "T".to_owned(),

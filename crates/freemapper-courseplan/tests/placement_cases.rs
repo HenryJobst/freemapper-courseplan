@@ -185,6 +185,7 @@ fn gap_range_of_one_rule(min: Option<f64>, max: Option<f64>) -> GapRange {
 fn event_of(stops: &[Stop], start: Pt, finish: Pt, start_bends: &[Pt]) -> Event {
     let code = |i: usize| ControlCode(format!("{}", 31 + i));
     Event {
+        punch_card: None,
         format: FORMAT_VERSION,
         event: EventMeta {
             title: "cases".to_owned(),
@@ -206,6 +207,7 @@ fn event_of(stops: &[Stop], start: Pt, finish: Pt, start_bends: &[Pt]) -> Event 
             .iter()
             .enumerate()
             .map(|(i, s)| Control {
+                punch: None,
                 ppen_id: None,
                 code: code(i),
                 kind: if s.crossing {

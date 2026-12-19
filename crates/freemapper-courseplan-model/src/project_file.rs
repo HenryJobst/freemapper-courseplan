@@ -56,6 +56,15 @@ pub enum ModelError {
     /// A description setting with a value that is no language code, grammar code or symbol number.
     #[error("{what} \"{value}\" is not valid")]
     BadDescriptionSetting { what: &'static str, value: String },
+    /// A punch pattern that is not a square of `0` and `1` of at most 32 rows.
+    #[error("the punch pattern of control {code} is not valid: {reason}")]
+    BadPunch {
+        code: String,
+        reason: crate::PunchError,
+    },
+    /// A punch card with rows or columns outside 1 to 16.
+    #[error("the punch card has {value} {what}; use 1 to 16")]
+    BadPunchCard { what: &'static str, value: u32 },
     /// A custom symbol text for a symbol that is listed twice.
     #[error("the custom symbol texts list symbol {0} twice")]
     DuplicateSymbolText(String),

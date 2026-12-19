@@ -105,6 +105,17 @@ fn word(lang: &Lang, prefix: &str, raw: &str) -> String {
     if found == id { raw.to_owned() } else { found }
 }
 
+/// The reason a punch pattern is refused, as a sentence part.
+fn punch_reason(lang: &Lang, reason: &freemapper_courseplan_model::PunchError) -> String {
+    use freemapper_courseplan_model::PunchError;
+    match reason {
+        PunchError::Empty => text(lang, "error-punch-empty", &[]),
+        PunchError::TooBig { max } => text(lang, "error-punch-too-big", &[("max", v(max))]),
+        PunchError::NotSquare => text(lang, "error-punch-not-square", &[]),
+        PunchError::BadCharacter => text(lang, "error-punch-bad-character", &[]),
+    }
+}
+
 /// The reason a text of the description sheet is refused, as a sentence part.
 fn sheet_reason(lang: &Lang, reason: &freemapper_courseplan_model::SheetTextError) -> String {
     use freemapper_courseplan_model::SheetTextError;
@@ -303,6 +314,19 @@ impl Localize for ModelError {
                 "error-model-bad-description-setting",
                 &[
                     ("what", v(word(lang, "word-name", what))),
+                    ("value", v(value)),
+                ],
+            ),
+            ModelError::BadPunch { code, reason } => text(
+                lang,
+                "error-model-bad-punch",
+                &[("code", v(code)), ("reason", v(punch_reason(lang, reason)))],
+            ),
+            ModelError::BadPunchCard { what, value } => text(
+                lang,
+                "error-model-bad-punch-card",
+                &[
+                    ("what", v(word(lang, "word-punch-card", what))),
                     ("value", v(value)),
                 ],
             ),
@@ -762,6 +786,14 @@ impl Localize for ImportNote {
             ImportNote::DescriptionSettingDropped { what } => t(
                 "import-ppen-note-description-setting-dropped",
                 &[("what", v(word(lang, "word-description-setting", what)))],
+            ),
+            ImportNote::PunchPatternDropped { code } => t(
+                "import-ppen-note-punch-pattern-dropped",
+                &[("code", v(code))],
+            ),
+            ImportNote::PunchCardValueDropped { what } => t(
+                "import-ppen-note-punch-card-value-dropped",
+                &[("what", v(word(lang, "word-punch-card", what)))],
             ),
         }
     }
@@ -1301,6 +1333,22 @@ impl Localize for EditError {
                 &[
                     ("what", v(word(lang, "word-sheet", what))),
                     ("reason", v(sheet_reason(lang, reason))),
+                ],
+            ),
+            EditError::PunchNeedsControl { code } => {
+                text(lang, "error-edit-punch-needs-control", &[("code", v(code))])
+            }
+            EditError::BadPunch(reason) => text(
+                lang,
+                "error-edit-bad-punch",
+                &[("reason", v(punch_reason(lang, reason)))],
+            ),
+            EditError::BadPunchCard { what, value } => text(
+                lang,
+                "error-edit-bad-punch-card",
+                &[
+                    ("what", v(word(lang, "word-punch-card", what))),
+                    ("value", v(value)),
                 ],
             ),
             EditError::MapIssueHasNoText { code } => text(
@@ -1918,6 +1966,7 @@ mod tests {
             "word-sync-value",
             "word-sync-kind",
             "word-sheet",
+            "word-punch-card",
             "word-adopted",
             "word-description-setting",
         ] {
@@ -2117,8 +2166,13 @@ mod tests {
             "standard",
             "language",
             "symbol-text",
+            "punch-pattern",
+            "punch-card",
         ] {
             ids.insert(format!("word-adopted-{what}"));
+        }
+        for what in ["rows", "columns"] {
+            ids.insert(format!("word-punch-card-{what}"));
         }
         for what in ["language", "symbol"] {
             ids.insert(format!("word-description-setting-{what}"));
@@ -2248,6 +2302,14 @@ mod tests {
                 value: s("d e"),
             },
             ModelError::DuplicateSymbolText(s("6.2")),
+            ModelError::BadPunch {
+                code: s("31"),
+                reason: freemapper_courseplan_model::PunchError::NotSquare,
+            },
+            ModelError::BadPunchCard {
+                what: "rows",
+                value: 17,
+            },
             ModelError::CodeClashesWithSpecial(code("S1")),
             ModelError::DuplicateCourseInSpecial {
                 id: s("w1"),
@@ -2527,6 +2589,15 @@ mod tests {
             },
             EditError::VisitHasNoOwnText,
             EditError::MapIssueHasNoText { code: s("ISSUE1") },
+            EditError::PunchNeedsControl { code: s("X1") },
+            EditError::BadPunch(freemapper_courseplan_model::PunchError::NotSquare),
+            EditError::BadPunch(freemapper_courseplan_model::PunchError::Empty),
+            EditError::BadPunch(freemapper_courseplan_model::PunchError::TooBig { max: 32 }),
+            EditError::BadPunch(freemapper_courseplan_model::PunchError::BadCharacter),
+            EditError::BadPunchCard {
+                what: "rows",
+                value: 0,
+            },
             EditError::BadDescriptionSetting {
                 what: "description language",
                 value: s("d e"),
@@ -2752,6 +2823,18 @@ mod tests {
 
     /// Every value renders a finished sentence in both languages: the German one differs from the
     /// English one, no message id or placeholder is left in it, and every argument shows up.
+    #[test]
+    fn a_bad_punch_pattern_of_the_model_is_german_in_german() {
+        use freemapper_courseplan_model::PunchError;
+        let e = ModelError::BadPunch {
+            code: s("31"),
+            reason: PunchError::NotSquare,
+        };
+        let out = e.localize(&de());
+        assert!(out.contains("quadratisch"), "{out}");
+        assert!(!out.contains("punch pattern"), "{out}");
+    }
+
     fn speaks(value: &impl Localize, needles: &[&str]) {
         let en = value.localize(&Lang::english());
         let german = value.localize(&de());
@@ -2894,6 +2977,11 @@ mod tests {
                 ImportNote::DescriptionSettingDropped { what: "language" },
                 vec![],
             ),
+            (
+                ImportNote::PunchPatternDropped { code: s("31") },
+                vec!["31"],
+            ),
+            (ImportNote::PunchCardValueDropped { what: "rows" }, vec![]),
         ];
         for (note, needles) in &notes {
             speaks(note, needles);

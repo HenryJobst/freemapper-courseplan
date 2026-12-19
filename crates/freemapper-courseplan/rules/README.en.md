@@ -106,6 +106,7 @@ the findings that were accepted for it are reported again.
 | `unused_control` | A control or crossing point is on no course |
 | `empty_description` | A control on a course has column D empty, or column E empty although column F or G needs a second feature |
 | `missing_climb` | An individual course has no climb |
+| `missing_punch_pattern` | A control on a course has no punch pattern while another control has one |
 | `audit_closeness` | Two controls with the same column D symbol at most `metres` apart |
 
 The thresholds of the score rules (ring, order, mix) are proposals of this program, not values from a source.

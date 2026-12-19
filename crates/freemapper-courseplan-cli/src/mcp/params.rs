@@ -473,6 +473,26 @@ pub(super) struct SetControlText {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(super) struct SetPunchPattern {
+    pub(super) project: String,
+    pub(super) code: Code,
+    pub(super) rows: Option<Vec<String>>,
+    pub(super) clear: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SetPunchCard {
+    pub(super) project: String,
+    pub(super) rows: Option<u32>,
+    pub(super) columns: Option<u32>,
+    pub(super) left_to_right: Option<bool>,
+    pub(super) top_to_bottom: Option<bool>,
+    pub(super) none: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(super) struct SetSpecialTextLines {
     pub(super) project: String,
     pub(super) id: Name,

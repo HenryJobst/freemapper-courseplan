@@ -710,6 +710,16 @@ async function setVisitText(course, after, fields) {
   if (done) status.say("editor-status-sheet-text-changed");
 }
 
+async function setPunchPattern(body) {
+  const done = await runOp("set_punch_pattern", body);
+  if (done) status.say("editor-status-punch-changed");
+}
+
+async function setPunchCard(body) {
+  const done = await runOp("set_punch_card", body);
+  if (done) status.say("editor-status-punch-card-changed");
+}
+
 async function setDescriptions(body) {
   const done = await runOp("set_description_settings", body);
   if (done) status.say("editor-status-descriptions-changed");
@@ -1192,6 +1202,8 @@ const propActions = {
   setControlText,
   setSpecialTextLines,
   setVisitText,
+  setPunchPattern,
+  setPunchCard,
   setDescriptions,
   setSymbolText,
   removeSymbolText,

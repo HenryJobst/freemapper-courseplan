@@ -467,6 +467,7 @@ fn luebeck() -> (Event, MapDocument) {
     });
     c32.description.d = Some("5.2".to_owned());
     event.controls.push(Control {
+        punch: None,
         code: ControlCode("CP".to_owned()),
         kind: ControlKind::CrossingPoint,
         map_mm: MapPoint { x: -60.0, y: 20.0 },
@@ -2116,12 +2117,14 @@ fn a_file_without_course_data_writes_no_marker() {
     let map = frame_map(file.as_bytes());
     let mut event = valid_event(&import_ppen(file.as_bytes(), &map).unwrap());
     let file = file.into_bytes();
-    let before = event.clone();
+    let mut before = event.clone();
     assert!(
         adopt_course_data(&mut event, &map, map_kind(&map), &file)
             .unwrap()
             .is_empty()
     );
+    // The punch card every file has raises the punch level and nothing else.
+    before.sources.ppen_extras = 2;
     assert_eq!(event, before);
     assert!(!event.sources.ppen_course_data);
 }
@@ -3227,7 +3230,8 @@ fn a_project_linked_before_keeps_the_files_texts_on_export() {
         adopted("standard") && adopted("language") && adopted("symbol text"),
         "{notes:?}"
     );
-    assert_eq!(event.sources.ppen_extras, 1);
+    // bit 1 is the texts; the punch card of the file adds bit 2 (ADR 0135)
+    assert_eq!(event.sources.ppen_extras & 1, 1);
     assert_eq!(event.controls, original.controls);
     assert_eq!(event.specials, original.specials);
     assert_eq!(event.courses, original.courses);
@@ -3257,7 +3261,8 @@ fn a_project_that_holds_some_texts_keeps_its_own_and_takes_the_missing_ones() {
     let c = event.controls.iter().find(|c| c.code.0 == "31").unwrap();
     assert_eq!(c.sheet.text.as_deref(), Some("Mine"));
     assert_eq!(c.sheet.before.as_deref(), Some("Above"));
-    assert_eq!(event.sources.ppen_extras, 1);
+    // bit 1 is the texts; the punch card of the file adds bit 2 (ADR 0135)
+    assert_eq!(event.sources.ppen_extras & 1, 1);
 }
 
 #[test]
@@ -3296,7 +3301,7 @@ fn a_file_without_texts_does_not_raise_the_level() {
             .iter()
             .any(|n| matches!(n, ExportNote::SheetTextAdopted { .. }))
     );
-    assert_eq!(event.sources.ppen_extras, 0);
+    assert_eq!(event.sources.ppen_extras & 1, 0);
 }
 
 // ---- Description settings and custom symbol texts (ADR 0134) ----
@@ -3465,4 +3470,233 @@ fn ccs_ref(
         freemapper_courseplan_model::CourseKind::Individual { controls } => controls,
         _ => panic!("not individual"),
     }
+}
+
+// ---- Punch patterns and the punch card (ADR 0135) ----
+
+fn punch_of(text: &str, code: &str) -> Option<freemapper_course::extras::PunchPattern> {
+    let extras = extras_of(text);
+    control_extras(text, &extras, code).punch
+}
+
+fn pattern(rows: &str) -> freemapper_courseplan_model::Punch {
+    freemapper_courseplan_model::Punch::parse_list(rows).unwrap()
+}
+
+/// A project as one linked before level 2 was there: it has no punch and no card, and the marker is 0.
+fn as_linked_before_punch(event: &mut Event) {
+    event.sources.ppen_extras &= !2;
+    event.punch_card = None;
+    event.controls.iter_mut().for_each(|c| c.punch = None);
+}
+
+#[test]
+fn a_linked_export_of_an_imported_file_keeps_its_punch_bytes() {
+    let (file, map, event) = imported("sampleevent8.ppen");
+    let out = export(&event, &map, &file, true);
+    let (a, b) = (
+        extras_of(&String::from_utf8(file.clone()).unwrap()),
+        extras_of(&out.text),
+    );
+    assert_eq!(a.event.punch_card, b.event.punch_card);
+    for code in ["38", "41"] {
+        let was = String::from_utf8(file.clone()).unwrap();
+        assert_eq!(punch_of(&was, code), punch_of(&out.text, code), "{code}");
+    }
+    assert!(punch_of(&out.text, "38").is_some());
+}
+
+#[test]
+fn a_new_file_gets_the_punch_patterns_and_the_card_of_the_project() {
+    let (_, map, event) = imported("sampleevent8.ppen");
+    let out = export_ppen(&event, &map, target(None, true)).unwrap();
+    let p = punch_of(&out.text, "38").expect("a pattern");
+    assert_eq!(p.size, 7);
+    assert_eq!(
+        p.dots.iter().filter(|d| **d).count(),
+        5,
+        "the five dots of control 38"
+    );
+    let card = extras_of(&out.text).event.punch_card.expect("a card");
+    assert_eq!((card.rows, card.columns), (Some(3), Some(8)));
+}
+
+#[test]
+fn a_changed_pattern_and_card_reach_a_linked_file_and_nothing_else_changes() {
+    let (file, map, mut event) = imported("sampleevent8.ppen");
+    let c = event
+        .controls
+        .iter_mut()
+        .find(|c| c.code.0 == "38")
+        .unwrap();
+    c.punch = Some(pattern(
+        "1000000,0000000,0000000,0000000,0000000,0000000,0000001",
+    ));
+    event.punch_card = Some(freemapper_courseplan_model::PunchCard {
+        rows: Some(5),
+        columns: None,
+        left_to_right: Some(false),
+        top_to_bottom: Some(true),
+    });
+    let out = export(&event, &map, &file, true);
+    let p = punch_of(&out.text, "38").unwrap();
+    assert!(p.dots[0] && p.dots[48] && p.dots.iter().filter(|d| **d).count() == 2);
+    let was = String::from_utf8(file.clone()).unwrap();
+    assert_eq!(punch_of(&was, "41"), punch_of(&out.text, "41"));
+    let card = extras_of(&out.text).event.punch_card.unwrap();
+    assert_eq!(card.rows, Some(5));
+    assert_eq!(card.top_to_bottom, Some(true));
+    assert_eq!(card.left_to_right, Some(false));
+}
+
+#[test]
+fn a_cleared_pattern_is_removed_from_the_file_at_level_two() {
+    let (file, map, mut event) = imported("sampleevent8.ppen");
+    assert_eq!(event.sources.ppen_extras & 2, 0, "valid_event starts at 0");
+    event.sources.ppen_extras |= 2;
+    event
+        .controls
+        .iter_mut()
+        .find(|c| c.code.0 == "38")
+        .unwrap()
+        .punch = None;
+    let out = export(&event, &map, &file, true);
+    assert_eq!(punch_of(&out.text, "38"), None);
+    assert!(punch_of(&out.text, "41").is_some());
+}
+
+#[test]
+fn a_project_linked_before_keeps_the_files_punch_on_export() {
+    let (file, map, original) = imported("sampleevent8.ppen");
+    let mut event = original.clone();
+    as_linked_before_punch(&mut event);
+    // Without the take-over a plain export leaves the file's punch alone.
+    let plain = export(&event, &map, &file, true);
+    let was = String::from_utf8(file.clone()).unwrap();
+    assert_eq!(punch_of(&plain.text, "38"), punch_of(&was, "38"));
+    assert_eq!(
+        extras_of(&plain.text).event.punch_card,
+        extras_of(&was).event.punch_card
+    );
+
+    let notes = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    let adopted = |what: &str| {
+        notes
+            .iter()
+            .any(|n| matches!(n, ExportNote::SheetTextAdopted { what: w, .. } if *w == what))
+    };
+    assert!(
+        adopted("punch pattern") && adopted("punch card"),
+        "{notes:?}"
+    );
+    assert_eq!(event.sources.ppen_extras & 2, 2);
+    assert_eq!(event.controls, original.controls);
+    assert_eq!(event.punch_card, original.punch_card);
+    let out = export(&event, &map, &file, true);
+    assert_eq!(punch_of(&out.text, "38"), punch_of(&was, "38"));
+    assert_eq!(out.text.as_bytes(), plain.text.as_bytes());
+    // Taking over twice changes nothing.
+    assert!(
+        adopt_course_data(&mut event, &map, map_kind(&map), &file)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn after_the_take_over_a_cleared_pattern_is_removed_from_the_file() {
+    let (file, map, mut event) = imported("sampleevent8.ppen");
+    as_linked_before_punch(&mut event);
+    adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    event
+        .controls
+        .iter_mut()
+        .find(|c| c.code.0 == "38")
+        .unwrap()
+        .punch = None;
+    let out = export(&event, &map, &file, true);
+    assert_eq!(punch_of(&out.text, "38"), None);
+    assert!(punch_of(&out.text, "41").is_some());
+}
+
+#[test]
+fn a_project_that_holds_some_patterns_keeps_its_own_and_takes_the_missing_ones() {
+    let (file, map, original) = imported("sampleevent8.ppen");
+    let mut event = original.clone();
+    as_linked_before_punch(&mut event);
+    event
+        .controls
+        .iter_mut()
+        .find(|c| c.code.0 == "38")
+        .unwrap()
+        .punch = Some(pattern("1"));
+    adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    let c38 = event.controls.iter().find(|c| c.code.0 == "38").unwrap();
+    assert_eq!(c38.punch, Some(pattern("1")));
+    let c41 = event.controls.iter().find(|c| c.code.0 == "41").unwrap();
+    assert!(c41.punch.is_some());
+}
+
+#[test]
+fn the_punch_level_does_not_claim_the_texts() {
+    // A file with a punch card and no texts raises only bit 2, so a text added later is still taken over.
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    as_linked_before_punch(&mut event);
+    adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    assert_eq!(event.sources.ppen_extras, 2);
+}
+
+#[test]
+fn a_removed_card_stays_in_the_file_and_a_file_without_one_gets_none() {
+    // Core keeps the file's value for one that is absent.
+    let (file, map, mut event) = imported("sampleevent8.ppen");
+    event.sources.ppen_extras |= 2;
+    event.punch_card = None;
+    let out = export(&event, &map, &file, true);
+    let card = extras_of(&out.text)
+        .event
+        .punch_card
+        .expect("the card stays");
+    assert_eq!(card.rows, Some(3));
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    let bare = String::from_utf8(file).unwrap().replace(
+        "    <punch-card rows=\"3\" columns=\"8\" left-to-right=\"true\" top-to-bottom=\"false\" />\r\n",
+        "",
+    );
+    assert!(!bare.contains("punch-card"));
+    event.sources.ppen_extras |= 2;
+    event.punch_card = None;
+    let out = export(&event, &map, bare.as_bytes(), true);
+    assert!(!out.text.contains("punch-card"));
+}
+
+#[test]
+fn the_standard_and_language_are_written_on_a_linked_file_below_both_levels() {
+    // A file without a punch card, a project that holds neither texts nor punch, but names a standard.
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    let bare = String::from_utf8(file).unwrap().replace(
+        "    <punch-card rows=\"3\" columns=\"8\" left-to-right=\"true\" top-to-bottom=\"false\" />\r\n",
+        "",
+    );
+    assert!(!bare.contains("punch-card"));
+    event.sources.ppen_extras = 0;
+    event.punch_card = None;
+    event.descriptions = Some(freemapper_courseplan_model::DescriptionSettings {
+        standard: Some(freemapper_courseplan_model::DescriptionStandard::Iof2004),
+        language: Some("de".into()),
+        symbols: Vec::new(),
+    });
+    let out = export(&event, &map, bare.as_bytes(), true);
+    let extras = extras_of(&out.text);
+    assert_eq!(extras.event.description_standard.as_deref(), Some("2004"));
+    assert_eq!(extras.event.description_lang.as_deref(), Some("de"));
+}
+
+#[test]
+fn taking_over_the_texts_keeps_the_punch_bit() {
+    let (file, map, mut event) = imported("sheet-texts.ppen");
+    as_linked_before_texts(&mut event);
+    event.sources.ppen_extras = 2;
+    adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    assert_eq!(event.sources.ppen_extras, 3);
 }

@@ -19,7 +19,7 @@ Purple Pen lets a person write on the description sheet beyond the symbols. A co
 ## Consequences
 
 - A project linked before this release keeps the texts of its file on the next export or sync and reports them. An earlier copy of the `.ppen` is not needed.
-- Purple Pen's punch patterns and punch card stay in the file; level 2 (plan group B3) takes them over.
+- Purple Pen's punch patterns and punch card stay in the file; ADR 0135 takes them over as bit 2 of the marker.
 - The test fixture `ppen/sheet-texts.ppen` is made by hand from `lincoln-park.ppen` and the Purple Pen source. Purple Pen has not opened it.
 - The IOF XML carries none of the texts. The print preview of the editor draws none of them; freemapper-print reads them from the `.ppen`.
 - A 2004 file takes only the symbols 2004 has; the others are named in the export notes and left empty.

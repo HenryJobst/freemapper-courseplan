@@ -3864,3 +3864,159 @@ fn sync_merges_two_symbols_and_reports_two_texts_for_one() {
         "{ppen}"
     );
 }
+
+// ---- Punch patterns and the punch card (ADR 0135) ----
+
+fn pattern(rows: &str) -> freemapper_courseplan_model::Punch {
+    freemapper_courseplan_model::Punch::parse_list(rows).unwrap()
+}
+
+/// The project and its base file with a pattern on control 31 and a card.
+fn punch_setup() -> Setup {
+    setup_with(|e| {
+        e.sources.ppen_extras = 2;
+        control(e, "31").punch = Some(pattern("100,010,001"));
+        control(e, "32").punch = Some(pattern("111,000,111"));
+        e.punch_card = Some(freemapper_courseplan_model::PunchCard {
+            rows: Some(5),
+            columns: Some(4),
+            left_to_right: Some(true),
+            top_to_bottom: Some(true),
+        });
+    })
+}
+
+#[test]
+fn sync_merges_a_pattern_changed_here_with_another_changed_there_and_the_card() {
+    let s = punch_setup();
+    let mut ours = s.project.clone();
+    control(&mut ours, "31").punch = Some(pattern("001,010,100"));
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            e.sources.ppen_extras = 2;
+            control(e, "32").punch = Some(pattern("000,111,000"));
+            e.punch_card.as_mut().unwrap().rows = Some(6);
+        },
+        false,
+    );
+    let (mut project, ppen, _, report) = ready(s.run(&ours, &theirs, &[]));
+    assert_eq!(
+        control(&mut project, "31").punch,
+        Some(pattern("001,010,100"))
+    );
+    assert_eq!(
+        control(&mut project, "32").punch,
+        Some(pattern("000,111,000"))
+    );
+    assert_eq!(project.punch_card.as_ref().unwrap().rows, Some(6));
+    let mut keys = changed_keys(&report);
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        ["control/31/punch", "control/32/punch", "event/punch-card"]
+    );
+    let ppen = ppen.expect("the pattern changed here goes to the file");
+    assert!(ppen.contains("001") && ppen.contains("000"), "{ppen}");
+}
+
+#[test]
+fn sync_reports_a_conflict_on_the_same_pattern() {
+    let s = punch_setup();
+    let mut ours = s.project.clone();
+    control(&mut ours, "31").punch = Some(pattern("111,111,111"));
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            e.sources.ppen_extras = 2;
+            control(e, "31").punch = Some(pattern("000,000,000"));
+        },
+        false,
+    );
+    match s.run(&ours, &theirs, &[]).unwrap() {
+        SyncPlan::Conflicts(r) => {
+            let keys: Vec<_> = r.conflicts.iter().map(|c| c.key.as_str()).collect();
+            assert_eq!(keys, ["control/31/punch"]);
+        }
+        SyncPlan::Ready { .. } => panic!("no conflict"),
+    }
+}
+
+#[test]
+fn a_project_linked_before_keeps_the_files_punch_on_sync() {
+    let s = punch_setup();
+    let mut old = s.project.clone();
+    old.sources.ppen_extras = 0;
+    control(&mut old, "31").punch = None;
+    control(&mut old, "32").punch = None;
+    old.punch_card = None;
+    let (mut project, ppen, _, report) = ready(s.run(&old, &s.base, &[]));
+    assert!(ppen.is_none(), "the file keeps its punch as it is");
+    assert_eq!(
+        control(&mut project, "31").punch,
+        Some(pattern("100,010,001"))
+    );
+    assert_eq!(project.punch_card.as_ref().unwrap().rows, Some(5));
+    assert_eq!(project.sources.ppen_extras & 2, 2);
+    assert!(
+        report
+            .notes
+            .iter()
+            .any(|n| matches!(n, SyncNote::Adoption(ExportNote::SheetTextAdopted { what, .. }) if *what == "punch pattern")),
+        "{:?}",
+        report.notes
+    );
+    // From now on a cleared pattern is the user's removal and reaches the file.
+    control(&mut project, "31").punch = None;
+    let (_, ppen, _, _) = ready(s.run(&project, &s.base, &[]));
+    let ppen = ppen.expect("the removal is written");
+    let raw = freemapper_course::read_ppen_full(ppen.as_bytes()).unwrap();
+    let with: usize = raw
+        .2
+        .controls
+        .values()
+        .filter(|c| c.punch.is_some())
+        .count();
+    assert_eq!(with, 1, "only control 32 keeps its pattern");
+}
+
+#[test]
+fn setting_the_default_card_on_purpose_resets_a_file_that_has_another_card() {
+    let s = punch_setup();
+    let mut ours = s.project.clone();
+    ours.punch_card = Some(freemapper_courseplan_model::PunchCard {
+        rows: Some(3),
+        columns: Some(8),
+        left_to_right: Some(true),
+        top_to_bottom: Some(false),
+    });
+    let (project, ppen, _, report) = ready(s.run(&ours, &s.base, &[]));
+    assert_eq!(project.punch_card, ours.punch_card);
+    assert_eq!(changed_keys(&report), ["event/punch-card"]);
+    let ppen = ppen.expect("the reset goes to the file");
+    let card = freemapper_course::read_ppen_full(ppen.as_bytes())
+        .unwrap()
+        .2
+        .event
+        .punch_card
+        .unwrap();
+    assert_eq!((card.rows, card.columns), (Some(3), Some(8)));
+    assert_eq!(card.top_to_bottom, Some(false));
+}
+
+#[test]
+fn the_default_card_of_a_file_and_no_card_stay_the_same_event() {
+    // A file with Purple Pen's card and a project that holds explicit defaults: nothing to merge.
+    let s = setup_with(|e| {
+        e.sources.ppen_extras = 2;
+        e.punch_card = Some(freemapper_courseplan_model::PunchCard {
+            rows: Some(3),
+            columns: Some(8),
+            left_to_right: Some(true),
+            top_to_bottom: Some(false),
+        });
+    });
+    let (_, ppen, _, report) = ready(s.run(&s.project, &s.base, &[]));
+    assert!(ppen.is_none());
+    assert!(report.changes.is_empty(), "{:?}", report.changes);
+}

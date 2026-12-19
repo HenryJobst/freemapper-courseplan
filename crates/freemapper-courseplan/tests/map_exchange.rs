@@ -38,6 +38,7 @@ fn cc(s: &str) -> CourseControl {
 
 fn control(s: &str) -> Control {
     Control {
+        punch: None,
         ppen_id: None,
         code: code(s),
         kind: ControlKind::Control,
@@ -82,6 +83,7 @@ fn individual(codes: &[&str]) -> CourseKind {
 
 fn event() -> Event {
     Event {
+        punch_card: None,
         format: FORMAT_VERSION,
         event: EventMeta {
             title: "T".to_owned(),

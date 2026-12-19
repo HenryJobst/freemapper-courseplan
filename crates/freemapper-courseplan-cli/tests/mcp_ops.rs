@@ -1874,3 +1874,69 @@ fn removing_a_symbol_text_with_a_form_removes_only_that_form() {
         "{info}"
     );
 }
+
+#[test]
+fn punch_patterns_and_the_card_are_set_listed_and_refused_when_bad() {
+    let mut session = Session::start();
+    let (_dir, project, extent) = event(&mut session);
+    course_a(&mut session, &project, &extent);
+    let answer = session.ok(
+        "set_punch_pattern",
+        json!({ "project": project, "code": "31", "rows": ["10", "01"] }),
+    );
+    assert_eq!(answer["size"], 2);
+    assert_eq!(answer["rows"], json!(["10", "01"]));
+    let card = session.ok(
+        "set_punch_card",
+        json!({ "project": project, "rows": 4, "top_to_bottom": true }),
+    );
+    assert_eq!(card["rows"], 4);
+    assert_eq!(card["columns"], Value::Null);
+    let controls = session.ok("list_controls", json!({ "project": project }));
+    let first = controls["controls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["code"] == "31")
+        .unwrap();
+    assert_eq!(first["punch"], json!(["10", "01"]));
+    let info = session.ok("event_info", json!({ "project": project }));
+    assert_eq!(info["punch_card"]["top_to_bottom"], true);
+    // Refusals leave the project as it was.
+    for (tool, args) in [
+        ("set_punch_pattern", json!({ "code": "31" })),
+        ("set_punch_pattern", json!({ "code": "99", "rows": ["1"] })),
+        (
+            "set_punch_pattern",
+            json!({ "code": "31", "rows": ["10", "1"] }),
+        ),
+        (
+            "set_punch_pattern",
+            json!({ "code": "31", "rows": ["12", "01"] }),
+        ),
+        (
+            "set_punch_pattern",
+            json!({ "code": "31", "rows": ["1"], "clear": true }),
+        ),
+        ("set_punch_card", json!({})),
+        ("set_punch_card", json!({ "rows": 0 })),
+        ("set_punch_card", json!({ "columns": 17 })),
+        ("set_punch_card", json!({ "rows": 3, "none": true })),
+    ] {
+        let mut args = args;
+        args["project"] = json!(project);
+        session.refused(tool, args);
+    }
+    let after = session.ok("list_controls", json!({ "project": project }));
+    assert_eq!(after, controls);
+    session.ok(
+        "set_punch_pattern",
+        json!({ "project": project, "code": "31", "clear": true }),
+    );
+    session.ok(
+        "set_punch_card",
+        json!({ "project": project, "none": true }),
+    );
+    let info = session.ok("event_info", json!({ "project": project }));
+    assert!(info.get("punch_card").is_none());
+}
