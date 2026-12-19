@@ -6,6 +6,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+## [0.32.0] - 2026-12-19
+
 ### Hinzugefügt
 
 - Lochzangen und Kontrollkarte. Ein normaler Posten hat eine Lochzange, ein quadratisches Raster aus 1 bis 32 mal 1 bis 32 Punkten, und die Veranstaltung eine Kontrollkarte mit Zeilen und Spalten (1 bis 16) und der Richtung der Nummerierung; ein Wert, der nie gesetzt wurde, bleibt leer. Gesetzt werden sie mit `control punch` und `event punch-card`, den Werkzeugen `set_punch_pattern` und `set_punch_card` und dem Editor. Sie kommen aus einem Purple-Pen-Event, gehen dorthin zurück und werden bei `sync` je für sich abgeglichen (ADR 0135). Ein Projekt, das eine frühere Version mit einer Datei verknüpft hat, übernimmt die Lochzangen und die Karte der Datei beim ersten `export` auf diese Datei oder bei `sync`, damit das Schreiben sie nicht löscht. `print` zeichnet sie nicht.

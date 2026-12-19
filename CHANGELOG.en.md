@@ -6,6 +6,8 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-19
+
 ### Added
 
 - Punch patterns and the punch card. A normal control takes a punch pattern, a square grid of 1 to 32 by 1 to 32 dots, and the event takes a punch card with rows and columns (1 to 16) and the direction of numbering; a value never set stays empty. They are set with `control punch` and `event punch-card`, the tools `set_punch_pattern` and `set_punch_card` and the editor, come from a Purple Pen event, go back into it and merge in `sync`, each pattern and the card alone (ADR 0135). A project linked to a file by an earlier release takes over the file's patterns and card at its first `export` onto that file or `sync`, so that writing does not delete them. `print` does not draw them.
