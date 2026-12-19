@@ -6,6 +6,10 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+### Fixed
+
+- The `print` warning for rectangles and ellipses no longer names a version that freemapper-print has not confirmed. It says that the installed print does not draw them and that freemapper-print has not yet said from which release it does (ADR 0133).
+
 ## [0.32.0] - 2026-12-19
 
 ### Added

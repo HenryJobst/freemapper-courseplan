@@ -210,8 +210,9 @@ const NEEDS: [(&str, Version); 4] = [
             patch: 0,
         },
     ),
-    // Rectangles and ellipses (ADR 0133) are drawn by the overprint of freemapper-core 0.47. No print release
-    // is built on it yet; 0.21.0 is the next one and stands here until freemapper-print states its version.
+    // Rectangles and ellipses (ADR 0133) are drawn by the overprint of freemapper-core 0.47. freemapper-print
+    // 0.20.0 and older are built on 0.46 and cannot draw them. 0.21.0 is only the lowest release that could; freemapper-print
+    // has not confirmed a version, so the warning names none and a newer print gets no warning.
     (
         "shapes",
         Version {
@@ -781,7 +782,7 @@ mod tests {
 
     #[test]
     fn print_warns_for_a_rectangle_with_an_old_print() {
-        // ADR 0133: rectangles and ellipses reach the sheet with core 0.47; no print release before 0.21.0 has it.
+        // ADR 0133: rectangles and ellipses reach the sheet with core 0.47; freemapper-print 0.20.0 and older are built on core 0.46.
         let s = setup("", &StubScript::default());
         let mut text = std::fs::read_to_string(&s.project).unwrap();
         text.push_str(
@@ -793,7 +794,7 @@ mod tests {
             report
                 .warnings
                 .iter()
-                .any(|w| w.contains("0.15.0") && w.contains("0.21.0") && w.contains("rectangle")),
+                .any(|w| w.contains("0.15.0") && w.contains("rectangle") && !w.contains("0.21.0")),
             "{:?}",
             report.warnings
         );
