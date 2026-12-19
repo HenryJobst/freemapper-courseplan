@@ -6,6 +6,10 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- Die Warnung von `print` zu Rechtecken und Ellipsen nennt keine Version mehr, die freemapper-print nicht bestätigt hat. Sie sagt, dass das installierte Druckprogramm sie nicht zeichnet und dass freemapper-print noch nicht gesagt hat, ab welcher Version es das tut (ADR 0133).
+
 ## [0.32.0] - 2026-12-19
 
 ### Hinzugefügt
