@@ -371,6 +371,15 @@ impl<'a> Ctx<'a> {
                     _ => None,
                 };
             }
+            (EventField::Appearance(field), value) => {
+                let mut appearance = self.ev.appearance.take().unwrap_or_default();
+                let text = match value {
+                    Some(FieldValue::OptText(Some(t))) => Some(t.as_str()),
+                    _ => None,
+                };
+                appearance.set_text(field, text);
+                self.ev.appearance = (!appearance.is_empty()).then_some(appearance);
+            }
             (EventField::Language, Some(FieldValue::OptText(t))) => {
                 settings.language.clone_from(t);
             }

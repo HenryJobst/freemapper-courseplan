@@ -281,3 +281,50 @@ fn drop_invalid_removes_only_the_bad_values() {
     assert_eq!(a.number_bold, Some(true));
     assert_eq!(a.check(), Ok(()));
 }
+
+#[test]
+fn every_field_reads_and_writes_as_text() {
+    use freemapper_courseplan_model::AppearanceField;
+    let full = Appearance {
+        circle_size_ratio: Some(1.5),
+        line_width_ratio: Some(0.8),
+        center_dot_mm: Some(0.4),
+        number_size_ratio: Some(1.2),
+        number_bold: Some(true),
+        number_font: Some("Arial".into()),
+        number_outline_mm: Some(0.25),
+        auto_leg_gap_mm: Some(3.5),
+        scale_sizes: Some(ScaleSizes::RelativeToMap),
+        blend: Some(Blend::Layer { map_layer: 4 }),
+        purple_cmyk: Some([0.1, 0.9, 0.2, 0.0]),
+        descriptions_purple: Some(false),
+        ocad_overprint: Some(true),
+    };
+    let mut back = Appearance::default();
+    for field in AppearanceField::ALL {
+        let text = full
+            .text(field)
+            .unwrap_or_else(|| panic!("{}", field.name()));
+        assert!(back.set_text(field, Some(&text)), "{}", field.name());
+    }
+    assert_eq!(back, full);
+    assert_eq!(
+        full.text(AppearanceField::Blend).as_deref(),
+        Some("layer:4")
+    );
+    assert_eq!(
+        full.text(AppearanceField::PurpleCmyk).as_deref(),
+        Some("0.1,0.9,0.2,0")
+    );
+    assert_eq!(AppearanceField::ALL.len(), 13);
+    // a value that is no value of the field is refused and changes nothing
+    assert!(!back.set_text(AppearanceField::CircleSizeRatio, Some("big")));
+    assert!(!back.set_text(AppearanceField::Blend, Some("layer:x")));
+    assert!(!back.set_text(AppearanceField::PurpleCmyk, Some("1,2,3")));
+    assert_eq!(back, full);
+    // no text clears
+    for field in AppearanceField::ALL {
+        assert!(back.set_text(field, None));
+    }
+    assert!(back.is_empty());
+}

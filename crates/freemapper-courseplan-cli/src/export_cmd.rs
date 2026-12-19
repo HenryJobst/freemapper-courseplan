@@ -381,6 +381,7 @@ pub(crate) fn export_ppen_file(
             &event.courses,
             event.descriptions.as_ref(),
             event.punch_card.as_ref(),
+            event.appearance.as_ref(),
         );
         ids_stored = store_ids(&mut event, &exported.ids);
         if linked_now {

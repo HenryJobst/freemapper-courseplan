@@ -117,6 +117,177 @@ pub struct Appearance {
     pub ocad_overprint: Option<bool>,
 }
 
+/// One value of the appearance, by the name the project file, the tools and the sync key use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AppearanceField {
+    CircleSizeRatio,
+    LineWidthRatio,
+    CenterDot,
+    NumberSizeRatio,
+    NumberBold,
+    NumberFont,
+    NumberOutline,
+    AutoLegGap,
+    ScaleSizes,
+    Blend,
+    PurpleCmyk,
+    DescriptionsPurple,
+    OcadOverprint,
+}
+
+impl AppearanceField {
+    /// Every field, in the order of the struct.
+    pub const ALL: [AppearanceField; 13] = [
+        Self::CircleSizeRatio,
+        Self::LineWidthRatio,
+        Self::CenterDot,
+        Self::NumberSizeRatio,
+        Self::NumberBold,
+        Self::NumberFont,
+        Self::NumberOutline,
+        Self::AutoLegGap,
+        Self::ScaleSizes,
+        Self::Blend,
+        Self::PurpleCmyk,
+        Self::DescriptionsPurple,
+        Self::OcadOverprint,
+    ];
+
+    /// The name of the field in the project file and the tools.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::CircleSizeRatio => "circle_size_ratio",
+            Self::LineWidthRatio => "line_width_ratio",
+            Self::CenterDot => "center_dot_mm",
+            Self::NumberSizeRatio => "number_size_ratio",
+            Self::NumberBold => "number_bold",
+            Self::NumberFont => "number_font",
+            Self::NumberOutline => "number_outline_mm",
+            Self::AutoLegGap => "auto_leg_gap_mm",
+            Self::ScaleSizes => "scale_sizes",
+            Self::Blend => "blend",
+            Self::PurpleCmyk => "purple_cmyk",
+            Self::DescriptionsPurple => "descriptions_purple",
+            Self::OcadOverprint => "ocad_overprint",
+        }
+    }
+
+    /// The field a name stands for.
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|f| f.name() == name)
+    }
+}
+
+fn number(text: &str) -> Option<f64> {
+    text.parse::<f64>().ok().filter(|v| v.is_finite())
+}
+
+impl Appearance {
+    /// The value of one field as text, `None` when it is not set. Numbers are written the shortest way that
+    /// reads back to the same number.
+    pub fn text(&self, field: AppearanceField) -> Option<String> {
+        use AppearanceField as F;
+        match field {
+            F::CircleSizeRatio => self.circle_size_ratio.map(|v| v.to_string()),
+            F::LineWidthRatio => self.line_width_ratio.map(|v| v.to_string()),
+            F::CenterDot => self.center_dot_mm.map(|v| v.to_string()),
+            F::NumberSizeRatio => self.number_size_ratio.map(|v| v.to_string()),
+            F::NumberBold => self.number_bold.map(|v| v.to_string()),
+            F::NumberFont => self.number_font.clone(),
+            F::NumberOutline => self.number_outline_mm.map(|v| v.to_string()),
+            F::AutoLegGap => self.auto_leg_gap_mm.map(|v| v.to_string()),
+            F::ScaleSizes => self.scale_sizes.map(|v| v.as_str().to_owned()),
+            F::Blend => self.blend.map(|b| match b {
+                Blend::Off => "off".to_owned(),
+                Blend::Blend => "blend".to_owned(),
+                Blend::Layer { map_layer } => format!("layer:{map_layer}"),
+            }),
+            F::PurpleCmyk => self.purple_cmyk.map(|c| {
+                c.iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(",")
+            }),
+            F::DescriptionsPurple => self.descriptions_purple.map(|v| v.to_string()),
+            F::OcadOverprint => self.ocad_overprint.map(|v| v.to_string()),
+        }
+    }
+
+    /// Sets one field from text, or clears it with `None`. Returns false, and changes nothing, when the text is
+    /// no value of the field. The range is not checked here; [`Appearance::check`] does that.
+    pub fn set_text(&mut self, field: AppearanceField, text: Option<&str>) -> bool {
+        use AppearanceField as F;
+        let Some(text) = text else {
+            match field {
+                F::CircleSizeRatio => self.circle_size_ratio = None,
+                F::LineWidthRatio => self.line_width_ratio = None,
+                F::CenterDot => self.center_dot_mm = None,
+                F::NumberSizeRatio => self.number_size_ratio = None,
+                F::NumberBold => self.number_bold = None,
+                F::NumberFont => self.number_font = None,
+                F::NumberOutline => self.number_outline_mm = None,
+                F::AutoLegGap => self.auto_leg_gap_mm = None,
+                F::ScaleSizes => self.scale_sizes = None,
+                F::Blend => self.blend = None,
+                F::PurpleCmyk => self.purple_cmyk = None,
+                F::DescriptionsPurple => self.descriptions_purple = None,
+                F::OcadOverprint => self.ocad_overprint = None,
+            }
+            return true;
+        };
+        let flag = text.parse::<bool>().ok();
+        match field {
+            F::CircleSizeRatio => number(text)
+                .map(|v| self.circle_size_ratio = Some(v))
+                .is_some(),
+            F::LineWidthRatio => number(text)
+                .map(|v| self.line_width_ratio = Some(v))
+                .is_some(),
+            F::CenterDot => number(text).map(|v| self.center_dot_mm = Some(v)).is_some(),
+            F::NumberSizeRatio => number(text)
+                .map(|v| self.number_size_ratio = Some(v))
+                .is_some(),
+            F::NumberBold => flag.map(|v| self.number_bold = Some(v)).is_some(),
+            F::NumberFont => {
+                self.number_font = Some(text.to_owned());
+                true
+            }
+            F::NumberOutline => number(text)
+                .map(|v| self.number_outline_mm = Some(v))
+                .is_some(),
+            F::AutoLegGap => number(text)
+                .map(|v| self.auto_leg_gap_mm = Some(v))
+                .is_some(),
+            F::ScaleSizes => ScaleSizes::parse(text)
+                .map(|v| self.scale_sizes = Some(v))
+                .is_some(),
+            F::Blend => {
+                let blend = match text {
+                    "off" => Some(Blend::Off),
+                    "blend" => Some(Blend::Blend),
+                    other => other
+                        .strip_prefix("layer:")
+                        .and_then(|n| n.parse::<i32>().ok())
+                        .map(|map_layer| Blend::Layer { map_layer }),
+                };
+                blend.map(|v| self.blend = Some(v)).is_some()
+            }
+            F::PurpleCmyk => {
+                let parts: Vec<Option<f64>> = text.split(',').map(number).collect();
+                match parts.as_slice() {
+                    [Some(c), Some(m), Some(y), Some(k)] => {
+                        self.purple_cmyk = Some([*c, *m, *y, *k]);
+                        true
+                    }
+                    _ => false,
+                }
+            }
+            F::DescriptionsPurple => flag.map(|v| self.descriptions_purple = Some(v)).is_some(),
+            F::OcadOverprint => flag.map(|v| self.ocad_overprint = Some(v)).is_some(),
+        }
+    }
+}
+
 fn ratio(field: &'static str, v: Option<f64>) -> Result<(), AppearanceError> {
     match v {
         Some(value) if !(MIN_RATIO..=MAX_RATIO).contains(&value) => {

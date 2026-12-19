@@ -2834,3 +2834,7 @@ word-appearance-number_font = die Schrift der Nummern
 word-appearance-purple_cmyk = der Purpurton des Aufdrucks
 import-ppen-note-appearance-value-dropped = { $what } der Datei wird weggelassen: der Wert liegt außerhalb dessen, was das Projekt hält
 word-adopted-appearance = das Erscheinungsbild
+error-edit-bad-appearance-choice = { $value } ist kein Wert von { $what }
+error-edit-blend-needs-layer = die Mischart layer braucht die Nummer der Kartenebene
+error-edit-layer-needs-blend = eine Nummer der Kartenebene gehört nur zur Mischart layer
+error-edit-purple-both-ways = gib entweder einen Purpurton oder den Standardpurpur an, nicht beides

@@ -2842,3 +2842,7 @@ word-appearance-number_font = number_font
 word-appearance-purple_cmyk = purple_cmyk
 import-ppen-note-appearance-value-dropped = { $what } of the file is left out: the value is outside the range the project holds
 word-adopted-appearance = appearance
+error-edit-bad-appearance-choice = { $value } is not a value of { $what }
+error-edit-blend-needs-layer = the blend layer needs the number of the map layer
+error-edit-layer-needs-blend = a map layer number belongs to the blend layer only
+error-edit-purple-both-ways = give either a purple or the default purple, not both

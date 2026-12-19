@@ -3700,3 +3700,370 @@ fn taking_over_the_texts_keeps_the_punch_bit() {
     adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
     assert_eq!(event.sources.ppen_extras, 3);
 }
+
+// ---- Appearance (ADR 0136) ----
+
+use freemapper_courseplan_model::{Appearance, Blend, ScaleSizes};
+
+fn appearance_of(text: &str) -> Option<freemapper_course::extras::Appearance> {
+    extras_of(text).event.appearance
+}
+
+/// A project as one linked before bit 4 was there: no appearance, and the marker has no bit 4.
+fn as_linked_before_appearance(event: &mut Event) {
+    event.sources.ppen_extras &= !4;
+    event.appearance = None;
+}
+
+/// The `course-appearance`, `descriptions` and `ocad` lines of an event, with the rest of the file kept.
+fn without_appearance_lines(text: &str) -> String {
+    text.lines()
+        .filter(|l| {
+            let t = l.trim_start();
+            !(t.starts_with("<course-appearance")
+                || t.starts_with("<descriptions ")
+                || t.starts_with("<ocad "))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn a_linked_export_of_an_imported_file_keeps_its_appearance_bytes() {
+    for name in [
+        "sampleevent8.ppen",
+        "appearance.ppen",
+        "luebeck-sprint-pp4-changed.ppen",
+        "lincoln-park.ppen",
+    ] {
+        let (file, map, event) = imported(name);
+        let out = export(&event, &map, &file, true);
+        let was = String::from_utf8(file.clone()).unwrap();
+        assert_eq!(appearance_of(&out.text), appearance_of(&was), "{name}");
+        // The same bytes as before the project held an appearance, which wrote none.
+        let mut old = event.clone();
+        as_linked_before_appearance(&mut old);
+        let before = export(&old, &map, &file, true);
+        assert_eq!(out.text.as_bytes(), before.text.as_bytes(), "{name}");
+    }
+}
+
+#[test]
+fn a_new_file_gets_the_appearance_of_the_project() {
+    let (_, map, event) = imported("appearance.ppen");
+    let want = event.appearance.clone().expect("the fixture has values");
+    let out = export_ppen(&event, &map, target(None, true)).unwrap();
+    let got = import_ppen(out.text.as_bytes(), &map).unwrap();
+    assert_eq!(got.appearance, Some(want));
+    // a project with no appearance writes none
+    let mut bare = event.clone();
+    bare.appearance = None;
+    let out = export_ppen(&bare, &map, target(None, true)).unwrap();
+    assert_eq!(
+        import_ppen(out.text.as_bytes(), &map).unwrap().appearance,
+        None
+    );
+}
+
+#[test]
+fn a_changed_appearance_reaches_a_linked_file_and_nothing_else_changes() {
+    let (file, map, mut event) = imported("sampleevent8.ppen");
+    {
+        let a = event.appearance.as_mut().unwrap();
+        a.circle_size_ratio = Some(2.0);
+        a.number_font = Some("Arial".into());
+        a.blend = Some(Blend::Layer { map_layer: 3 });
+        a.purple_cmyk = Some([0.0, 1.0, 0.5, 0.0]);
+        a.descriptions_purple = Some(true);
+        a.ocad_overprint = Some(true);
+    }
+    let out = export(&event, &map, &file, true);
+    let got = import_ppen(out.text.as_bytes(), &map).unwrap();
+    assert_eq!(got.appearance, event.appearance);
+    let was = String::from_utf8(file).unwrap();
+    assert_eq!(
+        without_appearance_lines(&out.text),
+        without_appearance_lines(&was)
+    );
+}
+
+#[test]
+fn a_value_the_project_leaves_absent_keeps_the_files_value() {
+    let (file, map, mut event) = imported("sampleevent8.ppen");
+    event.sources.ppen_extras |= 4;
+    event.appearance.as_mut().unwrap().auto_leg_gap_mm = None;
+    let out = export(&event, &map, &file, true);
+    let got = import_ppen(out.text.as_bytes(), &map).unwrap().appearance;
+    assert_eq!(got.unwrap().auto_leg_gap_mm, Some(3.5), "core keeps it");
+    event.appearance = None;
+    let out = export(&event, &map, &file, true);
+    assert_eq!(
+        appearance_of(&out.text),
+        appearance_of(&String::from_utf8(file).unwrap())
+    );
+}
+
+/// What the stops of the individual courses hold that depends on the item scaling.
+type StopKeeps = (
+    String,
+    usize,
+    Vec<(i64, i64)>,
+    Vec<(i64, i64)>,
+    Option<(i64, i64)>,
+);
+
+fn gaps_and_numbers(event: &Event) -> Vec<StopKeeps> {
+    let round = |x: f64| (x * 100.0).round() as i64;
+    let mut out = Vec::new();
+    for c in &event.courses {
+        let CourseKind::Individual { controls } = &c.kind else {
+            continue;
+        };
+        for (i, cc) in controls.iter().enumerate() {
+            out.push((
+                c.name.clone(),
+                i,
+                cc.circle_gaps
+                    .iter()
+                    .map(|g| (round(g.start), round(g.end)))
+                    .collect(),
+                cc.leg_gaps
+                    .iter()
+                    .map(|g| (round(g.from), round(g.to)))
+                    .collect(),
+                // The import moves a placement that all visits share to the control.
+                cc.number
+                    .as_ref()
+                    .or(event
+                        .controls
+                        .iter()
+                        .find(|c| c.code == cc.code)
+                        .and_then(|c| c.number.as_ref()))
+                    .map(|n| (round(n.direction), round(n.gap_mm))),
+            ));
+        }
+    }
+    out
+}
+
+#[test]
+fn export_uses_the_project_scaling_for_gaps_and_numbers() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    // Give the first course explicit number places, so that there is something to keep.
+    {
+        let course = event.courses.first_mut().unwrap();
+        for (i, cc) in ccs(course).iter_mut().enumerate() {
+            cc.number = Some(NumberPlacement {
+                direction: 20.0 + 70.0 * i as f64,
+                gap_mm: 1.0 + i as f64,
+            });
+        }
+    }
+    let before = gaps_and_numbers(&event);
+    assert!(
+        before.iter().any(|(_, _, g, _, _)| !g.is_empty()),
+        "the file has circle gaps"
+    );
+    for scaling in [
+        ScaleSizes::None,
+        ScaleSizes::RelativeToMap,
+        ScaleSizes::RelativeTo15000,
+    ] {
+        event.sources.ppen_extras |= 4;
+        event
+            .appearance
+            .get_or_insert_with(Appearance::default)
+            .scale_sizes = Some(scaling);
+        let out = export(&event, &map, &file, true);
+        let got = import_ppen(out.text.as_bytes(), &map).unwrap();
+        assert_eq!(
+            got.appearance.as_ref().and_then(|a| a.scale_sizes),
+            Some(scaling)
+        );
+        let reread = valid_event(&got);
+        assert_eq!(gaps_and_numbers(&reread), before, "{scaling:?}");
+    }
+}
+
+#[test]
+fn a_new_file_with_a_scaling_keeps_gaps_and_numbers_too() {
+    let (_, map, mut event) = imported("lincoln-park.ppen");
+    {
+        let course = event.courses.first_mut().unwrap();
+        for (i, cc) in ccs(course).iter_mut().enumerate() {
+            cc.number = Some(NumberPlacement {
+                direction: 30.0 + 50.0 * i as f64,
+                gap_mm: 1.5,
+            });
+        }
+    }
+    let before = gaps_and_numbers(&event);
+    event.appearance = Some(Appearance {
+        scale_sizes: Some(ScaleSizes::RelativeTo15000),
+        ..Appearance::default()
+    });
+    let out = export_ppen(&event, &map, target(None, true)).unwrap();
+    let got = valid_event(&import_ppen(out.text.as_bytes(), &map).unwrap());
+    assert_eq!(gaps_and_numbers(&got), before);
+}
+
+#[test]
+fn a_project_linked_before_keeps_the_files_appearance_on_export() {
+    let (file, map, original) = imported("appearance.ppen");
+    let mut event = original.clone();
+    as_linked_before_appearance(&mut event);
+    // Without the take-over a plain export leaves the file's values alone.
+    let plain = export(&event, &map, &file, true);
+    let was = String::from_utf8(file.clone()).unwrap();
+    assert_eq!(appearance_of(&plain.text), appearance_of(&was));
+
+    let notes = adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    assert!(
+        notes.iter().any(
+            |n| matches!(n, ExportNote::SheetTextAdopted { what, .. } if *what == "appearance")
+        ),
+        "{notes:?}"
+    );
+    assert_eq!(event.sources.ppen_extras & 4, 4);
+    assert_eq!(event.appearance, original.appearance);
+    let out = export(&event, &map, &file, true);
+    assert_eq!(out.text.as_bytes(), plain.text.as_bytes());
+    // Taking over twice changes nothing.
+    assert!(
+        adopt_course_data(&mut event, &map, map_kind(&map), &file)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_project_that_holds_some_values_keeps_its_own_and_takes_the_missing_ones() {
+    let (file, map, original) = imported("appearance.ppen");
+    let mut event = original.clone();
+    as_linked_before_appearance(&mut event);
+    event.appearance = Some(Appearance {
+        circle_size_ratio: Some(3.0),
+        ..Appearance::default()
+    });
+    adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    let a = event.appearance.as_ref().unwrap();
+    assert_eq!(a.circle_size_ratio, Some(3.0), "its own value wins");
+    assert_eq!(
+        a.line_width_ratio,
+        Some(0.8),
+        "the missing one comes from the file"
+    );
+    assert_eq!(a.blend, Some(Blend::Layer { map_layer: 4 }));
+    assert_eq!(event.sources.ppen_extras & 4, 4);
+}
+
+#[test]
+fn after_the_take_over_the_files_value_is_deleted_by_nothing() {
+    // Core keeps the file's value for one the project has no value for (ADR 0136).
+    let (file, map, mut event) = imported("appearance.ppen");
+    as_linked_before_appearance(&mut event);
+    adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    event.appearance.as_mut().unwrap().number_font = None;
+    let out = export(&event, &map, &file, true);
+    assert_eq!(
+        appearance_of(&out.text).unwrap().number_font.as_deref(),
+        Some("Arial")
+    );
+}
+
+#[test]
+fn the_appearance_bit_does_not_claim_the_texts_or_the_punch() {
+    // A file with appearance values and nothing else raises only bit 4.
+    let (file, map, mut event) = imported("appearance.ppen");
+    let bare = String::from_utf8(file).unwrap().replace(
+        "    <punch-card rows=\"3\" columns=\"8\" left-to-right=\"true\" top-to-bottom=\"false\" />\r\n",
+        "",
+    );
+    as_linked_before_appearance(&mut event);
+    event.sources.ppen_extras = 0;
+    event.punch_card = None;
+    adopt_course_data(&mut event, &map, map_kind(&map), bare.as_bytes()).unwrap();
+    assert_eq!(event.sources.ppen_extras, 4);
+}
+
+#[test]
+fn a_file_without_appearance_values_does_not_raise_the_bit() {
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    as_linked_before_appearance(&mut event);
+    adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    assert_eq!(event.sources.ppen_extras & 4, 0);
+    assert_eq!(event.appearance, None);
+}
+
+#[test]
+fn the_three_levels_stand_alone_and_in_every_combination() {
+    for held in 0u32..8 {
+        let (file, map, mut event) = imported("sampleevent8.ppen");
+        // The project holds nothing the file has, and has the bits `held` set.
+        event.sources.ppen_extras = 0;
+        event.punch_card = None;
+        event.appearance = None;
+        event.descriptions = None;
+        event.controls.iter_mut().for_each(|c| {
+            c.punch = None;
+            c.sheet = Default::default();
+        });
+        event.sources.ppen_extras = held;
+        adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+        // sampleevent8 has symbol texts (1), punch patterns (2) and appearance values (4).
+        assert_eq!(
+            event.sources.ppen_extras & 7,
+            held | takes(held),
+            "held {held}"
+        );
+        // Each bit takes over its own values and only those.
+        assert_eq!(
+            event.appearance.is_some(),
+            held & 4 == 0,
+            "appearance, held {held}"
+        );
+        assert_eq!(
+            event.punch_card.is_some(),
+            held & 2 == 0,
+            "punch, held {held}"
+        );
+        assert_eq!(
+            event
+                .descriptions
+                .as_ref()
+                .is_some_and(|d| !d.symbols.is_empty()),
+            held & 1 == 0,
+            "texts, held {held}"
+        );
+    }
+
+    /// The bits that the take-over raises for a project that holds `held`: every one the file has.
+    fn takes(held: u32) -> u32 {
+        7 & !held
+    }
+}
+
+#[test]
+fn a_changed_course_and_a_new_scaling_keep_numbers_and_gaps_too() {
+    // A file with number offsets at every stop; one course differs from it after the change.
+    let (file, map, mut event) = imported("luebeck-sprint-pp4-changed.ppen");
+    let name = event.courses[0].name.clone();
+    {
+        let course = course_mut(&mut event, &name);
+        let at = course.start_bends.len();
+        course.start_bends.insert(at, MapPoint { x: 0.0, y: 0.0 });
+    }
+    let before = gaps_and_numbers(&event);
+    assert!(
+        before.iter().any(|(_, _, _, _, n)| n.is_some()),
+        "the file has numbers"
+    );
+    event.sources.ppen_extras |= 4;
+    event.appearance = Some(Appearance {
+        scale_sizes: Some(ScaleSizes::RelativeTo15000),
+        ..Appearance::default()
+    });
+    let out = export(&event, &map, &file, true);
+    let got = valid_event(&import_ppen(out.text.as_bytes(), &map).unwrap());
+    assert_eq!(gaps_and_numbers(&got), before);
+}

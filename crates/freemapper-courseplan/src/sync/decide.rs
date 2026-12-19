@@ -203,6 +203,9 @@ pub fn conflict_key(o: &FieldOutcome, v: &Views, m: &Matching) -> String {
         FieldKey::SpecialOrder => "special/order".to_owned(),
         FieldKey::Event(EventField::Standard) => "event/description-standard".to_owned(),
         FieldKey::Event(EventField::PunchCard) => "event/punch-card".to_owned(),
+        FieldKey::Event(EventField::Appearance(field)) => {
+            format!("event/appearance/{}", field.name())
+        }
         FieldKey::Event(EventField::Language) => "event/description-language".to_owned(),
         FieldKey::Event(EventField::SymbolText(key)) => {
             format!("event/symbol-text/{}", escape(&symbol_of_key(key)))

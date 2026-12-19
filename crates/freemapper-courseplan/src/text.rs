@@ -1386,6 +1386,14 @@ impl Localize for EditError {
                 "error-edit-bad-appearance",
                 &[("reason", v(appearance_reason(lang, reason)))],
             ),
+            EditError::BadAppearanceChoice { what, value } => text(
+                lang,
+                "error-edit-bad-appearance-choice",
+                &[("what", v(what)), ("value", v(value))],
+            ),
+            EditError::BlendNeedsLayer => text(lang, "error-edit-blend-needs-layer", &[]),
+            EditError::LayerNeedsBlend => text(lang, "error-edit-layer-needs-blend", &[]),
+            EditError::PurpleBothWays => text(lang, "error-edit-purple-both-ways", &[]),
             EditError::BadPunchCard { what, value } => text(
                 lang,
                 "error-edit-bad-punch-card",
