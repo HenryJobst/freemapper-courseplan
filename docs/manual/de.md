@@ -799,6 +799,38 @@ Assistenten-Werkzeuge heißen `set_description_settings` und `set_symbol_text`; 
 gehen bei `export`, `import` und `sync` zu Purple Pen und von dort zurück; das IOF-XML trägt sie nicht. Die
 Druckvorschau des Editors zeichnet sie nicht.
 
+### Lochzangen und Kontrollkarte
+
+Jeder normale Posten kann eine Lochzange tragen, das Muster seiner Zange in einem quadratischen Raster mit 1 bis 32
+Punkten je Seite. Die Veranstaltung kann eine Kontrollkarte tragen, das Layout der Karte, auf der Läufer die Abdrücke
+sammeln: Zeilen und Spalten (1 bis 16) und die Richtung, in der die Felder nummeriert sind. Ein Wert, den du nie setzt,
+bleibt leer, und Purple Pen nimmt seinen Standard.
+
+Im Editor wählst du einen Posten und nutzt in den Eigenschaften "Lochzange": Punkte je Zeile wählen, Punkte anklicken,
+"Übernehmen" drücken. "Lochzange entfernen" löscht sie. Die Kontrollkarte steht bei den Einstellungen der
+Veranstaltung. Jede Änderung ist ein Schritt für Rückgängig.
+
+```sh
+freemapper-courseplan control punch projekt.courseplan.toml 31 --rows 0100010,0000000,0000000,0010100,0000000,0000000,0001000
+freemapper-courseplan control punch projekt.courseplan.toml 31 --clear
+freemapper-courseplan event punch-card projekt.courseplan.toml --rows 3 --columns 8 --left-to-right true
+freemapper-courseplan event punch-card projekt.courseplan.toml --none
+```
+
+Die Zeilen sind durch Kommas getrennt, jede besteht aus `0` und `1`, und es gibt so viele Zeilen wie Punkte je Zeile. Ein
+Raster, das nicht quadratisch ist oder andere Zeichen enthält, wird abgelehnt. `event punch-card` ändert nur die Werte, die
+du angibst. Eine Karte, die eine Purple-Pen-Datei schon hat, bleibt in ihr, wenn du die Karte aus dem Projekt entfernst. Die Assistenten-Werkzeuge heißen `set_punch_pattern` und `set_punch_card`; `list_controls` zeigt die Lochzange
+als `punch` und `event_info` die Karte als `punch_card`.
+
+Lochzangen und Karte gehen bei `export`, `import` und `sync` zu Purple Pen und von dort zurück, jede Lochzange und die
+Karte für sich, sodass eine hier geänderte Lochzange und eine andere in Purple Pen geänderte keinen Konflikt ergeben. Ein
+Projekt, das vor dieser Version mit einer Datei verknüpft wurde, übernimmt die Lochzangen und die Karte der Datei beim
+ersten `export` auf diese Datei oder bei `sync` und meldet es; Purple Pen schreibt in jede Datei eine Karte mit 3 Zeilen
+und 8 Spalten, und `sync` behandelt diese Karte und keine Karte als gleich. `check` gibt einen Hinweis für jeden Posten
+auf einer Bahn ohne Lochzange, aber nur, wenn ein anderer Posten eine hat. `print` zeichnet weder Lochzangen noch die
+Kontrollkarte: freemapper-print tut es nicht und `print` warnt auch nicht davor. Die Druckvorschau des Editors zeichnet
+sie ebenfalls nicht. Das IOF-XML trägt sie nicht.
+
 ### Sonderobjekte
 
 ![Das Werkzeug Sonderobjekt mit der Art Sperrgebiet, ein gezeichnetes Gebiet auf der Karte und rechts seine Eigenschaften.](images/editor-special-object-de.jpg)
@@ -1277,6 +1309,8 @@ Disziplin, Kartenart und jeden Druckmaßstab, und ihre Kennungen beginnen mit `w
 - `empty_box` (Hinweis): Bei einem Posten auf einer Bahn ist Spalte D leer, oder Spalte E ist leer, obwohl Spalte F
   eine Kreuzung (10.1) oder Gabelung (10.2) oder Spalte G „zwischen“ (12.14) nennt. Querungsstellen bleiben außen vor.
 - `missing_climb` (Hinweis): Einer Einzelbahn fehlt die Angabe zur Steigung. `course set --climb` trägt sie ein.
+- `missing_punch` (Hinweis): Ein Posten auf einer Bahn hat keine Lochzange, während ein anderer Posten eine hat. Ein
+  Projekt ganz ohne Lochzangen bekommt keinen solchen Hinweis. `control punch` setzt die Lochzange.
 - `closeness` (Hinweis): Zwei Posten mit demselben Symbol in Spalte D stehen am Boden höchstens 100,5 m auseinander.
   Querungsstellen bleiben außen vor. Die Abstandsregeln der WKB (`wkb2026.distance.*`) gelten daneben.
 

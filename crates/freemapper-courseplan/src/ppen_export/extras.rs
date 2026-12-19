@@ -51,11 +51,6 @@ impl BaseFile {
         self.extras.controls.get(&found)
     }
 
-    /// The punch card of the base file, when it has one.
-    fn punch_card(&self) -> Option<&CorePunchCard> {
-        self.extras.event.punch_card.as_ref()
-    }
-
     fn stop(&self, course: &str, index: usize, control: &str) -> Option<&StopExtras> {
         let (ci, c) = self
             .raw
@@ -162,14 +157,9 @@ pub(super) fn build(
     let entries = held.texts;
     let mut extras = PpenExtras::default();
     if held.punch {
-        // An absent card in the project is a card removed after the take-over; the file then says so with an
-        // empty element, but only when it has one.
-        extras.event.punch_card = match &event.punch_card {
-            Some(card) => Some(core_card(card)),
-            None => base
-                .and_then(BaseFile::punch_card)
-                .map(|_| CorePunchCard::default()),
-        };
+        // Core keeps what the file has for a value that is absent, so a card the project no longer holds
+        // stays in the file (ADR 0135).
+        extras.event.punch_card = event.punch_card.as_ref().map(core_card);
     }
     if !held.texts && !held.punch {
         return extras;

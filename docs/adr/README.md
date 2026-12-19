@@ -178,3 +178,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0132](0132-signage-look-for-the-editor-and-the-start-page.md) | The signage look for the editor and the start page | Accepted | 2026-12-17 |
 | [0133](0133-rectangle-and-ellipse-special-objects.md) | Rectangle and ellipse special objects, and freemapper-core v0.47.1 | Accepted | 2026-12-18 |
 | [0134](0134-description-sheet-texts-and-description-settings.md) | Texts of the description sheet and the description settings | Accepted | 2026-12-19 |
+| [0135](0135-punch-patterns-and-the-punch-card.md) | Punch patterns and the punch card | Accepted | 2026-12-19 |

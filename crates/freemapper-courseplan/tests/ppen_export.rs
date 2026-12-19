@@ -3645,3 +3645,27 @@ fn the_punch_level_does_not_claim_the_texts() {
     adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
     assert_eq!(event.sources.ppen_extras, 2);
 }
+
+#[test]
+fn a_removed_card_stays_in_the_file_and_a_file_without_one_gets_none() {
+    // Core keeps the file's value for one that is absent.
+    let (file, map, mut event) = imported("sampleevent8.ppen");
+    event.sources.ppen_extras |= 2;
+    event.punch_card = None;
+    let out = export(&event, &map, &file, true);
+    let card = extras_of(&out.text)
+        .event
+        .punch_card
+        .expect("the card stays");
+    assert_eq!(card.rows, Some(3));
+    let (file, map, mut event) = imported("lincoln-park.ppen");
+    let bare = String::from_utf8(file).unwrap().replace(
+        "    <punch-card rows=\"3\" columns=\"8\" left-to-right=\"true\" top-to-bottom=\"false\" />\r\n",
+        "",
+    );
+    assert!(!bare.contains("punch-card"));
+    event.sources.ppen_extras |= 2;
+    event.punch_card = None;
+    let out = export(&event, &map, bare.as_bytes(), true);
+    assert!(!out.text.contains("punch-card"));
+}

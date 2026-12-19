@@ -77,7 +77,7 @@ Size: S (days), M, L, XL. "Core" means freemapper-core must change first (a core
 | A5 | Leg flagging begin/end/issue-point-middle, flagging to finish per course | S. Leg flagging done (ADR 0111); a per-course setting for the flagging to the finish is open |
 | A6 | Course secondary title, length override, load, hide from reports, first control number | S. Done (ADR 0111) |
 | A7 | Control orientation and stretch of crossing points | S, core |
-| A8 | Punch pattern per control, punch card | M, core |
+| A8 | Punch pattern per control, punch card | M, core. Done (ADR 0135, core 0.47.1); `print` does not draw them |
 | A9 | Custom description text per language, key, description standard per event | M, core. Done (ADR 0134, courseplan 0.31.0, core 0.47.1) |
 | A10 | Appearance settings (circle size, purple, scaling) | M, core; belongs to the print side, see H |
 
