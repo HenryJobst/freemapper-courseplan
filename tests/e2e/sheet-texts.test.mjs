@@ -5,7 +5,7 @@
 // after a reload. Needs FREEMAPPER_COURSEPLAN_BIN and CHROME (see e2e.sh); freemapper-print is not used here.
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -20,6 +20,7 @@ const missing = [["FREEMAPPER_COURSEPLAN_BIN", BIN], ["CHROME", CHROME]].filter(
 const skip = missing.length > 0 ? `needs ${missing.map(([n]) => n).join(", ")}` : false;
 
 let browser;
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "courseplan-e2e-startdesc-"));
 const procs = new Set();
 
@@ -91,4 +92,34 @@ test("sheet texts of a start and a control, and the descriptions of the event, a
   await page.locator("#sheet-text").waitFor({ timeout: 30000 });
   assert.equal(await page.locator("#sheet-text").inputValue(), "Gate|post", "the control text survives a reload");
   assert.deepEqual(errors, [], "no page errors");
+});
+
+test("Remove takes away only the shown form of a symbol text", { skip, timeout: 300000 }, async () => {
+  const dir = path.join(scratch, "event-forms");
+  fs.mkdirSync(dir);
+  for (const f of ["rummelsburg.omap", "rummelsburg-sprint.courseplan.toml"]) fs.copyFileSync(path.join(example, f), path.join(dir, f));
+  const project = path.join(dir, "rummelsburg-sprint.courseplan.toml");
+  const env = { ...process.env, FREEMAPPER_COURSEPLAN_CONFIG_DIR: path.join(dir, "config") };
+  for (const extra of [[], ["--plural"]]) {
+    const done = spawnSync(BIN, ["--lang", "en", "event", "symbol-text", project, "6.2", "--lang", "en", "--text", extra.length ? "flamingos" : "flamingo", ...extra], { env, encoding: "utf8" });
+    assert.equal(done.status, 0, done.stderr);
+  }
+  const proc = spawn(BIN, ["--lang", "en", "edit", project, "--no-browser"], { env });
+  procs.add(proc);
+  const url = await new Promise((res) => proc.stdout.once("data", (d) => res(String(d).trim())));
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const page = await context.newPage();
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  await page.locator("#pane-tree").filter({ hasText: /\S/ }).waitFor({ timeout: 60000 });
+  const group = page.locator("[data-key='group:event']");
+  const item = page.locator("[data-key='event:settings']");
+  if (!(await item.isVisible())) await group.click();
+  await item.click();
+  await page.locator(".symbol-text-remove").first().waitFor({ timeout: 30000 });
+  assert.equal(await page.locator(".symbol-text-remove").count(), 2, "one row per form");
+  await page.locator("#symbol-text-list li", { hasText: "flamingos" }).locator(".symbol-text-remove").click();
+  for (let i = 0; i < 50 && fs.readFileSync(project, "utf8").includes("flamingos"); i++) await pause(200);
+  const file = fs.readFileSync(project, "utf8");
+  assert.ok(!file.includes("flamingos"), "the plural form is gone");
+  assert.ok(file.includes("flamingo"), "the singular form stays");
 });

@@ -34,6 +34,19 @@ export function symbolBody(symbol, entry) {
   return body;
 }
 
+// The body that removes exactly the shown text of a symbol: language, plural, gender and cases name it.
+export function removeBody(symbol, entry) {
+  return {
+    symbol,
+    lang: entry.lang,
+    plural: !!entry.plural,
+    gender: entry.gender ?? "",
+    case: entry.case ?? "",
+    modified_case: entry.modified_case ?? "",
+    remove: true,
+  };
+}
+
 function lineField(group, id, labelId, value, multiline) {
   const label = document.createElement("label");
   label.htmlFor = id;
@@ -124,7 +137,7 @@ function symbolTexts(group, symbols, actions) {
       remove.type = "button";
       remove.className = "symbol-text-remove";
       remove.textContent = t("editor-symbol-text-remove");
-      remove.addEventListener("click", () => actions.removeSymbolText(symbol.symbol, entry.lang));
+      remove.addEventListener("click", () => actions.removeSymbolText(symbol.symbol, entry));
       item.append(remove);
       item.dataset.index = String(i);
       list.append(item);

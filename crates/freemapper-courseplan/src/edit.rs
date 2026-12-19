@@ -1457,6 +1457,52 @@ pub fn remove_symbol_text(
     })
 }
 
+/// Removes the one custom text of a symbol that has the language, plural, gender and cases of `form` (its
+/// text is not compared). The symbol goes when no text is left, and the settings when nothing is left in them.
+///
+/// # Errors
+/// [`EditError::NoSymbolText`] when no text has that form.
+pub fn remove_symbol_entry(
+    event: &mut Event,
+    symbol: &str,
+    form: &SymbolTextEntry,
+) -> Result<(), EditError> {
+    let none = || EditError::NoSymbolText {
+        symbol: symbol.to_owned(),
+    };
+    apply(event, |e| {
+        let settings = e.descriptions.as_mut().ok_or_else(none)?;
+        let at = settings
+            .symbols
+            .iter()
+            .position(|s| s.symbol == symbol)
+            .ok_or_else(none)?;
+        let target = &mut settings.symbols[at];
+        let same = |t: &SymbolTextEntry| {
+            (&t.lang, t.plural, &t.gender, &t.case, &t.modified_case)
+                == (
+                    &form.lang,
+                    form.plural,
+                    &form.gender,
+                    &form.case,
+                    &form.modified_case,
+                )
+        };
+        let before = target.texts.len();
+        target.texts.retain(|t| !same(t));
+        if target.texts.len() == before {
+            return Err(none());
+        }
+        if target.texts.is_empty() {
+            settings.symbols.remove(at);
+        }
+        if let Some(settings) = e.descriptions.take() {
+            e.descriptions = keep_settings(settings);
+        }
+        Ok(())
+    })
+}
+
 /// Whether one of the standards of Purple Pen defines the symbol.
 fn known_symbol(symbol: &str) -> bool {
     use freemapper_course::description_symbols::{Standard, exists};

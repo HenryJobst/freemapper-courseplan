@@ -720,8 +720,9 @@ async function setSymbolText(body) {
   if (done) status.say("editor-status-symbol-text-changed");
 }
 
-async function removeSymbolText(symbol, lang) {
-  const done = await runOp("set_symbol_text", { symbol, lang, remove: true });
+// Removes the one text shown, not every form of its language.
+async function removeSymbolText(symbol, entry) {
+  const done = await runOp("set_symbol_text", sheet.removeBody(symbol, entry));
   if (done) status.say("editor-status-symbol-text-changed");
 }
 

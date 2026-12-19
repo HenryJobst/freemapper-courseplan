@@ -2738,8 +2738,30 @@ impl CoursePlanServer {
                 if req.text.is_some() || req.show_key.is_some() {
                     return Err(self.conflicting("remove", "text"));
                 }
-                edit::remove_symbol_text(&mut file.event, &symbol, req.lang.as_deref())
-                    .map_err(|e| self.refused(e))?;
+                let exact = req.plural.is_some()
+                    || req.gender.is_some()
+                    || req.case.is_some()
+                    || req.modified_case.is_some();
+                match (&req.lang, exact) {
+                    // With a form, only the text of exactly that form goes.
+                    (Some(lang), true) => edit::remove_symbol_entry(
+                        &mut file.event,
+                        &symbol,
+                        &SymbolTextEntry {
+                            lang: lang.clone(),
+                            plural: flag(req.plural),
+                            gender: req.gender.clone().unwrap_or_default(),
+                            case: req.case.clone().unwrap_or_default(),
+                            modified_case: req.modified_case.clone().unwrap_or_default(),
+                            text: String::new(),
+                        },
+                    ),
+                    (None, true) => return Err(self.conflicting("remove", "plural")),
+                    (_, false) => {
+                        edit::remove_symbol_text(&mut file.event, &symbol, req.lang.as_deref())
+                    }
+                }
+                .map_err(|e| self.refused(e))?;
                 return Ok(json!({ "symbol": symbol, "removed": true }));
             }
             let entry = match (&req.lang, &req.text) {

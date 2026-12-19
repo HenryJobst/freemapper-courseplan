@@ -6391,7 +6391,11 @@ fn an_unknown_symbol_or_a_bad_text_is_refused_and_changes_nothing() {
 #[test]
 fn a_map_issue_point_takes_no_sheet_text() {
     let mut e = event();
-    e.controls.iter_mut().find(|c| c.code == code("32")).unwrap().kind = ControlKind::MapIssue;
+    e.controls
+        .iter_mut()
+        .find(|c| c.code == code("32"))
+        .unwrap()
+        .kind = ControlKind::MapIssue;
     let before = e.clone();
     let patch = SheetPatch {
         text: Some("x".into()),
@@ -6402,4 +6406,27 @@ fn a_map_issue_point_takes_no_sheet_text() {
         Err(EditError::MapIssueHasNoText { .. })
     ));
     assert_eq!(e, before);
+}
+
+#[test]
+fn one_form_of_a_symbol_text_is_removed_alone() {
+    let mut e = event();
+    set_symbol_text(&mut e, "6.2", Some(entry("en", "Flamingo")), None).unwrap();
+    let mut plural = entry("en", "Flamingos");
+    plural.plural = true;
+    set_symbol_text(&mut e, "6.2", Some(plural.clone()), None).unwrap();
+    set_symbol_text(&mut e, "6.2", Some(entry("de", "Flamingo")), None).unwrap();
+    remove_symbol_entry(&mut e, "6.2", &plural).unwrap();
+    let texts = &e.descriptions.as_ref().unwrap().symbols[0].texts;
+    assert_eq!(texts.len(), 2);
+    assert!(texts.iter().all(|t| !t.plural));
+    // The same form twice is no longer there.
+    assert!(matches!(
+        remove_symbol_entry(&mut e, "6.2", &plural),
+        Err(EditError::NoSymbolText { .. })
+    ));
+    // The last text takes the symbol and the settings with it.
+    remove_symbol_entry(&mut e, "6.2", &entry("en", "")).unwrap();
+    remove_symbol_entry(&mut e, "6.2", &entry("de", "")).unwrap();
+    assert_eq!(e.descriptions, None);
 }

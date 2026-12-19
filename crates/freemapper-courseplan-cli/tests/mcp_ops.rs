@@ -1843,3 +1843,34 @@ fn description_texts_are_set_listed_and_refused_when_bad() {
     let again = session.ok("list_controls", json!({ "project": project }));
     assert_eq!(again, controls);
 }
+
+#[test]
+fn removing_a_symbol_text_with_a_form_removes_only_that_form() {
+    let mut session = Session::start();
+    let (_dir, project, _extent) = event(&mut session);
+    for (text, plural) in [("flamingo", false), ("flamingos", true)] {
+        session.ok(
+            "set_symbol_text",
+            json!({ "project": project, "symbol": "6.2", "lang": "en", "text": text, "plural": plural }),
+        );
+    }
+    let answer = session.ok(
+        "set_symbol_text",
+        json!({ "project": project, "symbol": "6.2", "lang": "en", "plural": true, "remove": true }),
+    );
+    assert_eq!(answer["removed"], true);
+    let info = session.ok("event_info", json!({ "project": project }));
+    let texts = &info["descriptions"]["symbols"][0]["texts"];
+    assert_eq!(texts.as_array().unwrap().len(), 1, "{info}");
+    assert_eq!(texts[0]["text"], "flamingo");
+    // Without a form, the whole language goes.
+    session.ok(
+        "set_symbol_text",
+        json!({ "project": project, "symbol": "6.2", "lang": "en", "remove": true }),
+    );
+    let info = session.ok("event_info", json!({ "project": project }));
+    assert!(
+        info.get("descriptions").is_none() || info["descriptions"]["symbols"] == json!([]),
+        "{info}"
+    );
+}
