@@ -98,6 +98,9 @@ pub(super) struct Overlaid {
 pub(super) struct Frame {
     pub kind: MapKind,
     pub linked: bool,
+    /// The item scaling of the written file differs from the base file's (ADR 0136): the number offsets of the
+    /// base are in another unit, so the project's own are written.
+    pub rescaled: bool,
 }
 
 /// The origins of the objects `to_raw` mapped, before any overlay: starts and finishes, then the
@@ -368,6 +371,17 @@ fn shown_numbers(
             ))
         })
         .collect()
+}
+
+/// The base course with the number offsets and the ratio of `mapped`, the project's course written in the new
+/// item scaling. The base's offsets are measured in its own scaling, so they cannot stay.
+fn rescaled_copy(base: &PCourse<RawPoint>, mapped: &PCourse<RawPoint>) -> PCourse<RawPoint> {
+    let mut course = base.clone();
+    course.course_obj_ratio = mapped.course_obj_ratio;
+    for (stop, own) in course.stops.iter_mut().zip(&mapped.stops) {
+        stop.number_text_at = own.number_text_at;
+    }
+    course
 }
 
 /// The project course equals the imported one in everything the file holds: stops, bends, tape, flag
@@ -641,7 +655,11 @@ pub(super) fn overlay(
         };
         let b = &base.courses[bi];
         if same_course(p, imported, &p_controls, &i_controls, frame.kind) {
-            *out = b.clone();
+            *out = if frame.rescaled {
+                rescaled_copy(b, out)
+            } else {
+                b.clone()
+            };
             continue;
         }
         // A course can visit a pair of controls more than once, through a map exchange on one visit
@@ -1041,7 +1059,11 @@ impl Changed<'_, '_> {
         // The print scale as imported: the base file's, with its ratio.
         let base_print = PrintScale {
             hint: b.print_scale_hint,
-            ratio: b.course_obj_ratio.unwrap_or(1.0),
+            ratio: if self.frame.rescaled {
+                mapped.course_obj_ratio.unwrap_or(1.0)
+            } else {
+                b.course_obj_ratio.unwrap_or(1.0)
+            },
         };
         let same_print = p.planned_print_scale == imported.planned_print_scale;
         let mapped = if same_print {
@@ -1086,7 +1108,7 @@ impl Changed<'_, '_> {
                 s.number = bs.number;
                 // A control of the course (not the start or finish): keep the base offset when the
                 // number shows as imported, at the same sequence number and print scale.
-                if same_print && j > 0 && j <= ccs.len() {
+                if same_print && !self.frame.rescaled && j > 0 && j <= ccs.len() {
                     let mine = p_numbers.get(j - 1).cloned().flatten();
                     let theirs = i_codes
                         .iter()

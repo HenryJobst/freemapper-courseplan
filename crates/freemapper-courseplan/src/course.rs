@@ -309,6 +309,7 @@ mod tests {
     fn event() -> Event {
         Event {
             punch_card: None,
+            appearance: None,
             format: FORMAT_VERSION,
             event: EventMeta {
                 title: "T".to_owned(),

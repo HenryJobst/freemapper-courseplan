@@ -323,7 +323,7 @@ pub fn export_ppen_as(
                 event,
                 kind,
                 map_scale,
-                ItemScaling::None,
+                extras::project_scaling(event, extras::Held::ALL).unwrap_or(ItemScaling::None),
                 standard,
                 target.linked,
             );
@@ -388,21 +388,9 @@ pub fn export_ppen_as(
                 .as_ref()
                 .and_then(|d| d.standard)
                 .map_or_else(|| base_standard(&base, bytes), |s| s.as_str().to_owned());
-            let scaling = base.source.item_scaling.unwrap_or_default();
-            let mapped = to_raw_in(event, kind, map_scale, scaling, &standard, target.linked);
-            let notes = mapped.notes.clone();
-            let frame = overlay::Frame {
-                kind,
-                linked: target.linked,
-            };
-            let overlaid = overlay::overlay(mapped, event, &base, &import, &frame)?;
-            let styles = styles_to_raw(event, &overlaid.specials, &import.specials);
-            let options = PatchOptions {
-                delete: target.delete.clone(),
-                ids_from_base: target.linked,
-            };
-            // The texts and the punch are the project's when it holds them, or when the base is not the linked
-            // file; a linked project that does not hold them yet leaves the file's alone (ADR 0134, 0135).
+            // The texts, the punch and the appearance are the project's when it holds them, or when the base is
+            // not the linked file; a linked project that does not hold them yet leaves the file's alone
+            // (ADR 0134, 0135, 0136).
             let held = extras::Held {
                 texts: !target.linked
                     || event.sources.ppen_extras & crate::ppen_course_data::SHEET_TEXT_LEVEL != 0
@@ -418,6 +406,26 @@ pub fn export_ppen_as(
                         &event.controls,
                         event.punch_card.as_ref(),
                     ),
+                appearance: !target.linked
+                    || event.sources.ppen_extras & crate::ppen_course_data::APPEARANCE_LEVEL != 0
+                    || crate::ppen_course_data::holds_appearance(event.appearance.as_ref()),
+            };
+            // The scaling of the project decides the sizes of the numbers and the key of the circle gaps, so
+            // it is the one the file is written with; the file's own holds where the project names none.
+            let scaling = extras::project_scaling(event, held)
+                .unwrap_or_else(|| base.source.item_scaling.unwrap_or_default());
+            let mapped = to_raw_in(event, kind, map_scale, scaling, &standard, target.linked);
+            let notes = mapped.notes.clone();
+            let frame = overlay::Frame {
+                kind,
+                linked: target.linked,
+                rescaled: scaling != base.source.item_scaling.unwrap_or_default(),
+            };
+            let overlaid = overlay::overlay(mapped, event, &base, &import, &frame)?;
+            let styles = styles_to_raw(event, &overlaid.specials, &import.specials);
+            let options = PatchOptions {
+                delete: target.delete.clone(),
+                ids_from_base: target.linked,
             };
             let file = extras::BaseFile::read(bytes);
             let extras = extras::build(

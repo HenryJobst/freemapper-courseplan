@@ -8,10 +8,10 @@ use std::collections::{HashMap, HashSet};
 use crate::base64;
 
 use crate::{
-    ControlCode, ControlKind, Course, CourseKind, DescriptionSettings, Event, FORMAT_VERSION,
-    FlagPart, FlagPartError, GapError, LineAppearance, LineKind, MAX_COORD_MM, MAX_CUSTOM_SYMBOLS,
-    MAX_SHEET_TEXT_CHARS, MAX_SYMBOL_TEXTS, MapPoint, ModelError, RelayPart, ScoreControl,
-    ScoreLink, ScoreSettings, SheetText, SpecialColor, SpecialObject, TextStyle,
+    Appearance, ControlCode, ControlKind, Course, CourseKind, DescriptionSettings, Event,
+    FORMAT_VERSION, FlagPart, FlagPartError, GapError, LineAppearance, LineKind, MAX_COORD_MM,
+    MAX_CUSTOM_SYMBOLS, MAX_SHEET_TEXT_CHARS, MAX_SYMBOL_TEXTS, MapPoint, ModelError, RelayPart,
+    ScoreControl, ScoreLink, ScoreSettings, SheetText, SpecialColor, SpecialObject, TextStyle,
     check_first_control_number, check_length_override, check_load, check_special_text,
     is_code_word, is_symbol_id, normalise_circle_gaps, normalise_leg_gaps,
     normalise_secondary_title,
@@ -184,6 +184,9 @@ pub fn validate(event: &Event) -> Vec<ModelError> {
     }
     if let Some(Err((what, value))) = event.punch_card.as_ref().map(|c| c.check()) {
         errors.push(ModelError::BadPunchCard { what, value });
+    }
+    if let Some(Err(e)) = event.appearance.as_ref().map(Appearance::check) {
+        errors.push(ModelError::BadAppearance(e));
     }
 
     let mut course_names: HashSet<&str> = HashSet::new();

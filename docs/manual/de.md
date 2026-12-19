@@ -831,6 +831,40 @@ auf einer Bahn ohne Lochzange, aber nur, wenn ein anderer Posten eine hat. `prin
 Kontrollkarte: freemapper-print tut es nicht und `print` warnt auch nicht davor. Die Druckvorschau des Editors zeichnet
 sie ebenfalls nicht. Das IOF-XML trägt sie nicht.
 
+### Erscheinungsbild
+
+Das Erscheinungsbild legt fest, wie Purple Pen die Bahnen und das Beschreibungsblatt zeichnet: die Größe der Postenkreise
+und die Breite der Linien (beide im Verhältnis zum Standard, 0,1 bis 10), den Mittelpunkt, die Umrandung der Nummern und
+die Lücke, die Purple Pen selbst in Strecken schneidet (0 bis 20 mm), Größe, Stärke und Schrift der Nummern (Roboto oder
+Arial), die Skalierung der Symbolgrößen (`none`, `relative_to_map` oder `relative_to_15000`), wie das Purpur auf die Karte
+trifft (`off`, `blend` oder `layer` unter einer Kartenebene), das Purpur als vier Zahlen von 0 bis 1, die Farbe des
+Beschreibungsblatts und die OCAD-Überdruckfarben. Ein Wert, den du nie setzt, bleibt leer, und Purple Pen nimmt seinen
+Standard. Ein Wert außerhalb des Bereichs wird abgelehnt, und nichts ändert sich.
+
+Im Editor steht der Block "Erscheinungsbild" bei den Einstellungen der Veranstaltung. "Purpur von Purple Pen nehmen"
+entfernt das Purpur, "Erscheinungsbild entfernen" löscht alle Werte. Jede Änderung ist ein Schritt für Rückgängig.
+
+```sh
+freemapper-courseplan event appearance projekt.courseplan.toml --circle-size 1.5 --number-font Arial --number-bold true
+freemapper-courseplan event appearance projekt.courseplan.toml --blend layer --layer 3 --purple 0.1,0.9,0.2,0
+freemapper-courseplan event appearance projekt.courseplan.toml --scale-sizes relative_to_map --leg-gap 4
+freemapper-courseplan event appearance projekt.courseplan.toml --default-purple
+freemapper-courseplan event appearance projekt.courseplan.toml --reset
+```
+
+`event appearance` ändert nur die Werte, die du angibst. Das Assistenten-Werkzeug heißt `set_appearance`; `event_info`
+zeigt den Block als `appearance`. Die Skalierung bestimmt, unter welchem Maßstab Purple Pen die Kreislücken ablegt, deshalb
+schreibt `export` die Kreislücken und die Nummernabstände in der Skalierung des Projekts.
+
+Die Werte gehen bei `export`, `import` und `sync` zu Purple Pen und von dort zurück, jeder Wert für sich. Ein Projekt, das
+vor dieser Version mit einer Datei verknüpft wurde, übernimmt die Werte der Datei beim ersten `export` auf diese Datei oder
+bei `sync` und meldet es. Purple Pen schreibt in jede Datei ein paar Werte (Schrift Roboto, eine Streckenlücke von 3,5 mm,
+keine Skalierung, kein Mischen, ein schwarzes Blatt, keine OCAD-Überdruckfarben), und `sync` behandelt jeden von ihnen und
+einen fehlenden Wert als gleich. Ein Wert, den du aus dem Projekt entfernst, bleibt in der Purple-Pen-Datei, weil
+courseplan dort keine Werte löscht; setze einen anderen Wert, um ihn zu ändern. Purple Pen wendet die Werte an. Die
+Druckvorschau des Editors und freemapper-print zeichnen sie nicht, und `print` gibt dafür keine Warnung. Das IOF-XML
+enthält sie nicht.
+
 ### Sonderobjekte
 
 ![Das Werkzeug Sonderobjekt mit der Art Sperrgebiet, ein gezeichnetes Gebiet auf der Karte und rechts seine Eigenschaften.](images/editor-special-object-de.jpg)

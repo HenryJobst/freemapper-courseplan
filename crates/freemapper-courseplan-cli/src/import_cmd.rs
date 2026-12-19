@@ -179,6 +179,7 @@ fn bring_in(
     event.courses = import.courses;
     event.descriptions = import.descriptions;
     event.punch_card = import.punch_card;
+    event.appearance = import.appearance;
     // The marker describes the linked file: a new link starts from this one. An upload has no link
     // and says nothing about the linked file.
     if link.is_some() {
@@ -190,6 +191,7 @@ fn bring_in(
             &event.courses,
             event.descriptions.as_ref(),
             event.punch_card.as_ref(),
+            event.appearance.as_ref(),
         );
         event.sources.ppen = link;
     }

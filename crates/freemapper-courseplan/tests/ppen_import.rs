@@ -668,3 +668,84 @@ fn a_file_without_punch_patterns_imports_none() {
     let got = import("lincoln-park.ppen");
     assert!(got.controls.iter().all(|c| c.punch.is_none()));
 }
+
+// ---- Appearance (ADR 0136) ----
+
+#[test]
+fn import_of_sampleevent8_reads_the_appearance_it_has() {
+    use freemapper_courseplan_model::{Blend, ScaleSizes};
+    let a = import("sampleevent8.ppen")
+        .appearance
+        .expect("the file has course-appearance");
+    assert_eq!(a.scale_sizes, Some(ScaleSizes::None));
+    assert_eq!(a.auto_leg_gap_mm, Some(3.5));
+    assert_eq!(a.blend, Some(Blend::Off));
+    assert_eq!(a.descriptions_purple, Some(false));
+    assert_eq!(a.ocad_overprint, Some(false));
+    // what the file leaves out stays out, so that Purple Pen keeps its default
+    assert_eq!(a.circle_size_ratio, None);
+    assert_eq!(a.number_font, None);
+    assert_eq!(a.purple_cmyk, None);
+}
+
+#[test]
+fn import_of_a_file_with_every_value_reads_every_value() {
+    use freemapper_courseplan_model::{Appearance, Blend, ScaleSizes};
+    let got = import("appearance.ppen");
+    assert_eq!(
+        got.appearance,
+        Some(Appearance {
+            circle_size_ratio: Some(1.5),
+            line_width_ratio: Some(0.8),
+            center_dot_mm: Some(0.4),
+            number_size_ratio: Some(1.2),
+            number_bold: Some(true),
+            number_font: Some("Arial".into()),
+            number_outline_mm: Some(0.25),
+            auto_leg_gap_mm: Some(3.5),
+            scale_sizes: Some(ScaleSizes::RelativeToMap),
+            blend: Some(Blend::Layer { map_layer: 4 }),
+            purple_cmyk: Some([0.1, 0.9, 0.2, 0.0]),
+            descriptions_purple: Some(true),
+            ocad_overprint: Some(true),
+        })
+    );
+    assert!(got.notes.is_empty(), "{:?}", got.notes);
+}
+
+#[test]
+fn a_file_with_an_empty_course_appearance_has_none() {
+    let got = import("lincoln-park.ppen");
+    assert_eq!(got.appearance, None);
+}
+
+#[test]
+fn a_value_outside_the_range_is_left_out_and_noted_and_the_others_stay() {
+    let file = String::from_utf8(bytes("appearance.ppen"))
+        .unwrap()
+        .replace(
+            "control-circle-size-ratio=\"1.5\"",
+            "control-circle-size-ratio=\"50\"",
+        )
+        .replace("number-font=\"Arial\"", "number-font=\"Papyrus\"")
+        .replace("center-dot-diameter=\"0.4\"", "center-dot-diameter=\"-1\"");
+    let got = import_ppen(file.as_bytes(), &frame_map(file.as_bytes())).unwrap();
+    let a = got.appearance.expect("the other values stay");
+    assert_eq!(a.circle_size_ratio, None);
+    assert_eq!(a.number_font, None);
+    assert_eq!(a.center_dot_mm, None);
+    assert_eq!(a.line_width_ratio, Some(0.8));
+    assert_eq!(a.number_bold, Some(true));
+    let dropped: Vec<&str> = got
+        .notes
+        .iter()
+        .filter_map(|n| match n {
+            ImportNote::AppearanceValueDropped { what } => Some(*what),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        dropped,
+        ["circle_size_ratio", "center_dot_mm", "number_font"]
+    );
+}

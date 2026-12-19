@@ -159,6 +159,84 @@ pub enum EventCmd {
         #[arg(long)]
         json: bool,
     },
+    /// Set or reset the appearance of the event
+    #[command(group(
+        ArgGroup::new("what").required(true).multiple(true).args([
+            "circle_size",
+            "line_width",
+            "center_dot",
+            "number_size",
+            "number_bold",
+            "number_font",
+            "number_outline",
+            "leg_gap",
+            "scale_sizes",
+            "blend",
+            "purple",
+            "default_purple",
+            "descriptions_purple",
+            "ocad_overprint",
+            "reset",
+        ])
+    ))]
+    Appearance {
+        project: PathBuf,
+        /// The size of the control circles relative to the standard, 0.1 to 10
+        #[arg(long, value_name = "FACTOR", conflicts_with = "reset")]
+        circle_size: Option<f64>,
+        /// The width of the course lines relative to the standard, 0.1 to 10
+        #[arg(long, value_name = "FACTOR", conflicts_with = "reset")]
+        line_width: Option<f64>,
+        /// The diameter of the centre dot in millimetres, 0 to 20
+        #[arg(long, value_name = "MM", conflicts_with = "reset")]
+        center_dot: Option<f64>,
+        /// The size of the control numbers relative to the standard, 0.1 to 10
+        #[arg(long, value_name = "FACTOR", conflicts_with = "reset")]
+        number_size: Option<f64>,
+        /// Print the control numbers in bold
+        #[arg(long, value_name = "BOOL", conflicts_with = "reset")]
+        number_bold: Option<bool>,
+        /// The font of the control numbers, Roboto or Arial
+        #[arg(long, value_name = "FONT", conflicts_with = "reset")]
+        number_font: Option<String>,
+        /// The width of the outline of the control numbers in millimetres, 0 to 20
+        #[arg(long, value_name = "MM", conflicts_with = "reset")]
+        number_outline: Option<f64>,
+        /// The size of the gaps Purple Pen cuts into legs by itself in millimetres, 0 to 20
+        #[arg(long, value_name = "MM", conflicts_with = "reset")]
+        leg_gap: Option<f64>,
+        /// How the symbol sizes scale: none, relative_to_map or relative_to_15000
+        #[arg(long, value_name = "KIND", conflicts_with = "reset")]
+        scale_sizes: Option<String>,
+        /// How the purple meets the map: off, blend or layer
+        #[arg(long, value_name = "off|blend|layer", conflicts_with = "reset")]
+        blend: Option<String>,
+        /// The number of the map layer below which the purple lies, with --blend layer
+        #[arg(long, value_name = "N", conflicts_with = "reset")]
+        layer: Option<i32>,
+        /// The purple as cyan, magenta, yellow and black, each 0 to 1
+        #[arg(
+            long,
+            value_name = "C,M,Y,K",
+            value_delimiter = ',',
+            conflicts_with_all = ["default_purple", "reset"]
+        )]
+        purple: Option<Vec<f64>>,
+        /// Remove the purple, so that Purple Pen's own stays
+        #[arg(long, conflicts_with = "reset")]
+        default_purple: bool,
+        /// Print the description sheet in purple
+        #[arg(long, value_name = "BOOL", conflicts_with = "reset")]
+        descriptions_purple: Option<bool>,
+        /// Use the OCAD overprint colours
+        #[arg(long, value_name = "BOOL", conflicts_with = "reset")]
+        ocad_overprint: Option<bool>,
+        /// Remove the appearance of the event
+        #[arg(long)]
+        reset: bool,
+        #[arg(long)]
+        json: bool,
+    },
     /// Set or remove the custom description text of a symbol
     #[command(group(
         ArgGroup::new("what").required(true).multiple(true)
@@ -864,6 +942,63 @@ pub fn event(lang: &Lang, cmd: EventCmd) -> Outcome {
                     lang,
                     "cli-event-punch-card-set",
                     &[("rows", v(shown("rows"))), ("columns", v(shown("columns")))],
+                );
+            }
+        }
+        EventCmd::Appearance {
+            project,
+            circle_size,
+            line_width,
+            center_dot,
+            number_size,
+            number_bold,
+            number_font,
+            number_outline,
+            leg_gap,
+            scale_sizes,
+            blend,
+            layer,
+            purple,
+            default_purple,
+            descriptions_purple,
+            ocad_overprint,
+            reset,
+            json,
+        } => {
+            let mut args = serde_json::Map::new();
+            let mut put = |name: &str, value: Option<serde_json::Value>| {
+                if let Some(value) = value {
+                    args.insert(name.to_owned(), value);
+                }
+            };
+            put("circle_size_ratio", circle_size.map(Into::into));
+            put("line_width_ratio", line_width.map(Into::into));
+            put("center_dot_mm", center_dot.map(Into::into));
+            put("number_size_ratio", number_size.map(Into::into));
+            put("number_bold", number_bold.map(Into::into));
+            put("number_font", number_font.map(Into::into));
+            put("number_outline_mm", number_outline.map(Into::into));
+            put("auto_leg_gap_mm", leg_gap.map(Into::into));
+            put("scale_sizes", scale_sizes.map(Into::into));
+            put("blend", blend.map(Into::into));
+            put("layer", layer.map(Into::into));
+            put("purple_cmyk", purple.map(Into::into));
+            put("default_purple", default_purple.then(|| true.into()));
+            put("descriptions_purple", descriptions_purple.map(Into::into));
+            put("ocad_overprint", ocad_overprint.map(Into::into));
+            put("reset", reset.then(|| true.into()));
+            let given = args.len();
+            let value = run_tool(lang, &project, "set_appearance", args.into())?;
+            if json {
+                return print_json(&value);
+            }
+            if reset {
+                say(lang, "cli-event-appearance-reset", &[]);
+            } else {
+                say(
+                    lang,
+                    "cli-event-appearance-set",
+                    &[("count", v(given.to_string()))],
                 );
             }
         }

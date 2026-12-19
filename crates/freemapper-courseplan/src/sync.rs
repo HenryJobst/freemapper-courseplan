@@ -611,12 +611,14 @@ pub fn sync_ppen(input: SyncInput<'_>) -> Result<SyncPlan, SyncError> {
         &seen.courses,
         seen.descriptions.as_ref(),
         seen.punch_card.as_ref(),
+        seen.appearance.as_ref(),
     ) | levels_held(
         &event.controls,
         &event.specials,
         &event.courses,
         event.descriptions.as_ref(),
         event.punch_card.as_ref(),
+        event.appearance.as_ref(),
     );
 
     // Verify: the result reads back, and the merged project and the written file agree.
@@ -668,6 +670,7 @@ mod tests {
     fn views_of(ids: &[(u32, &str)]) -> Views {
         let empty = crate::ppen_import::PpenImport {
             punch_card: None,
+            appearance: None,
             controls: Vec::new(),
             specials: Vec::new(),
             courses: Vec::new(),

@@ -20,10 +20,12 @@
 //! value by value, and the level is raised once the file or the project holds any of it. The punch patterns
 //! and the punch card (ADR 0135) are level 2. The levels are bits of the marker (1 texts, 2 punch, 3 both), so
 //! that taking over the punch of a file that has no texts does not claim the texts: a text added in Purple Pen
-//! later is still taken over before a write can delete it.
+//! later is still taken over before a write can delete it. The appearance (ADR 0136) is bit 4 of the marker,
+//! and a file that only has Purple Pen's empty `course-appearance` does not raise it.
 
 use std::collections::{HashMap, HashSet};
 
+use freemapper_courseplan_model::{Appearance, AppearanceField};
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlDescription, ControlKind, Course, CourseControl, CourseKind,
     DescriptionSettings, Event, FlagPart, MapPoint, NumberPlacement, PunchCard, SheetText,
@@ -73,7 +75,8 @@ pub fn adopt_course_data(
     let wants_course_data = !event.sources.ppen_course_data;
     let wants_texts = event.sources.ppen_extras & SHEET_TEXT_LEVEL == 0;
     let wants_punch = event.sources.ppen_extras & PUNCH_LEVEL == 0;
-    if !wants_course_data && !wants_texts && !wants_punch {
+    let wants_appearance = event.sources.ppen_extras & APPEARANCE_LEVEL == 0;
+    if !wants_course_data && !wants_texts && !wants_punch && !wants_appearance {
         return Ok(Vec::new());
     }
     let file = import_ppen_as(base, map, kind)?;
@@ -88,6 +91,9 @@ pub fn adopt_course_data(
     if wants_punch {
         notes.extend(adopt_punch(event, &file));
     }
+    if wants_appearance {
+        notes.extend(adopt_appearance(event, &file));
+    }
     Ok(notes)
 }
 
@@ -97,6 +103,14 @@ pub const SHEET_TEXT_LEVEL: u32 = 1;
 
 /// The level of `sources.ppen_extras` that stands for the punch patterns and the punch card (ADR 0135).
 pub const PUNCH_LEVEL: u32 = 2;
+
+/// The level of `sources.ppen_extras` that stands for the appearance (ADR 0136).
+pub const APPEARANCE_LEVEL: u32 = 4;
+
+/// Whether there is an appearance value.
+pub fn holds_appearance(appearance: Option<&Appearance>) -> bool {
+    appearance.is_some_and(|a| !a.is_empty())
+}
 
 /// Whether there is a punch pattern or a punch card.
 pub fn holds_punch(controls: &[Control], card: Option<&PunchCard>) -> bool {
@@ -111,10 +125,47 @@ pub fn levels_held(
     courses: &[Course],
     descriptions: Option<&DescriptionSettings>,
     card: Option<&PunchCard>,
+    appearance: Option<&Appearance>,
 ) -> u32 {
     let texts = holds_sheet_texts(controls, specials, courses, descriptions);
     let punch = holds_punch(controls, card);
-    (if texts { SHEET_TEXT_LEVEL } else { 0 }) | (if punch { PUNCH_LEVEL } else { 0 })
+    (if texts { SHEET_TEXT_LEVEL } else { 0 })
+        | (if punch { PUNCH_LEVEL } else { 0 })
+        | (if holds_appearance(appearance) {
+            APPEARANCE_LEVEL
+        } else {
+            0
+        })
+}
+
+/// Gives the project the appearance values the file has where the project has none, value by value, and raises
+/// the level when the file or the project holds any. The project's own value always wins.
+fn adopt_appearance(event: &mut Event, file: &PpenImport) -> Vec<ExportNote> {
+    if !holds_appearance(file.appearance.as_ref()) && !holds_appearance(event.appearance.as_ref()) {
+        return Vec::new();
+    }
+    event.sources.ppen_extras |= APPEARANCE_LEVEL;
+    let Some(theirs) = &file.appearance else {
+        return Vec::new();
+    };
+    let before = event.appearance.clone();
+    let mine = event.appearance.get_or_insert_with(Appearance::default);
+    for field in AppearanceField::ALL {
+        if mine.text(field).is_none() {
+            mine.set_text(field, theirs.text(field).as_deref());
+        }
+    }
+    if *mine == Appearance::default() {
+        event.appearance = None;
+    }
+    if event.appearance != before {
+        vec![ExportNote::SheetTextAdopted {
+            owner: String::new(),
+            what: "appearance",
+        }]
+    } else {
+        Vec::new()
+    }
 }
 
 /// Gives the project the punch patterns and the punch card the file has where the project has none, and

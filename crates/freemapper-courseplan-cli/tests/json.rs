@@ -2600,3 +2600,88 @@ fn punch_commands_json_are_the_mcp_answers() {
         json!({ "none": true }),
     );
 }
+
+#[test]
+fn appearance_commands_json_are_the_mcp_answers() {
+    parity(
+        &[
+            "event",
+            "appearance",
+            "{P}",
+            "--circle-size",
+            "1.5",
+            "--blend",
+            "layer",
+            "--layer",
+            "3",
+            "--purple",
+            "0.1,0.2,0.3,0.4",
+            "--scale-sizes",
+            "relative_to_map",
+            "--number-bold",
+            "true",
+        ],
+        "set_appearance",
+        json!({
+            "circle_size_ratio": 1.5,
+            "blend": "layer",
+            "layer": 3,
+            "purple_cmyk": [0.1, 0.2, 0.3, 0.4],
+            "scale_sizes": "relative_to_map",
+            "number_bold": true
+        }),
+    );
+    parity_after(
+        &[&[
+            "event",
+            "appearance",
+            "{P}",
+            "--number-font",
+            "Arial",
+            "--purple",
+            "0,1,0,0",
+        ]],
+        &["event", "appearance", "{P}", "--default-purple"],
+        "set_appearance",
+        json!({ "default_purple": true }),
+    );
+    parity_after(
+        &[&[
+            "event",
+            "appearance",
+            "{P}",
+            "--center-dot",
+            "0.5",
+            "--leg-gap",
+            "4",
+        ]],
+        &["event", "appearance", "{P}", "--reset"],
+        "set_appearance",
+        json!({ "reset": true }),
+    );
+    parity(
+        &[
+            "event",
+            "appearance",
+            "{P}",
+            "--line-width",
+            "2",
+            "--number-size",
+            "1.2",
+            "--number-outline",
+            "0.3",
+            "--descriptions-purple",
+            "false",
+            "--ocad-overprint",
+            "true",
+        ],
+        "set_appearance",
+        json!({
+            "line_width_ratio": 2.0,
+            "number_size_ratio": 1.2,
+            "number_outline_mm": 0.3,
+            "descriptions_purple": false,
+            "ocad_overprint": true
+        }),
+    );
+}

@@ -11,11 +11,13 @@
 use std::collections::HashMap;
 
 use freemapper_course::extras::{
-    ControlExtras, CustomSymbol, PunchCard as CorePunchCard, PunchPattern, StopExtras, SymbolText,
+    Appearance as CoreAppearance, ControlExtras, CustomSymbol, PunchCard as CorePunchCard,
+    PunchPattern, PurpleBlend, StopExtras, SymbolText,
 };
-use freemapper_course::{ControlKind as PKind, PpenExtras, RawEvent, read_ppen_full};
+use freemapper_course::{ControlKind as PKind, ItemScaling, PpenExtras, RawEvent, read_ppen_full};
 use freemapper_courseplan_model::{
-    CourseKind, DescriptionSettings, Event, SheetText, SpecialObject, check_sheet_text,
+    Appearance, Blend, CourseKind, DescriptionSettings, Event, ScaleSizes, SheetText,
+    SpecialObject, check_sheet_text,
 };
 
 use super::overlay::Origin;
@@ -119,13 +121,59 @@ fn carried(own: &Option<String>, file: Option<&Option<String>>) -> Option<String
 pub(super) struct Held {
     pub texts: bool,
     pub punch: bool,
+    pub appearance: bool,
 }
 
 impl Held {
     pub(super) const ALL: Held = Held {
         texts: true,
         punch: true,
+        appearance: true,
     };
+}
+
+/// The item scaling the project asks for, when it holds the appearance level and sets one.
+pub(super) fn project_scaling(event: &Event, held: Held) -> Option<ItemScaling> {
+    if !held.appearance {
+        return None;
+    }
+    event
+        .appearance
+        .as_ref()
+        .and_then(|a| a.scale_sizes)
+        .map(|s| match s {
+            ScaleSizes::None => ItemScaling::None,
+            ScaleSizes::RelativeToMap => ItemScaling::RelativeToMap,
+            ScaleSizes::RelativeTo15000 => ItemScaling::RelativeTo15000,
+        })
+}
+
+/// The appearance of the project as core's writer takes it. Core keeps the file's value for one that is
+/// absent, so a value the project has no longer stays in the file (ADR 0136).
+fn core_appearance(a: &Appearance) -> CoreAppearance {
+    CoreAppearance {
+        circle_size_ratio: a.circle_size_ratio,
+        line_width_ratio: a.line_width_ratio,
+        center_dot_mm: a.center_dot_mm,
+        number_size_ratio: a.number_size_ratio,
+        number_bold: a.number_bold,
+        number_font: a.number_font.clone(),
+        number_outline_mm: a.number_outline_mm,
+        auto_leg_gap_mm: a.auto_leg_gap_mm,
+        scale_sizes: a.scale_sizes.map(|s| match s {
+            ScaleSizes::None => ItemScaling::None,
+            ScaleSizes::RelativeToMap => ItemScaling::RelativeToMap,
+            ScaleSizes::RelativeTo15000 => ItemScaling::RelativeTo15000,
+        }),
+        blend: a.blend.map(|b| match b {
+            Blend::Off => PurpleBlend::Off,
+            Blend::Blend => PurpleBlend::Blend,
+            Blend::Layer { map_layer } => PurpleBlend::Layer { map_layer },
+        }),
+        purple_cmyk: a.purple_cmyk,
+        descriptions_purple: a.descriptions_purple,
+        ocad_overprint: a.ocad_overprint,
+    }
 }
 
 fn core_card(card: &freemapper_courseplan_model::PunchCard) -> CorePunchCard {
@@ -160,6 +208,13 @@ pub(super) fn build(
         // Core keeps what the file has for a value that is absent, so a card the project no longer holds
         // stays in the file (ADR 0135).
         extras.event.punch_card = event.punch_card.as_ref().map(core_card);
+    }
+    if held.appearance {
+        extras.event.appearance = event
+            .appearance
+            .as_ref()
+            .filter(|a| !a.is_empty())
+            .map(core_appearance);
     }
     if let Some(settings) = &event.descriptions {
         // The standard and the language are the project's when it has them; otherwise the file's stay.

@@ -84,6 +84,7 @@ fn individual(codes: &[&str]) -> CourseKind {
 fn event() -> Event {
     Event {
         punch_card: None,
+        appearance: None,
         format: FORMAT_VERSION,
         event: EventMeta {
             title: "T".to_owned(),
@@ -6572,4 +6573,202 @@ fn removing_a_control_removes_its_pattern() {
     e.courses.truncate(1);
     remove_control(&mut e, &code("33")).unwrap();
     assert!(e.controls.iter().all(|c| c.punch.is_none()));
+}
+
+// ---- Appearance (ADR 0136) ----
+
+use freemapper_courseplan_model::{Appearance, Blend, ScaleSizes};
+
+#[test]
+fn the_appearance_merges_given_values_and_keeps_absent_ones_absent() {
+    let mut e = event();
+    assert!(matches!(
+        set_appearance(&mut e, &AppearanceChange::default()),
+        Err(EditError::NothingToChange)
+    ));
+    assert_eq!(e.appearance, None);
+    set_appearance(
+        &mut e,
+        &AppearanceChange {
+            circle_size_ratio: Some(1.5),
+            number_font: Some("Arial".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    set_appearance(
+        &mut e,
+        &AppearanceChange {
+            scale_sizes: Some(ScaleSizes::RelativeToMap),
+            blend: Some(Blend::Layer { map_layer: 2 }),
+            purple_cmyk: Some([0.1, 0.2, 0.3, 0.4]),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        e.appearance,
+        Some(Appearance {
+            circle_size_ratio: Some(1.5),
+            number_font: Some("Arial".into()),
+            scale_sizes: Some(ScaleSizes::RelativeToMap),
+            blend: Some(Blend::Layer { map_layer: 2 }),
+            purple_cmyk: Some([0.1, 0.2, 0.3, 0.4]),
+            ..Default::default()
+        })
+    );
+    // the default purple drops the colour and keeps the rest
+    set_appearance(
+        &mut e,
+        &AppearanceChange {
+            default_purple: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let a = e.appearance.clone().unwrap();
+    assert_eq!(a.purple_cmyk, None);
+    assert_eq!(a.circle_size_ratio, Some(1.5));
+    clear_appearance(&mut e);
+    assert_eq!(e.appearance, None);
+}
+
+#[test]
+fn an_appearance_value_out_of_range_is_refused_and_changes_nothing() {
+    let mut e = event();
+    set_appearance(
+        &mut e,
+        &AppearanceChange {
+            line_width_ratio: Some(2.0),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let before = e.clone();
+    for change in [
+        AppearanceChange {
+            circle_size_ratio: Some(0.05),
+            ..Default::default()
+        },
+        AppearanceChange {
+            line_width_ratio: Some(10.5),
+            ..Default::default()
+        },
+        AppearanceChange {
+            number_size_ratio: Some(f64::NAN),
+            ..Default::default()
+        },
+        AppearanceChange {
+            center_dot_mm: Some(-0.1),
+            ..Default::default()
+        },
+        AppearanceChange {
+            number_outline_mm: Some(20.5),
+            ..Default::default()
+        },
+        AppearanceChange {
+            auto_leg_gap_mm: Some(21.0),
+            ..Default::default()
+        },
+        AppearanceChange {
+            purple_cmyk: Some([0.0, 1.5, 0.0, 0.0]),
+            ..Default::default()
+        },
+        AppearanceChange {
+            number_font: Some("Comic Sans".into()),
+            ..Default::default()
+        },
+        // one bad value among good ones refuses the whole change
+        AppearanceChange {
+            circle_size_ratio: Some(3.0),
+            center_dot_mm: Some(99.0),
+            ..Default::default()
+        },
+    ] {
+        assert!(
+            matches!(
+                set_appearance(&mut e, &change),
+                Err(EditError::BadAppearance(_))
+            ),
+            "{change:?}"
+        );
+        assert_eq!(e, before, "{change:?}");
+    }
+}
+
+#[test]
+fn a_purple_and_the_default_purple_together_are_refused() {
+    let mut e = event();
+    let before = e.clone();
+    assert!(matches!(
+        set_appearance(
+            &mut e,
+            &AppearanceChange {
+                purple_cmyk: Some([0.0; 4]),
+                default_purple: true,
+                ..Default::default()
+            }
+        ),
+        Err(EditError::PurpleBothWays)
+    ));
+    assert_eq!(e, before);
+}
+
+#[test]
+fn the_blend_words_and_the_layer_belong_together() {
+    assert_eq!(parse_blend(None, None).unwrap(), None);
+    assert_eq!(parse_blend(Some("off"), None).unwrap(), Some(Blend::Off));
+    assert_eq!(
+        parse_blend(Some("blend"), None).unwrap(),
+        Some(Blend::Blend)
+    );
+    assert_eq!(
+        parse_blend(Some("layer"), Some(3)).unwrap(),
+        Some(Blend::Layer { map_layer: 3 })
+    );
+    assert!(matches!(
+        parse_blend(Some("layer"), None),
+        Err(EditError::BlendNeedsLayer)
+    ));
+    assert!(matches!(
+        parse_blend(Some("off"), Some(3)),
+        Err(EditError::LayerNeedsBlend)
+    ));
+    assert!(matches!(
+        parse_blend(None, Some(3)),
+        Err(EditError::LayerNeedsBlend)
+    ));
+    assert!(matches!(
+        parse_blend(Some("mix"), None),
+        Err(EditError::BadAppearanceChoice { .. })
+    ));
+    assert_eq!(
+        parse_scale_sizes("relative_to_15000").unwrap(),
+        ScaleSizes::RelativeTo15000
+    );
+    assert!(matches!(
+        parse_scale_sizes("huge"),
+        Err(EditError::BadAppearanceChoice { .. })
+    ));
+}
+
+#[test]
+fn renumber_and_swap_leave_the_appearance_alone() {
+    let mut e = event();
+    set_appearance(
+        &mut e,
+        &AppearanceChange {
+            circle_size_ratio: Some(1.5),
+            blend: Some(Blend::Blend),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let appearance = e.appearance.clone();
+    change_code(&mut e, &code("31"), &code("32"), true).unwrap();
+    assert_eq!(e.appearance, appearance);
+    e.controls = ["31", "32", "33"].map(control).to_vec();
+    e.courses = vec![course("A", individual(&["33", "32", "31"]))];
+    renumber_controls(&mut e, 31, true, false).unwrap();
+    assert_eq!(e.appearance, appearance);
 }

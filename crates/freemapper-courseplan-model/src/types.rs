@@ -7,7 +7,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use crate::{CircleGap, DescriptionSettings, LegGap, Punch, PunchCard, SheetText};
+use crate::{Appearance, CircleGap, DescriptionSettings, LegGap, Punch, PunchCard, SheetText};
 use serde::de::{self, Visitor};
 use std::ops::RangeInclusive;
 use thiserror::Error;
@@ -1415,7 +1415,7 @@ pub struct Sources {
     pub ppen_course_data: bool,
     /// How much of what a `.ppen` keeps beyond the courses the project holds (ADR 0134, 0135): level 1 is the
     /// texts of the description sheet and the description settings, level 2 the punch patterns and the punch
-    /// card. Below a level, export and sync take that
+    /// card, level 4 the appearance (ADR 0136). The levels are bits. Below a level, export and sync take that
     /// level's values from the linked file first, so that writing does not delete them.
     #[serde(default, skip_serializing_if = "is_zero_level")]
     pub ppen_extras: u32,
@@ -1453,6 +1453,9 @@ pub struct Event {
     /// Layout of the punch card of the sheet; absent until set (ADR 0135).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub punch_card: Option<PunchCard>,
+    /// Appearance of the courses and the sheet: sizes, numbers, purple; absent until set (ADR 0136).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<Appearance>,
 }
 
 /// Distance in metres on the ground within which a candidate site counts as the rejected one (ADR 0089).
@@ -1797,6 +1800,11 @@ mod tests {
             descriptions: None,
             punch_card: Some(PunchCard {
                 rows: Some(5),
+                ..Default::default()
+            }),
+            appearance: Some(Appearance {
+                circle_size_ratio: Some(1.5),
+                blend: Some(crate::Blend::Layer { map_layer: 2 }),
                 ..Default::default()
             }),
         };

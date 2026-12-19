@@ -228,6 +228,7 @@ mod tests {
         };
         Event {
             punch_card: None,
+            appearance: None,
             format: FORMAT_VERSION,
             event: EventMeta {
                 title: "Hall".to_owned(),

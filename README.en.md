@@ -6,9 +6,9 @@
 <!-- badges:start -->
 [![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-courseplan?label=version)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-courseplan/badges/downloads.en.json)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-courseplan?label=Commits)](https://github.com/HenryJobst/freemapper-courseplan/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-courseplan/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-courseplan/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-2402-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-115k%2B-blue)](crates) [![Test budget](https://img.shields.io/badge/Test_budget-15_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-2446-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-115k%2B-blue)](crates) [![Test budget](https://img.shields.io/badge/Test_budget-15_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
-[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-135-blue)](docs/adr/README.md) [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
+[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-136-blue)](docs/adr/README.md) [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
 
 <!-- claude-cost:start -->
@@ -146,7 +146,7 @@ latitude and longitude (ADR 0039). Taped legs are not written yet, and team and 
 [user manual](docs/manual/en.md#10-handing-on-iof-xml-for-oe) has the details.
 
 `freemapper-courseplan init <map> --ppen <file>` and `freemapper-courseplan import <project> --ppen <file>`
-take over controls, descriptions, courses, bends, marked routes and partial flagging, course data such as secondary title, length override and first control number, gaps in circles and legs, number positions, punch patterns, the punch card and special objects (texts with font and colour, lines with kind and width, registration marks, optional crossing points, temporary constructions, images and descriptions boxes; ADR 0116) from a Purple Pen event
+take over controls, descriptions, courses, bends, marked routes and partial flagging, course data such as secondary title, length override and first control number, gaps in circles and legs, number positions, punch patterns, the punch card, the appearance (circle size, purple, scaling) and special objects (texts with font and colour, lines with kind and width, registration marks, optional crossing points, temporary constructions, images and descriptions boxes; ADR 0116) from a Purple Pen event
 drawn for the same map; the AI assistant has the tool `import_ppen`. What the model cannot hold, such as variations or
 score courses, the program names in a note. `import` replaces a project that already has content only with
 `--replace`; classes and accepted findings stay. Chapter 9 of the

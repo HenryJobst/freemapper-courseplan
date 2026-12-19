@@ -1076,6 +1076,35 @@ fn map_error(lang: &Lang, path: &std::path::Path, error: OmapError) -> String {
     )
 }
 
+/// The appearance as the tools take it, with every value present and `null` where it is not set.
+fn event_appearance_json(appearance: Option<&freemapper_courseplan_model::Appearance>) -> Value {
+    use freemapper_courseplan_model::Blend;
+    let none = freemapper_courseplan_model::Appearance::default();
+    let a = appearance.unwrap_or(&none);
+    let (blend, layer) = match a.blend {
+        None => (Value::Null, Value::Null),
+        Some(Blend::Off) => (json!("off"), Value::Null),
+        Some(Blend::Blend) => (json!("blend"), Value::Null),
+        Some(Blend::Layer { map_layer }) => (json!("layer"), json!(map_layer)),
+    };
+    json!({
+        "circle_size_ratio": a.circle_size_ratio,
+        "line_width_ratio": a.line_width_ratio,
+        "center_dot_mm": a.center_dot_mm,
+        "number_size_ratio": a.number_size_ratio,
+        "number_bold": a.number_bold,
+        "number_font": a.number_font,
+        "number_outline_mm": a.number_outline_mm,
+        "auto_leg_gap_mm": a.auto_leg_gap_mm,
+        "scale_sizes": a.scale_sizes.map(|s| s.as_str()),
+        "blend": blend,
+        "layer": layer,
+        "purple_cmyk": a.purple_cmyk,
+        "descriptions_purple": a.descriptions_purple,
+        "ocad_overprint": a.ocad_overprint,
+    })
+}
+
 fn flag(value: Option<bool>) -> bool {
     value.unwrap_or(false)
 }
@@ -1548,6 +1577,14 @@ impl CoursePlanServer {
         Parameters(req): Parameters<SetPunchCard>,
     ) -> Result<CallToolResult, McpError> {
         reply(self.set_punch_card_op(req))
+    }
+
+    #[tool(description = "Set or reset the appearance of the event")]
+    async fn set_appearance(
+        &self,
+        Parameters(req): Parameters<SetAppearance>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.set_appearance_op(req))
     }
 
     #[tool(
@@ -2087,6 +2124,9 @@ impl CoursePlanServer {
                         })).collect::<Vec<_>>(),
                     })).collect::<Vec<_>>(),
                 });
+            }
+            if event.appearance.is_some() {
+                answer["appearance"] = event_appearance_json(event.appearance.as_ref());
             }
             if let Some(c) = &event.punch_card {
                 answer["punch_card"] = json!({
@@ -2721,6 +2761,53 @@ impl CoursePlanServer {
                     "top_to_bottom": null,
                 }),
             })
+        })
+    }
+
+    fn set_appearance_op(&self, req: SetAppearance) -> Answer {
+        self.edit(&req.project, |file| {
+            let purple_cmyk = match req.purple_cmyk.as_deref() {
+                None => None,
+                Some(&[c, m, y, k]) => Some([c, m, y, k]),
+                Some(other) => {
+                    return Err(text(
+                        &self.lang,
+                        "mcp-error-purple-needs-four",
+                        &[("count", other.len().into())],
+                    ));
+                }
+            };
+            let change = edit::AppearanceChange {
+                circle_size_ratio: req.circle_size_ratio,
+                line_width_ratio: req.line_width_ratio,
+                center_dot_mm: req.center_dot_mm,
+                number_size_ratio: req.number_size_ratio,
+                number_bold: req.number_bold,
+                number_font: req.number_font,
+                number_outline_mm: req.number_outline_mm,
+                auto_leg_gap_mm: req.auto_leg_gap_mm,
+                scale_sizes: req
+                    .scale_sizes
+                    .as_deref()
+                    .map(edit::parse_scale_sizes)
+                    .transpose()
+                    .map_err(|e| self.refused(e))?,
+                blend: edit::parse_blend(req.blend.as_deref(), req.layer)
+                    .map_err(|e| self.refused(e))?,
+                purple_cmyk,
+                default_purple: flag(req.default_purple),
+                descriptions_purple: req.descriptions_purple,
+                ocad_overprint: req.ocad_overprint,
+            };
+            if flag(req.reset) {
+                if change != edit::AppearanceChange::default() {
+                    return Err(self.conflicting("reset", "circle_size_ratio"));
+                }
+                edit::clear_appearance(&mut file.event);
+            } else {
+                edit::set_appearance(&mut file.event, &change).map_err(|e| self.refused(e))?;
+            }
+            Ok(event_appearance_json(file.event.appearance.as_ref()))
         })
     }
 
@@ -4288,6 +4375,7 @@ pub(crate) const EDITOR_TOOLS: &[&str] = &[
     "set_special_text_lines",
     "set_punch_pattern",
     "set_punch_card",
+    "set_appearance",
     "set_visit_text",
     "set_description_settings",
     "set_symbol_text",
@@ -4466,6 +4554,7 @@ impl CoursePlanServer {
             "set_special_text_lines" => run!(SetSpecialTextLines, set_special_text_lines_op),
             "set_punch_pattern" => run!(SetPunchPattern, set_punch_pattern_op),
             "set_punch_card" => run!(SetPunchCard, set_punch_card_op),
+            "set_appearance" => run!(SetAppearance, set_appearance_op),
             "set_visit_text" => run!(SetVisitText, set_visit_text_op),
             "set_description_settings" => {
                 run!(SetDescriptionSettings, set_description_settings_op)
@@ -4683,6 +4772,7 @@ mod tests {
         let path = dir.join("event.courseplan.toml");
         let event = Event {
             punch_card: None,
+            appearance: None,
             format: FORMAT_VERSION,
             event: EventMeta {
                 title: "T".to_owned(),
@@ -5067,7 +5157,7 @@ mod tests {
         for lang in available() {
             let server = CoursePlanServer::new(lang.clone());
             let tools = server.tool_router.list_all();
-            assert_eq!(tools.len(), 84);
+            assert_eq!(tools.len(), 85);
             let mut seen = 0;
             for tool in &tools {
                 let id = format!("mcp-tool-{}", tool.name.replace('_', "-"));

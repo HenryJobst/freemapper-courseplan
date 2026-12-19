@@ -7,13 +7,13 @@
 //! edited in M2a; score courses have their own operations (ADR 0067). Terms follow `docs/glossary.md`.
 
 use freemapper_courseplan_model::{
-    AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
-    Course, CourseControl, CourseDataError, CourseKind, CustomSymbolText, DescriptionSettings,
-    DescriptionStandard, Event, FindingKey, FlagPart, Flagging, GapError, IssueLead, LegGap,
-    LegRef, MapPoint, ModelError, NumberPlacement, Punch, PunchError, SheetText, SheetTextError,
-    SpecialObject, SymbolTextEntry, check_first_control_number, check_length_override, check_load,
-    check_sheet_text, is_code_word, is_symbol_id, normalise_circle_gaps, normalise_leg_gaps,
-    normalise_secondary_title, validate,
+    AcceptedFinding, Blend, CircleGap, Class, Control, ControlCode, ControlDescription,
+    ControlKind, Course, CourseControl, CourseDataError, CourseKind, CustomSymbolText,
+    DescriptionSettings, DescriptionStandard, Event, FindingKey, FlagPart, Flagging, GapError,
+    IssueLead, LegGap, LegRef, MapPoint, ModelError, NumberPlacement, Punch, PunchError,
+    ScaleSizes, SheetText, SheetTextError, SpecialObject, SymbolTextEntry,
+    check_first_control_number, check_length_override, check_load, check_sheet_text, is_code_word,
+    is_symbol_id, normalise_circle_gaps, normalise_leg_gaps, normalise_secondary_title, validate,
 };
 
 mod score;
@@ -275,6 +275,21 @@ pub enum EditError {
     /// A punch card with rows or columns outside 1 to 16.
     #[error("the punch card has {value} {what}; use 1 to 16")]
     BadPunchCard { what: &'static str, value: u32 },
+    /// An appearance value outside its range (ADR 0136).
+    #[error("{0}")]
+    BadAppearance(freemapper_courseplan_model::AppearanceError),
+    /// A word for the scaling or the blend that is none of the offered ones.
+    #[error("{value} is not a value of {what}")]
+    BadAppearanceChoice { what: &'static str, value: String },
+    /// The blend `layer` needs the number of the map layer.
+    #[error("the blend layer needs the number of the map layer")]
+    BlendNeedsLayer,
+    /// A map layer number without the blend `layer`.
+    #[error("a map layer number belongs to the blend layer only")]
+    LayerNeedsBlend,
+    /// A purple and the default purple in one change.
+    #[error("give either a purple or the default purple, not both")]
+    PurpleBothWays,
     /// A map issue point is never written with texts, so it takes none.
     #[error("{code} is a map issue point and takes no description sheet text")]
     MapIssueHasNoText { code: String },
@@ -1310,6 +1325,103 @@ pub fn set_punch_card(event: &mut Event, change: &PunchCardChange) -> Result<(),
         e.punch_card = Some(card);
         Ok(())
     })
+}
+
+/// The values of the appearance to change; a field left `None` stays as it is (ADR 0136).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AppearanceChange {
+    pub circle_size_ratio: Option<f64>,
+    pub line_width_ratio: Option<f64>,
+    pub center_dot_mm: Option<f64>,
+    pub number_size_ratio: Option<f64>,
+    pub number_bold: Option<bool>,
+    pub number_font: Option<String>,
+    pub number_outline_mm: Option<f64>,
+    pub auto_leg_gap_mm: Option<f64>,
+    pub scale_sizes: Option<ScaleSizes>,
+    pub blend: Option<Blend>,
+    /// The purple as cyan, magenta, yellow and black.
+    pub purple_cmyk: Option<[f64; 4]>,
+    /// Remove the purple, so that Purple Pen's own stays.
+    pub default_purple: bool,
+    pub descriptions_purple: Option<bool>,
+    pub ocad_overprint: Option<bool>,
+}
+
+/// The scaling a word names.
+///
+/// # Errors
+/// [`EditError::BadAppearanceChoice`] for a word that is none of `none`, `relative_to_map` and
+/// `relative_to_15000`.
+pub fn parse_scale_sizes(word: &str) -> Result<ScaleSizes, EditError> {
+    ScaleSizes::parse(word).ok_or_else(|| EditError::BadAppearanceChoice {
+        what: "scale_sizes",
+        value: word.to_owned(),
+    })
+}
+
+/// The blend a word and a layer number name: `off`, `blend`, or `layer` with the map layer.
+///
+/// # Errors
+/// [`EditError::BadAppearanceChoice`] for another word, [`EditError::BlendNeedsLayer`] for `layer` without a
+/// number and [`EditError::LayerNeedsBlend`] for a number with any other blend or none.
+pub fn parse_blend(word: Option<&str>, layer: Option<i32>) -> Result<Option<Blend>, EditError> {
+    match (word, layer) {
+        (None, None) => Ok(None),
+        (None, Some(_)) | (Some("off" | "blend"), Some(_)) => Err(EditError::LayerNeedsBlend),
+        (Some("off"), None) => Ok(Some(Blend::Off)),
+        (Some("blend"), None) => Ok(Some(Blend::Blend)),
+        (Some("layer"), Some(map_layer)) => Ok(Some(Blend::Layer { map_layer })),
+        (Some("layer"), None) => Err(EditError::BlendNeedsLayer),
+        (Some(other), _) => Err(EditError::BadAppearanceChoice {
+            what: "blend",
+            value: other.to_owned(),
+        }),
+    }
+}
+
+/// Sets the given values of the appearance of the event and leaves the others as they are, so an absent value
+/// stays absent (ADR 0136). One value out of range refuses the whole change.
+///
+/// # Errors
+/// [`EditError::NothingToChange`] when no value is given, [`EditError::PurpleBothWays`] for a purple with the
+/// default purple, and [`EditError::BadAppearance`] for a value outside its range.
+pub fn set_appearance(event: &mut Event, change: &AppearanceChange) -> Result<(), EditError> {
+    if *change == AppearanceChange::default() {
+        return Err(EditError::NothingToChange);
+    }
+    if change.purple_cmyk.is_some() && change.default_purple {
+        return Err(EditError::PurpleBothWays);
+    }
+    apply(event, |e| {
+        let mut a = e.appearance.take().unwrap_or_default();
+        a.circle_size_ratio = change.circle_size_ratio.or(a.circle_size_ratio);
+        a.line_width_ratio = change.line_width_ratio.or(a.line_width_ratio);
+        a.center_dot_mm = change.center_dot_mm.or(a.center_dot_mm);
+        a.number_size_ratio = change.number_size_ratio.or(a.number_size_ratio);
+        a.number_bold = change.number_bold.or(a.number_bold);
+        a.number_font = change.number_font.clone().or(a.number_font);
+        a.number_outline_mm = change.number_outline_mm.or(a.number_outline_mm);
+        a.auto_leg_gap_mm = change.auto_leg_gap_mm.or(a.auto_leg_gap_mm);
+        a.scale_sizes = change.scale_sizes.or(a.scale_sizes);
+        a.blend = change.blend.or(a.blend);
+        a.purple_cmyk = if change.default_purple {
+            None
+        } else {
+            change.purple_cmyk.or(a.purple_cmyk)
+        };
+        a.descriptions_purple = change.descriptions_purple.or(a.descriptions_purple);
+        a.ocad_overprint = change.ocad_overprint.or(a.ocad_overprint);
+        a.check().map_err(EditError::BadAppearance)?;
+        e.appearance = (!a.is_empty()).then_some(a);
+        Ok(())
+    })
+}
+
+/// Removes the appearance of the event. A value that the linked Purple Pen file holds stays in the file
+/// (ADR 0136).
+pub fn clear_appearance(event: &mut Event) {
+    event.appearance = None;
 }
 
 /// Removes the punch card of the event.

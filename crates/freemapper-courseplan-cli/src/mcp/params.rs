@@ -493,6 +493,28 @@ pub(super) struct SetPunchCard {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(super) struct SetAppearance {
+    pub(super) project: String,
+    pub(super) circle_size_ratio: Option<f64>,
+    pub(super) line_width_ratio: Option<f64>,
+    pub(super) center_dot_mm: Option<f64>,
+    pub(super) number_size_ratio: Option<f64>,
+    pub(super) number_bold: Option<bool>,
+    pub(super) number_font: Option<String>,
+    pub(super) number_outline_mm: Option<f64>,
+    pub(super) auto_leg_gap_mm: Option<f64>,
+    pub(super) scale_sizes: Option<String>,
+    pub(super) blend: Option<String>,
+    pub(super) layer: Option<i32>,
+    pub(super) purple_cmyk: Option<Vec<f64>>,
+    pub(super) default_purple: Option<bool>,
+    pub(super) descriptions_purple: Option<bool>,
+    pub(super) ocad_overprint: Option<bool>,
+    pub(super) reset: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(super) struct SetSpecialTextLines {
     pub(super) project: String,
     pub(super) id: Name,

@@ -17,9 +17,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use freemapper_courseplan_model::{
-    CircleGap, Control, ControlDescription, ControlKind, Course, CourseKind, CustomSymbolText,
-    Event, FlagKind, FlagPart, LegGap, LineAppearance, MapPoint, Punch, PunchCard, SheetText,
-    SpecialColor, SpecialObject, TextStyle,
+    AppearanceField, CircleGap, Control, ControlDescription, ControlKind, Course, CourseKind,
+    CustomSymbolText, Event, FlagKind, FlagPart, LegGap, LineAppearance, MapPoint, Punch,
+    PunchCard, SheetText, SpecialColor, SpecialObject, TextStyle,
 };
 
 use super::matching::{Matching, Triple};
@@ -140,6 +140,8 @@ pub enum EventField {
     Language,
     /// The punch card of the event as one value (ADR 0135).
     PunchCard,
+    /// One value of the appearance as text (ADR 0136); each merges alone.
+    Appearance(AppearanceField),
     /// The symbol number as the bytes of its text, big-endian (at most 16 characters).
     SymbolText(u128),
 }
@@ -502,6 +504,22 @@ fn is_default_card(card: &PunchCard) -> bool {
         }
 }
 
+/// Whether `text` is the value Purple Pen writes into every file it saves for `field` (ADR 0136): the font
+/// Roboto, an automatic leg gap of 3.5 mm, no scaling, no blend, a black description sheet and no OCAD
+/// overprint colours. A project without the value and a file with this one are the same event. The other
+/// values have no such default in a saved file.
+fn is_purple_pen_default(field: AppearanceField, text: &str) -> bool {
+    matches!(
+        (field, text),
+        (AppearanceField::NumberFont, "Roboto")
+            | (AppearanceField::AutoLegGap, "3.5")
+            | (AppearanceField::ScaleSizes, "none")
+            | (AppearanceField::Blend, "off")
+            | (AppearanceField::DescriptionsPurple, "false")
+            | (AppearanceField::OcadOverprint, "false")
+    )
+}
+
 /// The punch card a [`card_text`] stands for.
 pub fn card_of_text(text: &str) -> PunchCard {
     let mut card = PunchCard::default();
@@ -799,6 +817,18 @@ fn collect(side: &Side<'_>) -> BTreeMap<FieldKey, FieldValue> {
                 .map(card_text),
         ),
     );
+    for field in AppearanceField::ALL {
+        out.insert(
+            FieldKey::Event(EventField::Appearance(field)),
+            FieldValue::OptText(
+                side.imp
+                    .appearance
+                    .as_ref()
+                    .and_then(|a| a.text(field))
+                    .filter(|text| !is_purple_pen_default(field, text)),
+            ),
+        );
+    }
     out.insert(
         FieldKey::Event(EventField::Language),
         FieldValue::OptText(settings.and_then(|d| d.language.clone())),
@@ -1086,6 +1116,7 @@ mod tests {
     fn import(controls: Vec<Control>, courses: Vec<Course>) -> PpenImport {
         PpenImport {
             punch_card: None,
+            appearance: None,
             controls,
             specials: ends(),
             courses,
@@ -1109,6 +1140,7 @@ mod tests {
     fn project(controls: Vec<Control>, courses: Vec<Course>) -> Event {
         Event {
             punch_card: None,
+            appearance: None,
             format: 1,
             event: EventMeta {
                 title: "t".to_owned(),

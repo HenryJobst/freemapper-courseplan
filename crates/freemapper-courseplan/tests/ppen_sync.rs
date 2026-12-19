@@ -4020,3 +4020,253 @@ fn the_default_card_of_a_file_and_no_card_stay_the_same_event() {
     assert!(ppen.is_none());
     assert!(report.changes.is_empty(), "{:?}", report.changes);
 }
+
+// ---- Appearance (ADR 0136) ----
+
+use freemapper_courseplan_model::{Appearance, Blend, ScaleSizes};
+
+fn appearance_setup() -> Setup {
+    setup_with(|e| {
+        e.sources.ppen_extras = 4;
+        e.appearance = Some(Appearance {
+            circle_size_ratio: Some(1.5),
+            number_font: Some("Roboto".into()),
+            blend: Some(Blend::Blend),
+            ..Appearance::default()
+        });
+    })
+}
+
+fn appearance_in(ppen: &str) -> Appearance {
+    let got =
+        freemapper_courseplan::ppen_import::import_ppen(ppen.as_bytes(), &luebeck_map().0).unwrap();
+    got.appearance.expect("the file has an appearance")
+}
+
+#[test]
+fn sync_merges_one_value_changed_here_with_another_changed_there() {
+    let s = appearance_setup();
+    let mut ours = s.project.clone();
+    ours.appearance.as_mut().unwrap().circle_size_ratio = Some(2.5);
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            e.sources.ppen_extras = 4;
+            e.appearance.as_mut().unwrap().number_font = Some("Arial".into());
+            e.appearance.as_mut().unwrap().line_width_ratio = Some(0.5);
+        },
+        false,
+    );
+    let (project, ppen, _, report) = ready(s.run(&ours, &theirs, &[]));
+    let a = project.appearance.as_ref().unwrap();
+    assert_eq!(a.circle_size_ratio, Some(2.5));
+    assert_eq!(a.number_font.as_deref(), Some("Arial"));
+    assert_eq!(a.line_width_ratio, Some(0.5));
+    assert_eq!(a.blend, Some(Blend::Blend));
+    let mut keys = changed_keys(&report);
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "event/appearance/circle_size_ratio",
+            "event/appearance/line_width_ratio",
+            "event/appearance/number_font"
+        ]
+    );
+    let file = appearance_in(&ppen.expect("our value goes to the file"));
+    assert_eq!(file.circle_size_ratio, Some(2.5));
+    assert_eq!(file.number_font.as_deref(), Some("Arial"));
+    assert_eq!(file.line_width_ratio, Some(0.5));
+}
+
+#[test]
+fn sync_reports_a_conflict_on_the_same_value_and_only_on_it() {
+    let s = appearance_setup();
+    let mut ours = s.project.clone();
+    ours.appearance.as_mut().unwrap().circle_size_ratio = Some(2.0);
+    ours.appearance.as_mut().unwrap().number_font = Some("Arial".into());
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            e.sources.ppen_extras = 4;
+            e.appearance.as_mut().unwrap().circle_size_ratio = Some(3.0);
+        },
+        false,
+    );
+    match s.run(&ours, &theirs, &[]).unwrap() {
+        SyncPlan::Conflicts(r) => {
+            let keys: Vec<_> = r.conflicts.iter().map(|c| c.key.as_str()).collect();
+            assert_eq!(keys, ["event/appearance/circle_size_ratio"]);
+        }
+        SyncPlan::Ready { .. } => panic!("no conflict"),
+    }
+    let (project, ppen, _, _) = ready(s.run(
+        &ours,
+        &theirs,
+        &[Take::One(
+            "event/appearance/circle_size_ratio".into(),
+            Side::Theirs,
+        )],
+    ));
+    let a = project.appearance.unwrap();
+    assert_eq!(a.circle_size_ratio, Some(3.0));
+    assert_eq!(a.number_font.as_deref(), Some("Arial"));
+    assert_eq!(
+        appearance_in(&ppen.unwrap()).number_font.as_deref(),
+        Some("Arial")
+    );
+}
+
+#[test]
+fn sync_takes_a_blend_and_a_purple_from_purple_pen() {
+    let s = appearance_setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            e.sources.ppen_extras = 4;
+            let a = e.appearance.as_mut().unwrap();
+            a.blend = Some(Blend::Layer { map_layer: 2 });
+            a.purple_cmyk = Some([0.2, 0.8, 0.0, 0.1]);
+            a.scale_sizes = Some(ScaleSizes::RelativeToMap);
+        },
+        false,
+    );
+    let (project, _, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    let a = project.appearance.unwrap();
+    assert_eq!(a.blend, Some(Blend::Layer { map_layer: 2 }));
+    assert_eq!(a.purple_cmyk, Some([0.2, 0.8, 0.0, 0.1]));
+    assert_eq!(a.scale_sizes, Some(ScaleSizes::RelativeToMap));
+    let mut keys = changed_keys(&report);
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "event/appearance/blend",
+            "event/appearance/purple_cmyk",
+            "event/appearance/scale_sizes"
+        ]
+    );
+}
+
+#[test]
+fn a_project_linked_before_keeps_the_files_appearance_on_sync() {
+    let s = appearance_setup();
+    let mut old = s.project.clone();
+    old.sources.ppen_extras = 0;
+    old.appearance = None;
+    let (project, ppen, _, report) = ready(s.run(&old, &s.base, &[]));
+    assert!(ppen.is_none(), "the file keeps its values as they are");
+    assert_eq!(project.appearance, s.project.appearance);
+    assert_eq!(project.sources.ppen_extras & 4, 4);
+    assert!(
+        report
+            .notes
+            .iter()
+            .any(|n| matches!(n, SyncNote::Adoption(ExportNote::SheetTextAdopted { what, .. }) if *what == "appearance")),
+        "{:?}",
+        report.notes
+    );
+}
+
+#[test]
+fn setting_the_standard_values_on_purpose_overwrites_the_files_values() {
+    // 1.0 is Purple Pen's own default for a ratio; set here on purpose, it still replaces another value in the file.
+    let s = appearance_setup();
+    let mut ours = s.project.clone();
+    ours.appearance.as_mut().unwrap().circle_size_ratio = Some(1.0);
+    let (project, ppen, _, report) = ready(s.run(&ours, &s.base, &[]));
+    assert_eq!(project.appearance.unwrap().circle_size_ratio, Some(1.0));
+    assert_eq!(
+        changed_keys(&report),
+        ["event/appearance/circle_size_ratio"]
+    );
+    assert_eq!(
+        appearance_in(&ppen.expect("the value goes to the file")).circle_size_ratio,
+        Some(1.0)
+    );
+}
+
+#[test]
+fn a_new_scaling_changed_here_reaches_the_file_with_the_gaps_in_place() {
+    let s = appearance_setup();
+    let mut ours = s.project.clone();
+    ours.appearance.as_mut().unwrap().scale_sizes = Some(ScaleSizes::RelativeTo15000);
+    let (project, ppen, _, report) = ready(s.run(&ours, &s.base, &[]));
+    assert_eq!(
+        project.appearance.unwrap().scale_sizes,
+        Some(ScaleSizes::RelativeTo15000)
+    );
+    assert_eq!(changed_keys(&report), ["event/appearance/scale_sizes"]);
+    let ppen = ppen.expect("the scaling goes to the file");
+    assert_eq!(
+        appearance_in(&ppen).scale_sizes,
+        Some(ScaleSizes::RelativeTo15000)
+    );
+    // The project and the file agree afterwards: a second sync has nothing to do.
+    let mut next = s.project.clone();
+    next.appearance = project_after(&ppen);
+    let again = Setup {
+        base: ppen.clone(),
+        ..s
+    };
+    let (_, ppen2, _, report2) = ready(again.run(&next, &ppen, &[]));
+    assert!(ppen2.is_none());
+    assert!(report2.changes.is_empty(), "{:?}", report2.changes);
+
+    fn project_after(ppen: &str) -> Option<Appearance> {
+        Some(appearance_in(ppen))
+    }
+}
+
+#[test]
+fn setting_a_value_that_equals_purple_pens_default_overwrites_another_value_in_the_file() {
+    let s = setup_with(|e| {
+        e.sources.ppen_extras = 4;
+        e.appearance = Some(Appearance {
+            number_font: Some("Arial".into()),
+            auto_leg_gap_mm: Some(6.0),
+            ..Appearance::default()
+        });
+    });
+    let mut ours = s.project.clone();
+    {
+        let a = ours.appearance.as_mut().unwrap();
+        a.number_font = Some("Roboto".into());
+        a.auto_leg_gap_mm = Some(3.5);
+    }
+    let (project, ppen, _, report) = ready(s.run(&ours, &s.base, &[]));
+    assert_eq!(project.appearance, ours.appearance);
+    let mut keys = changed_keys(&report);
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "event/appearance/auto_leg_gap_mm",
+            "event/appearance/number_font"
+        ]
+    );
+    let file = appearance_in(&ppen.expect("the values go to the file"));
+    assert_eq!(file.number_font.as_deref(), Some("Roboto"));
+    assert_eq!(file.auto_leg_gap_mm, Some(3.5));
+}
+
+#[test]
+fn purple_pens_own_defaults_do_not_count_as_a_change_of_a_value_the_project_lacks() {
+    let s = appearance_setup();
+    let theirs = purple_pen_saves(
+        &s.base,
+        |e| {
+            e.sources.ppen_extras = 4;
+            let a = e.appearance.as_mut().unwrap();
+            a.number_font = Some("Roboto".into());
+            a.auto_leg_gap_mm = Some(3.5);
+            a.scale_sizes = Some(ScaleSizes::None);
+            a.descriptions_purple = Some(false);
+            a.ocad_overprint = Some(false);
+        },
+        false,
+    );
+    let (_, ppen, _, report) = ready(s.run(&s.project, &theirs, &[]));
+    assert!(report.changes.is_empty(), "{:?}", report.changes);
+    assert!(ppen.is_none());
+}

@@ -6,6 +6,10 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Das Erscheinungsbild einer Veranstaltung: Kreisgröße, Linienbreite, Mittelpunkt, Größe, Stärke, Schrift und Umrandung der Nummern, die automatische Streckenlücke, die Skalierung der Symbolgrößen, wie das Purpur auf die Karte trifft, das Purpur selbst, die Farbe des Beschreibungsblatts und die OCAD-Überdruckfarben. Du setzt sie mit `event appearance`, dem Werkzeug `set_appearance` oder im Editor; `event_info` zeigt sie als `appearance`. Sie kommen aus einem Purple-Pen-Event, gehen zurück hinein und werden bei `sync` zusammengeführt, jeder Wert für sich (ADR 0136). Ein Projekt, das eine frühere Version mit einer Datei verknüpft hat, übernimmt die Werte der Datei beim ersten `export` auf diese Datei oder bei `sync`. Ein Wert, den das Projekt entfernt, bleibt in der Datei. Purple Pen wendet sie an; die Vorschau des Editors und freemapper-print zeichnen sie nicht.
+
 ### Behoben
 
 - Die Warnung von `print` zu Rechtecken und Ellipsen nennt keine Version mehr, die freemapper-print nicht bestätigt hat. Sie sagt, dass das installierte Druckprogramm sie nicht zeichnet und dass freemapper-print noch nicht gesagt hat, ab welcher Version es das tut (ADR 0133).

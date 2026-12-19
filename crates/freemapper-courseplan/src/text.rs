@@ -116,6 +116,35 @@ fn punch_reason(lang: &Lang, reason: &freemapper_courseplan_model::PunchError) -
     }
 }
 
+/// The reason an appearance value is refused, as a sentence part.
+fn appearance_reason(lang: &Lang, reason: &freemapper_courseplan_model::AppearanceError) -> String {
+    use freemapper_courseplan_model::AppearanceError;
+    match reason {
+        AppearanceError::Ratio { field, value } => text(
+            lang,
+            "error-appearance-ratio",
+            &[
+                ("what", v(word(lang, "word-appearance", field))),
+                ("value", v(value)),
+            ],
+        ),
+        AppearanceError::Length { field, value } => text(
+            lang,
+            "error-appearance-length",
+            &[
+                ("what", v(word(lang, "word-appearance", field))),
+                ("value", v(value)),
+            ],
+        ),
+        AppearanceError::Cmyk { value } => {
+            text(lang, "error-appearance-cmyk", &[("value", v(value))])
+        }
+        AppearanceError::Font { value } => {
+            text(lang, "error-appearance-font", &[("value", v(value))])
+        }
+    }
+}
+
 /// The reason a text of the description sheet is refused, as a sentence part.
 fn sheet_reason(lang: &Lang, reason: &freemapper_courseplan_model::SheetTextError) -> String {
     use freemapper_courseplan_model::SheetTextError;
@@ -321,6 +350,11 @@ impl Localize for ModelError {
                 lang,
                 "error-model-bad-punch",
                 &[("code", v(code)), ("reason", v(punch_reason(lang, reason)))],
+            ),
+            ModelError::BadAppearance(reason) => text(
+                lang,
+                "error-model-bad-appearance",
+                &[("reason", v(appearance_reason(lang, reason)))],
             ),
             ModelError::BadPunchCard { what, value } => text(
                 lang,
@@ -790,6 +824,10 @@ impl Localize for ImportNote {
             ImportNote::PunchPatternDropped { code } => t(
                 "import-ppen-note-punch-pattern-dropped",
                 &[("code", v(code))],
+            ),
+            ImportNote::AppearanceValueDropped { what } => t(
+                "import-ppen-note-appearance-value-dropped",
+                &[("what", v(word(lang, "word-appearance", what)))],
             ),
             ImportNote::PunchCardValueDropped { what } => t(
                 "import-ppen-note-punch-card-value-dropped",
@@ -1343,6 +1381,19 @@ impl Localize for EditError {
                 "error-edit-bad-punch",
                 &[("reason", v(punch_reason(lang, reason)))],
             ),
+            EditError::BadAppearance(reason) => text(
+                lang,
+                "error-edit-bad-appearance",
+                &[("reason", v(appearance_reason(lang, reason)))],
+            ),
+            EditError::BadAppearanceChoice { what, value } => text(
+                lang,
+                "error-edit-bad-appearance-choice",
+                &[("what", v(what)), ("value", v(value))],
+            ),
+            EditError::BlendNeedsLayer => text(lang, "error-edit-blend-needs-layer", &[]),
+            EditError::LayerNeedsBlend => text(lang, "error-edit-layer-needs-blend", &[]),
+            EditError::PurpleBothWays => text(lang, "error-edit-purple-both-ways", &[]),
             EditError::BadPunchCard { what, value } => text(
                 lang,
                 "error-edit-bad-punch-card",
@@ -1967,6 +2018,7 @@ mod tests {
             "word-sync-kind",
             "word-sheet",
             "word-punch-card",
+            "word-appearance",
             "word-adopted",
             "word-description-setting",
         ] {
@@ -2168,11 +2220,24 @@ mod tests {
             "symbol-text",
             "punch-pattern",
             "punch-card",
+            "appearance",
         ] {
             ids.insert(format!("word-adopted-{what}"));
         }
         for what in ["rows", "columns"] {
             ids.insert(format!("word-punch-card-{what}"));
+        }
+        for what in [
+            "circle_size_ratio",
+            "line_width_ratio",
+            "number_size_ratio",
+            "center_dot_mm",
+            "number_outline_mm",
+            "auto_leg_gap_mm",
+            "number_font",
+            "purple_cmyk",
+        ] {
+            ids.insert(format!("word-appearance-{what}"));
         }
         for what in ["language", "symbol"] {
             ids.insert(format!("word-description-setting-{what}"));
@@ -2310,6 +2375,20 @@ mod tests {
                 what: "rows",
                 value: 17,
             },
+            ModelError::BadAppearance(freemapper_courseplan_model::AppearanceError::Ratio {
+                field: "circle_size_ratio",
+                value: 11.0,
+            }),
+            ModelError::BadAppearance(freemapper_courseplan_model::AppearanceError::Length {
+                field: "center_dot_mm",
+                value: 21.0,
+            }),
+            ModelError::BadAppearance(freemapper_courseplan_model::AppearanceError::Cmyk {
+                value: 1.5,
+            }),
+            ModelError::BadAppearance(freemapper_courseplan_model::AppearanceError::Font {
+                value: s("Comic"),
+            }),
             ModelError::CodeClashesWithSpecial(code("S1")),
             ModelError::DuplicateCourseInSpecial {
                 id: s("w1"),
@@ -2598,6 +2677,9 @@ mod tests {
                 what: "rows",
                 value: 0,
             },
+            EditError::BadAppearance(freemapper_courseplan_model::AppearanceError::Font {
+                value: s("Comic"),
+            }),
             EditError::BadDescriptionSetting {
                 what: "description language",
                 value: s("d e"),
@@ -2982,6 +3064,12 @@ mod tests {
                 vec!["31"],
             ),
             (ImportNote::PunchCardValueDropped { what: "rows" }, vec![]),
+            (
+                ImportNote::AppearanceValueDropped {
+                    what: "circle_size_ratio",
+                },
+                vec![],
+            ),
         ];
         for (note, needles) in &notes {
             speaks(note, needles);

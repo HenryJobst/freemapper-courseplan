@@ -284,7 +284,7 @@ fn the_page_and_the_suite_assets_keep_the_suite_rules() {
             .map(|(name, content)| (name.as_str(), content.as_bytes())),
     );
     // The editor's own budget (`assets_stay_small`) and about 20 KiB of suite files.
-    freemapper_web::check_page_rules(&files, 392 * 1024).unwrap();
+    freemapper_web::check_page_rules(&files, 396 * 1024).unwrap();
 }
 
 #[tokio::test]
@@ -610,6 +610,7 @@ mod overlay {
     fn event() -> Event {
         Event {
             punch_card: None,
+            appearance: None,
             format: FORMAT_VERSION,
             event: EventMeta {
                 title: "T".to_owned(),
@@ -1261,6 +1262,7 @@ mod state {
         let path = dir.join("event.courseplan.toml");
         let mut event = Event {
             punch_card: None,
+            appearance: None,
             format: FORMAT_VERSION,
             event: EventMeta {
                 title: "T".to_owned(),

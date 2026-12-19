@@ -203,6 +203,9 @@ pub fn conflict_key(o: &FieldOutcome, v: &Views, m: &Matching) -> String {
         FieldKey::SpecialOrder => "special/order".to_owned(),
         FieldKey::Event(EventField::Standard) => "event/description-standard".to_owned(),
         FieldKey::Event(EventField::PunchCard) => "event/punch-card".to_owned(),
+        FieldKey::Event(EventField::Appearance(field)) => {
+            format!("event/appearance/{}", field.name())
+        }
         FieldKey::Event(EventField::Language) => "event/description-language".to_owned(),
         FieldKey::Event(EventField::SymbolText(key)) => {
             format!("event/symbol-text/{}", escape(&symbol_of_key(key)))
@@ -656,6 +659,7 @@ mod tests {
         };
         let import = PpenImport {
             punch_card: None,
+            appearance: None,
             controls: vec![],
             specials: vec![],
             courses: vec![course],
@@ -696,6 +700,7 @@ mod tests {
     fn names_that_look_like_words_are_quoted_and_a_missing_base_is_none() {
         let empty = crate::ppen_import::PpenImport {
             punch_card: None,
+            appearance: None,
             controls: vec![],
             specials: vec![],
             courses: vec![],
