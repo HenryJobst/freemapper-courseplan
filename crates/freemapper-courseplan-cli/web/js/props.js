@@ -10,6 +10,7 @@ import * as score from "./score.js";
 import * as transform from "./transform.js";
 import * as passage from "./passage.js";
 import * as sheet from "./sheet.js";
+import * as appearance from "./appearance.js";
 import * as punch from "./punch.js";
 import * as specialsBody from "./specials.js";
 import { idsOf, isMulti } from "./selection.js";
@@ -733,6 +734,7 @@ export function show(host, state, selection, overlay, actions) {
       eventPanel(host, list, state, actions);
       sheet.settingsPanel(host, state.event.descriptions, actions);
       punch.cardPanel(host, state.event.punch_card, actions);
+      appearance.panel(host, state.event.appearance, actions);
       break;
     case "number": {
       const n = overlay?.numbers.find((x) => String(x.index) === String(selection.id));

@@ -720,6 +720,11 @@ async function setPunchCard(body) {
   if (done) status.say("editor-status-punch-card-changed");
 }
 
+async function setAppearance(body) {
+  const done = await runOp("set_appearance", body);
+  if (done) status.say("editor-status-appearance-changed");
+}
+
 async function setDescriptions(body) {
   const done = await runOp("set_description_settings", body);
   if (done) status.say("editor-status-descriptions-changed");
@@ -1204,6 +1209,7 @@ const propActions = {
   setVisitText,
   setPunchPattern,
   setPunchCard,
+  setAppearance,
   setDescriptions,
   setSymbolText,
   removeSymbolText,
