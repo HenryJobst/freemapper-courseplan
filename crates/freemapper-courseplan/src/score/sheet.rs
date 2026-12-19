@@ -213,6 +213,7 @@ mod tests {
 
     fn event() -> Event {
         let control = |code: &str, x: f64, y: f64| Control {
+            punch: None,
             ppen_id: None,
             code: ControlCode(code.to_owned()),
             kind: ControlKind::Control,
@@ -226,6 +227,7 @@ mod tests {
             value,
         };
         Event {
+            punch_card: None,
             format: FORMAT_VERSION,
             event: EventMeta {
                 title: "Hall".to_owned(),

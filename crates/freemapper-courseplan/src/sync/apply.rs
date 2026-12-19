@@ -12,13 +12,13 @@ use std::collections::{HashMap, HashSet};
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlCode, ControlDescription, Course, CourseControl, CourseKind,
     DescriptionSettings, DescriptionStandard, Event, FlagKind, FlagPart, IssueLead, LegGap,
-    MapPoint, NumberPlacement, ScoreControl, Side, SpecialObject, validate,
+    MapPoint, NumberPlacement, Punch, ScoreControl, Side, SpecialObject, validate,
 };
 
 use super::SyncError;
 use super::fields::{
     ControlField, CourseField, EventField, FieldKey, FieldOutcome, FieldValue, LookField,
-    ObjectKind, symbol_of_key,
+    ObjectKind, card_of_text, symbol_of_key,
 };
 use super::matching::Matching;
 use super::merge3::Pick;
@@ -365,6 +365,12 @@ impl<'a> Ctx<'a> {
             (EventField::Standard, Some(FieldValue::OptText(t))) => {
                 settings.standard = t.as_deref().and_then(DescriptionStandard::parse);
             }
+            (EventField::PunchCard, value) => {
+                self.ev.punch_card = match value {
+                    Some(FieldValue::OptText(Some(t))) => Some(card_of_text(t)),
+                    _ => None,
+                };
+            }
             (EventField::Language, Some(FieldValue::OptText(t))) => {
                 settings.language.clone_from(t);
             }
@@ -408,6 +414,9 @@ impl<'a> Ctx<'a> {
             }
             (ControlField::SheetAfter, Some(FieldValue::Column(text))) => {
                 c.sheet.after.clone_from(text);
+            }
+            (ControlField::Punch, Some(FieldValue::Column(text))) => {
+                c.punch = text.as_deref().and_then(|t| Punch::parse_list(t).ok());
             }
             _ => {}
         }
@@ -1663,6 +1672,7 @@ mod tests {
 
     fn ctl(code: &str, id: u32, x: f64) -> Control {
         Control {
+            punch: None,
             code: ControlCode(code.to_owned()),
             kind: ControlKind::Control,
             map_mm: MapPoint { x, y: 0.0 },
@@ -1753,6 +1763,7 @@ mod tests {
 
     fn import(controls: Vec<Control>, courses: Vec<Course>) -> PpenImport {
         PpenImport {
+            punch_card: None,
             controls,
             specials: ends(),
             courses,
@@ -1770,6 +1781,7 @@ mod tests {
 
     fn project(imp: &PpenImport) -> Event {
         Event {
+            punch_card: None,
             format: 1,
             event: EventMeta {
                 title: "t".to_owned(),
@@ -1811,6 +1823,7 @@ mod tests {
 
     fn setup_from(base: PpenImport, project: Event, theirs: PpenImport) -> Run {
         let ours = PpenImport {
+            punch_card: None,
             controls: project.controls.clone(),
             specials: project.specials.clone(),
             courses: project

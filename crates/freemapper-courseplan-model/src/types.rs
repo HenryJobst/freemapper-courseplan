@@ -1795,7 +1795,10 @@ mod tests {
             score: Some(ScoreSettings::default()),
             rejected_sites: vec![MapPoint { x: 1.5, y: 2.5 }],
             descriptions: None,
-            punch_card: Some(PunchCard { rows: Some(5), ..Default::default() }),
+            punch_card: Some(PunchCard {
+                rows: Some(5),
+                ..Default::default()
+            }),
         };
         let text = toml::to_string(&event).unwrap();
         let back: Event = toml::from_str(&text).unwrap();

@@ -67,7 +67,11 @@ impl Punch {
                 max: MAX_PUNCH_SIZE,
             });
         }
-        if self.0.iter().any(|r| r.chars().any(|c| c != '0' && c != '1')) {
+        if self
+            .0
+            .iter()
+            .any(|r| r.chars().any(|c| c != '0' && c != '1'))
+        {
             return Err(PunchError::BadCharacter);
         }
         if self.0.iter().any(|r| r.chars().count() != size) {

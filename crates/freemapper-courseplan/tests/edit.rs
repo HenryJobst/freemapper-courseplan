@@ -38,6 +38,7 @@ fn cc(s: &str) -> CourseControl {
 
 fn control(s: &str) -> Control {
     Control {
+        punch: None,
         ppen_id: None,
         code: code(s),
         kind: ControlKind::Control,
@@ -82,6 +83,7 @@ fn individual(codes: &[&str]) -> CourseKind {
 
 fn event() -> Event {
     Event {
+        punch_card: None,
         format: FORMAT_VERSION,
         event: EventMeta {
             title: "T".to_owned(),
@@ -6429,4 +6431,145 @@ fn one_form_of_a_symbol_text_is_removed_alone() {
     remove_symbol_entry(&mut e, "6.2", &entry("en", "")).unwrap();
     remove_symbol_entry(&mut e, "6.2", &entry("de", "")).unwrap();
     assert_eq!(e.descriptions, None);
+}
+
+// ---- Punch patterns and the punch card (ADR 0135) ----
+
+fn punch(rows: &str) -> freemapper_courseplan_model::Punch {
+    freemapper_courseplan_model::Punch::parse_list(rows).unwrap()
+}
+
+#[test]
+fn a_control_takes_a_punch_pattern_and_gives_it_back() {
+    let mut e = event();
+    set_punch_pattern(&mut e, &code("31"), Some(punch("010,101,010"))).unwrap();
+    assert_eq!(e.controls[0].punch, Some(punch("010,101,010")));
+    assert_eq!(e.controls[1].punch, None);
+    set_punch_pattern(&mut e, &code("31"), None).unwrap();
+    assert_eq!(e.controls[0].punch, None);
+    assert!(matches!(
+        set_punch_pattern(&mut e, &code("99"), None),
+        Err(EditError::NotFound { .. })
+    ));
+}
+
+#[test]
+fn a_punch_pattern_belongs_to_a_normal_control() {
+    let mut e = event();
+    e.controls[2].kind = ControlKind::CrossingPoint;
+    assert!(matches!(
+        set_punch_pattern(&mut e, &code("33"), Some(punch("1"))),
+        Err(EditError::PunchNeedsControl { .. })
+    ));
+    assert_eq!(e.controls[2].punch, None);
+}
+
+#[test]
+fn the_punch_card_merges_given_values_and_keeps_absent_ones_absent() {
+    let mut e = event();
+    assert!(matches!(
+        set_punch_card(&mut e, &PunchCardChange::default()),
+        Err(EditError::NothingToChange)
+    ));
+    set_punch_card(
+        &mut e,
+        &PunchCardChange {
+            rows: Some(3),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let card = e.punch_card.clone().unwrap();
+    assert_eq!((card.rows, card.columns), (Some(3), None));
+    set_punch_card(
+        &mut e,
+        &PunchCardChange {
+            columns: Some(8),
+            left_to_right: Some(true),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let card = e.punch_card.clone().unwrap();
+    assert_eq!(
+        (
+            card.rows,
+            card.columns,
+            card.left_to_right,
+            card.top_to_bottom
+        ),
+        (Some(3), Some(8), Some(true), None)
+    );
+    clear_punch_card(&mut e);
+    assert!(e.punch_card.is_none());
+}
+
+#[test]
+fn a_punch_card_out_of_range_is_refused_and_changes_nothing() {
+    let mut e = event();
+    let before = e.clone();
+    for change in [
+        PunchCardChange {
+            rows: Some(0),
+            ..Default::default()
+        },
+        PunchCardChange {
+            columns: Some(17),
+            ..Default::default()
+        },
+    ] {
+        assert!(matches!(
+            set_punch_card(&mut e, &change),
+            Err(EditError::BadPunchCard { .. })
+        ));
+        assert_eq!(e, before);
+    }
+}
+
+#[test]
+fn renumber_code_changes_swap_and_split_keep_the_pattern_with_its_control() {
+    let mut e = event();
+    set_punch_pattern(&mut e, &code("31"), Some(punch("10,01"))).unwrap();
+    set_punch_pattern(&mut e, &code("32"), Some(punch("01,10"))).unwrap();
+    change_code(&mut e, &code("31"), &code("32"), true).unwrap();
+    let of = |e: &Event, c: &str| {
+        e.controls
+            .iter()
+            .find(|k| k.code.0 == c)
+            .unwrap()
+            .punch
+            .clone()
+    };
+    assert_eq!(of(&e, "32"), Some(punch("10,01")));
+    assert_eq!(of(&e, "31"), Some(punch("01,10")));
+    let mut e = event();
+    e.controls = ["31", "32", "33"].map(control).to_vec();
+    e.courses = vec![course("A", individual(&["33", "32", "31"]))];
+    set_punch_pattern(&mut e, &code("33"), Some(punch("1"))).unwrap();
+    renumber_controls(&mut e, 31, true, false).unwrap();
+    assert_eq!(of(&e, "31"), Some(punch("1")));
+    assert_eq!(of(&e, "33"), None);
+    // a split copies the pattern
+    let mut e = event();
+    set_punch_pattern(&mut e, &code("32"), Some(punch("10,01"))).unwrap();
+    let moved = move_control(
+        &mut e,
+        extent(),
+        &code("32"),
+        pt(50.0, 5.0),
+        only_in("A", None),
+    )
+    .unwrap();
+    assert!(moved.split);
+    assert_eq!(of(&e, "34"), Some(punch("10,01")));
+    assert_eq!(of(&e, "32"), Some(punch("10,01")));
+}
+
+#[test]
+fn removing_a_control_removes_its_pattern() {
+    let mut e = event();
+    set_punch_pattern(&mut e, &code("33"), Some(punch("1"))).unwrap();
+    e.courses.truncate(1);
+    remove_control(&mut e, &code("33")).unwrap();
+    assert!(e.controls.iter().all(|c| c.punch.is_none()));
 }

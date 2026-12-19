@@ -18,8 +18,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlDescription, ControlKind, Course, CourseKind, CustomSymbolText,
-    Event, FlagKind, FlagPart, LegGap, LineAppearance, MapPoint, SheetText, SpecialColor,
-    SpecialObject, TextStyle,
+    Event, FlagKind, FlagPart, LegGap, LineAppearance, MapPoint, Punch, PunchCard, SheetText,
+    SpecialColor, SpecialObject, TextStyle,
 };
 
 use super::matching::{Matching, Triple};
@@ -51,6 +51,8 @@ pub enum ControlField {
     SheetBefore,
     /// The text line below the row of the control.
     SheetAfter,
+    /// The punch pattern of the control as its list of rows, or none (ADR 0135).
+    Punch,
 }
 
 /// A field of a course.
@@ -136,6 +138,8 @@ pub enum FieldKey {
 pub enum EventField {
     Standard,
     Language,
+    /// The punch card of the event as one value (ADR 0135).
+    PunchCard,
     /// The symbol number as the bytes of its text, big-endian (at most 16 characters).
     SymbolText(u128),
 }
@@ -447,6 +451,10 @@ fn control_fields(out: &mut BTreeMap<FieldKey, FieldValue>, identity: usize, c: 
     out.insert(key(ControlField::Position), FieldValue::Point(x, y));
     description_fields(out, &c.description, key);
     sheet_fields(out, &c.sheet, key);
+    out.insert(
+        key(ControlField::Punch),
+        FieldValue::Column(c.punch.as_ref().map(Punch::list)),
+    );
 }
 
 /// The fields of the own text and the two text lines of a control, start or finish.
@@ -462,6 +470,51 @@ fn sheet_fields(
     ] {
         out.insert(key(field), FieldValue::Column(text.clone()));
     }
+}
+
+/// The punch card as the text a field holds: the values that are set, as `name=value` joined by `;`.
+pub fn card_text(card: &PunchCard) -> String {
+    let mut parts = Vec::new();
+    if let Some(n) = card.rows {
+        parts.push(format!("rows={n}"));
+    }
+    if let Some(n) = card.columns {
+        parts.push(format!("columns={n}"));
+    }
+    if let Some(b) = card.left_to_right {
+        parts.push(format!("left-to-right={b}"));
+    }
+    if let Some(b) = card.top_to_bottom {
+        parts.push(format!("top-to-bottom={b}"));
+    }
+    parts.join(";")
+}
+
+/// Whether `card` is the punch card Purple Pen writes into every file it saves (3 rows, 8 columns, left to
+/// right, top to bottom off). A project without a card and a file with this one are the same event.
+fn is_default_card(card: &PunchCard) -> bool {
+    *card
+        == PunchCard {
+            rows: Some(3),
+            columns: Some(8),
+            left_to_right: Some(true),
+            top_to_bottom: Some(false),
+        }
+}
+
+/// The punch card a [`card_text`] stands for.
+pub fn card_of_text(text: &str) -> PunchCard {
+    let mut card = PunchCard::default();
+    for part in text.split(';') {
+        match part.split_once('=') {
+            Some(("rows", v)) => card.rows = v.parse().ok(),
+            Some(("columns", v)) => card.columns = v.parse().ok(),
+            Some(("left-to-right", v)) => card.left_to_right = v.parse().ok(),
+            Some(("top-to-bottom", v)) => card.top_to_bottom = v.parse().ok(),
+            _ => {}
+        }
+    }
+    card
 }
 
 /// The field of each description column and of the column F text, under the keys `key` makes.
@@ -737,6 +790,16 @@ fn collect(side: &Side<'_>) -> BTreeMap<FieldKey, FieldValue> {
         ),
     );
     out.insert(
+        FieldKey::Event(EventField::PunchCard),
+        FieldValue::OptText(
+            side.imp
+                .punch_card
+                .as_ref()
+                .filter(|c| !is_default_card(c))
+                .map(card_text),
+        ),
+    );
+    out.insert(
         FieldKey::Event(EventField::Language),
         FieldValue::OptText(settings.and_then(|d| d.language.clone())),
     );
@@ -946,6 +1009,7 @@ mod tests {
 
     fn ctl(code: &str, x: f64) -> Control {
         Control {
+            punch: None,
             code: ControlCode(code.to_owned()),
             kind: ControlKind::Control,
             map_mm: MapPoint { x, y: 0.0 },
@@ -1021,6 +1085,7 @@ mod tests {
 
     fn import(controls: Vec<Control>, courses: Vec<Course>) -> PpenImport {
         PpenImport {
+            punch_card: None,
             controls,
             specials: ends(),
             courses,
@@ -1043,6 +1108,7 @@ mod tests {
 
     fn project(controls: Vec<Control>, courses: Vec<Course>) -> Event {
         Event {
+            punch_card: None,
             format: 1,
             event: EventMeta {
                 title: "t".to_owned(),

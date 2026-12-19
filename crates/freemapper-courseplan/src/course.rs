@@ -253,6 +253,7 @@ mod tests {
 
     fn ctrl(code: &str, x: f64, y: f64, kind: ControlKind) -> Control {
         Control {
+            punch: None,
             ppen_id: None,
             code: ControlCode(code.to_owned()),
             kind,
@@ -307,6 +308,7 @@ mod tests {
 
     fn event() -> Event {
         Event {
+            punch_card: None,
             format: FORMAT_VERSION,
             event: EventMeta {
                 title: "T".to_owned(),

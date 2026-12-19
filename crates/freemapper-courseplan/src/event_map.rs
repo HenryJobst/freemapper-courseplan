@@ -78,6 +78,7 @@ mod tests {
         )
         .unwrap();
         e.controls = vec![Control {
+            punch: None,
             code: ControlCode("31".into()),
             kind: ControlKind::default(),
             map_mm: pt(50.0, 50.0),

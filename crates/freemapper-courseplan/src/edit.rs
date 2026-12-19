@@ -10,7 +10,7 @@ use freemapper_courseplan_model::{
     AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
     Course, CourseControl, CourseDataError, CourseKind, CustomSymbolText, DescriptionSettings,
     DescriptionStandard, Event, FindingKey, FlagPart, Flagging, GapError, IssueLead, LegGap,
-    LegRef, MapPoint, ModelError, NumberPlacement, SheetText, SheetTextError, SpecialObject,
+    LegRef, MapPoint, ModelError, NumberPlacement, Punch, SheetText, SheetTextError, SpecialObject,
     SymbolTextEntry, check_first_control_number, check_length_override, check_load,
     check_sheet_text, is_code_word, is_symbol_id, normalise_circle_gaps, normalise_leg_gaps,
     normalise_secondary_title, validate,
@@ -265,6 +265,13 @@ pub enum EditError {
         what: &'static str,
         reason: SheetTextError,
     },
+    /// A punch pattern belongs to a normal control, not to a crossing point, a map exchange or a map issue
+    /// point.
+    #[error("{code} is not a normal control, so it takes no punch pattern")]
+    PunchNeedsControl { code: String },
+    /// A punch card with rows or columns outside 1 to 16.
+    #[error("the punch card has {value} {what}; use 1 to 16")]
+    BadPunchCard { what: &'static str, value: u32 },
     /// A map issue point is never written with texts, so it takes none.
     #[error("{code} is a map issue point and takes no description sheet text")]
     MapIssueHasNoText { code: String },
@@ -655,6 +662,7 @@ pub fn add_control(
             description: ControlDescription::default(),
             number: None,
             sheet: Default::default(),
+            punch: None,
         });
         Ok(code)
     })
@@ -763,6 +771,7 @@ pub fn move_control(
             description: original.description,
             number: original.number,
             sheet: original.sheet.clone(),
+            punch: original.punch.clone(),
         });
         let course = course_mut(e, &name)?;
         if let Some(lead) = course.map_issue.as_mut().filter(|l| &l.code == code) {
@@ -1243,6 +1252,66 @@ fn patched_sheet(old: &SheetText, change: &SheetPatch) -> Result<SheetText, Edit
         before: patched_text("line before", &old.before, &change.before, change.clear)?,
         after: patched_text("line after", &old.after, &change.after, change.clear)?,
     })
+}
+
+/// Sets (`Some`) or clears (`None`) the punch pattern of a normal control (ADR 0135).
+///
+/// # Errors
+/// [`EditError::NotFound`] for an unknown control and [`EditError::PunchNeedsControl`] for a control that
+/// is not a normal one.
+pub fn set_punch_pattern(
+    event: &mut Event,
+    code: &ControlCode,
+    punch: Option<Punch>,
+) -> Result<(), EditError> {
+    apply(event, |e| {
+        let control = control_mut(e, code)?;
+        if punch.is_some() && control.kind != ControlKind::Control {
+            return Err(EditError::PunchNeedsControl {
+                code: code.0.clone(),
+            });
+        }
+        control.punch = punch;
+        Ok(())
+    })
+}
+
+/// The values of the punch card to change; a field left `None` stays as it is.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PunchCardChange {
+    pub rows: Option<u32>,
+    pub columns: Option<u32>,
+    pub left_to_right: Option<bool>,
+    pub top_to_bottom: Option<bool>,
+}
+
+/// Sets the given values of the punch card of the event and leaves the others as they are, so an absent
+/// value stays absent (ADR 0135).
+///
+/// # Errors
+/// [`EditError::NothingToChange`] when no value is given and [`EditError::BadPunchCard`] for rows or
+/// columns outside 1 to 16.
+pub fn set_punch_card(event: &mut Event, change: &PunchCardChange) -> Result<(), EditError> {
+    if *change == PunchCardChange::default() {
+        return Err(EditError::NothingToChange);
+    }
+    apply(event, |e| {
+        let mut card = e.punch_card.take().unwrap_or_default();
+        card.rows = change.rows.or(card.rows);
+        card.columns = change.columns.or(card.columns);
+        card.left_to_right = change.left_to_right.or(card.left_to_right);
+        card.top_to_bottom = change.top_to_bottom.or(card.top_to_bottom);
+        if let Err((what, value)) = card.check() {
+            return Err(EditError::BadPunchCard { what, value });
+        }
+        e.punch_card = Some(card);
+        Ok(())
+    })
+}
+
+/// Removes the punch card of the event.
+pub fn clear_punch_card(event: &mut Event) {
+    event.punch_card = None;
 }
 
 /// Sets, clears or leaves the own text and the two text lines of a control on the description sheet.
@@ -2481,6 +2550,7 @@ pub fn add_passage(
             description: ControlDescription::default(),
             number: None,
             sheet: Default::default(),
+            punch: None,
         });
         let new_ids = stop_ids(course_mut(e, name)?);
         remap_accepted_legs(e, name, &old_ids, &new_ids);
@@ -2570,6 +2640,7 @@ pub fn add_issue_lead(
             description: ControlDescription::default(),
             number: None,
             sheet: Default::default(),
+            punch: None,
         });
         Ok(code)
     })

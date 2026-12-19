@@ -2769,3 +2769,14 @@ cli-arg-event-symbol-text-key = The key of the sheet lists the symbol
 cli-arg-event-symbol-text-no-key = The key of the sheet does not list the symbol
 cli-arg-event-symbol-text-remove = Remove the text in --lang, or every text of the symbol without --lang
 cli-arg-event-symbol-text-json = Print the answer of the MCP tool as JSON
+
+error-model-bad-punch = the punch pattern of control { $code } is not valid: { $reason }
+error-model-bad-punch-card = the punch card has { $value } { $what }; use 1 to 16
+word-punch-card-rows = rows
+word-punch-card-columns = columns
+import-ppen-note-punch-pattern-dropped = the punch pattern of control { $code } is left out: the project holds square patterns of 1 to 32 dots
+import-ppen-note-punch-card-value-dropped = the number of { $what } of the punch card is left out: the project holds 1 to 16
+word-adopted-punch-pattern = punch pattern
+word-adopted-punch-card = punch card
+error-edit-punch-needs-control = { $code } is not a normal control, so it takes no punch pattern
+error-edit-bad-punch-card = the punch card has { $value } { $what }; use 1 to 16

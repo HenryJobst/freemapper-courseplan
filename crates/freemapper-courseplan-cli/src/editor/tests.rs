@@ -579,6 +579,7 @@ mod overlay {
 
     fn control(code: &str, at: MapPoint, number: Option<NumberPlacement>) -> Control {
         Control {
+            punch: None,
             ppen_id: None,
             code: ControlCode(code.to_owned()),
             kind: ControlKind::Control,
@@ -608,6 +609,7 @@ mod overlay {
     /// Start (0,0), controls 31 (0,-50) and 32 (100,100), finish (200,100); course "A" visits 31 and 32.
     fn event() -> Event {
         Event {
+            punch_card: None,
             format: FORMAT_VERSION,
             event: EventMeta {
                 title: "T".to_owned(),
@@ -1258,6 +1260,7 @@ mod state {
         .unwrap();
         let path = dir.join("event.courseplan.toml");
         let mut event = Event {
+            punch_card: None,
             format: FORMAT_VERSION,
             event: EventMeta {
                 title: "T".to_owned(),
@@ -1461,6 +1464,7 @@ mod state {
                 },
             ];
             event.controls = vec![Control {
+                punch: None,
                 ppen_id: None,
                 code: ControlCode("31".to_owned()),
                 kind: ControlKind::Control,
@@ -5015,6 +5019,8 @@ mod exchange {
         assert!(fa.event.sources.ppen.is_none());
         assert!(fb.event.sources.ppen.is_some());
         fb.event.sources.ppen = None;
+        // The markers describe the linked file; an upload has no link and says nothing about it.
+        fb.event.sources.ppen_extras = 0;
         assert_eq!(fa.event, fb.event);
         assert!(!fa.event.controls.is_empty());
     }

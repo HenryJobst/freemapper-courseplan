@@ -2761,3 +2761,14 @@ cli-arg-event-symbol-text-key = Der Schlüssel des Blatts führt das Symbol auf
 cli-arg-event-symbol-text-no-key = Der Schlüssel des Blatts führt das Symbol nicht auf
 cli-arg-event-symbol-text-remove = Den Text in --lang entfernen, ohne --lang alle Texte des Symbols
 cli-arg-event-symbol-text-json = Die Antwort des MCP-Werkzeugs als JSON ausgeben
+
+error-model-bad-punch = die Lochzange des Postens { $code } ist ungültig: { $reason }
+error-model-bad-punch-card = die Kontrollkarte hat { $value } { $what }; erlaubt sind 1 bis 16
+word-punch-card-rows = Zeilen
+word-punch-card-columns = Spalten
+import-ppen-note-punch-pattern-dropped = die Lochzange des Postens { $code } wird weggelassen: das Projekt hält quadratische Lochzangen von 1 bis 32 Punkten
+import-ppen-note-punch-card-value-dropped = die Anzahl der { $what } der Kontrollkarte wird weggelassen: das Projekt hält 1 bis 16
+word-adopted-punch-pattern = die Lochzange
+word-adopted-punch-card = die Kontrollkarte
+error-edit-punch-needs-control = { $code } ist kein normaler Posten, daher hat er keine Lochzange
+error-edit-bad-punch-card = die Kontrollkarte hat { $value } { $what }; erlaubt sind 1 bis 16

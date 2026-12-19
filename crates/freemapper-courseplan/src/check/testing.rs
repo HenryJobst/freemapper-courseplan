@@ -203,6 +203,7 @@ pub(crate) fn course(name: &str, codes: &[&str]) -> Course {
 /// in map mm, and the courses.
 pub(crate) fn event(controls: &[(&str, f64, f64)], courses: Vec<Course>) -> Event {
     Event {
+        punch_card: None,
         format: FORMAT_VERSION,
         event: EventMeta {
             title: "Test".to_owned(),
@@ -227,6 +228,7 @@ pub(crate) fn event(controls: &[(&str, f64, f64)], courses: Vec<Course>) -> Even
         controls: controls
             .iter()
             .map(|(c, x, y)| Control {
+                punch: None,
                 ppen_id: None,
                 code: code(c),
                 kind: ControlKind::Control,

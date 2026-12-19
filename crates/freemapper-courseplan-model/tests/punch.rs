@@ -84,7 +84,10 @@ fn ragged_and_non_square_rows_are_refused() {
         Err(PunchError::Empty)
     ));
     let big = vec!["0".repeat(33); 33];
-    assert!(matches!(Punch::from_rows(big), Err(PunchError::TooBig { .. })));
+    assert!(matches!(
+        Punch::from_rows(big),
+        Err(PunchError::TooBig { .. })
+    ));
     // a file that holds one is found by validate
     let e = event(r#"punch = ["010", "10"]"#, "");
     assert!(matches!(
@@ -114,10 +117,7 @@ fn the_card_keeps_absent_values_absent() {
 
 #[test]
 fn a_card_out_of_range_is_refused() {
-    for card in [
-        "[punch_card]\nrows = 0",
-        "[punch_card]\ncolumns = 17",
-    ] {
+    for card in ["[punch_card]\nrows = 0", "[punch_card]\ncolumns = 17"] {
         let e = event("", card);
         assert!(
             matches!(validate(&e).as_slice(), [ModelError::BadPunchCard { .. }]),

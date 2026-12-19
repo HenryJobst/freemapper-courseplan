@@ -306,6 +306,19 @@ impl Localize for ModelError {
                     ("value", v(value)),
                 ],
             ),
+            ModelError::BadPunch { code, reason } => text(
+                lang,
+                "error-model-bad-punch",
+                &[("code", v(code)), ("reason", v(reason))],
+            ),
+            ModelError::BadPunchCard { what, value } => text(
+                lang,
+                "error-model-bad-punch-card",
+                &[
+                    ("what", v(word(lang, "word-punch-card", what))),
+                    ("value", v(value)),
+                ],
+            ),
             ModelError::DuplicateSymbolText(symbol) => text(
                 lang,
                 "error-model-duplicate-symbol-text",
@@ -762,6 +775,14 @@ impl Localize for ImportNote {
             ImportNote::DescriptionSettingDropped { what } => t(
                 "import-ppen-note-description-setting-dropped",
                 &[("what", v(word(lang, "word-description-setting", what)))],
+            ),
+            ImportNote::PunchPatternDropped { code } => t(
+                "import-ppen-note-punch-pattern-dropped",
+                &[("code", v(code))],
+            ),
+            ImportNote::PunchCardValueDropped { what } => t(
+                "import-ppen-note-punch-card-value-dropped",
+                &[("what", v(word(lang, "word-punch-card", what)))],
             ),
         }
     }
@@ -1301,6 +1322,17 @@ impl Localize for EditError {
                 &[
                     ("what", v(word(lang, "word-sheet", what))),
                     ("reason", v(sheet_reason(lang, reason))),
+                ],
+            ),
+            EditError::PunchNeedsControl { code } => {
+                text(lang, "error-edit-punch-needs-control", &[("code", v(code))])
+            }
+            EditError::BadPunchCard { what, value } => text(
+                lang,
+                "error-edit-bad-punch-card",
+                &[
+                    ("what", v(word(lang, "word-punch-card", what))),
+                    ("value", v(value)),
                 ],
             ),
             EditError::MapIssueHasNoText { code } => text(
@@ -1918,6 +1950,7 @@ mod tests {
             "word-sync-value",
             "word-sync-kind",
             "word-sheet",
+            "word-punch-card",
             "word-adopted",
             "word-description-setting",
         ] {
@@ -2117,8 +2150,13 @@ mod tests {
             "standard",
             "language",
             "symbol-text",
+            "punch-pattern",
+            "punch-card",
         ] {
             ids.insert(format!("word-adopted-{what}"));
+        }
+        for what in ["rows", "columns"] {
+            ids.insert(format!("word-punch-card-{what}"));
         }
         for what in ["language", "symbol"] {
             ids.insert(format!("word-description-setting-{what}"));
@@ -2248,6 +2286,14 @@ mod tests {
                 value: s("d e"),
             },
             ModelError::DuplicateSymbolText(s("6.2")),
+            ModelError::BadPunch {
+                code: s("31"),
+                reason: s("not square"),
+            },
+            ModelError::BadPunchCard {
+                what: "rows",
+                value: 17,
+            },
             ModelError::CodeClashesWithSpecial(code("S1")),
             ModelError::DuplicateCourseInSpecial {
                 id: s("w1"),
@@ -2527,6 +2573,11 @@ mod tests {
             },
             EditError::VisitHasNoOwnText,
             EditError::MapIssueHasNoText { code: s("ISSUE1") },
+            EditError::PunchNeedsControl { code: s("X1") },
+            EditError::BadPunchCard {
+                what: "rows",
+                value: 0,
+            },
             EditError::BadDescriptionSetting {
                 what: "description language",
                 value: s("d e"),
@@ -2894,6 +2945,11 @@ mod tests {
                 ImportNote::DescriptionSettingDropped { what: "language" },
                 vec![],
             ),
+            (
+                ImportNote::PunchPatternDropped { code: s("31") },
+                vec!["31"],
+            ),
+            (ImportNote::PunchCardValueDropped { what: "rows" }, vec![]),
         ];
         for (note, needles) in &notes {
             speaks(note, needles);

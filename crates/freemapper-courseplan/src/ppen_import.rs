@@ -52,11 +52,11 @@ use freemapper_courseplan_model::{
     CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course, CourseControl,
     CourseKind, CustomSymbolText, DescriptionSettings, DescriptionStandard, FlagKind, FlagPart,
     IssueLead, LegGap, LineAppearance, LineKind, MAX_CUSTOM_SYMBOLS, MAX_GAPS_PER_SITE,
-    MAX_IMAGE_BASE64, MAX_SYMBOL_TEXTS, MapPoint, NumberPlacement, ScoreControl, SheetText,
-    SpecialColor, SpecialObject, SymbolTextEntry, TEXT_MAX_CHARS, TEXT_SIZE_MM, TextStyle,
-    check_first_control_number, check_length_override, check_load, check_sheet_text,
-    check_special_text, is_code_word, is_symbol_id, normalise_circle_gaps, normalise_leg_gaps,
-    normalise_secondary_title,
+    MAX_IMAGE_BASE64, MAX_PUNCH_CARD_EDGE, MAX_SYMBOL_TEXTS, MapPoint, NumberPlacement, Punch,
+    PunchCard, ScoreControl, SheetText, SpecialColor, SpecialObject, SymbolTextEntry,
+    TEXT_MAX_CHARS, TEXT_SIZE_MM, TextStyle, check_first_control_number, check_length_override,
+    check_load, check_sheet_text, check_special_text, is_code_word, is_symbol_id,
+    normalise_circle_gaps, normalise_leg_gaps, normalise_secondary_title,
 };
 
 use crate::map::{MapKind, map_kind};
@@ -72,6 +72,8 @@ pub struct PpenImport {
     pub courses: Vec<Course>,
     /// The description standard, language and custom symbol texts of the file; `None` when it names none.
     pub descriptions: Option<DescriptionSettings>,
+    /// The punch card of the file; `None` when it has none or only values the project cannot hold.
+    pub punch_card: Option<PunchCard>,
     pub notes: Vec<ImportNote>,
 }
 
@@ -152,6 +154,11 @@ pub enum ImportNote {
     SheetTextDropped { owner: String, what: &'static str },
     /// A description setting of the file that the project cannot hold, left out: "language" or "symbol".
     DescriptionSettingDropped { what: &'static str },
+    /// A punch pattern of a control that the project cannot hold (not square, or larger than 32 by 32
+    /// dots), left out.
+    PunchPatternDropped { code: String },
+    /// A punch card with rows or columns outside 1 to 16 in the file; the project holds the other values.
+    PunchCardValueDropped { what: &'static str },
 }
 
 /// Why a `.ppen` could not be imported.
@@ -358,6 +365,7 @@ fn from_fitted_in(
             .collect(),
         courses: out.courses,
         descriptions: description_settings(&extras.event, &mut out.notes),
+        punch_card: punch_card(&extras.event, &mut out.notes),
         notes: out.notes,
     }
 }
@@ -423,6 +431,38 @@ fn description_settings(
         symbols,
     };
     (!settings.is_empty()).then_some(settings)
+}
+
+/// The punch pattern of a control of the file when the project can hold it; otherwise it is left out and noted.
+fn punch_of(notes: &mut Vec<ImportNote>, code: &str, x: Option<&ControlExtras>) -> Option<Punch> {
+    let p = x?.punch.as_ref()?;
+    match Punch::from_dots(usize::from(p.size), &p.dots) {
+        Ok(punch) => Some(punch),
+        Err(_) => {
+            notes.push(ImportNote::PunchPatternDropped {
+                code: code.to_owned(),
+            });
+            None
+        }
+    }
+}
+
+/// The punch card of the file; a count the project cannot hold is left out and noted.
+fn punch_card(event: &EventExtras, notes: &mut Vec<ImportNote>) -> Option<PunchCard> {
+    let c = event.punch_card.as_ref()?;
+    let mut keep = |what: &'static str, v: Option<u32>| match v {
+        Some(n) if !(1..=MAX_PUNCH_CARD_EDGE).contains(&n) => {
+            notes.push(ImportNote::PunchCardValueDropped { what });
+            None
+        }
+        other => other,
+    };
+    Some(PunchCard {
+        rows: keep("rows", c.rows),
+        columns: keep("columns", c.columns),
+        left_to_right: c.left_to_right,
+        top_to_bottom: c.top_to_bottom,
+    })
 }
 
 /// A sheet text of the file when the project can hold it; otherwise it is left out and noted.
@@ -744,6 +784,7 @@ impl Builder {
                 number: None,
                 ppen_id: c.id,
                 sheet: Default::default(),
+                punch: None,
             });
             return;
         }
@@ -796,6 +837,7 @@ impl Builder {
                     number: None,
                     ppen_id: c.id,
                     sheet: sheet_of(&mut self.notes, &c.code, x),
+                    punch: punch_of(&mut self.notes, &c.code, x),
                 });
             }
         }
