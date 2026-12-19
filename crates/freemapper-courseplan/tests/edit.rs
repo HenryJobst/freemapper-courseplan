@@ -6387,3 +6387,19 @@ fn an_unknown_symbol_or_a_bad_text_is_refused_and_changes_nothing() {
         Err(EditError::NothingToChange)
     ));
 }
+
+#[test]
+fn a_map_issue_point_takes_no_sheet_text() {
+    let mut e = event();
+    e.controls.iter_mut().find(|c| c.code == code("32")).unwrap().kind = ControlKind::MapIssue;
+    let before = e.clone();
+    let patch = SheetPatch {
+        text: Some("x".into()),
+        ..SheetPatch::default()
+    };
+    assert!(matches!(
+        set_control_text(&mut e, &code("32"), &patch),
+        Err(EditError::MapIssueHasNoText { .. })
+    ));
+    assert_eq!(e, before);
+}

@@ -265,6 +265,9 @@ pub enum EditError {
         what: &'static str,
         reason: SheetTextError,
     },
+    /// A map issue point is never written with texts, so it takes none.
+    #[error("{code} is a map issue point and takes no description sheet text")]
+    MapIssueHasNoText { code: String },
     /// A visit of a course has two text lines but no text of its own; that belongs to the control.
     #[error("a visit of a course has no text of its own; give the text to the control")]
     VisitHasNoOwnText,
@@ -1254,6 +1257,11 @@ pub fn set_control_text(
 ) -> Result<(), EditError> {
     apply(event, |e| {
         let control = control_mut(e, code)?;
+        if control.kind == ControlKind::MapIssue {
+            return Err(EditError::MapIssueHasNoText {
+                code: code.0.clone(),
+            });
+        }
         control.sheet = patched_sheet(&control.sheet, change)?;
         Ok(())
     })

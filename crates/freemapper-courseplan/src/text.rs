@@ -1303,6 +1303,11 @@ impl Localize for EditError {
                     ("reason", v(sheet_reason(lang, reason))),
                 ],
             ),
+            EditError::MapIssueHasNoText { code } => text(
+                lang,
+                "error-edit-map-issue-has-no-text",
+                &[("code", v(code))],
+            ),
             EditError::VisitHasNoOwnText => text(lang, "error-edit-visit-has-no-own-text", &[]),
             EditError::BadDescriptionSetting { what, value } => text(
                 lang,
@@ -2030,6 +2035,7 @@ mod tests {
             "course-name",
             "class-name",
             "organizer",
+            "description-standard",
         ] {
             ids.insert(format!("word-name-{what}"));
         }
@@ -2101,7 +2107,7 @@ mod tests {
         ] {
             ids.insert(format!("word-import-field-{field}"));
         }
-        for what in ["text", "line-before", "line-after"] {
+        for what in ["text", "line-before", "line-after", "symbol-text"] {
             ids.insert(format!("word-sheet-{what}"));
         }
         for what in [
@@ -2520,6 +2526,7 @@ mod tests {
                 reason: freemapper_courseplan_model::SheetTextError::TooLong { max: 200 },
             },
             EditError::VisitHasNoOwnText,
+            EditError::MapIssueHasNoText { code: s("ISSUE1") },
             EditError::BadDescriptionSetting {
                 what: "description language",
                 value: s("d e"),
