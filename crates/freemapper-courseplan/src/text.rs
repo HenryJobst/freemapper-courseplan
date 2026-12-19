@@ -105,6 +105,17 @@ fn word(lang: &Lang, prefix: &str, raw: &str) -> String {
     if found == id { raw.to_owned() } else { found }
 }
 
+/// The reason a punch pattern is refused, as a sentence part.
+fn punch_reason(lang: &Lang, reason: &freemapper_courseplan_model::PunchError) -> String {
+    use freemapper_courseplan_model::PunchError;
+    match reason {
+        PunchError::Empty => text(lang, "error-punch-empty", &[]),
+        PunchError::TooBig { max } => text(lang, "error-punch-too-big", &[("max", v(max))]),
+        PunchError::NotSquare => text(lang, "error-punch-not-square", &[]),
+        PunchError::BadCharacter => text(lang, "error-punch-bad-character", &[]),
+    }
+}
+
 /// The reason a text of the description sheet is refused, as a sentence part.
 fn sheet_reason(lang: &Lang, reason: &freemapper_courseplan_model::SheetTextError) -> String {
     use freemapper_courseplan_model::SheetTextError;
@@ -1327,6 +1338,11 @@ impl Localize for EditError {
             EditError::PunchNeedsControl { code } => {
                 text(lang, "error-edit-punch-needs-control", &[("code", v(code))])
             }
+            EditError::BadPunch(reason) => text(
+                lang,
+                "error-edit-bad-punch",
+                &[("reason", v(punch_reason(lang, reason)))],
+            ),
             EditError::BadPunchCard { what, value } => text(
                 lang,
                 "error-edit-bad-punch-card",
@@ -2574,6 +2590,10 @@ mod tests {
             EditError::VisitHasNoOwnText,
             EditError::MapIssueHasNoText { code: s("ISSUE1") },
             EditError::PunchNeedsControl { code: s("X1") },
+            EditError::BadPunch(freemapper_courseplan_model::PunchError::NotSquare),
+            EditError::BadPunch(freemapper_courseplan_model::PunchError::Empty),
+            EditError::BadPunch(freemapper_courseplan_model::PunchError::TooBig { max: 32 }),
+            EditError::BadPunch(freemapper_courseplan_model::PunchError::BadCharacter),
             EditError::BadPunchCard {
                 what: "rows",
                 value: 0,

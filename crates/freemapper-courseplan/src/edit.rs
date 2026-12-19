@@ -10,8 +10,8 @@ use freemapper_courseplan_model::{
     AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
     Course, CourseControl, CourseDataError, CourseKind, CustomSymbolText, DescriptionSettings,
     DescriptionStandard, Event, FindingKey, FlagPart, Flagging, GapError, IssueLead, LegGap,
-    LegRef, MapPoint, ModelError, NumberPlacement, Punch, SheetText, SheetTextError, SpecialObject,
-    SymbolTextEntry, check_first_control_number, check_length_override, check_load,
+    LegRef, MapPoint, ModelError, NumberPlacement, Punch, PunchError, SheetText, SheetTextError,
+    SpecialObject, SymbolTextEntry, check_first_control_number, check_length_override, check_load,
     check_sheet_text, is_code_word, is_symbol_id, normalise_circle_gaps, normalise_leg_gaps,
     normalise_secondary_title, validate,
 };
@@ -269,6 +269,9 @@ pub enum EditError {
     /// point.
     #[error("{code} is not a normal control, so it takes no punch pattern")]
     PunchNeedsControl { code: String },
+    /// A punch pattern that is not a square of `0` and `1` of 1 to 32 rows.
+    #[error("{0}")]
+    BadPunch(PunchError),
     /// A punch card with rows or columns outside 1 to 16.
     #[error("the punch card has {value} {what}; use 1 to 16")]
     BadPunchCard { what: &'static str, value: u32 },

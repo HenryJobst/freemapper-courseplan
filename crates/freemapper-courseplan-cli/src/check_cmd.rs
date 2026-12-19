@@ -134,6 +134,31 @@ pub enum EventCmd {
         #[arg(long)]
         json: bool,
     },
+    /// Set or remove the punch card of the event
+    #[command(group(
+        ArgGroup::new("what").required(true).multiple(true)
+            .args(["rows", "columns", "left_to_right", "top_to_bottom", "none"])
+    ))]
+    PunchCard {
+        project: PathBuf,
+        /// The rows of the card, 1 to 16
+        #[arg(long, value_name = "N", conflicts_with = "none")]
+        rows: Option<u32>,
+        /// The columns of the card, 1 to 16
+        #[arg(long, value_name = "N", conflicts_with = "none")]
+        columns: Option<u32>,
+        /// Number the boxes from left to right
+        #[arg(long, value_name = "BOOL", conflicts_with = "none")]
+        left_to_right: Option<bool>,
+        /// Number the boxes from top to bottom
+        #[arg(long, value_name = "BOOL", conflicts_with = "none")]
+        top_to_bottom: Option<bool>,
+        /// Remove the card
+        #[arg(long)]
+        none: bool,
+        #[arg(long)]
+        json: bool,
+    },
     /// Set or remove the custom description text of a symbol
     #[command(group(
         ArgGroup::new("what").required(true).multiple(true)
@@ -797,6 +822,50 @@ pub fn event(lang: &Lang, cmd: EventCmd) -> Outcome {
                     ("language", v(shown("language"))),
                 ],
             );
+        }
+        EventCmd::PunchCard {
+            project,
+            rows,
+            columns,
+            left_to_right,
+            top_to_bottom,
+            none,
+            json,
+        } => {
+            let mut args = serde_json::Map::new();
+            if let Some(n) = rows {
+                args.insert("rows".to_owned(), n.into());
+            }
+            if let Some(n) = columns {
+                args.insert("columns".to_owned(), n.into());
+            }
+            if let Some(b) = left_to_right {
+                args.insert("left_to_right".to_owned(), b.into());
+            }
+            if let Some(b) = top_to_bottom {
+                args.insert("top_to_bottom".to_owned(), b.into());
+            }
+            if none {
+                args.insert("none".to_owned(), true.into());
+            }
+            let value = run_tool(lang, &project, "set_punch_card", args.into())?;
+            if json {
+                return print_json(&value);
+            }
+            if none {
+                say(lang, "cli-event-punch-card-none", &[]);
+            } else {
+                let shown = |key: &str| {
+                    value[key]
+                        .as_u64()
+                        .map_or_else(|| "-".to_owned(), |n| n.to_string())
+                };
+                say(
+                    lang,
+                    "cli-event-punch-card-set",
+                    &[("rows", v(shown("rows"))), ("columns", v(shown("columns")))],
+                );
+            }
         }
         EventCmd::SymbolText {
             project,

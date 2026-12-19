@@ -29,7 +29,7 @@ use freemapper_courseplan_model::{
     AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
     Course, CourseControl, CourseKind, DescriptionStandard, Event, FlagKind, FlagPart, Flagging,
     LegGap, LegRef, LineAppearance, LineKind, MapPoint, NumberPlacement, ProjectError, ProjectFile,
-    SpecialColor, SpecialObject, SymbolTextEntry, TextStyle,
+    Punch, SpecialColor, SpecialObject, SymbolTextEntry, TextStyle,
 };
 use rmcp::handler::server::tool::ToolCallContext;
 use rmcp::handler::server::{router::tool::ToolRouter, wrapper::Parameters};
@@ -223,6 +223,9 @@ fn control_json(c: &Control) -> Value {
     });
     if !c.sheet.is_empty() {
         out["texts"] = sheet_json(&c.sheet);
+    }
+    if let Some(p) = &c.punch {
+        out["punch"] = json!(p.rows());
     }
     out
 }
@@ -1531,6 +1534,22 @@ impl CoursePlanServer {
         reply(self.set_control_text_op(req))
     }
 
+    #[tool(description = "Set or clear the punch pattern of a control")]
+    async fn set_punch_pattern(
+        &self,
+        Parameters(req): Parameters<SetPunchPattern>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.set_punch_pattern_op(req))
+    }
+
+    #[tool(description = "Set or remove the punch card of the event")]
+    async fn set_punch_card(
+        &self,
+        Parameters(req): Parameters<SetPunchCard>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.set_punch_card_op(req))
+    }
+
     #[tool(
         description = "Set or clear the own text of a start or finish on the description sheet and the lines above and below its row"
     )]
@@ -2067,6 +2086,14 @@ impl CoursePlanServer {
                             "text": t.text,
                         })).collect::<Vec<_>>(),
                     })).collect::<Vec<_>>(),
+                });
+            }
+            if let Some(c) = &event.punch_card {
+                answer["punch_card"] = json!({
+                    "rows": c.rows,
+                    "columns": c.columns,
+                    "left_to_right": c.left_to_right,
+                    "top_to_bottom": c.top_to_bottom,
                 });
             }
             Ok(answer)
@@ -2632,6 +2659,68 @@ impl CoursePlanServer {
                 .map(|c| c.sheet.clone())
                 .unwrap_or_default();
             Ok(sheet_answer("code", &req.code.0, &sheet))
+        })
+    }
+
+    fn set_punch_pattern_op(&self, req: SetPunchPattern) -> Answer {
+        self.edit(&req.project, |file| {
+            let code = ControlCode(req.code.0.clone());
+            let punch = match (req.rows, flag(req.clear)) {
+                (Some(_), true) => return Err(self.conflicting("rows", "clear")),
+                (None, false) => {
+                    return Err(self.refused(edit::EditError::NothingToChange));
+                }
+                (Some(rows), false) => Some(
+                    Punch::from_rows(rows)
+                        .map_err(|e| self.refused(edit::EditError::BadPunch(e)))?,
+                ),
+                (None, true) => None,
+            };
+            edit::set_punch_pattern(&mut file.event, &code, punch).map_err(|e| self.refused(e))?;
+            let punch = file
+                .event
+                .controls
+                .iter()
+                .find(|c| c.code == code)
+                .and_then(|c| c.punch.clone());
+            Ok(json!({
+                "code": req.code.0,
+                "size": punch.as_ref().map(Punch::size),
+                "rows": punch.as_ref().map(Punch::rows),
+            }))
+        })
+    }
+
+    fn set_punch_card_op(&self, req: SetPunchCard) -> Answer {
+        self.edit(&req.project, |file| {
+            let change = edit::PunchCardChange {
+                rows: req.rows,
+                columns: req.columns,
+                left_to_right: req.left_to_right,
+                top_to_bottom: req.top_to_bottom,
+            };
+            if flag(req.none) {
+                if change != edit::PunchCardChange::default() {
+                    return Err(self.conflicting("none", "rows"));
+                }
+                edit::clear_punch_card(&mut file.event);
+            } else {
+                edit::set_punch_card(&mut file.event, &change).map_err(|e| self.refused(e))?;
+            }
+            Ok(match &file.event.punch_card {
+                Some(c) => json!({
+                    "rows": c.rows,
+                    "columns": c.columns,
+                    "left_to_right": c.left_to_right,
+                    "top_to_bottom": c.top_to_bottom,
+                }),
+                None => json!({
+                    "rows": null,
+                    "columns": null,
+                    "left_to_right": null,
+                    "top_to_bottom": null,
+                }),
+            })
         })
     }
 
@@ -4197,6 +4286,8 @@ pub(crate) const EDITOR_TOOLS: &[&str] = &[
     "set_special_text",
     "set_control_text",
     "set_special_text_lines",
+    "set_punch_pattern",
+    "set_punch_card",
     "set_visit_text",
     "set_description_settings",
     "set_symbol_text",
@@ -4373,6 +4464,8 @@ impl CoursePlanServer {
             "set_special_text" => run!(SetSpecialText, set_special_text_op),
             "set_control_text" => run!(SetControlText, set_control_text_op),
             "set_special_text_lines" => run!(SetSpecialTextLines, set_special_text_lines_op),
+            "set_punch_pattern" => run!(SetPunchPattern, set_punch_pattern_op),
+            "set_punch_card" => run!(SetPunchCard, set_punch_card_op),
             "set_visit_text" => run!(SetVisitText, set_visit_text_op),
             "set_description_settings" => {
                 run!(SetDescriptionSettings, set_description_settings_op)
@@ -4974,7 +5067,7 @@ mod tests {
         for lang in available() {
             let server = CoursePlanServer::new(lang.clone());
             let tools = server.tool_router.list_all();
-            assert_eq!(tools.len(), 82);
+            assert_eq!(tools.len(), 84);
             let mut seen = 0;
             for tool in &tools {
                 let id = format!("mcp-tool-{}", tool.name.replace('_', "-"));

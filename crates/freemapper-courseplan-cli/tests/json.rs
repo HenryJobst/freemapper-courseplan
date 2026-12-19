@@ -2566,3 +2566,37 @@ fn description_text_commands_json_are_the_mcp_answers() {
         json!({ "symbol": "6.2", "remove": true }),
     );
 }
+
+#[test]
+fn punch_commands_json_are_the_mcp_answers() {
+    parity(
+        &["control", "punch", "{P}", "34", "--rows", "100,010,001"],
+        "set_punch_pattern",
+        json!({ "code": "34", "rows": ["100", "010", "001"] }),
+    );
+    parity_after(
+        &[&["control", "punch", "{P}", "34", "--rows", "1"]],
+        &["control", "punch", "{P}", "34", "--clear"],
+        "set_punch_pattern",
+        json!({ "code": "34", "clear": true }),
+    );
+    parity(
+        &[
+            "event",
+            "punch-card",
+            "{P}",
+            "--rows",
+            "4",
+            "--left-to-right",
+            "false",
+        ],
+        "set_punch_card",
+        json!({ "rows": 4, "left_to_right": false }),
+    );
+    parity_after(
+        &[&["event", "punch-card", "{P}", "--columns", "6"]],
+        &["event", "punch-card", "{P}", "--none"],
+        "set_punch_card",
+        json!({ "none": true }),
+    );
+}

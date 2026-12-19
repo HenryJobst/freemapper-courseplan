@@ -149,6 +149,22 @@ pub enum ControlCmd {
         #[arg(long)]
         json: bool,
     },
+    /// Set or clear the punch pattern of a control
+    #[command(group(
+        ArgGroup::new("mode").required(true).args(["rows", "clear"])
+    ))]
+    Punch {
+        project: PathBuf,
+        code: String,
+        /// The rows of the pattern, separated by commas, each of 0 and 1
+        #[arg(long, value_name = "ROWS", value_delimiter = ',')]
+        rows: Option<Vec<String>>,
+        /// Remove the pattern
+        #[arg(long)]
+        clear: bool,
+        #[arg(long)]
+        json: bool,
+    },
     /// Set or clear the number placement of a control
     #[command(group(
         ArgGroup::new("mode").required(true).args(["direction", "clear"])
@@ -1353,6 +1369,31 @@ pub fn control(lang: &Lang, cmd: ControlCmd) -> Outcome {
                 return crate::query_cmd::print_json(&value);
             }
             say(lang, "cli-edit-control-text-set", &[("code", v(code))]);
+        }
+        ControlCmd::Punch {
+            project,
+            code,
+            rows,
+            clear,
+            json,
+        } => {
+            let mut args = serde_json::json!({ "code": code });
+            if let Some(rows) = rows {
+                args["rows"] = serde_json::json!(rows);
+            }
+            if clear {
+                args["clear"] = serde_json::json!(true);
+            }
+            let value = crate::query_cmd::run_tool(lang, &project, "set_punch_pattern", args)?;
+            if json {
+                return crate::query_cmd::print_json(&value);
+            }
+            let id = if clear {
+                "cli-edit-control-punch-cleared"
+            } else {
+                "cli-edit-control-punch-set"
+            };
+            say(lang, id, &[("code", v(code))]);
         }
         ControlCmd::Number {
             project,
