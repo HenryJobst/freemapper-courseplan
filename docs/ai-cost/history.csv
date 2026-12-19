@@ -69,3 +69,4 @@ timestamp_utc,total_usd,requests,sessions,by_model_usd
 2026-12-13T23:03:21Z,772.93,16351,2,claude-haiku-5-5=0.13;claude-opus-5-5=323.09;claude-sonnet-5-5=449.71
 2026-12-15T18:15:47Z,823.22,17944,3,claude-haiku-5-5=0.16;claude-opus-5-5=323.09;claude-sonnet-5-5=499.98
 2026-12-18T00:15:08Z,873.29,19222,3,claude-haiku-5-5=0.16;claude-opus-5-5=323.09;claude-sonnet-5-5=550.05
+2026-12-19T22:33:37Z,925.44,20508,3,claude-haiku-5-5=0.16;claude-opus-5-5=323.09;claude-sonnet-5-5=602.19
