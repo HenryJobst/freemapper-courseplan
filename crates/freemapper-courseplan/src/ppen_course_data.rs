@@ -184,11 +184,23 @@ fn adopt_texts(event: &mut Event, file: &PpenImport) -> Vec<ExportNote> {
         let CourseKind::Individual { controls: theirs } = &theirs.kind else {
             continue;
         };
-        for (mine, file) in controls.iter_mut().zip(theirs) {
-            let same = codes.get(&file.code.0).unwrap_or(&file.code.0) == &mine.code.0;
-            if !same {
-                break;
-            }
+        // A visit is the n-th visit of its control, as in sync, so a control put in or taken out of the
+        // course does not move the lines of the others.
+        let mut file_visits: HashMap<(String, usize), &CourseControl> = HashMap::new();
+        let mut seen: HashMap<String, usize> = HashMap::new();
+        for file in theirs {
+            let code = codes.get(&file.code.0).unwrap_or(&file.code.0).clone();
+            let n = seen.entry(code.clone()).or_insert(0);
+            *n += 1;
+            file_visits.insert((code, *n), file);
+        }
+        let mut mine_seen: HashMap<String, usize> = HashMap::new();
+        for mine in controls.iter_mut() {
+            let n = mine_seen.entry(mine.code.0.clone()).or_insert(0);
+            *n += 1;
+            let Some(file) = file_visits.get(&(mine.code.0.clone(), *n)) else {
+                continue;
+            };
             for (own, theirs, what) in [
                 (&mut mine.sheet_before, &file.sheet_before, "line before"),
                 (&mut mine.sheet_after, &file.sheet_after, "line after"),

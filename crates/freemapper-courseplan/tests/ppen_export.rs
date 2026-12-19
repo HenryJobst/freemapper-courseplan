@@ -3415,3 +3415,54 @@ fn a_symbol_text_round_trips_through_both_exports() {
     let out = export(&event, &map, with.text.as_bytes(), true);
     assert!(!out.text.contains("custom-symbol-text"), "{}", out.text);
 }
+
+#[test]
+fn visit_lines_follow_their_control_when_the_course_changed() {
+    let (file, map, original) = imported("sheet-texts.ppen");
+    let mut event = original.clone();
+    as_linked_before_texts(&mut event);
+    // The lines of the file sit on the first visit of "Short"; the project put another control before it.
+    let wanted = original
+        .courses
+        .iter()
+        .find(|c| c.name == "Short")
+        .map(|c| {
+            ccs_ref(c)
+                .iter()
+                .find(|cc| cc.sheet_before.is_some() || cc.sheet_after.is_some())
+                .cloned()
+                .expect("a visit with lines")
+        })
+        .unwrap();
+    {
+        let short = event
+            .courses
+            .iter_mut()
+            .find(|c| c.name == "Short")
+            .unwrap();
+        let visits = ccs(short);
+        let last = visits.last().unwrap().clone();
+        assert!(last.code != wanted.code);
+        let mut front = last;
+        front.sheet_before = None;
+        front.sheet_after = None;
+        visits.insert(0, front);
+    }
+    adopt_course_data(&mut event, &map, map_kind(&map), &file).unwrap();
+    let short = event.courses.iter().find(|c| c.name == "Short").unwrap();
+    let got = ccs_ref(short)
+        .iter()
+        .find(|cc| cc.code == wanted.code)
+        .unwrap();
+    assert_eq!(got.sheet_before, wanted.sheet_before);
+    assert_eq!(got.sheet_after, wanted.sheet_after);
+}
+
+fn ccs_ref(
+    course: &freemapper_courseplan_model::Course,
+) -> &Vec<freemapper_courseplan_model::CourseControl> {
+    match &course.kind {
+        freemapper_courseplan_model::CourseKind::Individual { controls } => controls,
+        _ => panic!("not individual"),
+    }
+}
