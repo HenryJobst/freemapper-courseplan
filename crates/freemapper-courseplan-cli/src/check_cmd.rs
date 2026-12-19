@@ -987,6 +987,7 @@ pub fn event(lang: &Lang, cmd: EventCmd) -> Outcome {
             put("descriptions_purple", descriptions_purple.map(Into::into));
             put("ocad_overprint", ocad_overprint.map(Into::into));
             put("reset", reset.then(|| true.into()));
+            let given = args.len();
             let value = run_tool(lang, &project, "set_appearance", args.into())?;
             if json {
                 return print_json(&value);
@@ -994,15 +995,10 @@ pub fn event(lang: &Lang, cmd: EventCmd) -> Outcome {
             if reset {
                 say(lang, "cli-event-appearance-reset", &[]);
             } else {
-                let count = value.as_object().map_or(0, |o| {
-                    o.iter()
-                        .filter(|(k, v)| *k != "layer" && !v.is_null())
-                        .count()
-                });
                 say(
                     lang,
                     "cli-event-appearance-set",
-                    &[("count", v(count.to_string()))],
+                    &[("count", v(given.to_string()))],
                 );
             }
         }
