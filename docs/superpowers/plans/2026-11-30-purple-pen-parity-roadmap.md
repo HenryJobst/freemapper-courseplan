@@ -79,7 +79,7 @@ Size: S (days), M, L, XL. "Core" means freemapper-core must change first (a core
 | A7 | Control orientation and stretch of crossing points | S, core |
 | A8 | Punch pattern per control, punch card | M, core. Done (ADR 0135, core 0.47.1); `print` does not draw them |
 | A9 | Custom description text per language, key, description standard per event | M, core. Done (ADR 0134, courseplan 0.31.0, core 0.47.1) |
-| A10 | Appearance settings (circle size, purple, scaling) | M, core; belongs to the print side, see H |
+| A10 | Appearance settings (circle size, purple, scaling) | M, core. Done (ADR 0136, core 0.47.1); `print` does not draw them, Purple Pen applies them |
 
 Core reads only part of the `.ppen` attribute set: it does not read, for example, `relay`, `relay-branch`,
 `part-options`, `variation-end`, `appearance`, `orientation`, `stretch`, `punch-pattern` attributes, `load`,

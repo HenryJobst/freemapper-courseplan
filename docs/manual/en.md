@@ -793,6 +793,39 @@ a hint for each control on a course without a pattern, but only when another con
 patterns or the card: freemapper-print does not, and gives no warning for it. The print preview of the editor does not
 draw them either. The IOF XML does not carry them.
 
+### Appearance
+
+The appearance is how Purple Pen draws the courses and the description sheet: the size of the control circles and the
+width of the lines (both as a ratio to the standard, 0.1 to 10), the centre dot, the outline of the numbers and the gap
+Purple Pen cuts into legs by itself (0 to 20 mm), the size, weight and font of the numbers (Roboto or Arial), the scaling
+of the symbol sizes (`none`, `relative_to_map` or `relative_to_15000`), how the purple meets the map (`off`, `blend`, or
+`layer` below a map layer), the purple as four numbers from 0 to 1, the colour of the description sheet and the OCAD
+overprint colours. A value you never set stays empty, so Purple Pen keeps its default. A value out of range is refused and
+nothing changes.
+
+In the editor the block "Appearance" is under the event settings. "Use Purple Pen's purple" removes the purple, "Remove
+appearance" clears all values. Each change is one step for undo.
+
+```sh
+freemapper-courseplan event appearance project.courseplan.toml --circle-size 1.5 --number-font Arial --number-bold true
+freemapper-courseplan event appearance project.courseplan.toml --blend layer --layer 3 --purple 0.1,0.9,0.2,0
+freemapper-courseplan event appearance project.courseplan.toml --scale-sizes relative_to_map --leg-gap 4
+freemapper-courseplan event appearance project.courseplan.toml --default-purple
+freemapper-courseplan event appearance project.courseplan.toml --reset
+```
+
+`event appearance` changes only the values you give. The assistant tool is `set_appearance`; `event_info` shows the block as
+`appearance`. The scaling decides under which scale Purple Pen keeps the circle gaps, so `export` writes the circle gaps
+and the number offsets in the scaling of the project.
+
+The values go to and from Purple Pen in `export`, `import` and `sync`, each value on its own. A project that was linked to a
+file before this version takes over the file's values at its first `export` onto that file or `sync` and reports it.
+Purple Pen writes a few values into every file it saves (font Roboto, a leg gap of 3.5 mm, no scaling, no blend, a black
+sheet, no OCAD overprint colours), and `sync` counts each of them and an absent value as the same. A value you remove from
+the project stays in the Purple Pen file, because courseplan does not delete values there; set another value to change it.
+Purple Pen applies the values. The print preview of the editor and freemapper-print do not draw them, and `print` gives no
+warning for them. The IOF XML does not carry them.
+
 ### Special objects
 
 ![The Special object tool with the kind Out-of-bounds area, a drawn area on the map and its properties on the right.](images/editor-special-object-en.jpg)

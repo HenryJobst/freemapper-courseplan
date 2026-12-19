@@ -6,6 +6,10 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+### Added
+
+- The appearance of an event: circle size, line width, centre dot, size, weight, font and outline of the numbers, the automatic leg gap, the scaling of the symbol sizes, how the purple meets the map, the purple itself, the colour of the description sheet and the OCAD overprint colours. Set them with `event appearance`, the tool `set_appearance` or the editor; `event_info` shows them as `appearance`. They come from a Purple Pen event, go back into it and merge in `sync`, each value alone (ADR 0136). A project linked to a file by an earlier release takes over the file's values at its first `export` onto that file or `sync`. A value the project removes stays in the file. Purple Pen applies them; the editor preview and freemapper-print do not draw them.
+
 ### Fixed
 
 - The `print` warning for rectangles and ellipses no longer names a version that freemapper-print has not confirmed. It says that the installed print does not draw them and that freemapper-print has not yet said from which release it does (ADR 0133).
