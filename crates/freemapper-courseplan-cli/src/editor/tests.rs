@@ -579,6 +579,7 @@ mod overlay {
 
     fn control(code: &str, at: MapPoint, number: Option<NumberPlacement>) -> Control {
         Control {
+            issue_at: Default::default(),
             punch: None,
             ppen_id: None,
             code: ControlCode(code.to_owned()),
@@ -1466,6 +1467,7 @@ mod state {
                 },
             ];
             event.controls = vec![Control {
+                issue_at: Default::default(),
                 punch: None,
                 ppen_id: None,
                 code: ControlCode("31".to_owned()),

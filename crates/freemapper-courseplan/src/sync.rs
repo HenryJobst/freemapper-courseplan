@@ -680,6 +680,7 @@ mod tests {
         let mut theirs = empty.clone();
         for (id, code) in ids {
             theirs.controls.push(freemapper_courseplan_model::Control {
+                issue_at: Default::default(),
                 punch: None,
                 code: freemapper_courseplan_model::ControlCode((*code).to_owned()),
                 kind: ControlKind::Control,

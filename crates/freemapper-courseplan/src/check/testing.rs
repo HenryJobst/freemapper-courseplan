@@ -229,6 +229,7 @@ pub(crate) fn event(controls: &[(&str, f64, f64)], courses: Vec<Course>) -> Even
         controls: controls
             .iter()
             .map(|(c, x, y)| Control {
+                issue_at: Default::default(),
                 punch: None,
                 ppen_id: None,
                 code: code(c),

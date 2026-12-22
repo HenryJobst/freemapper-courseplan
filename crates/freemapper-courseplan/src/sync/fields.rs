@@ -1039,6 +1039,7 @@ mod tests {
 
     fn ctl(code: &str, x: f64) -> Control {
         Control {
+            issue_at: Default::default(),
             punch: None,
             code: ControlCode(code.to_owned()),
             kind: ControlKind::Control,

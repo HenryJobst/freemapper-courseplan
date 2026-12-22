@@ -432,6 +432,7 @@ mod tests {
     fn rich(event: &mut Event) {
         let p = |x: f64, y: f64| MapPoint { x, y };
         event.controls.push(freemapper_courseplan_model::Control {
+            issue_at: Default::default(),
             punch: None,
             code: ControlCode("X1".into()),
             kind: ControlKind::CrossingPoint,
@@ -980,6 +981,7 @@ mod tests {
                         })
                         .unwrap();
                     event.controls.push(freemapper_courseplan_model::Control {
+                        issue_at: Default::default(),
                         punch: None,
                         ppen_id: None,
                         code: ControlCode("ISSUE1".to_owned()),

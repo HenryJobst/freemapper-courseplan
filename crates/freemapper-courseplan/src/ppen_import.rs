@@ -821,6 +821,7 @@ impl Builder {
         if c.kind == PKind::Start && self.issue.contains(&c.code) {
             self.order.push(c.code.clone());
             self.controls.push(Control {
+                issue_at: Default::default(),
                 code: ControlCode(c.code.clone()),
                 kind: ControlKind::MapIssue,
                 map_mm: at,
@@ -868,6 +869,7 @@ impl Builder {
                 };
                 self.order.push(c.code.clone());
                 self.controls.push(Control {
+                    issue_at: Default::default(),
                     code: ControlCode(c.code.clone()),
                     // The end of a marked route (IOF XML only) is a stop without number, as a crossing
                     // point is.

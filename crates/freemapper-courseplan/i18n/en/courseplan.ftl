@@ -78,6 +78,7 @@ error-course-data-load-too-large = the load is more than { $max }
 error-course-data-first-number-out-of-range = the first control number is not between 1 and 9999
 error-model-bad-flag-part = course { $course } has invalid flagging on the leg after position { $after }: { $reason }
 error-model-bad-issue-lead = course { $course }: { $code } before the start is not a map issue point
+error-model-bad-issue-at = control { $code } has a place in a leg but is not a map issue point
 error-model-bad-exchange = course { $course } has an invalid map exchange at { $code }: { $flip ->
     [flip] a flip needs a map exchange
    *[mark] only a normal control can carry the exchange mark

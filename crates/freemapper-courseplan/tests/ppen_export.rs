@@ -467,6 +467,7 @@ fn luebeck() -> (Event, MapDocument) {
     });
     c32.description.d = Some("5.2".to_owned());
     event.controls.push(Control {
+        issue_at: Default::default(),
         punch: None,
         code: ControlCode("CP".to_owned()),
         kind: ControlKind::CrossingPoint,

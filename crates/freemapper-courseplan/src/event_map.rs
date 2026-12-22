@@ -78,6 +78,7 @@ mod tests {
         )
         .unwrap();
         e.controls = vec![Control {
+            issue_at: Default::default(),
             punch: None,
             code: ControlCode("31".into()),
             kind: ControlKind::default(),

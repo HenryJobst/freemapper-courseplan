@@ -78,6 +78,7 @@ error-course-data-load-too-large = die Teilnehmerzahl ist größer als { $max }
 error-course-data-first-number-out-of-range = die erste Postennummer liegt nicht zwischen 1 und 9999
 error-model-bad-flag-part = Bahn { $course } hat eine ungültige Abflaggung auf der Strecke nach Position { $after }: { $reason }
 error-model-bad-issue-lead = Bahn { $course }: { $code } vor dem Start ist keine Kartenausgabe
+error-model-bad-issue-at = Kontrolle { $code } hat einen Ort in der Strecke, ist aber keine Kartenausgabe
 error-model-bad-exchange = Bahn { $course } hat einen ungültigen Kartenwechsel bei { $code }: { $flip ->
     [flip] eine Kartenwende braucht einen Kartenwechsel
    *[mark] nur ein normaler Posten kann die Kartenwechsel-Marke tragen

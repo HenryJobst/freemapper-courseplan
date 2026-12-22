@@ -291,6 +291,7 @@ mod tests {
 
     fn control(code: &str, id: Option<u32>, kind: ControlKind) -> Control {
         Control {
+            issue_at: Default::default(),
             punch: None,
             code: ControlCode(code.to_owned()),
             kind,
