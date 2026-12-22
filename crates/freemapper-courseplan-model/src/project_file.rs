@@ -166,7 +166,7 @@ pub enum ModelError {
     )]
     BadIssueLead { course: String, code: String },
     /// A place in a leg on a control that is no map issue point (ADR 0137).
-    #[error("control {code} has a map issue place but is not a map issue point")]
+    #[error("control {code} has a place in a leg but is not a map issue point")]
     BadIssueAt { code: String },
     #[error("project file format {0} is newer than this program supports")]
     UnsupportedFormat(u32),

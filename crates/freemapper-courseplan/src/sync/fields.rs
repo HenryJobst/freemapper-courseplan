@@ -1061,6 +1061,26 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_place_of_a_map_issue_point_is_a_field_of_its_own() {
+        let mut point = ctl("ISSUE1", 1.0);
+        point.kind = ControlKind::MapIssue;
+        let mut out = BTreeMap::new();
+        control_fields(&mut out, 0, &point);
+        let key = FieldKey::Control(0, ControlField::IssueAt);
+        assert_eq!(out.get(&key), Some(&FieldValue::Column(None)));
+        point.issue_at = IssueAt::Middle;
+        control_fields(&mut out, 0, &point);
+        assert_eq!(
+            out.get(&key),
+            Some(&FieldValue::Column(Some("middle".to_owned())))
+        );
+        // A normal control has no such field.
+        let mut normal = BTreeMap::new();
+        control_fields(&mut normal, 0, &ctl("31", 1.0));
+        assert!(!normal.contains_key(&key));
+    }
+
     fn cc(code: &str) -> CourseControl {
         CourseControl {
             exchange: false,
