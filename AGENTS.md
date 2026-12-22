@@ -84,9 +84,11 @@ Tell the person these limits before you start:
   is a marked route and no part of the length), or directly after it, before the first control (individual courses). Ask
   the person which of the two they mean (ADR 0131). Neither has a number or a circle, and IOF XML leaves both out. The
   leg into an exchange is a marked route, as in Purple Pen. `course exchange` and `course issue` (tools
-  `set_map_exchange`, `set_map_issue`) set them. The Purple Pen export writes an exchange everywhere, but a map issue
-  point only into a file that already has it (the linked one); every other export leaves it out with a note, because
-  freemapper-core cannot write one from scratch. Tell the person.
+  `set_map_exchange`, `set_map_issue`) set them. The Purple Pen export writes an exchange everywhere, and a map issue
+  point before the start into every file, a new one included (ADR 0137). A map issue point directly after the start is
+  written only into a file that already has it (the linked one); any other export leaves it out with a note. Tell the
+  person. A point imported from Purple Pen keeps its place in the leg (`beginning`, `middle`, `end`; `issue_at` in the
+  project file); a new point has `beginning`, and no command changes the place.
 - Course data (secondary title, length override, load, hide from reports, first control number) and partial flagging
   of a leg (beginning, end or middle at one of its bends) are kept in the `.ppen` and by `sync` (ADR 0111). Score
   courses take no length override and no first control number. `check` and `score` use the measured length; `info`,

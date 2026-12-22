@@ -34,7 +34,7 @@ use std::collections::{HashMap, HashSet};
 
 use freemapper_course::PpenExtras;
 use freemapper_course::description_symbols::{BEND_2024, Mapped, iof_2024};
-use freemapper_course::extras::{ControlExtras, EventExtras};
+use freemapper_course::extras::{ControlExtras, EventExtras, MapIssueAt};
 use freemapper_course::fit::FitOptions;
 /// The largest course file the reader takes, for callers that read the file from disk.
 pub use freemapper_course::model::MAX_COURSE_FILE_BYTES;
@@ -51,7 +51,7 @@ use freemapper_course::{
 use freemapper_courseplan_model::{
     Appearance, Blend, CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course,
     CourseControl, CourseKind, CustomSymbolText, DescriptionSettings, DescriptionStandard,
-    FlagKind, FlagPart, IssueLead, LegGap, LineAppearance, LineKind, MAX_CUSTOM_SYMBOLS,
+    FlagKind, FlagPart, IssueAt, IssueLead, LegGap, LineAppearance, LineKind, MAX_CUSTOM_SYMBOLS,
     MAX_GAPS_PER_SITE, MAX_IMAGE_BASE64, MAX_PUNCH_CARD_EDGE, MAX_SYMBOL_TEXTS, MapPoint,
     NumberPlacement, Punch, PunchCard, ScaleSizes, ScoreControl, SheetText, SpecialColor,
     SpecialObject, SymbolTextEntry, TEXT_MAX_CHARS, TEXT_SIZE_MM, TextStyle,
@@ -821,7 +821,11 @@ impl Builder {
         if c.kind == PKind::Start && self.issue.contains(&c.code) {
             self.order.push(c.code.clone());
             self.controls.push(Control {
-                issue_at: Default::default(),
+                issue_at: match x.and_then(|x| x.map_issue) {
+                    Some(MapIssueAt::Middle) => IssueAt::Middle,
+                    Some(MapIssueAt::End) => IssueAt::End,
+                    _ => IssueAt::Beginning,
+                },
                 code: ControlCode(c.code.clone()),
                 kind: ControlKind::MapIssue,
                 map_mm: at,

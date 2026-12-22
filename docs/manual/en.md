@@ -600,10 +600,12 @@ issue --after N --remove` removes it. A new one cannot be placed there. The assi
 `set_map_issue`.
 
 IOF XML has no such stop, so the export leaves both out and keeps the length of the legs that count. The Purple Pen
-export writes a map exchange always. It writes a map issue point only into a file that already has it; any other export
-leaves the point out with a note. Importing a `.ppen` keeps the start of a course that begins with a map issue point.
+export writes a map exchange always. It writes a map issue point before the start into every file, a new one included;
+a point directly after the start goes only into a file that already has it, and any other export leaves it out with a
+note. A point that comes from a Purple Pen file keeps its place in the leg (beginning, middle or end); courseplan has no
+command that changes it. Importing a `.ppen` keeps the start of a course that begins with a map issue point.
 The bends and gaps of the leg before the start come from Purple Pen; courseplan keeps them but has no command that
-changes them. The decisions are in ADR 0129 and ADR 0131.
+changes them. The decisions are in ADR 0129, ADR 0131 and ADR 0137.
 
 ### Gaps in circles and legs
 
@@ -1484,8 +1486,8 @@ freemapper-courseplan export project.courseplan.toml --ppen event.ppen --new
 The export writes the individual and score courses as a Purple Pen event. If the file exists, the export changes it in place.
 What the project does not know stays.
 Course data and partial flagging are written. A course that is new to the file takes the partial flagging of a leg it
-shares with another course, because Purple Pen keeps one version of a leg. Circle gaps and leg gaps are written. Map exchanges are written as stops; a map issue point is
-written only into a file that has it already, before or after the start. The gaps that Purple Pen computes itself, where one leg crosses another or circles
+shares with another course, because Purple Pen keeps one version of a leg. Circle gaps and leg gaps are written. Map exchanges are written as stops; a map issue point before the start is
+always written, one after the start only into a file that has it already. The gaps that Purple Pen computes itself, where one leg crosses another or circles
 touch, are not stored, and Purple Pen draws them again. Only lines that differ are rewritten. With `--new` the file is written from scratch and
 the old one is lost. If there is no file, the export creates it, with descriptions in the standard and language of the
 project (2018 and the language of the program when the project sets none). An existing event keeps its standard unless

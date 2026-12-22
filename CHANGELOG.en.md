@@ -6,6 +6,10 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+### Added
+
+- The Purple Pen export writes a map issue point before the start into a new file too. Until now it wrote one only into a file that already had it. The place of the point in its leg (beginning, middle or end) is kept from a Purple Pen file, stored as `issue_at` in the project file, and merged by `sync`. A point directly after the start still goes only into a file that has it (ADR 0137).
+
 ## [0.33.1] - 2026-12-19
 
 ### Fixed

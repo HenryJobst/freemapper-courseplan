@@ -20,7 +20,7 @@ use freemapper_courseplan::ppen_export::{
 use freemapper_courseplan::ppen_import::import_ppen;
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlCode, ControlDescription, ControlKind, Course, CourseControl,
-    CourseKind, Event, FlagKind, FlagPart, LegGap, LineAppearance, LineKind, MapPoint,
+    CourseKind, Event, FlagKind, FlagPart, IssueAt, LegGap, LineAppearance, LineKind, MapPoint,
     NumberPlacement, ProjectFile, SpecialColor, SpecialObject, TextStyle,
 };
 
@@ -2701,15 +2701,69 @@ fn a_leading_map_issue_is_kept_byte_for_byte_in_its_own_file() {
 }
 
 #[test]
-fn a_new_file_leaves_a_leading_map_issue_out_and_keeps_the_start() {
-    let (_, map, event) = leading();
+fn a_new_issue_point_is_in_the_new_ppen() {
+    let (_, map, mut event) = leading();
+    let lead = course_mut(&mut event, "Short").map_issue.as_mut().unwrap();
+    lead.bends = vec![MapPoint { x: 130.0, y: -60.0 }];
+    let lead = lead.clone();
+    let out = export_ppen(&event, &map, target(None, false)).unwrap();
+    assert!(out.text.contains("kind=\"map-issue\""), "{}", out.text);
+    assert!(!issue_not_written(&out), "{:?}", out.notes);
+    // Read back, the course has the same lead and the same start.
+    let back = reread(&out, &map);
+    assert_eq!(back.map_issue.as_ref().map(|l| &l.bends), Some(&lead.bends));
+    assert_eq!(back.start, "STA1");
+    let again = valid_event(&import_ppen(out.text.as_bytes(), &map).unwrap());
+    let point = again
+        .controls
+        .iter()
+        .find(|c| c.kind == ControlKind::MapIssue)
+        .unwrap();
+    assert_eq!(point.issue_at, IssueAt::Beginning);
+}
+
+#[test]
+fn middle_location_survives() {
+    for at in [IssueAt::Middle, IssueAt::End] {
+        let (_, map, mut event) = leading();
+        let code = course_mut(&mut event, "Short")
+            .map_issue
+            .as_ref()
+            .unwrap()
+            .code
+            .clone();
+        let control = event.controls.iter_mut().find(|c| c.code == code).unwrap();
+        control.issue_at = at;
+        let out = export_ppen(&event, &map, target(None, false)).unwrap();
+        let word = if at == IssueAt::Middle {
+            "middle"
+        } else {
+            "end"
+        };
+        assert!(
+            out.text.contains(&format!("map-issue-location=\"{word}\"")),
+            "{}",
+            out.text
+        );
+        let again = valid_event(&import_ppen(out.text.as_bytes(), &map).unwrap());
+        let point = again
+            .controls
+            .iter()
+            .find(|c| c.kind == ControlKind::MapIssue)
+            .unwrap();
+        assert_eq!(point.issue_at, at);
+    }
+}
+
+#[test]
+fn a_mid_course_point_is_still_noted() {
+    let file = with_map_issue();
+    let map = frame_map(&file);
+    let event = valid_event(&import_ppen(&file, &map).unwrap());
+    assert!(event.courses.iter().all(|c| c.map_issue.is_none()));
     let out = export_ppen(&event, &map, target(None, false)).unwrap();
     assert!(!out.text.contains("map-issue"), "{}", out.text);
     assert!(issue_not_written(&out), "{:?}", out.notes);
-    let raw = read(&out.text);
-    let course = raw.courses.iter().find(|c| c.name == "Short").unwrap();
-    assert_eq!(course.stops.len(), 4);
-    assert_eq!(course.stops[0].control, "STA1");
 }
 
 #[test]

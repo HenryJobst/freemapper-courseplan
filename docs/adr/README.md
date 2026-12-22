@@ -180,3 +180,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0134](0134-description-sheet-texts-and-description-settings.md) | Texts of the description sheet and the description settings | Accepted | 2026-12-19 |
 | [0135](0135-punch-patterns-and-the-punch-card.md) | Punch patterns and the punch card | Accepted | 2026-12-19 |
 | [0136](0136-the-appearance-of-an-event.md) | The appearance of an event | Accepted | 2026-12-19 |
+| [0137](0137-map-issue-point-written-from-scratch.md) | The map issue point written into a new Purple Pen file | Accepted | 2026-12-22 |

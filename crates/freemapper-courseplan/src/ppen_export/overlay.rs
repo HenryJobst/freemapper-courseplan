@@ -961,6 +961,26 @@ fn lead_of(
     Some(Lead { stop, leg })
 }
 
+/// Puts the map issue point before the start on the courses of a raw event made from `project` without a base
+/// file (ADR 0137). A patch does this itself, from the base file's stops.
+pub(super) fn add_leads(project: &Event, raw: &mut RawEvent) {
+    let by_name: HashMap<&str, &Course> = project
+        .courses
+        .iter()
+        .map(|c| (c.name.as_str(), c))
+        .collect();
+    let shared = HashMap::new();
+    for out in &mut raw.courses {
+        let Some(p) = by_name.get(out.name.as_str()) else {
+            continue;
+        };
+        if let Some(lead) = lead_of(project, p, None, None, &shared) {
+            out.stops.insert(0, lead.stop);
+            out.legs.insert(0, lead.leg);
+        }
+    }
+}
+
 /// The course controls of an individual course by code, every visit in course order.
 fn visits(course: &Course) -> HashMap<&str, Vec<&CourseControl>> {
     let mut out: HashMap<&str, Vec<&CourseControl>> = HashMap::new();

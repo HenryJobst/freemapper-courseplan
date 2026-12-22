@@ -99,7 +99,7 @@ description sheet, image, line, rectangle, ellipse (11 of 16). Plus: move/rotate
 | B4 | Image | M |
 | B5 | Description sheet object (placement on the map) | M, ties to H |
 | B6 | Move, rotate, stretch every special object, in editor, CLI, MCP | S. Done (ADR 0109); the editor rotates and stretches by number about the centre, with no handles |
-| B7 | Map issue point and map exchange as course items with flip (today a bend) | M |
+| B7 | Map issue point and map exchange as course items with flip (today a bend) | M. Done (ADR 0129, 0131, 0137) |
 
 ### C. Course forms
 
@@ -229,6 +229,8 @@ setting. It also decides H1, which shapes M3 to M6.
   combined check.
 
 ### M3: Special objects, appearance and descriptions complete — about 2 weeks
+
+*Done (2026-12-22): the last item, the map issue point written into a new file, is ADR 0137.*
 
 Value: closes the visible differences on the map sheet (text, lines, white-outs) and the description sheet.
 - Scope: B2, B4, B5, B7, A7 to A10 (with core release), F (layers, ordering, multi-select), E2, E3.

@@ -11,12 +11,12 @@
 use std::collections::HashMap;
 
 use freemapper_course::extras::{
-    Appearance as CoreAppearance, ControlExtras, CustomSymbol, PunchCard as CorePunchCard,
-    PunchPattern, PurpleBlend, StopExtras, SymbolText,
+    Appearance as CoreAppearance, ControlExtras, CustomSymbol, MapIssueAt,
+    PunchCard as CorePunchCard, PunchPattern, PurpleBlend, StopExtras, SymbolText,
 };
 use freemapper_course::{ControlKind as PKind, ItemScaling, PpenExtras, RawEvent, read_ppen_full};
 use freemapper_courseplan_model::{
-    Appearance, Blend, CourseKind, DescriptionSettings, Event, ScaleSizes, SheetText,
+    Appearance, Blend, CourseKind, DescriptionSettings, Event, IssueAt, ScaleSizes, SheetText,
     SpecialObject, check_sheet_text,
 };
 
@@ -51,6 +51,16 @@ impl BaseFile {
                 .position(|c| c.kind == PKind::Control && c.id == Some(id))
         })?;
         self.extras.controls.get(&found)
+    }
+
+    /// The extras entry of the start-kind control `code` of the base, which is where a map issue point sits.
+    fn issue_point(&self, code: &str) -> Option<&ControlExtras> {
+        let at = self
+            .raw
+            .controls
+            .iter()
+            .position(|c| c.kind == PKind::Start && c.code == code)?;
+        self.extras.controls.get(&at)
     }
 
     fn stop(&self, course: &str, index: usize, control: &str) -> Option<&StopExtras> {
@@ -192,6 +202,43 @@ fn core_punch(punch: &freemapper_courseplan_model::Punch) -> PunchPattern {
     }
 }
 
+/// The entries of the map issue points before a start: core writes a start-kind control as a map issue point
+/// only with this entry (ADR 0137). The entry is the whole truth for the control, so what the base file holds
+/// for it besides the place is carried over.
+fn issue_points(
+    event: &Event,
+    origins: &[Origin],
+    base: Option<&BaseFile>,
+    extras: &mut PpenExtras,
+) {
+    let leads: Vec<&freemapper_courseplan_model::ControlCode> = event
+        .courses
+        .iter()
+        .filter_map(|c| c.map_issue.as_ref().map(|l| &l.code))
+        .collect();
+    for (i, origin) in origins.iter().enumerate() {
+        let Origin::Control(code) = origin else {
+            continue;
+        };
+        if !leads.contains(&code) {
+            continue;
+        }
+        let Some(control) = event.controls.iter().find(|c| &c.code == code) else {
+            continue;
+        };
+        let mut entry = base
+            .and_then(|b| b.issue_point(&code.0))
+            .cloned()
+            .unwrap_or_default();
+        entry.map_issue = Some(match control.issue_at {
+            IssueAt::Beginning => MapIssueAt::Beginning,
+            IssueAt::Middle => MapIssueAt::Middle,
+            IssueAt::End => MapIssueAt::End,
+        });
+        extras.controls.insert(i, entry);
+    }
+}
+
 /// The extras of `event` for the raw event `raw`, whose controls come from `origins` and whose courses are
 /// named `courses`. For a level not held there are none (the file's values stay).
 pub(super) fn build(
@@ -226,6 +273,7 @@ pub(super) fn build(
     } else if entries {
         extras.event.symbol_texts = Some(Vec::new());
     }
+    issue_points(event, origins, base, &mut extras);
     if !held.texts && !held.punch {
         return extras;
     }
