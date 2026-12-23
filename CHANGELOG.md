@@ -6,6 +6,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+## [0.34.0] - 2026-12-23
+
 ### Hinzugefügt
 
 - Der Purple-Pen-Export schreibt eine Kartenausgabe vor dem Start jetzt auch in eine neue Datei. Bisher schrieb er sie nur in eine Datei, die sie schon hatte. Der Ort der Kartenausgabe in der Strecke (Anfang, Mitte oder Ende) bleibt aus einer Purple-Pen-Datei erhalten, steht als `issue_at` in der Projektdatei und wird von `sync` abgeglichen. Eine Kartenausgabe direkt nach dem Start kommt weiter nur in eine Datei, die sie hat (ADR 0137).
