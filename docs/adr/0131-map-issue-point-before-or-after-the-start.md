@@ -1,6 +1,6 @@
 # 0131: A map issue point before the start or directly after it
 
-Status: Accepted, 2026-12-16 *(user)*; the data shape and the operation names are *(Claude's call)*. Amends ADR 0129 where it places a map issue point anywhere in the middle of a course.
+Status: Accepted, 2026-12-16 *(user)*; the data shape and the operation names are *(Claude's call)*. Amends ADR 0129 where it places a map issue point anywhere in the middle of a course. ADR 0137 amends its export limit: a point before the start is written from scratch.
 
 ## Context
 

@@ -297,7 +297,7 @@ pub fn export_ppen_as(
     target: Target<'_>,
 ) -> Result<PpenExport, PpenExportError> {
     let map_scale = map.georef.scale_denominator;
-    // A map issue point goes into a file only where the base file has it (core cannot write one from scratch).
+    // A map issue point behind the start goes into a file only where the base file has it; one before the start is written from scratch (ADR 0137).
     let base_starts: HashSet<String> = match target.base {
         Some(bytes) => crate::ppen_import::read(bytes)?
             .controls
