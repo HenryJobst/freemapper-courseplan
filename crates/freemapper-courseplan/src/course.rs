@@ -253,6 +253,7 @@ mod tests {
 
     fn ctrl(code: &str, x: f64, y: f64, kind: ControlKind) -> Control {
         Control {
+            issue_at: Default::default(),
             punch: None,
             ppen_id: None,
             code: ControlCode(code.to_owned()),

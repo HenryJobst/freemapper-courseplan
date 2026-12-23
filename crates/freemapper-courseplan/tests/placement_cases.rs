@@ -208,6 +208,7 @@ fn event_of(stops: &[Stop], start: Pt, finish: Pt, start_bends: &[Pt]) -> Event 
             .iter()
             .enumerate()
             .map(|(i, s)| Control {
+                issue_at: Default::default(),
                 punch: None,
                 ppen_id: None,
                 code: code(i),

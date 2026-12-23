@@ -676,6 +676,7 @@ pub fn add_control(
             return Err(EditError::CodeTaken(code));
         }
         e.controls.push(Control {
+            issue_at: Default::default(),
             ppen_id: None,
             code: code.clone(),
             kind,
@@ -785,6 +786,7 @@ pub fn move_control(
             return Err(EditError::CodeTaken(fresh));
         }
         e.controls.push(Control {
+            issue_at: Default::default(),
             ppen_id: None,
             code: fresh.clone(),
             kind: original.kind,
@@ -2705,6 +2707,7 @@ pub fn add_passage(
         }
         individual_mut(course)?.insert(index, new);
         e.controls.push(Control {
+            issue_at: Default::default(),
             ppen_id: None,
             code: code.clone(),
             kind,
@@ -2795,6 +2798,7 @@ pub fn add_issue_lead(
         let code = next_passage_code(e, "ISSUE");
         course_mut(e, name)?.map_issue = Some(IssueLead::new(code.clone()));
         e.controls.push(Control {
+            issue_at: Default::default(),
             ppen_id: None,
             code: code.clone(),
             kind: ControlKind::MapIssue,

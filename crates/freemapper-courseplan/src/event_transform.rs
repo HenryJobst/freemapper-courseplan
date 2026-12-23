@@ -266,6 +266,7 @@ mod tests {
 
     fn control(code: &str, x: f64, y: f64) -> Control {
         Control {
+            issue_at: Default::default(),
             punch: None,
             code: ControlCode(code.to_owned()),
             kind: ControlKind::default(),

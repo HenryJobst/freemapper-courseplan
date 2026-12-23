@@ -625,10 +625,12 @@ Kartenausgabe weiter hinten in der Bahn enthalten; sie wird weiter geladen, und 
 entfernt sie. Neu anlegen lässt sich dort keine. Der Assistent nutzt `set_map_exchange` und `set_map_issue`.
 
 IOF XML kennt solche Punkte nicht; der Export lässt beide weg und behält die Länge der Strecken, die zählen. Der
-Purple-Pen-Export schreibt einen Kartenwechsel immer. Eine Kartenausgabe schreibt er nur in eine Datei, die sie schon
-hat; jeder andere Export lässt sie mit einem Hinweis weg. Beim Import einer `.ppen` behält eine Bahn, die mit einer
+Purple-Pen-Export schreibt einen Kartenwechsel immer. Eine Kartenausgabe vor dem Start schreibt er in jede Datei, auch in
+eine neue; eine Kartenausgabe direkt nach dem Start nur in eine Datei, die sie schon hat, und jeder andere Export lässt
+sie mit einem Hinweis weg. Eine Kartenausgabe aus einer Purple-Pen-Datei behält ihren Ort in der Strecke (Anfang,
+Mitte oder Ende); courseplan hat keinen Befehl, der ihn ändert. Beim Import einer `.ppen` behält eine Bahn, die mit einer
 Kartenausgabe beginnt, ihren Start. Knickpunkte und Lücken der Strecke vor dem Start kommen aus Purple Pen; courseplan
-behält sie, hat aber keinen Befehl, der sie ändert. Die Entscheidungen stehen in ADR 0129 und ADR 0131.
+behält sie, hat aber keinen Befehl, der sie ändert. Die Entscheidungen stehen in ADR 0129, ADR 0131 und ADR 0137.
 
 ### Lücken in Kreisen und Strecken
 
@@ -1562,7 +1564,7 @@ Der Export schreibt die Einzel- und Score-Bahnen als Purple-Pen-Event. Gibt es d
 Stelle: Was das Projekt nicht kennt, bleibt stehen.
 Bahndaten und Teilabflaggungen schreibt der Export. Eine Bahn, die neu in die Datei kommt, übernimmt die
 Teilabflaggung einer Strecke, die sie mit einer anderen Bahn teilt, weil Purple Pen nur eine Fassung einer Strecke
-hält. Kreis- und Streckenlücken schreibt der Export; Kartenwechsel schreibt er als Punkte der Bahn, eine Kartenausgabe (vor oder nach dem Start) nur in eine Datei, die sie schon hat. Die Lücken, die Purple Pen selbst berechnet, wo
+hält. Kreis- und Streckenlücken schreibt der Export; Kartenwechsel schreibt er als Punkte der Bahn, eine Kartenausgabe vor dem Start immer, eine nach dem Start nur in eine Datei, die sie schon hat. Die Lücken, die Purple Pen selbst berechnet, wo
 eine Strecke eine andere kreuzt oder sich Kreise berühren, speichert das Programm nicht, und Purple Pen zeichnet sie
 neu. Nur Zeilen, die sich unterscheiden, werden neu
 geschrieben. Mit `--new` entsteht die Datei neu, und die alte geht verloren. Ohne vorhandene Datei legt der Export

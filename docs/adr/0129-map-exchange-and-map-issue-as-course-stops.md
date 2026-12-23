@@ -1,6 +1,6 @@
 # 0129: Map exchange and map issue point as course stops
 
-Status: Accepted, 2026-12-16 *(Claude's call)*. Closes the gap `gap-map-exchange` of ADR 0117. Follows the design of M3 (part P2). ADR 0131 amends the map issue point: it sits before the start or directly after it.
+Status: Accepted, 2026-12-16 *(Claude's call)*. Closes the gap `gap-map-exchange` of ADR 0117. Follows the design of M3 (part P2). ADR 0131 amends the map issue point: it sits before the start or directly after it. ADR 0137 amends the export: a point before the start is written from scratch.
 
 ## Context
 

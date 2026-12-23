@@ -38,6 +38,7 @@ fn cc(s: &str) -> CourseControl {
 
 fn control(s: &str) -> Control {
     Control {
+        issue_at: Default::default(),
         punch: None,
         ppen_id: None,
         code: code(s),

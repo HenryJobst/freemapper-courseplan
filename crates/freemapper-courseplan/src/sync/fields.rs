@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use freemapper_courseplan_model::{
     AppearanceField, CircleGap, Control, ControlDescription, ControlKind, Course, CourseKind,
-    CustomSymbolText, Event, FlagKind, FlagPart, LegGap, LineAppearance, MapPoint, Punch,
+    CustomSymbolText, Event, FlagKind, FlagPart, IssueAt, LegGap, LineAppearance, MapPoint, Punch,
     PunchCard, SheetText, SpecialColor, SpecialObject, TextStyle,
 };
 
@@ -53,6 +53,8 @@ pub enum ControlField {
     SheetAfter,
     /// The punch pattern of the control as its list of rows, or none (ADR 0135).
     Punch,
+    /// The place of a map issue point in its leg: `middle` or `end`, none for the beginning (ADR 0137).
+    IssueAt,
 }
 
 /// A field of a course.
@@ -457,6 +459,14 @@ fn control_fields(out: &mut BTreeMap<FieldKey, FieldValue>, identity: usize, c: 
         key(ControlField::Punch),
         FieldValue::Column(c.punch.as_ref().map(Punch::list)),
     );
+    if c.kind == ControlKind::MapIssue {
+        let place = match c.issue_at {
+            IssueAt::Beginning => None,
+            IssueAt::Middle => Some("middle".to_owned()),
+            IssueAt::End => Some("end".to_owned()),
+        };
+        out.insert(key(ControlField::IssueAt), FieldValue::Column(place));
+    }
 }
 
 /// The fields of the own text and the two text lines of a control, start or finish.
@@ -1039,6 +1049,7 @@ mod tests {
 
     fn ctl(code: &str, x: f64) -> Control {
         Control {
+            issue_at: Default::default(),
             punch: None,
             code: ControlCode(code.to_owned()),
             kind: ControlKind::Control,
@@ -1048,6 +1059,26 @@ mod tests {
             ppen_id: code.parse().ok(),
             sheet: Default::default(),
         }
+    }
+
+    #[test]
+    fn the_place_of_a_map_issue_point_is_a_field_of_its_own() {
+        let mut point = ctl("ISSUE1", 1.0);
+        point.kind = ControlKind::MapIssue;
+        let mut out = BTreeMap::new();
+        control_fields(&mut out, 0, &point);
+        let key = FieldKey::Control(0, ControlField::IssueAt);
+        assert_eq!(out.get(&key), Some(&FieldValue::Column(None)));
+        point.issue_at = IssueAt::Middle;
+        control_fields(&mut out, 0, &point);
+        assert_eq!(
+            out.get(&key),
+            Some(&FieldValue::Column(Some("middle".to_owned())))
+        );
+        // A normal control has no such field.
+        let mut normal = BTreeMap::new();
+        control_fields(&mut normal, 0, &ctl("31", 1.0));
+        assert!(!normal.contains_key(&key));
     }
 
     fn cc(code: &str) -> CourseControl {

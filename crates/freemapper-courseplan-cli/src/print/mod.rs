@@ -572,6 +572,16 @@ mod tests {
     }
 
     #[test]
+    fn event_ppen_has_the_map_issue_point() {
+        let extra = "[[controls]]\ncode = \"ISSUE1\"\nkind = \"map_issue\"\nmap_mm = [-100.0, -10.0]\n\n[[courses]]\nname = \"Issue\"\nstart = \"S1\"\nfinish = \"F1\"\nkind = \"individual\"\nmap_issue = { code = \"ISSUE1\" }\n\n[[courses.controls]]\ncode = 31\n";
+        let s = setup(extra, &StubScript::default());
+        run(&options(&s)).unwrap();
+        let ppen = std::fs::read_to_string(s.dir.join("event.print/event.ppen")).unwrap();
+        assert!(ppen.contains("kind=\"map-issue\""), "{ppen}");
+        assert!(ppen.contains("map-issue-location=\"beginning\""), "{ppen}");
+    }
+
+    #[test]
     fn second_run_skips_init_and_keeps_edited_toml() {
         let s = setup("", &StubScript::default());
         run(&options(&s)).unwrap();

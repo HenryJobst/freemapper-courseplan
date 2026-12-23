@@ -497,6 +497,9 @@ impl Localize for ModelError {
                 "error-model-bad-issue-lead",
                 &[("course", v(course)), ("code", v(code))],
             ),
+            ModelError::BadIssueAt { code } => {
+                text(lang, "error-model-bad-issue-at", &[("code", v(code))])
+            }
             ModelError::BadFlagPart {
                 course,
                 after,
@@ -2373,6 +2376,7 @@ mod tests {
                 value: s("d e"),
             },
             ModelError::DuplicateSymbolText(s("6.2")),
+            ModelError::BadIssueAt { code: s("ISSUE1") },
             ModelError::BadPunch {
                 code: s("31"),
                 reason: freemapper_courseplan_model::PunchError::NotSquare,

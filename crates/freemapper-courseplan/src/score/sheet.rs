@@ -213,6 +213,7 @@ mod tests {
 
     fn event() -> Event {
         let control = |code: &str, x: f64, y: f64| Control {
+            issue_at: Default::default(),
             punch: None,
             ppen_id: None,
             code: ControlCode(code.to_owned()),

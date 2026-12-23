@@ -197,8 +197,9 @@ pub enum ExportNote {
     },
     /// The linked file a new file replaces could not be read, so nothing was taken over from it.
     LinkedFileNotRead,
-    /// A map issue point of the course is left out, and the leg runs past it. The writer of freemapper-core
-    /// writes a map issue point only into a file that already has it (ADR 0129).
+    /// A map issue point of the course behind the start is left out, and the leg runs past it. The writer of
+    /// freemapper-core writes such a point only into a file that already has it (ADR 0129); the point before the
+    /// start is always written (ADR 0137).
     MapIssueNotWritten { course: String, control: String },
     /// An object of the base file the project does not mention, kept as it was. An export deletes
     /// nothing.
@@ -296,7 +297,7 @@ pub fn export_ppen_as(
     target: Target<'_>,
 ) -> Result<PpenExport, PpenExportError> {
     let map_scale = map.georef.scale_denominator;
-    // A map issue point goes into a file only where the base file has it (core cannot write one from scratch).
+    // A map issue point behind the start goes into a file only where the base file has it; one before the start is written from scratch (ADR 0137).
     let base_starts: HashSet<String> = match target.base {
         Some(bytes) => crate::ppen_import::read(bytes)?
             .controls
@@ -327,6 +328,8 @@ pub fn export_ppen_as(
                 standard,
                 target.linked,
             );
+            let mut mapped = mapped;
+            overlay::add_leads(event, &mut mapped.event);
             let (controls, courses, specials) = overlay::origins(event, &mapped);
             let styles = styles_to_raw(event, &specials, &[]);
             let options = ScratchOptions {
@@ -537,14 +540,21 @@ pub fn export_ppen_as(
     })
 }
 
-/// `event` without the map issue points that the export cannot write, and a note for each course stop that
-/// went. A map issue point is written when the export patches a file that has a start-kind control of that
+/// `event` without the map issue stops that the export cannot write, and a note for each course stop that
+/// went. A map issue point before the start is always written (core takes it as a start with the extras
+/// entry `map_issue`, ADR 0137). A stop behind the start is written when the export patches a file that has a start-kind control of that
 /// code (the reader gives a map issue point as a start, and core's writer keeps it one there); the course
 /// keeps one leg across any other, with the bends of both legs.
 fn without_unwritable_issue_points(
     event: &Event,
     base_starts: &HashSet<String>,
 ) -> (Event, Vec<ExportNote>) {
+    // The point before the start is always written (ADR 0137); only a stop behind the start needs the base.
+    let leads: HashSet<&ControlCode> = event
+        .courses
+        .iter()
+        .filter_map(|c| c.map_issue.as_ref().map(|l| &l.code))
+        .collect();
     let unwritable =
         |c: &Control| c.kind == ControlKind::MapIssue && !base_starts.contains(&c.code.0);
     let gone: HashSet<ControlCode> = event
@@ -558,15 +568,10 @@ fn without_unwritable_issue_points(
     }
     let mut out = event.clone();
     let mut notes = Vec::new();
-    out.controls.retain(|c| !gone.contains(&c.code));
+    out.controls
+        .retain(|c| !gone.contains(&c.code) || leads.contains(&c.code));
     for course in &mut out.courses {
         let name = course.name.clone();
-        if let Some(lead) = course.map_issue.take_if(|l| gone.contains(&l.code)) {
-            notes.push(ExportNote::MapIssueNotWritten {
-                course: name.clone(),
-                control: lead.code.0,
-            });
-        }
         let Course {
             start_bends,
             start_taped,

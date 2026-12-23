@@ -11,8 +11,8 @@ use std::collections::{HashMap, HashSet};
 
 use freemapper_courseplan_model::{
     CircleGap, Control, ControlCode, ControlDescription, Course, CourseControl, CourseKind,
-    DescriptionSettings, DescriptionStandard, Event, FlagKind, FlagPart, IssueLead, LegGap,
-    MapPoint, NumberPlacement, Punch, ScoreControl, Side, SpecialObject, validate,
+    DescriptionSettings, DescriptionStandard, Event, FlagKind, FlagPart, IssueAt, IssueLead,
+    LegGap, MapPoint, NumberPlacement, Punch, ScoreControl, Side, SpecialObject, validate,
 };
 
 use super::SyncError;
@@ -426,6 +426,13 @@ impl<'a> Ctx<'a> {
             }
             (ControlField::Punch, Some(FieldValue::Column(text))) => {
                 c.punch = text.as_deref().and_then(|t| Punch::parse_list(t).ok());
+            }
+            (ControlField::IssueAt, Some(FieldValue::Column(text))) => {
+                c.issue_at = match text.as_deref() {
+                    Some("middle") => IssueAt::Middle,
+                    Some("end") => IssueAt::End,
+                    _ => IssueAt::Beginning,
+                };
             }
             _ => {}
         }
@@ -1681,6 +1688,7 @@ mod tests {
 
     fn ctl(code: &str, id: u32, x: f64) -> Control {
         Control {
+            issue_at: Default::default(),
             punch: None,
             code: ControlCode(code.to_owned()),
             kind: ControlKind::Control,

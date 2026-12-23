@@ -155,6 +155,25 @@ impl ControlKind {
     }
 }
 
+/// Where a map issue point sits in its leg (ADR 0137), as Purple Pen's `map-issue-location` says. Only a
+/// control of kind [`ControlKind::MapIssue`] has a place other than the default, the beginning.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IssueAt {
+    /// Before the start, the place Purple Pen gives a new point.
+    #[default]
+    Beginning,
+    Middle,
+    End,
+}
+
+impl IssueAt {
+    /// The default place, for `skip_serializing_if`.
+    pub fn is_beginning(&self) -> bool {
+        *self == IssueAt::Beginning
+    }
+}
+
 /// A control site with code and description, shared by all courses that use it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Control {
@@ -176,6 +195,10 @@ pub struct Control {
     /// Punch pattern of the control, rows of `0` and `1` (ADR 0135).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub punch: Option<Punch>,
+    /// The place of a map issue point in its leg (ADR 0137); only a control of kind `map_issue` may have
+    /// another than the beginning.
+    #[serde(default, skip_serializing_if = "IssueAt::is_beginning")]
+    pub issue_at: IssueAt,
 }
 
 /// A course object that is not a control. `courses` names the courses the object belongs to; empty
@@ -1682,6 +1705,7 @@ mod tests {
                 expected_starters: Some(12),
             }],
             controls: vec![Control {
+                issue_at: Default::default(),
                 ppen_id: Some(4_000_000_000),
                 code: code("31"),
                 kind: ControlKind::Control,
