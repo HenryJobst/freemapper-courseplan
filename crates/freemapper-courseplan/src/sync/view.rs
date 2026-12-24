@@ -196,8 +196,10 @@ pub fn views(
     // A forked course is never written (ADR 0138), so the export keeps the file's and notes it; the project
     // still holds it, so the ours view does too.
     for course in &project.courses {
-        if matches!(course.kind, freemapper_courseplan_model::CourseKind::Forked { .. })
-            && !ours_view.courses.iter().any(|o| o.name == course.name)
+        if matches!(
+            course.kind,
+            freemapper_courseplan_model::CourseKind::Forked { .. }
+        ) && !ours_view.courses.iter().any(|o| o.name == course.name)
         {
             ours_view.courses.push(course.clone());
         }

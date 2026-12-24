@@ -56,6 +56,11 @@ Tell the person these limits before you start:
   `set_score_settings` and the Score settings panel change them. A manual course may deviate; change a setting only when
   the person asks.
 - The score extension in the IOF XML (time limit, penalty, links, in the namespace `https://github.com/HenryJobst/freemapper-courseplan/ns/score/1`) is not tried in OE or any other reader; a strict reader may ignore it. The `Score` values are standard.
+- A Purple Pen course with forks and loops (a relay, a butterfly) is read as a forked course (ADR 0138): the project keeps
+  its graph and the count of its variations (`list_courses`: `kind: forked`, `variations`, `splits`), and nothing edits it. `export` onto the
+  linked file and `sync` leave the course in the file; an export to a new file and `print` leave it out and say so. A shape
+  that freemapper-core's reader refuses stays skipped with a note. Editing, team assignment and the variation report
+  are not built yet. Tell the person to change forks in Purple Pen.
 - Circle gaps and leg gaps are manual only. Gaps that Purple Pen computes itself when it draws (a leg crosses a later
   leg, circles touch) are not stored. Purple Pen shares circle
   gaps of a control between the courses at one print scale; the project keeps them per course, so `course gap` and

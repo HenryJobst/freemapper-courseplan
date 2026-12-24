@@ -1540,7 +1540,13 @@ Routen, Erste-Hilfe- und Verpflegungsstellen, Begrenzungen, Linien, Weißfläche
 Liegen die Posten dann nicht auf der Karte, bricht er ab. Ein Sonderobjekt mit einem Punkt außerhalb der Karte
 entfällt mit einem Hinweis.
 
-Was nicht ankommt, steht nach dem Import als Hinweis auf dem Terminal: Varianten und alternative Posten,
+Eine Bahn mit Gabelungen und Schleifen kommt als Gabelbahn an (ADR 0138): Das Projekt behält ihren Graphen, `list courses`
+zeigt ihre Varianten (`Course 1: 37`), der Editor und die Berichte lassen sie aus. Das Projekt bearbeitet den Graphen nicht;
+ändere ihn in Purple Pen. Ein `export` auf die verknüpfte Datei und ein `sync` lassen eine solche Bahn in der Datei, wie sie ist;
+ein `export` in eine neue Datei und `print` lassen sie aus und nennen sie in einem Hinweis.
+
+Was nicht ankommt, steht nach dem Import als Hinweis auf dem Terminal: alternative Posten
+und eine Bahn mit Gabelungen oder Schleifen in einer Form, die der Leser nicht kennt,
 und Score-Bahnen. Alle Lücken in Kreisen und Strecken kommen an.
 Bahndaten außerhalb der Grenzen aus der Tabelle unter „Bahndaten“ entfallen mit einem Hinweis, ebenso eine
 Teilabflaggung an einem Punkt, der kein Knickpunkt ist. Passermarken, optionale Querungen, vorübergehende Baustellen, Bilder, Rechtecke, Ellipsen und Beschreibungsflächen kommen als Sonderobjekte an. Ein Bild, dessen Daten nicht im genannten Format vorliegen, entfällt mit einem Hinweis.
@@ -1733,7 +1739,7 @@ der `.ppen`, wenn eine Bahn dort ihn noch anläuft, auch wenn das Projekt ihn ge
 Staffelbahnen, Zeitlimit, Abzug und Pflichtverbindungen von Score-Bahnen, abgeflaggte Strecken als Sonderobjekte und verbotene Routen mit mehreren Punkten kommen nie
 nach Purple Pen, und `sync` rührt sie nicht an. Ein Hinweis nennt jede Mannschafts- und Staffelbahn, zum
 Beispiel `Hinweis: nicht nach Purple Pen geschrieben: T ausgelassen: Bahnart Mannschaftsbahn wird nicht nach Purple
-Pen exportiert`. Umgekehrt bleibt in der `.ppen` unverändert, was der Import auslässt, etwa Varianten. Ein in Purple Pen umbenannter Posten oder eine umbenannte Bahn wird in akzeptierten Befunden, Strecken und
+Pen exportiert`. Umgekehrt bleibt in der `.ppen` unverändert, was der Import auslässt, etwa alternative Posten. Ein in Purple Pen umbenannter Posten oder eine umbenannte Bahn wird in akzeptierten Befunden, Strecken und
 den Bahnlisten der Sonderobjekte nachgezogen. Lässt Purple Pen eine Nummernlage automatisch oder setzt sie auf
 automatisch zurück, bleibt sie auch im Projekt automatisch. Entfernt eine Seite eine Strecke, deren Verlauf die andere
 ändert, gewinnt das Entfernen, und ein Hinweis sagt das.

@@ -21,9 +21,13 @@ fn forks_and_loops_are_imported_as_forked_courses() {
     assert_eq!(count("SimpleForks"), 4);
     // Nothing is skipped any more.
     assert!(
-        !got.notes
-            .iter()
-            .any(|n| matches!(n, ImportNote::Skipped { why: "variations", .. })),
+        !got.notes.iter().any(|n| matches!(
+            n,
+            ImportNote::Skipped {
+                why: "variations",
+                ..
+            }
+        )),
         "{:?}",
         got.notes
     );
@@ -49,7 +53,9 @@ mod export {
         let map = frame_map(&file);
         let event = valid_event(&import_ppen(&file, &map).unwrap());
         let out = export_ppen(&event, &map, target(Some(&file), true)).unwrap();
-        let read = freemapper_course::read_ppen_with_variations(out.text.as_bytes()).unwrap().1;
+        let read = freemapper_course::read_ppen_with_variations(out.text.as_bytes())
+            .unwrap()
+            .1;
         let counts: Vec<u64> = read.courses.iter().map(|c| c.count()).collect();
         assert_eq!(counts, [37, 4], "{:?}", read.refused);
     }
@@ -90,18 +96,29 @@ mod sync {
             base_note: None,
         })
         .unwrap();
-        let SyncPlan::Ready { project: merged, ppen, report, .. } = plan else {
+        let SyncPlan::Ready {
+            project: merged,
+            ppen,
+            report,
+            ..
+        } = plan
+        else {
             panic!("conflicts");
         };
         assert!(report.changes.is_empty(), "{:?}", report.changes);
         // Whatever the writer normalises, the forks stay in the file.
         if let Some(text) = ppen {
-            let read = freemapper_course::read_ppen_with_variations(text.as_bytes()).unwrap().1;
+            let read = freemapper_course::read_ppen_with_variations(text.as_bytes())
+                .unwrap()
+                .1;
             let counts: Vec<u64> = read.courses.iter().map(|c| c.count()).collect();
             assert_eq!(counts, [37, 4]);
         }
         let forked = |e: &freemapper_courseplan_model::Event| {
-            e.courses.iter().filter(|c| matches!(c.kind, CourseKind::Forked { .. })).count()
+            e.courses
+                .iter()
+                .filter(|c| matches!(c.kind, CourseKind::Forked { .. }))
+                .count()
         };
         assert_eq!(forked(&merged), 2);
     }

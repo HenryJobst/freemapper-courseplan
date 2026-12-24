@@ -77,7 +77,12 @@ members = [0, 1]
 fn a_fork_is_written_and_read_back() {
     let e = event(GOOD);
     assert!(validate(&e).is_empty(), "{:?}", validate(&e));
-    let CourseKind::Forked { splits, nodes, variations } = &e.courses[0].kind else {
+    let CourseKind::Forked {
+        splits,
+        nodes,
+        variations,
+    } = &e.courses[0].kind
+    else {
         panic!("not a forked course");
     };
     assert_eq!((nodes.len(), splits.len(), *variations), (3, 1, 2));

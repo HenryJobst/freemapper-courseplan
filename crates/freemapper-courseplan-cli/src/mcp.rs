@@ -542,6 +542,13 @@ fn course_json(event: &Event, course: &Course, map_scale: u32, lang: &Lang) -> A
             out["visit_texts"] = json!(visits);
         }
     }
+    if let CourseKind::Forked {
+        variations, splits, ..
+    } = &course.kind
+    {
+        out["variations"] = json!(variations);
+        out["splits"] = json!(splits.len());
+    }
     if let CourseKind::Score {
         time_limit_min,
         penalty_per_min,

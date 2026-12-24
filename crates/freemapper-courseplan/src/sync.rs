@@ -301,7 +301,10 @@ fn unmatched<'a>(
         // A forked course is never written (ADR 0138): the file keeps it on purpose.
         KeptObject::Course { id, .. } => v.theirs.courses.iter().any(|c| {
             c.ppen_id == Some(*id)
-                && !matches!(c.kind, freemapper_courseplan_model::CourseKind::Forked { .. })
+                && !matches!(
+                    c.kind,
+                    freemapper_courseplan_model::CourseKind::Forked { .. }
+                )
         }),
         KeptObject::Special { id, .. } => v
             .theirs

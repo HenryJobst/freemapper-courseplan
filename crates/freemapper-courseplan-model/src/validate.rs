@@ -290,9 +290,18 @@ pub fn validate(event: &Event) -> Vec<ModelError> {
                 let bad = nodes
                     .iter()
                     .flat_map(|n| n.next.into_iter().filter(|i| *i >= nodes.len()))
-                    .chain(nodes.iter().filter_map(|n| n.split).filter(|i| *i >= splits.len()))
+                    .chain(
+                        nodes
+                            .iter()
+                            .filter_map(|n| n.split)
+                            .filter(|i| *i >= splits.len()),
+                    )
                     .chain(splits.iter().flat_map(|s| {
-                        s.members.iter().copied().chain([s.end]).filter(|i| *i >= nodes.len())
+                        s.members
+                            .iter()
+                            .copied()
+                            .chain([s.end])
+                            .filter(|i| *i >= nodes.len())
                     }))
                     .next();
                 if let Some(index) = bad {
