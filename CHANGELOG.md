@@ -6,6 +6,8 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+## [0.35.0] - 2026-12-24
+
 ### Hinzugefügt
 
 - Bahnen mit Gabelungen und Schleifen aus Purple Pen (Staffeln, Schmetterlinge) kommen jetzt an, statt übersprungen zu werden. Das Projekt behält den Graphen und die Zahl der Varianten (`list courses`, MCP `list_courses`: `kind` `forked`, `variations`, `splits`) und bearbeitet ihn nicht (ADR 0138). `export` auf die verknüpfte Datei und `sync` lassen die Bahn in der Datei, wie sie ist. In eine neue Datei und in `print` geht sie nicht; ein Hinweis nennt sie. Das Schreiben des Graphen und das Bearbeiten von Gabelungen folgen im nächsten Schritt von M4.
