@@ -94,6 +94,7 @@ fn used_codes(event: &Event) -> HashSet<&ControlCode> {
                 }
             }
             CourseKind::Score { controls, .. } => used.extend(controls.iter().map(|c| &c.code)),
+            CourseKind::Forked { nodes, .. } => used.extend(nodes.iter().map(|n| &n.control)),
         }
     }
     used

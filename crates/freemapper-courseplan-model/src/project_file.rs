@@ -28,6 +28,8 @@ pub enum ModelError {
         course: String,
         code: crate::ControlCode,
     },
+    #[error("course {course} has a graph of forks and loops with an index outside it ({index})")]
+    ForkGraphIndex { course: String, index: usize },
     #[error("course {course} has start {id}, which is not defined")]
     UnknownStart { course: String, id: String },
     #[error("course {course} has finish {id}, which is not defined")]

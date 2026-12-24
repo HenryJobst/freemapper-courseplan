@@ -465,6 +465,7 @@ fn course_json(event: &Event, course: &Course, map_scale: u32, lang: &Lang) -> A
         CourseKind::Individual { .. } => "individual",
         CourseKind::Team { .. } => "team",
         CourseKind::Relay { .. } => "relay",
+        CourseKind::Forked { .. } => "forked",
         CourseKind::Score { .. } => "score",
     };
     let mut out = json!({

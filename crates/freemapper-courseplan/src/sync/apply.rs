@@ -843,7 +843,7 @@ impl<'a> Ctx<'a> {
                         }
                     })
                     .collect(),
-                CourseKind::Score { .. } => continue,
+                CourseKind::Score { .. } | CourseKind::Forked { .. } => continue,
             };
             let mut visit = 0;
             for cc in lists
@@ -977,6 +977,7 @@ impl<'a> Ctx<'a> {
                     }
                 }),
                 CourseKind::Score { controls, .. } => controls.iter().any(|c| c.code.0 == code),
+                CourseKind::Forked { nodes, .. } => nodes.iter().any(|n| n.control.0 == code),
             })
             .map(|c| c.name.clone())
     }

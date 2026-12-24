@@ -115,7 +115,7 @@ fn visited(course: &Course) -> Vec<&ControlCode> {
     match &course.kind {
         CourseKind::Individual { controls } => controls.iter().map(|c| &c.code).collect(),
         CourseKind::Score { controls, .. } => controls.iter().map(|c| &c.code).collect(),
-        CourseKind::Team { .. } | CourseKind::Relay { .. } => Vec::new(),
+        CourseKind::Team { .. } | CourseKind::Relay { .. } | CourseKind::Forked { .. } => Vec::new(),
     }
 }
 

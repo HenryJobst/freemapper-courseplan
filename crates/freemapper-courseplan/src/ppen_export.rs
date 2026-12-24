@@ -899,6 +899,7 @@ fn to_raw_in(
             CourseKind::Individual { .. } => None,
             CourseKind::Team { .. } => Some("team"),
             CourseKind::Relay { .. } => Some("relay"),
+            CourseKind::Forked { .. } => Some("forked"),
             CourseKind::Score { .. } => None,
         };
         if let Some(kind) = label {

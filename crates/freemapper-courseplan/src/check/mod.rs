@@ -851,6 +851,7 @@ pub(crate) fn run_checks(ctx: &CheckContext<'_>, rules: &RuleSet, checks: &[Chec
             CourseKind::Individual { .. } | CourseKind::Score { .. } => continue,
             CourseKind::Team { .. } => "team",
             CourseKind::Relay { .. } => "relay",
+            CourseKind::Forked { .. } => "forked",
         };
         skipped.push(Skipped {
             rule: None,

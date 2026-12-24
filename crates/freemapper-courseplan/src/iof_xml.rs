@@ -98,6 +98,7 @@ fn kind_label(kind: &CourseKind) -> &'static str {
         CourseKind::Individual { .. } => "individual",
         CourseKind::Team { .. } => "team",
         CourseKind::Relay { .. } => "relay",
+        CourseKind::Forked { .. } => "forked",
         CourseKind::Score { .. } => "score",
     }
 }

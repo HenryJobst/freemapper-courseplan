@@ -279,6 +279,23 @@ pub fn validate(event: &Event) -> Vec<ModelError> {
                     }
                 }
             }
+            CourseKind::Forked { nodes, splits, .. } => {
+                used.extend(nodes.iter().map(|n| &n.control));
+                let bad = nodes
+                    .iter()
+                    .flat_map(|n| n.next.into_iter().filter(|i| *i >= nodes.len()))
+                    .chain(nodes.iter().filter_map(|n| n.split).filter(|i| *i >= splits.len()))
+                    .chain(splits.iter().flat_map(|s| {
+                        s.members.iter().copied().chain([s.end]).filter(|i| *i >= nodes.len())
+                    }))
+                    .next();
+                if let Some(index) = bad {
+                    errors.push(ModelError::ForkGraphIndex {
+                        course: name.clone(),
+                        index,
+                    });
+                }
+            }
             CourseKind::Score {
                 controls, links, ..
             } => {

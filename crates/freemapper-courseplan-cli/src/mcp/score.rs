@@ -139,6 +139,7 @@ fn course_uses(kind: &CourseKind, code: &ControlCode) -> bool {
                 .any(|variant| variant.iter().any(|c| &c.code == code)),
         }),
         CourseKind::Score { controls, .. } => controls.iter().any(|c| &c.code == code),
+        CourseKind::Forked { nodes, .. } => nodes.iter().any(|n| &n.control == code),
     }
 }
 

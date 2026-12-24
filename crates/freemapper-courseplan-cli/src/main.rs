@@ -1054,6 +1054,7 @@ fn info(lang: &Lang, path: &Path) -> Result<(), String> {
                 CourseKind::Individual { .. } => "word-kind-individual",
                 CourseKind::Team { .. } => "word-kind-team",
                 CourseKind::Relay { .. } => "word-kind-relay",
+                CourseKind::Forked { .. } => "word-kind-forked",
                 CourseKind::Score { .. } => "word-kind-score",
             };
             line(
