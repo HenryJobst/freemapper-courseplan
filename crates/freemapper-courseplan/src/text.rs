@@ -277,6 +277,11 @@ impl Localize for ModelError {
             ModelError::DuplicateCourse(name) => {
                 text(lang, "error-model-duplicate-course", &[("name", v(name))])
             }
+            ModelError::ForkGraphIndex { course, index } => text(
+                lang,
+                "error-model-fork-graph-index",
+                &[("course", v(course)), ("index", v(index))],
+            ),
             ModelError::DuplicateClass(name) => {
                 text(lang, "error-model-duplicate-class", &[("name", v(name))])
             }

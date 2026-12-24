@@ -256,7 +256,85 @@ pub(crate) fn import_with(
         .filter(worth_reporting)
         .map(ImportNote::Fit);
     import.notes.splice(0..0, fit_notes);
+    let forked = forked_courses(bytes);
+    // A course that is read now is no longer skipped.
+    import.notes.retain(|n| {
+        !matches!(n, ImportNote::Skipped { course, why: "variations" }
+            if forked.iter().any(|c| &c.name == course))
+    });
+    import.courses.extend(forked);
     Ok(import)
+}
+
+/// The courses with forks and loops of a `.ppen` as [`CourseKind::Forked`] (ADR 0138). A course core cannot
+/// walk stays skipped.
+fn forked_courses(bytes: &[u8]) -> Vec<Course> {
+    use freemapper_course::variation::SplitKind;
+    use freemapper_courseplan_model::{ForkKind, ForkNode, ForkSplit};
+    let Ok((_, variations)) = freemapper_course::read_ppen_with_variations(bytes) else {
+        return Vec::new();
+    };
+    variations
+        .courses
+        .iter()
+        .filter_map(|c| {
+            let code = c.first_codes(1).into_iter().next()?;
+            let path = c.expand(&code).ok()?;
+            let (start, finish) = (path.stops.first()?, path.stops.last()?);
+            let nodes = c
+                .nodes()
+                .iter()
+                .map(|n| ForkNode {
+                    cc: n.cc,
+                    control: ControlCode(n.stop.control.clone()),
+                    next: n.next,
+                    split: n.split,
+                })
+                .collect();
+            let splits = c
+                .splits()
+                .iter()
+                .map(|s| ForkSplit {
+                    kind: match s.kind {
+                        SplitKind::Loop => ForkKind::Loop,
+                        _ => ForkKind::Fork,
+                    },
+                    end: s.end,
+                    members: s.members.clone(),
+                })
+                .collect();
+            Some(Course {
+                start_leg_gaps: Vec::new(),
+                finish_circle_gaps: Vec::new(),
+                name: c.name.clone(),
+                classes: Vec::new(),
+                start: start.control.clone(),
+                finish: finish.control.clone(),
+                start_bends: Vec::new(),
+                start_taped: false,
+                print_area: None,
+                climb_m: path.climb_m.map(|m| m.round() as u32),
+                planned_print_scale: path.print_scale_hint,
+                ppen_id: c.id,
+                kind: CourseKind::Forked {
+                    variations: c.count(),
+                    nodes,
+                    splits,
+                },
+                secondary_title: path
+                    .secondary_title
+                    .as_deref()
+                    .and_then(|t| normalise_secondary_title(t).ok().flatten()),
+                length_override_m: None,
+                load: path.load,
+                hide_from_reports: path.hide_from_reports,
+                first_control_number: path.first_control_number,
+                score_column: Default::default(),
+                start_flag_part: None,
+                map_issue: None,
+            })
+        })
+        .collect()
 }
 
 /// The box around every object coordinate of the map without the sheet furniture (scale bar, base area; map mm), grown by the margin the fit allows for

@@ -465,6 +465,7 @@ fn course_json(event: &Event, course: &Course, map_scale: u32, lang: &Lang) -> A
         CourseKind::Individual { .. } => "individual",
         CourseKind::Team { .. } => "team",
         CourseKind::Relay { .. } => "relay",
+        CourseKind::Forked { .. } => "forked",
         CourseKind::Score { .. } => "score",
     };
     let mut out = json!({
@@ -540,6 +541,13 @@ fn course_json(event: &Event, course: &Course, map_scale: u32, lang: &Lang) -> A
         if !visits.is_empty() {
             out["visit_texts"] = json!(visits);
         }
+    }
+    if let CourseKind::Forked {
+        variations, splits, ..
+    } = &course.kind
+    {
+        out["variations"] = json!(variations);
+        out["splits"] = json!(splits.len());
     }
     if let CourseKind::Score {
         time_limit_min,

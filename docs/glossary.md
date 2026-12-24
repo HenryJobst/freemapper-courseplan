@@ -80,6 +80,12 @@ SportSoftware (Auswertung), **ISSprOM**, **ISOM**, **IOF-XML 3.0**, **OOM** wie 
 | bevorzugte Nummernrichtung | preferred number direction | Richtung, in der die automatische Platzierung die Postennummer zuerst versucht: hinter dem Kreis in Verlängerung der ankommenden Strecke, bei fast gestrecktem Winkel genau außen. | `preferred` |
 | Außenseite des Winkels | outer side of the angle | Der größere der beiden Bereiche, in die ankommende und abgehende Strecke den Raum um den Kreis teilen; dorthin zeigt die Spitze des Winkels. Ihre Mitte ist die Winkelhalbierende außen. | `outer_bisector` |
 | Druckbereich | print area | Rechteck der Karte, das das Blatt einer Bahn zeigt, in Millimetern auf der Karte. | `PrintArea` |
+| Gabelbahn | forked course | Bahn mit Gabelungen und Schleifen, wie Purple Pen sie als Graph speichert; im Projekt nur lesbar, bearbeitet wird sie in Purple Pen. Gemeint ist nicht die einfache Staffelbahn. | `CourseKind::Forked` |
+| Gabelung | fork | Stelle, an der sich die Läufer auf mehrere Zweige verteilen; sie treffen sich an der Zusammenführung wieder. | `ForkKind::Fork` |
+| Schleife | loop | Schleifenkörper, den ein Läufer null- oder mehrmals läuft, bevor er am Ausgang weiterläuft. | `ForkKind::Loop` |
+| Zusammenführung | join | Kursposten, an dem sich die Zweige einer Gabelung wieder treffen (bei einer Schleife der Ausgang). | `ForkSplit::end` |
+| Variante | variation | Ein Weg durch eine Gabelbahn; jede Variante hat einen Variantencode aus den Zweigbuchstaben. | `CourseKind::Forked::variations` |
+| Variantencode | variation code | Die Buchstaben der Zweige, die eine Variante nimmt, wie Purple Pen sie bildet (`A`, `Ba`). Der Code kommt aus freemapper-core. | – |
 | Staffelteil | relay part | Gemeinsamer Teil oder Gabelung einer Staffelbahn. | `RelayPart` |
 | Score-Posten | score control | Posten einer Score-Bahn mit seinem Wert. | `ScoreControl` |
 | Eingabedateien | sources | Karte und optional Purple-Pen-Projekt der Veranstaltung, Pfade relativ zur Projektdatei. | `Sources` |

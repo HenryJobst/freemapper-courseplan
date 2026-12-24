@@ -218,7 +218,8 @@ pub fn transform_event(
                         }
                     }
                 }
-                CourseKind::Score { .. } => {}
+                // The graph of a forked course holds no positions.
+                CourseKind::Score { .. } | CourseKind::Forked { .. } => {}
             }
         }
         move_all(&mut e.rejected_sites, &extent)?;

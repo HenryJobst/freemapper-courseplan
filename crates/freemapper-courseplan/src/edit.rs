@@ -862,6 +862,7 @@ fn course_kind_uses(kind: &CourseKind, code: &ControlCode) -> bool {
             }
         }),
         CourseKind::Score { controls, .. } => controls.iter().any(|c| &c.code == code),
+        CourseKind::Forked { nodes, .. } => nodes.iter().any(|n| &n.control == code),
     }
 }
 
@@ -890,6 +891,7 @@ pub fn remove_control(event: &mut Event, code: &ControlCode) -> Result<RemovedCo
                     }
                 }),
                 CourseKind::Score { controls, .. } => controls.iter().any(|c| &c.code == code),
+                CourseKind::Forked { nodes, .. } => nodes.iter().any(|n| &n.control == code),
             })
             .map(|c| c.name.clone())
             .collect();
@@ -3911,6 +3913,7 @@ pub fn rename_control(event: &mut Event, from: &ControlCode, to: &ControlCode) {
                     }
                 }
             }
+            CourseKind::Forked { nodes, .. } => nodes.iter_mut().for_each(|n| fix(&mut n.control)),
             CourseKind::Score {
                 controls, links, ..
             } => {

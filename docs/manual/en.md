@@ -1463,7 +1463,13 @@ with bends, marked routes and partial flagging, the course data (secondary title
 aid and water points, boundaries, lines, white-outs and texts. Purple Pen counts the y axis upward; the import flips it. If the controls then do not lie on
 the map, the import stops. A special object with a point outside the map is left out and noted.
 
-What does not arrive is listed as notes on the terminal after the import: variations and alternative controls,
+A course with forks and loops arrives as a forked course (ADR 0138): the project keeps its graph, `list courses` shows
+its variations (`Course 1: 37`) and the editor and the reports leave it out. The project does not edit the graph:
+change it in Purple Pen. An `export` onto the linked file and a `sync` leave such a course in the file as it is; an
+`export` to a new file and `print` leave it out and name it in a note.
+
+What does not arrive is listed as notes on the terminal after the import: alternative controls
+and a course with forks or loops of a shape the reader does not know,
 and score courses. All gaps in circles and legs arrive.
 Course data outside the limits of the table under "Course data" is left out and noted, and so is a partial flagging
 on a leg whose point is no bend. Registration marks, optional crossing points, temporary constructions, images, rectangles, ellipses and
@@ -1648,7 +1654,7 @@ a note says so.
 courses, the time limit, penalty and links of score courses, marked routes in special objects and forbidden routes with several points never reach Purple Pen, and
 `sync` never touches them. A note names each team and relay course, for example `note: not written to Purple
 Pen: left out T: team courses are not exported to Purple Pen`. The reverse also holds: what the import skips, such as
-variations, stays in the `.ppen` as it is. A renamed control or course in Purple Pen is carried
+alternative controls, stays in the `.ppen` as it is. A renamed control or course in Purple Pen is carried
 along into accepted findings, legs and the course lists of special objects. If Purple Pen leaves a number position
 automatic or resets it to automatic, that stays automatic in the project. If one side removes a leg while the other
 bends it, the removal wins and a note says so.

@@ -8,6 +8,7 @@
 word-kind-individual = individual
 word-kind-team = team
 word-kind-relay = relay
+word-kind-forked = forked
 word-kind-score = score
 word-what-control = control
 word-what-course = course
@@ -46,6 +47,7 @@ error-model-duplicate-class = class { $name } is defined more than once
 error-model-duplicate-special-id = special object id { $id } is used more than once
 error-model-unknown-course-in-special = special object { $id } belongs to course { $course }, which is not defined
 error-model-unknown-control = course { $course } uses control { $code }, which is not defined
+error-model-fork-graph-index = course { $course } has a graph of forks and loops that points to a missing course-control ({ $index })
 error-model-unknown-start = course { $course } has start { $id }, which is not defined
 error-model-unknown-finish = course { $course } has finish { $id }, which is not defined
 error-model-team-too-small = course { $course } has team size { $team_size }, at least 2 is needed

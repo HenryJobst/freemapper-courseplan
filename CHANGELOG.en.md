@@ -6,6 +6,14 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+### Added
+
+- Courses with forks and loops from Purple Pen (relays, butterflies) now arrive instead of being skipped. The project keeps the graph and the number of variations (`list courses`, MCP `list_courses`: `kind` `forked`, `variations`, `splits`) and does not edit it (ADR 0138). `export` onto the linked file and `sync` leave the course in the file as it is. It does not go into a new file or into `print`; a note names it. Writing the graph and editing forks follow in the next step of M4.
+
+### Changed
+
+- freemapper-core v0.54.0.
+
 ### Fixed
 
 - The first `sync` of a project with a Purple Pen file no longer reports a conflict in `event/description-language` (or `event/description-standard`) when the project sets neither. The project's side showed a made-up `en` and 2018 against the file's own values. The value of the file stays.

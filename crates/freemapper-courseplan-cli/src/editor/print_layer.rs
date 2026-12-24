@@ -207,6 +207,7 @@ fn fitted(
             },
             position: Some(coord(&c.map_mm)),
             geo: None,
+            map_issue: None,
             description: None,
         })
         .collect();
@@ -220,6 +221,7 @@ fn fitted(
             kind,
             position,
             geo: None,
+            map_issue: None,
             description: None,
         });
     }

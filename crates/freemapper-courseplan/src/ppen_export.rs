@@ -848,6 +848,7 @@ fn to_raw_in(
             kind: pk,
             position: Some(raw_point(at)),
             geo: None,
+            map_issue: None,
             description: description(
                 code,
                 described,
@@ -870,6 +871,7 @@ fn to_raw_in(
             },
             position: Some(raw_point(&c.map_mm)),
             geo: None,
+            map_issue: None,
             description: description(
                 &c.code.0,
                 &c.description,
@@ -897,6 +899,7 @@ fn to_raw_in(
             CourseKind::Individual { .. } => None,
             CourseKind::Team { .. } => Some("team"),
             CourseKind::Relay { .. } => Some("relay"),
+            CourseKind::Forked { .. } => Some("forked"),
             CourseKind::Score { .. } => None,
         };
         if let Some(kind) = label {

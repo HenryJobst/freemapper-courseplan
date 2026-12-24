@@ -8,6 +8,7 @@
 word-kind-individual = Einzelbahn
 word-kind-team = Mannschaftsbahn
 word-kind-relay = Staffelbahn
+word-kind-forked = Gabelbahn
 word-kind-score = Score-Bahn
 word-what-control = Posten
 word-what-course = Bahn
@@ -46,6 +47,7 @@ error-model-duplicate-class = Kategorie { $name } ist mehrfach definiert
 error-model-duplicate-special-id = Die Sonderobjekt-Kennung { $id } wird mehrfach verwendet
 error-model-unknown-course-in-special = Sonderobjekt { $id } gehört zur Bahn { $course }, die nicht definiert ist
 error-model-unknown-control = Bahn { $course } benutzt Posten { $code }, der nicht definiert ist
+error-model-fork-graph-index = Bahn { $course } hat einen Graphen aus Gabelungen und Schleifen, der auf einen fehlenden Kursposten zeigt ({ $index })
 error-model-unknown-start = Bahn { $course } hat den Start { $id }, der nicht definiert ist
 error-model-unknown-finish = Bahn { $course } hat das Ziel { $id }, das nicht definiert ist
 error-model-team-too-small = Bahn { $course } hat die Mannschaftsgröße { $team_size }, nötig sind mindestens 2

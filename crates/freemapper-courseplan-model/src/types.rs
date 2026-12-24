@@ -935,6 +935,40 @@ pub enum RelayPart {
     Fork { variants: Vec<Vec<CourseControl>> },
 }
 
+/// A fork or a loop in a [`CourseKind::Forked`] course (ADR 0138).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ForkKind {
+    /// The runners split up and meet again at the join.
+    Fork,
+    /// The runners run a loop body, then leave at the exit.
+    Loop,
+}
+
+/// One course-control of a course with forks and loops, as Purple Pen stores it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ForkNode {
+    /// Purple Pen's course-control id.
+    pub cc: i64,
+    pub control: ControlCode,
+    /// The next node, as an index into the course's `nodes`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<usize>,
+    /// The group this node is a member of, as an index into the course's `splits`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<usize>,
+}
+
+/// A fork or loop: its members in file order and the join (fork) or exit (loop).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ForkSplit {
+    pub kind: ForkKind,
+    /// The join or exit, as an index into `nodes`.
+    pub end: usize,
+    /// The members, as indices into `nodes`.
+    pub members: Vec<usize>,
+}
+
 /// The kind of a course and the data that depends on it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -950,6 +984,14 @@ pub enum CourseKind {
     Relay {
         legs: u8,
         parts: Vec<RelayPart>,
+    },
+    /// A course with forks and loops read from Purple Pen (ADR 0138). The graph is read-only: the project
+    /// keeps it, shows it and hands it on, but does not edit it.
+    Forked {
+        /// How many different courses the graph gives (as core counts them).
+        variations: u64,
+        nodes: Vec<ForkNode>,
+        splits: Vec<ForkSplit>,
     },
     Score {
         time_limit_min: u32,
