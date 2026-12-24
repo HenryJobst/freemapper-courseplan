@@ -147,8 +147,7 @@ latitude and longitude (ADR 0039). Taped legs are not written yet, and team and 
 
 `freemapper-courseplan init <map> --ppen <file>` and `freemapper-courseplan import <project> --ppen <file>`
 take over controls, descriptions, courses, bends, marked routes and partial flagging, course data such as secondary title, length override and first control number, gaps in circles and legs, number positions, punch patterns, the punch card, the appearance (circle size, purple, scaling) and special objects (texts with font and colour, lines with kind and width, registration marks, optional crossing points, temporary constructions, images and descriptions boxes; ADR 0116) from a Purple Pen event
-drawn for the same map; the AI assistant has the tool `import_ppen`. What the model cannot hold, such as variations or
-score courses, the program names in a note. `import` replaces a project that already has content only with
+drawn for the same map; the AI assistant has the tool `import_ppen`. What the model cannot hold, such as alternative controls, the program names in a note. `import` replaces a project that already has content only with
 `--replace`; classes and accepted findings stay. Chapter 9 of the
 [user manual](docs/manual/en.md#9-exchanging-with-purple-pen) explains it.
 

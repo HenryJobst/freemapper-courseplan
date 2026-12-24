@@ -152,7 +152,7 @@ Staffelbahnen überspringt es. Eine Score-Bahn trägt Zeitlimit, Abzug und Verbi
 `freemapper-courseplan init <Karte> --ppen <Datei>` und `freemapper-courseplan import <Projekt> --ppen <Datei>`
 übernehmen Posten, Beschreibungen, Bahnen, Knickpunkte, abgeflaggte Strecken und Teilabflaggungen, Bahndaten wie Zweittitel, Längenangabe und erste Postennummer, Lücken in Kreisen und Strecken, Nummernlagen, Lochzangen, die Kontrollkarte, das Erscheinungsbild (Kreisgröße, Purpur, Skalierung) und Sonderobjekte aus einem
 Purple-Pen-Event (auch Texte mit Schrift und Farbe, Linien mit Art und Breite, Passermarken, optionale Querungen, vorübergehende Baustellen, Bilder und Beschreibungsflächen; ADR 0116), das für dieselbe Karte gezeichnet ist; der KI-Assistent hat dafür das Werkzeug `import_ppen`. Was
-das Modell nicht fassen kann, etwa Varianten oder Score-Bahnen, nennt das Programm als Hinweis. Ein Projekt
+das Modell nicht fassen kann, etwa alternative Posten, nennt das Programm als Hinweis. Ein Projekt
 mit Inhalt ersetzt `import` nur mit `--replace`; Kategorien und akzeptierte Befunde bleiben dabei. Kapitel 9 des [Handbuchs](docs/manual/de.md#9-mit-purple-pen-abgleichen) erklärt es.
 
 `freemapper-courseplan export <Projekt> --ppen <Datei>` schreibt die Einzel- und Score-Bahnen als Purple-Pen-Event (Zeitlimit, Abzug und Pflichtverbindungen der Score-Bahnen bleiben im Projekt, ein Hinweis sagt das); der
