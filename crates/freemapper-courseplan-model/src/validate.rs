@@ -280,7 +280,13 @@ pub fn validate(event: &Event) -> Vec<ModelError> {
                 }
             }
             CourseKind::Forked { nodes, splits, .. } => {
-                used.extend(nodes.iter().map(|n| &n.control));
+                // The graph holds the start and the finish as course-controls too; they are special objects.
+                used.extend(
+                    nodes
+                        .iter()
+                        .map(|n| &n.control)
+                        .filter(|c| c.0 != course.start && c.0 != course.finish),
+                );
                 let bad = nodes
                     .iter()
                     .flat_map(|n| n.next.into_iter().filter(|i| *i >= nodes.len()))
