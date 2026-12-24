@@ -236,6 +236,7 @@ pub fn conflict_key(o: &FieldOutcome, v: &Views, m: &Matching) -> String {
                 CourseField::Name => format!("course/{name}/name"),
                 CourseField::Lead => format!("course/{name}/map_issue"),
                 CourseField::Stops => format!("course/{name}/stops"),
+                CourseField::Graph => format!("course/{name}/graph"),
                 CourseField::Climb => format!("course/{name}/climb"),
                 CourseField::PrintScale => format!("course/{name}/print_scale"),
                 CourseField::SecondaryTitle => format!("course/{name}/secondary_title"),
@@ -393,6 +394,25 @@ fn render_value(value: &FieldValue, v: &Views, m: &Matching) -> String {
             }
             for (from, to) in gaps {
                 s.push_str(&format!(", gap {} to {} mm", mm(*from), mm(*to)));
+            }
+            s
+        }
+        FieldValue::Graph(nodes, splits) => {
+            let name = |i: usize| {
+                nodes
+                    .get(i)
+                    .and_then(|n| n.0)
+                    .map_or_else(|| "?".to_owned(), |id| stop_name(id, v, m))
+            };
+            let mut s = (0..nodes.len()).map(name).collect::<Vec<_>>().join(" ");
+            for (is_loop, end, members) in splits {
+                let members: Vec<_> = members.iter().map(|&i| name(i)).collect();
+                s.push_str(&format!(
+                    "; {} {} to {}",
+                    if *is_loop { "loop" } else { "fork" },
+                    members.join(" "),
+                    name(*end)
+                ));
             }
             s
         }

@@ -69,6 +69,7 @@ use freemapper_course::{
     KeptObject, Leg, LegFlagKind, LegFlagPart, LineEnding, MapStandard, PatchOptions, PpenMap,
     PpenWriteError, RawEvent, RawPoint, ScoreColumn, ScratchOptions, SourceFormat, Special, Stop,
     WriteNote, course_obj_ratio, offset_from_placement, write_ppen_full, write_ppen_patch_full,
+    write_ppen_patch_variations, write_ppen_variations,
 };
 use freemapper_course::{
     LineAppearance as CoreLine, LineKind as CoreLineKind, SpecialColor as CoreColor, SpecialStyles,
@@ -238,6 +239,12 @@ pub enum PpenExportError {
     Base(#[from] PpenImportError),
     #[error(transparent)]
     Write(#[from] PpenWriteError),
+    /// Core refused the forks and loops of a course; nothing is written.
+    #[error("the forks and loops of course {course} cannot be written: {source}")]
+    Fork {
+        course: String,
+        source: freemapper_course::variation::VariationError,
+    },
     /// The stops of the project's courses would copy more circle gaps from the base file than the reader
     /// takes from a whole file. A base control's gaps go to every stop at it, so a hostile base with many
     /// gaps at a control that the project visits often would otherwise fill memory before the writer's
@@ -358,7 +365,13 @@ pub fn export_ppen_as(
                 None,
                 extras::Held::ALL,
             );
-            let written = write_ppen_full(&mapped.event, &styles, &extras, &options)?;
+            let variations = forks::variation_courses(event, &mapped.event, map_scale, None, true)
+                .map_err(fork_refused)?;
+            let written = if variations.is_empty() {
+                write_ppen_full(&mapped.event, &styles, &extras, &options)?
+            } else {
+                write_ppen_variations(&mapped.event, &variations, &styles, &extras, &options)?
+            };
             let overlaid = overlay::Overlaid {
                 event: mapped.event,
                 controls,
@@ -439,8 +452,26 @@ pub fn export_ppen_as(
                 file.as_ref(),
                 held,
             );
-            let written =
-                write_ppen_patch_full(bytes, &overlaid.event, &styles, &extras, &options)?;
+            let variations = forks::variation_courses(
+                event,
+                &overlaid.event,
+                map_scale,
+                Some((bytes, &import)),
+                target.linked,
+            )
+            .map_err(fork_refused)?;
+            let written = if variations.is_empty() {
+                write_ppen_patch_full(bytes, &overlaid.event, &styles, &extras, &options)?
+            } else {
+                write_ppen_patch_variations(
+                    bytes,
+                    &overlaid.event,
+                    &variations,
+                    &styles,
+                    &extras,
+                    &options,
+                )?
+            };
             (overlaid, written, notes, inherited)
         }
     };
@@ -486,6 +517,14 @@ pub fn export_ppen_as(
         .cloned()
         .zip(written.ids.courses.iter().copied())
         .collect();
+    ids.courses.extend(
+        event
+            .courses
+            .iter()
+            .filter(|c| matches!(c.kind, CourseKind::Forked { .. }))
+            .map(|c| c.name.clone())
+            .zip(written.ids.variation_courses.iter().copied()),
+    );
     ids.specials.extend(
         overlaid
             .specials
@@ -536,8 +575,15 @@ pub fn export_ppen_as(
         text,
         ids,
         notes,
-        courses: overlaid.event.courses.len(),
+        courses: overlaid.event.courses.len() + written.ids.variation_courses.len(),
     })
+}
+
+fn fork_refused(e: forks::ForkRefused) -> PpenExportError {
+    PpenExportError::Fork {
+        course: e.course,
+        source: e.source,
+    }
 }
 
 /// `event` without the map issue stops that the export cannot write, and a note for each course stop that
@@ -899,7 +945,7 @@ fn to_raw_in(
             CourseKind::Individual { .. } => None,
             CourseKind::Team { .. } => Some("team"),
             CourseKind::Relay { .. } => Some("relay"),
-            CourseKind::Forked { .. } => Some("forked"),
+            CourseKind::Forked { .. } => continue,
             CourseKind::Score { .. } => None,
         };
         if let Some(kind) = label {
@@ -929,7 +975,18 @@ fn to_raw_in(
 
     share_circle_gaps_with_score_courses(&mut courses);
 
-    let written: HashSet<&str> = courses.iter().map(|c| c.name.as_str()).collect();
+    // A course with forks goes in as a variation course, so the special objects that name it count as written.
+    let written: HashSet<&str> = courses
+        .iter()
+        .map(|c| c.name.as_str())
+        .chain(
+            event
+                .courses
+                .iter()
+                .filter(|c| matches!(c.kind, CourseKind::Forked { .. }))
+                .map(|c| c.name.as_str()),
+        )
+        .collect();
     let mut specials = Vec::new();
     let mut specials_from = Vec::new();
     for (i, s) in event.specials.iter().enumerate() {
@@ -1712,6 +1769,7 @@ fn export_note(control: &str, standard: &str, note: ColumnNote) -> ExportNote {
 }
 
 mod extras;
+pub(crate) mod forks;
 mod order;
 mod overlay;
 

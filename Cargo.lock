@@ -499,8 +499,8 @@ dependencies = [
 
 [[package]]
 name = "freemapper-contract"
-version = "0.54.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.54.0#cea641f3f5ab7aab6980c1072002df0e7efc3625"
+version = "0.55.0"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.55.0#f0630f4231c4276aa8f8065ceb9e8e50dafcb020"
 dependencies = [
  "freemapper-omap",
  "serde",
@@ -510,8 +510,8 @@ dependencies = [
 
 [[package]]
 name = "freemapper-course"
-version = "0.54.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.54.0#cea641f3f5ab7aab6980c1072002df0e7efc3625"
+version = "0.55.0"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.55.0#f0630f4231c4276aa8f8065ceb9e8e50dafcb020"
 dependencies = [
  "freemapper-georef",
  "freemapper-omap",
@@ -580,21 +580,21 @@ dependencies = [
 
 [[package]]
 name = "freemapper-fs"
-version = "0.54.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.54.0#cea641f3f5ab7aab6980c1072002df0e7efc3625"
+version = "0.55.0"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.55.0#f0630f4231c4276aa8f8065ceb9e8e50dafcb020"
 dependencies = [
  "same-file",
 ]
 
 [[package]]
 name = "freemapper-georef"
-version = "0.54.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.54.0#cea641f3f5ab7aab6980c1072002df0e7efc3625"
+version = "0.55.0"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.55.0#f0630f4231c4276aa8f8065ceb9e8e50dafcb020"
 
 [[package]]
 name = "freemapper-omap"
-version = "0.54.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.54.0#cea641f3f5ab7aab6980c1072002df0e7efc3625"
+version = "0.55.0"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.55.0#f0630f4231c4276aa8f8065ceb9e8e50dafcb020"
 dependencies = [
  "quick-xml",
  "thiserror",
@@ -602,8 +602,8 @@ dependencies = [
 
 [[package]]
 name = "freemapper-printrules"
-version = "0.54.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.54.0#cea641f3f5ab7aab6980c1072002df0e7efc3625"
+version = "0.55.0"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.55.0#f0630f4231c4276aa8f8065ceb9e8e50dafcb020"
 dependencies = [
  "freemapper-contract",
  "freemapper-course",
@@ -614,8 +614,8 @@ dependencies = [
 
 [[package]]
 name = "freemapper-render"
-version = "0.54.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.54.0#cea641f3f5ab7aab6980c1072002df0e7efc3625"
+version = "0.55.0"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.55.0#f0630f4231c4276aa8f8065ceb9e8e50dafcb020"
 dependencies = [
  "freemapper-course",
  "freemapper-omap",
@@ -631,8 +631,8 @@ dependencies = [
 
 [[package]]
 name = "freemapper-rules"
-version = "0.54.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.54.0#cea641f3f5ab7aab6980c1072002df0e7efc3625"
+version = "0.55.0"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.55.0#f0630f4231c4276aa8f8065ceb9e8e50dafcb020"
 dependencies = [
  "thiserror",
  "toml",
@@ -640,8 +640,8 @@ dependencies = [
 
 [[package]]
 name = "freemapper-text"
-version = "0.54.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.54.0#cea641f3f5ab7aab6980c1072002df0e7efc3625"
+version = "0.55.0"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.55.0#f0630f4231c4276aa8f8065ceb9e8e50dafcb020"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
@@ -650,8 +650,8 @@ dependencies = [
 
 [[package]]
 name = "freemapper-update"
-version = "0.54.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.54.0#cea641f3f5ab7aab6980c1072002df0e7efc3625"
+version = "0.55.0"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.55.0#f0630f4231c4276aa8f8065ceb9e8e50dafcb020"
 dependencies = [
  "flate2",
  "freemapper-fs",
@@ -665,8 +665,8 @@ dependencies = [
 
 [[package]]
 name = "freemapper-web"
-version = "0.54.0"
-source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.54.0#cea641f3f5ab7aab6980c1072002df0e7efc3625"
+version = "0.55.0"
+source = "git+https://github.com/HenryJobst/freemapper-core?tag=v0.55.0#f0630f4231c4276aa8f8065ceb9e8e50dafcb020"
 dependencies = [
  "axum",
  "getrandom 0.4.3",
