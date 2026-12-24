@@ -315,9 +315,9 @@ fn join_after(g: &Graph, course: &str, after: usize) -> Result<usize, EditError>
 /// Adds nodes for `codes` that run into `next` and returns the first one.
 fn append_chain(g: &mut Graph, codes: &[ControlCode], next: usize) -> usize {
     let first = g.nodes.len();
-    let mut cc = g.nodes.iter().map(|n| n.cc).max().unwrap_or(0);
+    let last = g.nodes.iter().map(|n| n.cc).max().unwrap_or(0);
     for (i, code) in codes.iter().enumerate() {
-        cc += 1;
+        let cc = last + 1 + i as i64;
         g.nodes.push(ForkNode {
             cc,
             control: code.clone(),

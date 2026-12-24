@@ -1304,6 +1304,45 @@ impl Localize for EditError {
             EditError::NotSupported { course } => {
                 text(lang, "error-edit-not-supported", &[("course", v(course))])
             }
+            EditError::Fork { course, source } => text(
+                lang,
+                "error-edit-fork",
+                &[
+                    ("course", v(course)),
+                    ("source", v(variation_error(source, lang))),
+                ],
+            ),
+            EditError::ForkTooFewBranches => text(lang, "error-edit-fork-too-few-branches", &[]),
+            EditError::ForkEmptyBranch => text(lang, "error-edit-fork-empty-branch", &[]),
+            EditError::NotForked { course } => {
+                text(lang, "error-edit-not-forked", &[("course", v(course))])
+            }
+            EditError::NoSuchSplit { course, split } => text(
+                lang,
+                "error-edit-no-such-split",
+                &[("course", v(course)), ("split", v(split))],
+            ),
+            EditError::NoSuchBranch {
+                course,
+                split,
+                branch,
+            } => text(
+                lang,
+                "error-edit-no-such-branch",
+                &[
+                    ("course", v(course)),
+                    ("split", v(split)),
+                    ("branch", v(branch)),
+                ],
+            ),
+            EditError::ForkNested { course } => {
+                text(lang, "error-edit-fork-nested", &[("course", v(course))])
+            }
+            EditError::ForkIssuePoint { course } => text(
+                lang,
+                "error-edit-fork-issue-point",
+                &[("course", v(course))],
+            ),
             EditError::MapIssueTwice { course } => {
                 text(lang, "error-edit-map-issue-twice", &[("course", v(course))])
             }
@@ -1889,6 +1928,8 @@ mod tests {
             "needed",
             "max",
             "shape",
+            "split",
+            "branch",
             "specials",
             "values",
             "crossings",
@@ -2683,6 +2724,24 @@ mod tests {
             EditError::OrderOutOfRange { to: 9, count: 3 },
             EditError::BadSelection,
             EditError::MapIssueTwice { course: s("A") },
+            EditError::Fork {
+                course: s("A"),
+                source: freemapper_course::variation::VariationError::TooDeep,
+            },
+            EditError::ForkTooFewBranches,
+            EditError::ForkEmptyBranch,
+            EditError::NotForked { course: s("A") },
+            EditError::NoSuchSplit {
+                course: s("A"),
+                split: 3,
+            },
+            EditError::NoSuchBranch {
+                course: s("A"),
+                split: 1,
+                branch: 4,
+            },
+            EditError::ForkNested { course: s("A") },
+            EditError::ForkIssuePoint { course: s("A") },
             EditError::MapIssueNotAtStart { course: s("A") },
             EditError::NoMapIssueBeforeStart { course: s("A") },
             EditError::UnknownRule {
