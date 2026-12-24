@@ -193,6 +193,21 @@ pub fn views(
             drop_kept(&mut ours_view, kept);
         }
     }
+    if base.is_none() {
+        // A file made from scratch carries a standard and a language the project never set (the program's own
+        // language, 2018). They are no value of the project, so they must not clash with the file's.
+        // A value the project does not hold stays as the file has it, so the two sides agree on it.
+        let held = project.descriptions.as_ref();
+        let file = theirs_view.descriptions.as_ref();
+        if let Some(ours) = ours_view.descriptions.as_mut() {
+            ours.standard = held
+                .and_then(|d| d.standard)
+                .or_else(|| file.and_then(|d| d.standard));
+            ours.language = held
+                .and_then(|d| d.language.clone())
+                .or_else(|| file.and_then(|d| d.language.clone()));
+        }
+    }
     let skipped = exported
         .notes
         .into_iter()

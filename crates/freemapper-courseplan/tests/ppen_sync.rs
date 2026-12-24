@@ -4270,3 +4270,37 @@ fn purple_pens_own_defaults_do_not_count_as_a_change_of_a_value_the_project_lack
     assert!(report.changes.is_empty(), "{:?}", report.changes);
     assert!(ppen.is_none());
 }
+
+#[test]
+fn a_first_sync_leaves_the_language_of_the_file_when_the_project_has_none() {
+    // No base: the ours view is made from scratch, and its language must not be a made-up default
+    // that clashes with the file's own.
+    let s = setup();
+    assert!(s.project.descriptions.is_none());
+    let theirs = export_ppen_as(
+        &s.project,
+        &s.map,
+        s.kind,
+        Target {
+            base: None,
+            linked: true,
+            map_path: "../maps/luebeck.omap".to_owned(),
+            lang: "de",
+            delete: Deletions::default(),
+        },
+    )
+    .unwrap()
+    .text;
+    let plan = sync_ppen(SyncInput {
+        project: &s.project,
+        base: None,
+        theirs: theirs.as_bytes(),
+        map: &s.map,
+        kind: s.kind,
+        take: &[],
+        base_note: None,
+    });
+    let (_, _, _, report) = ready(plan);
+    assert!(report.conflicts.is_empty(), "{:?}", report.conflicts);
+    assert!(report.changes.is_empty(), "{:?}", report.changes);
+}

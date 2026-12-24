@@ -6,6 +6,11 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+### Fixed
+
+- The first `sync` of a project with a Purple Pen file no longer reports a conflict in `event/description-language` (or `event/description-standard`) when the project sets neither. The project's side showed a made-up `en` and 2018 against the file's own values. The value of the file stays.
+- freemapper-print has drawn a partial flagging since 0.20.0; AGENTS.md and the manual said it did not.
+
 ## [0.34.0] - 2026-12-23
 
 ### Added
