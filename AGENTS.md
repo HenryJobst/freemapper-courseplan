@@ -92,8 +92,8 @@ Tell the person these limits before you start:
 - Course data (secondary title, length override, load, hide from reports, first control number) and partial flagging
   of a leg (beginning, end or middle at one of its bends) are kept in the `.ppen` and by `sync` (ADR 0111). Score
   courses take no length override and no first control number. `check` and `score` use the measured length; `info`,
-  lists, the editor and the IOF XML `Length` show the override. The IOF XML carries nothing else of this. Print does
-  not draw a partial flagging. A first control number other than 1 needs freemapper-print 0.19.0 or newer to number
+  lists, the editor and the IOF XML `Length` show the override. The IOF XML carries nothing else of this. freemapper-print
+  draws a partial flagging from version 0.20.0; an older one leaves it out. A first control number other than 1 needs freemapper-print 0.19.0 or newer to number
   the map (`print` now warns by itself when the installed print is older than a feature your courses use, ADR 0124), and the control description box counts from 1 in every freemapper-print version so far, 0.19.0 included:
   tell the person before they print.
 - A project linked to a `.ppen` by an older release takes over the file's course data, flag parts, gaps, column F

@@ -1818,7 +1818,7 @@ endet, auch wenn es Hinweise gab, sonst 1.
 - Eine erste Postennummer ungleich 1 braucht freemapper-print ab 0.19.0, damit die Posten auf der Karte richtig
   nummeriert sind. Die Postenbeschreibung zählt in jeder bisherigen Version von freemapper-print ab 1, auch in 0.19.0,
   Karte und Beschreibung weichen also voneinander ab. Prüfe das Blatt, bevor du die Auflage druckst.
-- freemapper-print zeichnet keine Teilabflaggung.
+- freemapper-print zeichnet eine Teilabflaggung ab Version 0.20.0; eine ältere lässt sie weg.
 
 courseplan sucht freemapper-print in dieser Reihenfolge: `--print-bin DATEI`, Umgebungsvariable `FREEMAPPER_PRINT`,
 `print_path` in der Tabelle `[print]` von `settings.toml` (Schlüssel `path`), Ordner des courseplan-Programms, `PATH`.

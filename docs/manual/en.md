@@ -1729,7 +1729,7 @@ it left notes, and 1 otherwise.
 - A first control number other than 1 needs freemapper-print 0.19.0 or newer to number the controls on the map.
   The control description box counts from 1 in every freemapper-print version so far, 0.19.0 included, so map and
   box differ. Check the sheet before you print the run.
-- freemapper-print does not draw a partial flagging.
+- freemapper-print draws a partial flagging from version 0.20.0; an older one leaves it out.
 
 courseplan looks for freemapper-print in this order: `--print-bin FILE`, the environment variable `FREEMAPPER_PRINT`,
 `print_path` in the table `[print]` of `settings.toml` (key `path`), the folder of the courseplan program, the `PATH`.
