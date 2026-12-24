@@ -26,6 +26,14 @@ reports and checks follow as M4 steps 2 to 4, each with its own plan.
 
 Editing forks, team assignment, IOF XML with teams, fairness checks, per-part print areas (C4).
 
+## Scope change *(Claude's call, 2026-12-24, after reading core's patch writer)*
+
+`ppen::write::patch` leaves a course with forks alone when the event does not hold it, but refuses with
+`Unsupported` when the event matches one (`patch.rs:603`). A graph writer means rewriting that 2600-line module.
+Step 1 therefore reads and keeps: the project stores the graph read-only, shows it, prints it and leaves the
+course in the linked file as it is. An export to a new file skips such a course with a note. Writing the graph
+moves to step 2 (editing forks), where it is needed anyway.
+
 ## Findings
 
 - Core v0.53.0 (we pin v0.47.1) reads the graph (`read_ppen_with_variations`, `VariationCourse`) but keeps nodes

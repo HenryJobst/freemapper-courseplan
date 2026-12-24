@@ -2,7 +2,7 @@
 
 > **For agentic workers:** use superpowers:subagent-driven-development or superpowers:executing-plans. Steps use checkboxes.
 
-**Goal:** a `.ppen` with forks and loops is imported, stored, exported and synced without loss, and listed with its variations.
+**Goal:** a `.ppen` with forks and loops is imported and stored, stays in the linked file through export and sync, and listed with its variations.
 
 **Architecture:** core (own repo) makes the variation graph public and writes it; the model gets `CourseKind::Forked`; the library maps it in import, export, sync.
 
@@ -33,16 +33,15 @@
 - [ ] Write test `patch_keeps_fork_and_loop_courses_untouched`: patch a fixture with a fork course and a loop course while changing another course; assert the bytes of the fork course's `<course-control>` elements are unchanged. Run; if it passes, no core fix is needed here.
 - [ ] If it fails, fix `ppen/write/patch.rs` minimally; run the core test suite.
 
-### Task 2: Core, public graph and writer
+### Task 2: Core, public read access to the graph
 
-**Files:** Modify `crates/freemapper-course/src/variation/mod.rs`, `ppen/write.rs`; Test `tests/variation_graph.rs`.
+**Files:** Modify `crates/freemapper-course/src/variation/mod.rs`; Test `tests/variation_graph.rs`.
 
 **Interfaces:**
-- Produces: `pub struct VariationNode { cc: i64, control_id: i64, stop: Stop, next: Option<usize>, split: Option<usize> }`, `pub struct VariationSplit { kind: SplitKind, end: usize, members: Vec<usize> }`, `pub enum SplitKind { Fork, Loop }`, `VariationCourse::nodes(&self) -> &[VariationNode]`, `::splits(&self) -> &[VariationSplit]`, `VariationCourse::from_graph(meta, nodes, splits) -> Result<VariationCourse, VariationError>` (runs the walk checks), `write_ppen` writes a `VariationCourse` as `<course-control variation=...>` elements.
+- Produces: `pub struct VariationNode { cc: i64, control_id: i64, stop: Stop, next: Option<usize>, split: Option<usize> }`, `pub struct VariationSplit { kind: SplitKind, end: usize, members: Vec<usize> }`, `pub enum SplitKind { Fork, Loop }`, `VariationCourse::nodes(&self) -> &[VariationNode]`, `::splits(&self) -> &[VariationSplit]`, `::from_graph(meta, nodes, splits) -> Result<VariationCourse, VariationError>` (runs the walk checks).
 
 - [ ] Test: read each Purple Pen sample, rebuild with `from_graph(nodes(), splits())`, assert equal and `codes()` equal.
-- [ ] Test: write then read back, assert equal graph.
-- [ ] Implement the accessors, constructor and writer; run core gates; changelog pair; release core v0.54.0 on the own judgment of the rules of that repo.
+- [ ] Implement accessors and constructor; core gates; changelog pair; release core v0.54.0.
 
 ### Task 3: Model, `CourseKind::Forked`
 
@@ -54,10 +53,10 @@
 
 ### Task 4: Library, import and export
 
-**Files:** Modify `ppen_import.rs` (line ~324, stop skipping), `ppen_export.rs`; Tests `tests/ppen_forks.rs`, fixtures from core samples.
+**Files:** Modify `ppen_import.rs` (line ~324, stop skipping), `ppen_export.rs` (skip Forked with a note); Tests `tests/ppen_forks.rs`, fixtures from core samples.
 
 - [ ] Test: importing a fork fixture yields a Forked course with the right variation count; a refused shape is skipped with the `VariationError` text (Fluent de, en).
-- [ ] Test: export then read gives an equal graph; export onto the original file is byte-stable for untouched courses.
+- [ ] Test: export onto the linked file leaves the fork course bytes unchanged; export to a new file skips it with a note.
 - [ ] Implement; bump the core pin.
 
 ### Task 5: Library, sync
