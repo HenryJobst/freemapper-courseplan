@@ -848,6 +848,7 @@ fn to_raw_in(
             kind: pk,
             position: Some(raw_point(at)),
             geo: None,
+            map_issue: None,
             description: description(
                 code,
                 described,
@@ -870,6 +871,7 @@ fn to_raw_in(
             },
             position: Some(raw_point(&c.map_mm)),
             geo: None,
+            map_issue: None,
             description: description(
                 &c.code.0,
                 &c.description,
