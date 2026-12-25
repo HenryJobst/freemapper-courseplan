@@ -116,14 +116,14 @@ function courseRows(host, list, state, name, actions, overlay) {
   if (course.kind === "forked") {
     // A forked course has no running order either: the Forks panel takes the place of the stop list and the numbers.
     // Course data and duplicating belong to individual and score courses.
-    forks.panel(host, course, info, actions);
+    forks.panel(host, course, info, state.revision, actions);
     courseRemoveButton(host, course, actions);
     return;
   }
   courseFields(list, state, course, actions);
   courseDataFields(host, course, actions);
   stopList(host, course, actions);
-  forks.addForm(host, course, actions);
+  forks.addForm(host, course, state.revision, actions);
   numbers.panel(host, actions);
   courseDuplicateButton(host, course, actions);
   courseRemoveButton(host, course, actions);

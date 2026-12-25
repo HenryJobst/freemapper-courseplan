@@ -63,9 +63,13 @@ function button(id, textId, onClick) {
   return b;
 }
 
+// What is typed in the add form survives the page being built again while the project stays as it was: a refusal
+// shows its sentence and the person corrects the text. Once the project has changed, the form starts empty.
+let draft = { course: null, revision: null, place: "0", text: "" };
+
 // The form that adds a fork or a loop: a place, the typed codes and one button for each. It is the way from an
 // individual course to its first fork, so the stop list of an individual course shows it too.
-export function addForm(host, course, actions) {
+export function addForm(host, course, revision, actions) {
   const group = node("div", { class: "forks-add" });
   const label = node("label", { for: "fork-add-place" }, t("editor-forks-place"));
   const select = node("select", { id: "fork-add-place" });
@@ -76,6 +80,14 @@ export function addForm(host, course, actions) {
   const typed = node("label", { for: "fork-add-text" }, t("editor-forks-codes"));
   const input = node("input", { id: "fork-add-text", type: "text", autocomplete: "off", "aria-describedby": "fork-add-hint" });
   const hint = node("p", { id: "fork-add-hint", class: "hint" }, t("editor-forks-codes-hint"));
+  const kept = draft.course === course.name && draft.revision === revision ? draft : null;
+  if (kept && [...select.options].some((o) => o.value === kept.place)) select.value = kept.place;
+  input.value = kept?.text ?? "";
+  const remember = () => {
+    draft = { course: course.name, revision, place: select.value, text: input.value };
+  };
+  select.addEventListener("change", remember);
+  input.addEventListener("input", remember);
   const after = () => Number(select.value);
   group.append(
     label, " ", select, node("br"), typed, " ", input, hint,
@@ -89,7 +101,7 @@ export function addForm(host, course, actions) {
 // The panel of a forked course: one entry for each fork and loop with the controls of its branches, a field and a
 // button to change each branch, a button to remove the fork or loop, and the form that adds more.
 // `info` is the course's entry of the page's `courses` list; its `forks` are the numbered forks and loops.
-export function panel(host, course, info, actions) {
+export function panel(host, course, info, revision, actions) {
   const section = node("section", { class: "forks", "aria-labelledby": "forks-heading" });
   section.append(node("h3", { id: "forks-heading" }, t("editor-forks-heading")));
   const forks = info?.forks ?? [];
@@ -117,6 +129,6 @@ export function panel(host, course, info, actions) {
     list.append(item);
   }
   section.append(list);
-  addForm(section, course, actions);
+  addForm(section, course, revision, actions);
   host.append(section);
 }
