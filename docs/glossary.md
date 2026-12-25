@@ -80,7 +80,7 @@ SportSoftware (Auswertung), **ISSprOM**, **ISOM**, **IOF-XML 3.0**, **OOM** wie 
 | bevorzugte Nummernrichtung | preferred number direction | Richtung, in der die automatische Platzierung die Postennummer zuerst versucht: hinter dem Kreis in Verlängerung der ankommenden Strecke, bei fast gestrecktem Winkel genau außen. | `preferred` |
 | Außenseite des Winkels | outer side of the angle | Der größere der beiden Bereiche, in die ankommende und abgehende Strecke den Raum um den Kreis teilen; dorthin zeigt die Spitze des Winkels. Ihre Mitte ist die Winkelhalbierende außen. | `outer_bisector` |
 | Druckbereich | print area | Rechteck der Karte, das das Blatt einer Bahn zeigt, in Millimetern auf der Karte. | `PrintArea` |
-| Gabelbahn | forked course | Bahn mit Gabelungen und Schleifen, wie Purple Pen sie als Graph speichert; das Projekt bearbeitet den Graphen mit `course fork` und `course loop` (ADR 0139). Gemeint ist nicht die einfache Staffelbahn. | `CourseKind::Forked` |
+| Gabelbahn | forked course | Bahn mit Gabelungen und Schleifen, wie Purple Pen sie als Graph speichert; das Projekt bearbeitet den Graphen mit `course fork` und `course loop` und im Editor (ADR 0139, 0140). Gemeint ist nicht die einfache Staffelbahn. | `CourseKind::Forked` |
 | Gabelung | fork | Stelle, an der sich die Läufer auf mehrere Zweige verteilen; sie treffen sich an der Zusammenführung wieder. | `ForkKind::Fork` |
 | Schleife | loop | Schleifenkörper, den ein Läufer null- oder mehrmals läuft, bevor er am Ausgang weiterläuft. | `ForkKind::Loop` |
 | Zweig | branch | Weg einer Gabelung zwischen ihrem Anfang und der Zusammenführung, ab 1 gezählt, wie `list courses` ihn zeigt (`forks`). Bei einer Schleife heißt der Weg Schleifenkörper. | `ForkSplit::members` |

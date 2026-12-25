@@ -25,6 +25,7 @@ import * as cleanup from "./cleanup.js";
 import * as moveEvent from "./moveevent.js";
 import * as passage from "./passage.js";
 import * as score from "./score.js";
+import * as forks from "./forks.js";
 
 const POLL_MS = 2000;
 const PAN_STEP = 0.1;
@@ -156,12 +157,23 @@ let draft = null;
 let pendingLeg = null;
 
 function extras() {
-  return { pool: tools.getTool() === "course" && !isScore() ? state.pool : [], pending: pendingLeg, draft };
+  return { pool: tools.getTool() === "course" && !noLegs() ? state.pool : [], pending: pendingLeg, draft };
 }
 
 // The selected course is a score course: no legs, no stop list, no course mode.
 function isScore() {
   return state.data?.event.courses.find((c) => c.name === state.course)?.kind === "score";
+}
+
+// The selected course is a forked one: its graph is drawn as lines between the stops, with no legs to select, no
+// stop list and no course mode (ADR 0140).
+function isForked() {
+  return state.data?.event.courses.find((c) => c.name === state.course)?.kind === "forked";
+}
+
+// The selected course has no running order the legs, numbers and course mode could edit.
+function noLegs() {
+  return isScore() || isForked();
 }
 
 function controlOf(code) {
@@ -357,7 +369,7 @@ async function moveControl(code, x, y) {
   const users = coursesUsing(code);
   let split = false;
   // A control that the selected course shares with other courses: ask whether they move along.
-  if (state.course && users.includes(state.course) && users.length > 1 && !isScore()) {
+  if (state.course && users.includes(state.course) && users.length > 1 && !noLegs()) {
     if (busy) {
       dropped();
       return;
@@ -481,8 +493,7 @@ const nameDialog = document.getElementById("name-dialog");
 
 function coursesUsing(code) {
   return state.data.event.courses
-    .filter((c) => (c.controls ?? []).some((x) => String(x.code) === String(code))
-      || String(c.map_issue?.code) === String(code))
+    .filter((c) => forks.visits(c, code) || String(c.map_issue?.code) === String(code))
     .map((c) => c.name);
 }
 
@@ -832,6 +843,18 @@ async function setStops(name, codes, focusId) {
   status.say(course.changedText(done.result.cleared_legs), true);
 }
 
+// One of the four fork operations; the focus goes back to `focusId` when the pane is built again. A forked course
+// keeps no bends, gaps or numbers of its stops, and the answer says when an individual course lost some.
+async function forkOp(tool, body, focusId) {
+  if (focusId) props.focusAfter(focusId);
+  const done = await runOp(tool, body);
+  if (!done) {
+    props.focusAfter(null);
+    return;
+  }
+  status.say(done.result?.stop_data_dropped ? "editor-forks-dropped" : "editor-forks-changed", true);
+}
+
 async function runAndSay(tool, body, messageId, after = null) {
   const done = await runOp(tool, body);
   if (!done) return;
@@ -1150,7 +1173,7 @@ exchange.bind({
 
 // Printing through freemapper-print (ADR 0104). It writes no project data, so it needs no revision.
 printing.bind({
-  course: () => (state.course && !isScore() ? state.course : null),
+  course: () => (state.course && !noLegs() ? state.course : null),
 });
 
 // The reports read the saved project, so they need no revision and stay usable in the print preview.
@@ -1187,6 +1210,7 @@ const propActions = {
   renameCourse,
   duplicateCourse,
   setStops,
+  forkOp,
   setDetails,
   removeCourse,
   setClass,
@@ -1243,10 +1267,10 @@ let previewShown = null;
 // Brings the print preview in line with the state: only a selected course can be previewed. `force` loads the map
 // image again even when the course is the same (the project changed).
 function syncPreview(force = false) {
-  // A score course has no print preview yet: the renderer draws individual courses only.
-  if (state.preview && (!state.course || isScore())) state.preview = false;
+  // A score or forked course has no print preview: the renderer draws individual courses only.
+  if (state.preview && (!state.course || noLegs())) state.preview = false;
   const button = document.getElementById("preview-btn");
-  button.disabled = !state.course || isScore();
+  button.disabled = !state.course || noLegs();
   button.setAttribute("aria-pressed", String(state.preview));
   svg.dataset.preview = String(state.preview);
   setReadOnly(state.preview);
@@ -1267,7 +1291,7 @@ function syncPreview(force = false) {
 }
 
 function togglePreview() {
-  if (!state.preview && (!state.course || isScore())) return;
+  if (!state.preview && (!state.course || noLegs())) return;
   state.preview = !state.preview;
   if (state.preview) {
     pendingLeg = null;
@@ -1767,8 +1791,8 @@ async function courseClick(at) {
     status.say("editor-status-pick-course");
     return;
   }
-  if (isScore()) {
-    status.say("editor-score-no-course-mode");
+  if (noLegs()) {
+    status.say(isForked() ? "editor-forks-no-course-mode" : "editor-score-no-course-mode");
     return;
   }
   const code = hitControl(at, state.pool);
@@ -1796,7 +1820,7 @@ tools.onChange((name) => {
     proposeId();
     status.say("editor-status-special-tool");
   }
-  if (name === "course" && isScore()) status.say("editor-score-no-course-mode");
+  if (name === "course" && noLegs()) status.say(isForked() ? "editor-forks-no-course-mode" : "editor-score-no-course-mode");
   else if (name === "course") status.say(state.course ? "editor-status-course-mode" : "editor-status-pick-course");
   showOverlay();
 });

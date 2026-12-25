@@ -556,15 +556,16 @@ export function draw(overlay, selection, course = null, extras = {}) {
     const line = el("polyline", { points: pointList(piece), fill: "none", class: "leg taped", "stroke-width": overlay.sizes.line }, body);
     line.setAttribute("stroke-dasharray", `${overlay.sizes.dash} ${overlay.sizes.dash_gap}`);
   }
-  // The mandatory links of a score course: marked-leg style, not selectable (they are no legs).
+  // The mandatory links of a score course are drawn like a marked leg, the edges of a forked course (`plain`) like an
+  // ordinary leg. Neither can be selected: they are no legs of a running order.
   for (const link of overlay.links ?? []) {
     const line = el("polyline", {
       points: pointList(link.drawn),
       fill: "none",
-      class: "leg taped link",
+      class: link.plain ? "leg link" : "leg taped link",
       "stroke-width": overlay.sizes.line,
-      "stroke-dasharray": `${overlay.sizes.dash} ${overlay.sizes.dash_gap}`,
     }, body);
+    if (!link.plain) line.setAttribute("stroke-dasharray", `${overlay.sizes.dash} ${overlay.sizes.dash_gap}`);
     el("title", {}, line).textContent = `${link.a} \u2013 ${link.b}`;
   }
   for (const s of overlay.starts) drawStart(s, overlay, selection, body, halos);

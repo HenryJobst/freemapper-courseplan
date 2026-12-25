@@ -29,8 +29,8 @@ use freemapper_courseplan::text::{FluentValue, Lang, Localize, text};
 use freemapper_courseplan_model::{
     AcceptedFinding, CircleGap, Class, Control, ControlCode, ControlDescription, ControlKind,
     Course, CourseControl, CourseKind, DescriptionStandard, Event, FlagKind, FlagPart, Flagging,
-    LegGap, LegRef, LineAppearance, LineKind, MapPoint, NumberPlacement, ProjectError, ProjectFile,
-    Punch, SpecialColor, SpecialObject, SymbolTextEntry, TextStyle,
+    ForkNode, ForkSplit, LegGap, LegRef, LineAppearance, LineKind, MapPoint, NumberPlacement,
+    ProjectError, ProjectFile, Punch, SpecialColor, SpecialObject, SymbolTextEntry, TextStyle,
 };
 use rmcp::handler::server::tool::ToolCallContext;
 use rmcp::handler::server::{router::tool::ToolRouter, wrapper::Parameters};
@@ -544,29 +544,14 @@ fn course_json(event: &Event, course: &Course, map_scale: u32, lang: &Lang) -> A
         }
     }
     if let CourseKind::Forked {
-        variations, splits, ..
+        variations,
+        nodes,
+        splits,
     } = &course.kind
     {
         out["variations"] = json!(variations);
         out["splits"] = json!(splits.len());
-        let (nodes, splits) = match &course.kind {
-            CourseKind::Forked { nodes, splits, .. } => (nodes, splits),
-            _ => unreachable!(),
-        };
-        out["forks"] = json!(
-            fork_edit::split_views(nodes, splits)
-                .into_iter()
-                .enumerate()
-                .map(|(i, s)| json!({
-                    "split": i + 1,
-                    "kind": s.kind,
-                    "branches": s.branches
-                        .iter()
-                        .map(|b| b.iter().map(|c| c.0.clone()).collect::<Vec<_>>())
-                        .collect::<Vec<_>>(),
-                }))
-                .collect::<Vec<_>>()
-        );
+        out["forks"] = forks_json(nodes, splits);
     }
     if let CourseKind::Score {
         time_limit_min,
@@ -595,6 +580,25 @@ fn course_json(event: &Event, course: &Course, map_scale: u32, lang: &Lang) -> A
         });
     }
     Ok(out)
+}
+
+/// The forks and loops of a forked course as `list_courses` and the editor's state show them: the number from 1,
+/// the kind and the controls of each branch.
+pub(crate) fn forks_json(nodes: &[ForkNode], splits: &[ForkSplit]) -> Value {
+    json!(
+        fork_edit::split_views(nodes, splits)
+            .into_iter()
+            .enumerate()
+            .map(|(i, s)| json!({
+                "split": i + 1,
+                "kind": s.kind,
+                "branches": s.branches
+                    .iter()
+                    .map(|b| b.iter().map(|c| c.0.clone()).collect::<Vec<_>>())
+                    .collect::<Vec<_>>(),
+            }))
+            .collect::<Vec<_>>()
+    )
 }
 
 /// The course data every course shows, set or not.
@@ -4549,6 +4553,10 @@ pub(crate) const EDITOR_TOOLS: &[&str] = &[
     "rename_course",
     "duplicate_course",
     "set_course_controls",
+    "add_fork",
+    "add_loop",
+    "set_branch",
+    "remove_split",
     "set_leg",
     "set_map_exchange",
     "set_map_issue",
@@ -4634,11 +4642,6 @@ pub(crate) const EDITOR_EXCLUDED: &[&str] = &[
     "score_length",
     "check",
     "set_event_map",
-    // The editor draws forks in step 2c (ADR 0139); until then the four fork tools are for CLI and MCP.
-    "add_fork",
-    "add_loop",
-    "set_branch",
-    "remove_split",
 ];
 
 thread_local! {

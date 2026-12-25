@@ -482,7 +482,7 @@ fn every_command_help_names_the_exit_codes() {
 /// tables in the page (and so in the next test). A new such call needs a look: raise the number here once
 /// its tool names are in the page.
 const DYNAMIC_RUN_OP_CALLS: &[(&str, usize)] =
-    &[("cleanup.js", 2), ("main.js", 3), ("score.js", 1)];
+    &[("cleanup.js", 2), ("main.js", 4), ("score.js", 1)];
 
 #[test]
 fn calls_with_a_variable_tool_name_are_known() {

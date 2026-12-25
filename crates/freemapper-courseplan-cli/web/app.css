@@ -293,6 +293,12 @@ body.frame.start { grid-template-rows: 1fr; grid-template-areas: "main"; }
 #layer-score circle, #layer-score line { stroke: var(--pick); }
 #layer-score text { fill: var(--pick); stroke: none; font-family: system-ui, sans-serif; font-weight: 700; }
 #layer-score .draft-control circle { stroke-width: 0.3px; }
+.forks-list { margin: 0; padding: 0; list-style: none; }
+.forks-list li { margin: 0.3rem 0; padding: 0.2rem 0; border-bottom: 1px solid var(--line); }
+.fork-branch { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; margin: 0.15rem 0; }
+.fork-branch input { flex: 1; min-width: 6rem; }
+.forks-add { margin: 0.4rem 0; }
+#pane-props .forks button { padding: 0.05rem 0.35rem; border-width: 1px; font-size: 0.85rem; font-weight: 500; white-space: nowrap; }
 .score-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.3rem 0; }
 .score-row-actions { display: flex; flex-direction: column; align-items: stretch; gap: 0.2rem; }
 .score-table-wrap { overflow-x: auto; max-width: 100%; }

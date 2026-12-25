@@ -183,3 +183,4 @@ Keep an ADR between 10 and 30 lines. Write it in English, like all technical doc
 | [0137](0137-map-issue-point-written-from-scratch.md) | The map issue point written into a new Purple Pen file | Accepted | 2026-12-22 |
 | [0138](0138-forked-courses-read-only.md) | Courses with forks and loops are kept read-only | Accepted, in part superseded by 0139 | 2026-12-24 |
 | [0139](0139-writing-and-editing-forks.md) | Forks and loops are written and edited | Accepted | 2026-12-25 |
+| [0140](0140-forks-in-the-editor.md) | Forks and loops in the editor | Accepted | 2026-12-25 |

@@ -7,6 +7,7 @@ import { legLabel } from "./course.js";
 import * as numbers from "./numbers.js";
 import * as describe from "./describe.js";
 import * as score from "./score.js";
+import * as forks from "./forks.js";
 import * as transform from "./transform.js";
 import * as passage from "./passage.js";
 import * as sheet from "./sheet.js";
@@ -112,9 +113,17 @@ function courseRows(host, list, state, name, actions, overlay) {
     courseRemoveButton(host, course, actions);
     return;
   }
+  if (course.kind === "forked") {
+    // A forked course has no running order either: the Forks panel takes the place of the stop list and the numbers.
+    // Course data and duplicating belong to individual and score courses.
+    forks.panel(host, course, info, state.revision, actions);
+    courseRemoveButton(host, course, actions);
+    return;
+  }
   courseFields(list, state, course, actions);
   courseDataFields(host, course, actions);
   stopList(host, course, actions);
+  forks.addForm(host, course, state.revision, actions);
   numbers.panel(host, actions);
   courseDuplicateButton(host, course, actions);
   courseRemoveButton(host, course, actions);
@@ -248,7 +257,7 @@ function controlRows(host, list, state, code, actions, overlay) {
   row(list, "editor-prop-kind", kindLabel(control.kind ?? "control"));
   const error = positionFields(list, control, actions);
   const users = state.event.courses
-    .filter((c) => c.controls.some((x) => String(x.code) === String(code)) || String(c.map_issue?.code) === String(code))
+    .filter((c) => forks.visits(c, code) || String(c.map_issue?.code) === String(code))
     .map((c) => c.name);
   row(list, "editor-prop-used-in", users.join(", "));
   host.append(list, codeError, error);

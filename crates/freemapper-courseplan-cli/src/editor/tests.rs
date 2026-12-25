@@ -179,7 +179,7 @@ fn assets_stay_small() {
     let total: usize = Assets::iter()
         .map(|name| Assets::get(&name).unwrap().data.len())
         .sum();
-    assert!(total < 370 * 1024, "{total} bytes");
+    assert!(total < 380 * 1024, "{total} bytes");
 }
 
 fn asset(name: &str) -> String {
@@ -284,7 +284,7 @@ fn the_page_and_the_suite_assets_keep_the_suite_rules() {
             .map(|(name, content)| (name.as_str(), content.as_bytes())),
     );
     // The editor's own budget (`assets_stay_small`) and about 20 KiB of suite files.
-    freemapper_web::check_page_rules(&files, 396 * 1024).unwrap();
+    freemapper_web::check_page_rules(&files, 406 * 1024).unwrap();
 }
 
 #[tokio::test]
@@ -3120,6 +3120,221 @@ mod ops {
         // Other overlays have no links.
         let (_, all) = get(&app, "/tok/api/overlay").await;
         assert!(all["links"].as_array().unwrap().is_empty());
+    }
+
+    /// The synthetic map with a forked course Fk: S1, 31, then a fork of [32] and [33], then 34, F1.
+    async fn forked_setup() -> (tempfile::TempDir, std::path::PathBuf, axum::Router, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = super::synthetic::project(dir.path());
+        let server = crate::mcp::CoursePlanServer::new(Lang::english());
+        let steps = [
+            (
+                "add_control",
+                json!({"at": {"x": -30.0, "y": 0.0}, "code": 31}),
+            ),
+            (
+                "add_control",
+                json!({"at": {"x": 0.0, "y": -20.0}, "code": 32}),
+            ),
+            (
+                "add_control",
+                json!({"at": {"x": 0.0, "y": 20.0}, "code": 33}),
+            ),
+            (
+                "add_control",
+                json!({"at": {"x": 30.0, "y": 0.0}, "code": 34}),
+            ),
+            (
+                "add_course",
+                json!({"name": "Fk", "start": "S1", "finish": "F1", "controls": [31, 34]}),
+            ),
+            (
+                "add_fork",
+                json!({"name": "Fk", "after": 1, "branches": [[32], [33]]}),
+            ),
+        ];
+        for (tool, body) in steps {
+            server.call_json(&path, tool, body).unwrap();
+        }
+        let app = router_for(&path);
+        let revision = state(&app).await["revision"].as_str().unwrap().to_owned();
+        (dir, path, app, revision)
+    }
+
+    #[tokio::test]
+    async fn forked_course_overlay_draws_every_edge_of_the_graph_as_a_link() {
+        let (_dir, _path, app, _revision) = forked_setup().await;
+        let (status, overlay) = get(&app, "/tok/api/overlay?course=Fk").await;
+        assert_eq!(status, StatusCode::OK, "{overlay}");
+        assert!(overlay["legs"].as_array().unwrap().is_empty());
+        assert!(overlay["numbers"].as_array().unwrap().is_empty());
+        let codes: Vec<&str> = overlay["controls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["code"].as_str().unwrap())
+            .collect();
+        for code in ["31", "32", "33", "34"] {
+            assert!(codes.contains(&code), "{codes:?}");
+        }
+        assert_eq!(overlay["starts"].as_array().unwrap().len(), 1);
+        assert_eq!(overlay["finishes"].as_array().unwrap().len(), 1);
+        // S1-31, 31-32, 31-33, 32-34, 33-34, 34-F1.
+        let links = overlay["links"].as_array().unwrap();
+        let mut pairs: Vec<(String, String)> = links
+            .iter()
+            .map(|l| {
+                (
+                    l["a"].as_str().unwrap().to_owned(),
+                    l["b"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect();
+        pairs.sort();
+        let expected = [
+            ("31", "32"),
+            ("31", "33"),
+            ("32", "34"),
+            ("33", "34"),
+            ("34", "F1"),
+            ("S1", "31"),
+        ];
+        let expected: Vec<(String, String)> = expected
+            .iter()
+            .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+            .collect();
+        assert_eq!(pairs, expected);
+        for link in links {
+            assert_eq!(link["drawn"].as_array().unwrap().len(), 2, "{link}");
+            assert_eq!(link["plain"], true, "{link}");
+        }
+    }
+
+    #[tokio::test]
+    async fn state_lists_the_forks_of_a_forked_course_as_list_courses_does() {
+        let (_dir, _path, app, _revision) = forked_setup().await;
+        let (_, st) = get(&app, "/tok/api/state").await;
+        let course = st["courses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == "Fk")
+            .unwrap();
+        assert_eq!(
+            course["forks"],
+            json!([{"split": 1, "kind": "fork", "branches": [["32"], ["33"]]}])
+        );
+        // An individual course has none.
+        let (status, _) = get(&app, "/tok/api/overlay?course=Fk").await;
+        assert_eq!(status, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn forked_course_overlay_draws_the_body_of_a_loop() {
+        let (_dir, path, app, _revision) = forked_setup().await;
+        let server = crate::mcp::CoursePlanServer::new(Lang::english());
+        for (tool, body) in [
+            (
+                "add_control",
+                json!({"at": {"x": 15.0, "y": 40.0}, "code": 35}),
+            ),
+            (
+                "add_course",
+                json!({"name": "Lp", "start": "S1", "finish": "F1", "controls": [31, 34]}),
+            ),
+            ("add_loop", json!({"name": "Lp", "after": 1, "body": [35]})),
+        ] {
+            server.call_json(&path, tool, body).unwrap();
+        }
+        state(&app).await;
+        let (status, overlay) = get(&app, "/tok/api/overlay?course=Lp").await;
+        assert_eq!(status, StatusCode::OK, "{overlay}");
+        let mut pairs: Vec<(&str, &str)> = overlay["links"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| (l["a"].as_str().unwrap(), l["b"].as_str().unwrap()))
+            .collect();
+        pairs.sort_unstable();
+        // 31 enters the exit 34 and the body 35, the body leads back to 34.
+        assert_eq!(
+            pairs,
+            [
+                ("31", "34"),
+                ("31", "35"),
+                ("34", "F1"),
+                ("35", "34"),
+                ("S1", "31")
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn the_four_fork_tools_run_as_one_undo_step_each() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = super::synthetic::project(dir.path());
+        let app = router_for(&path);
+        let mut revision = state(&app).await["revision"].as_str().unwrap().to_owned();
+        let setup = [
+            (
+                "add_control",
+                json!({"at": {"x": -30.0, "y": 0.0}, "code": 31}),
+            ),
+            (
+                "add_control",
+                json!({"at": {"x": 0.0, "y": -20.0}, "code": 32}),
+            ),
+            (
+                "add_control",
+                json!({"at": {"x": 0.0, "y": 20.0}, "code": 33}),
+            ),
+            (
+                "add_control",
+                json!({"at": {"x": 30.0, "y": 0.0}, "code": 34}),
+            ),
+            (
+                "add_control",
+                json!({"at": {"x": 15.0, "y": 40.0}, "code": 35}),
+            ),
+            (
+                "add_course",
+                json!({"name": "Fk", "start": "S1", "finish": "F1", "controls": [31, 34]}),
+            ),
+            (
+                "add_course",
+                json!({"name": "Lp", "start": "S1", "finish": "F1", "controls": [31, 34]}),
+            ),
+        ];
+        for (tool, body) in setup {
+            let (status, answer) = op(&app, tool, &revision, body).await;
+            assert_eq!(status, StatusCode::OK, "{tool}: {answer}");
+            revision = answer["revision"].as_str().unwrap().to_owned();
+        }
+        let calls = [
+            (
+                "add_fork",
+                json!({"name": "Fk", "after": 1, "branches": [[32], [33]]}),
+            ),
+            (
+                "set_branch",
+                json!({"name": "Fk", "split": 1, "branch": 2, "controls": [35]}),
+            ),
+            ("add_loop", json!({"name": "Lp", "after": 1, "body": [33]})),
+            ("remove_split", json!({"name": "Fk", "split": 1})),
+        ];
+        for (tool, body) in calls {
+            let before = std::fs::read(&path).unwrap();
+            let (status, answer) = op(&app, tool, &revision, body).await;
+            assert_eq!(status, StatusCode::OK, "{tool}: {answer}");
+            assert_ne!(std::fs::read(&path).unwrap(), before, "{tool}");
+            revision = answer["revision"].as_str().unwrap().to_owned();
+            let (status, undone) = history(&app, "undo", Some(&revision)).await;
+            assert_eq!(status, StatusCode::OK, "{tool}: {undone}");
+            assert_eq!(std::fs::read(&path).unwrap(), before, "{tool}");
+            let (status, redone) = history(&app, "redo", undone["revision"].as_str()).await;
+            assert_eq!(status, StatusCode::OK, "{tool}: {redone}");
+            revision = redone["revision"].as_str().unwrap().to_owned();
+        }
     }
 
     #[test]
