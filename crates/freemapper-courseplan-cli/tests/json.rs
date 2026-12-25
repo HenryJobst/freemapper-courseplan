@@ -2712,3 +2712,114 @@ fn appearance_commands_json_are_the_mcp_answers() {
         }),
     );
 }
+
+const FORK: &[&str] = &[
+    "course", "fork", "add", "{P}", "A", "--after", "1", "--branch", "32", "--branch", "33",
+];
+
+#[test]
+fn course_fork_add_set_remove_json_are_the_mcp_answers() {
+    let added = parity(
+        FORK,
+        "add_fork",
+        json!({ "name": "A", "after": 1, "branches": [["32"], ["33"]] }),
+    );
+    assert_eq!(added["kind"], "forked", "{added}");
+    assert_eq!(added["variations"], 2, "{added}");
+    assert_eq!(added["splits"], 1, "{added}");
+    // The sample course has number placements, which a forked course does not keep.
+    assert_eq!(added["stop_data_dropped"], true, "{added}");
+    let set = parity_after(
+        &[FORK],
+        &[
+            "course",
+            "fork",
+            "set",
+            "{P}",
+            "A",
+            "--split",
+            "1",
+            "--branch",
+            "2",
+            "--controls",
+            "34,35",
+        ],
+        "set_branch",
+        json!({ "name": "A", "split": 1, "branch": 2, "controls": ["34", "35"] }),
+    );
+    assert_eq!(set["variations"], 2, "{set}");
+    let removed = parity_after(
+        &[FORK],
+        &["course", "fork", "remove", "{P}", "A", "--split", "1"],
+        "remove_split",
+        json!({ "name": "A", "split": 1 }),
+    );
+    assert_eq!(removed["kind"], "individual", "{removed}");
+    assert!(removed["variations"].is_null(), "{removed}");
+}
+
+#[test]
+fn course_loop_add_and_the_forks_in_list_courses() {
+    let added = parity(
+        &[
+            "course", "loop", "add", "{P}", "A", "--after", "2", "--body", "35,36",
+        ],
+        "add_loop",
+        json!({ "name": "A", "after": 2, "body": ["35", "36"] }),
+    );
+    assert_eq!(added["kind"], "forked", "{added}");
+    let e = event();
+    let mut args: Vec<String> = FORK
+        .iter()
+        .map(|x| x.replace("{P}", s(&e.project)))
+        .collect();
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    assert_eq!(run(&refs).status.code(), Some(0));
+    args = vec![
+        "list".into(),
+        "courses".into(),
+        s(&e.project).into(),
+        "--json".into(),
+    ];
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let listed = json_of(&run(&refs));
+    let course = listed["courses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "A")
+        .unwrap();
+    assert_eq!(course["kind"], "forked", "{course}");
+    assert_eq!(
+        course["forks"],
+        json!([{ "split": 1, "kind": "fork", "branches": [["32"], ["33"]] }]),
+        "{course}"
+    );
+}
+
+#[test]
+fn course_fork_says_what_it_made_and_refuses_with_one_line() {
+    let (code, out, _) = text_of(FORK);
+    assert_eq!(code, 0);
+    assert!(out.contains("2 variations, 1 forks and loops"), "{out}");
+    refused(
+        &[
+            "course", "fork", "add", "{P}", "A", "--after", "1", "--branch", "32",
+        ],
+        1,
+        "error: a fork needs at least two branches",
+    );
+    refused(
+        &["course", "fork", "remove", "{P}", "A", "--split", "1"],
+        1,
+        "error: course A has no forks or loops",
+    );
+    refused(
+        &[
+            "course", "fork", "add", "{P}", "A", "--after", "40", "--branch", "32", "--branch",
+            "33",
+        ],
+        1,
+        "error: course A has no control at position 40",
+    );
+}

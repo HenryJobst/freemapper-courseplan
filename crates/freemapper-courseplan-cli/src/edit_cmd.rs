@@ -507,8 +507,82 @@ impl FlagArg {
     }
 }
 
+/// The commands of `course fork` (ADR 0139).
+#[derive(Subcommand)]
+pub enum ForkCmd {
+    /// Add a fork behind a stop
+    #[command(group(
+        ArgGroup::new("place").required(true).args(["from_start", "after"])
+    ))]
+    Add {
+        project: PathBuf,
+        name: String,
+        #[arg(long)]
+        from_start: bool,
+        #[arg(long, value_name = "N")]
+        after: Option<String>,
+        #[arg(long, value_name = "CODES", num_args = 1, action = clap::ArgAction::Append, required = true)]
+        branch: Vec<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Replace the controls of one branch
+    Set {
+        project: PathBuf,
+        name: String,
+        #[arg(long, value_name = "N")]
+        split: String,
+        #[arg(long, value_name = "N")]
+        branch: String,
+        #[arg(long, value_name = "CODES")]
+        controls: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Remove a fork or loop
+    Remove {
+        project: PathBuf,
+        name: String,
+        #[arg(long, value_name = "N")]
+        split: String,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+/// The commands of `course loop`.
+#[derive(Subcommand)]
+pub enum LoopCmd {
+    /// Add a loop in front of the stop behind a position
+    #[command(group(
+        ArgGroup::new("place").required(true).args(["from_start", "after"])
+    ))]
+    Add {
+        project: PathBuf,
+        name: String,
+        #[arg(long)]
+        from_start: bool,
+        #[arg(long, value_name = "N")]
+        after: Option<String>,
+        #[arg(long, value_name = "CODES")]
+        body: String,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
 #[derive(Subcommand)]
 pub enum CourseCmd {
+    /// Add or change forks of a course
+    Fork {
+        #[command(subcommand)]
+        action: ForkCmd,
+    },
+    /// Add loops to a course
+    Loop {
+        #[command(subcommand)]
+        action: LoopCmd,
+    },
     /// Add an individual or a score course
     Add {
         project: PathBuf,
@@ -2026,8 +2100,122 @@ pub fn codes(list: impl IntoIterator<Item = String>) -> Vec<String> {
         .collect()
 }
 
+/// The comma-separated codes of one branch or body.
+fn code_args(list: &str) -> Vec<String> {
+    codes(list.split(',').map(str::to_owned))
+}
+
+/// The confirmation lines of a fork edit.
+fn say_fork_change(lang: &Lang, name: &str, value: &serde_json::Value) {
+    let kind = value["kind"].as_str().unwrap_or_default().to_owned();
+    say(
+        lang,
+        "cli-edit-course-fork",
+        &[
+            ("name", v(name)),
+            ("kind", v(kind)),
+            (
+                "variations",
+                v(value["variations"].as_u64().unwrap_or_default().to_string()),
+            ),
+            (
+                "splits",
+                v(value["splits"].as_u64().unwrap_or_default().to_string()),
+            ),
+        ],
+    );
+    if value["stop_data_dropped"] == true {
+        say(
+            lang,
+            "cli-edit-fork-stop-data-dropped",
+            &[("name", v(name))],
+        );
+    }
+}
+
+/// Runs a fork tool and prints its answer.
+fn fork_tool(
+    lang: &Lang,
+    project: &std::path::Path,
+    tool: &str,
+    name: &str,
+    args: serde_json::Value,
+    json: bool,
+) -> Outcome {
+    let value = crate::query_cmd::run_tool(lang, project, tool, args)?;
+    if json {
+        return crate::query_cmd::print_json(&value);
+    }
+    say_fork_change(lang, name, &value);
+    Ok(())
+}
+
+fn fork(lang: &Lang, cmd: ForkCmd) -> Outcome {
+    match cmd {
+        ForkCmd::Add {
+            project,
+            name,
+            from_start,
+            after,
+            branch,
+            json,
+        } => {
+            let mut args = serde_json::json!({
+                "name": name,
+                "branches": branch.iter().map(|b| code_args(b)).collect::<Vec<_>>(),
+            });
+            place_args(lang, &mut args, from_start, after.as_deref())?;
+            fork_tool(lang, &project, "add_fork", &name, args, json)
+        }
+        ForkCmd::Set {
+            project,
+            name,
+            split,
+            branch,
+            controls,
+            json,
+        } => {
+            let args = serde_json::json!({
+                "name": name,
+                "split": parse_count(lang, &split)?,
+                "branch": parse_count(lang, &branch)?,
+                "controls": code_args(&controls),
+            });
+            fork_tool(lang, &project, "set_branch", &name, args, json)
+        }
+        ForkCmd::Remove {
+            project,
+            name,
+            split,
+            json,
+        } => {
+            let args = serde_json::json!({
+                "name": name,
+                "split": parse_count(lang, &split)?,
+            });
+            fork_tool(lang, &project, "remove_split", &name, args, json)
+        }
+    }
+}
+
+fn fork_loop(lang: &Lang, cmd: LoopCmd) -> Outcome {
+    let LoopCmd::Add {
+        project,
+        name,
+        from_start,
+        after,
+        body,
+        json,
+    } = cmd;
+    let mut args = serde_json::json!({ "name": name, "body": code_args(&body) });
+    place_args(lang, &mut args, from_start, after.as_deref())?;
+    fork_tool(lang, &project, "add_loop", &name, args, json)
+}
+
 pub fn course(lang: &Lang, cmd: CourseCmd) -> Outcome {
     match cmd {
+        CourseCmd::Fork { action } => fork(lang, action)?,
+        CourseCmd::Loop { action } => fork_loop(lang, action)?,
         CourseCmd::Add {
             project,
             name,

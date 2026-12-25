@@ -632,6 +632,44 @@ Mitte oder Ende); courseplan hat keinen Befehl, der ihn ändert. Beim Import ein
 Kartenausgabe beginnt, ihren Start. Knickpunkte und Lücken der Strecke vor dem Start kommen aus Purple Pen; courseplan
 behält sie, hat aber keinen Befehl, der sie ändert. Die Entscheidungen stehen in ADR 0129, ADR 0131 und ADR 0137.
 
+### Gabelungen und Schleifen
+
+Eine Gabelung teilt eine Bahn in Zweige, die sich an der Zusammenführung wieder treffen. Eine Schleife hat einen Körper,
+den die Läufer beliebig oft laufen, bevor sie weitergehen. Purple Pen speichert beides als Graph, und courseplan
+behält diesen Graphen als Gabelbahn (ADR 0138, 0139). `list courses` zeigt die Varianten einer solchen Bahn, die
+verschiedenen Bahnen, die ihre Gabelungen ergeben, und `list courses --json` zeigt jede Gabelung und Schleife mit ihrer
+Nummer und den Posten ihrer Zweige (`forks`).
+
+Aus einer Einzelbahn wird mit ihrer ersten Gabelung oder Schleife eine Gabelbahn. Knickpunkte, Lücken, Nummernplätze
+und Markierungen ihrer Posten bleiben dabei nicht erhalten, weil eine Gabelbahn sie nicht speichert; der Befehl sagt
+das. Der Editor zeichnet Gabelungen noch nicht; nimm die Kommandozeile oder den Assistenten.
+
+```sh
+freemapper-courseplan course fork add halle.courseplan.toml Kurz --after 1 --branch 32 --branch 33,34
+freemapper-courseplan course fork set halle.courseplan.toml Kurz --split 1 --branch 2 --controls 35
+freemapper-courseplan course fork remove halle.courseplan.toml Kurz --split 1
+freemapper-courseplan course loop add halle.courseplan.toml Kurz --after 2 --body 36,37
+```
+
+`--after N` zählt die Posten ab 1 wie auf der Karte, Querungsstellen eingeschlossen; `--from-start` legt die
+Gabelung direkt hinter den Start. Die Zweige einer Gabelung treffen sich am folgenden Posten wieder. Eine Schleife
+läuft ihren Körper vor diesem Posten. `--branch` steht einmal je Zweig, mindestens zweimal, und ein Posten darf in
+mehreren Zweigen stehen. `fork set` ersetzt die Posten eines Zweigs (auch die Körper einer Schleife zählen ab 1), und
+`fork remove` entfernt eine Gabelung oder Schleife: Eine Gabelung behält ihren ersten Zweig auf der Bahn, eine Schleife
+ihren Ausgang. Ist die letzte weg, ist die Bahn wieder eine Einzelbahn. Der Assistent nutzt `add_fork`, `add_loop`,
+`set_branch` und `remove_split`.
+
+freemapper-core geht jeden Graphen so durch, wie es Purple Pens Leser tut, bevor die Änderung bleibt. Eine Form, die
+kein Purple-Pen-Beispiel bestätigt, wird mit ihrem Grund abgelehnt, etwa eine Schleife vor dem Ziel oder eine Schleife
+im Körper einer Schleife, und ebenso ein Zweig mit einer eigenen Gabelung, wenn du ihn ersetzen willst. Dann ändert sich
+nichts.
+
+`export` schreibt den Graphen in eine neue Datei und in die verknüpfte Datei; auf die verknüpfte Datei bleiben Strecken,
+Kreislücken und Postendaten der Posten, die bleiben, erhalten, und ein Export ohne Änderung gibt die Datei zurück.
+`sync` gleicht den Graphen als einen Wert ab: Hat nur eine Seite ihn geändert, gilt diese Seite, haben ihn beide
+geändert, entscheidest du. `check` und die Berichte lassen Gabelbahnen aus, ebenso `print` und der IOF-XML-Export, die
+sie in einem Hinweis nennen. Eine so geschriebene Datei wurde noch nicht in Purple Pen geöffnet.
+
 ### Lücken in Kreisen und Strecken
 
 Eine Lücke lässt einen Teil eines Kreises oder einer Strecke ungezeichnet. Die Überlagerung und die Druckvorschau
@@ -1541,9 +1579,9 @@ Liegen die Posten dann nicht auf der Karte, bricht er ab. Ein Sonderobjekt mit e
 entfällt mit einem Hinweis.
 
 Eine Bahn mit Gabelungen und Schleifen kommt als Gabelbahn an (ADR 0138): Das Projekt behält ihren Graphen, `list courses`
-zeigt ihre Varianten (`Course 1: 37`), der Editor und die Berichte lassen sie aus. Das Projekt bearbeitet den Graphen nicht;
-ändere ihn in Purple Pen. Ein `export` auf die verknüpfte Datei und ein `sync` lassen eine solche Bahn in der Datei, wie sie ist;
-ein `export` in eine neue Datei und `print` lassen sie aus und nennen sie in einem Hinweis.
+zeigt ihre Varianten (`Course 1: 37`), der Editor und die Berichte lassen sie aus. Den Graphen ändern `course fork` und
+`course loop` (siehe „Gabelungen und Schleifen“ in Kapitel 4). Ein `export` und ein `sync` schreiben ihn in die Datei zurück;
+`print` lässt eine solche Bahn aus und nennt sie in einem Hinweis.
 
 Was nicht ankommt, steht nach dem Import als Hinweis auf dem Terminal: alternative Posten
 und eine Bahn mit Gabelungen oder Schleifen in einer Form, die der Leser nicht kennt,

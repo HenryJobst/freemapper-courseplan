@@ -1192,6 +1192,74 @@ impl Ctx<'_> {
         }
     }
 
+    /// Takes the graph of a course with forks and loops that Purple Pen's side won (ADR 0139): the whole
+    /// graph, with the codes the project has for its stops. Runs after the new controls are in the project.
+    fn set_taken_graphs(&mut self, outcomes: &[FieldOutcome], take: &[bool]) {
+        use freemapper_courseplan_model::{ForkKind, ForkNode, ForkSplit};
+        for (o, &t) in outcomes.iter().zip(take) {
+            let FieldKey::Course(cid, CourseField::Graph) = o.key else {
+                continue;
+            };
+            let Some(FieldValue::Graph(ids, splits)) = winner(o, t).filter(|_| t) else {
+                continue;
+            };
+            let Some(name) = self.co[cid].clone() else {
+                continue;
+            };
+            let Some(theirs) = self.m.courses[cid]
+                .theirs
+                .map(|i| self.v.theirs.courses[i].clone())
+            else {
+                continue;
+            };
+            let CourseKind::Forked {
+                variations,
+                nodes: their_nodes,
+                ..
+            } = &theirs.kind
+            else {
+                continue;
+            };
+            let mut nodes = Vec::with_capacity(ids.len());
+            for ((stop, next, split), n) in ids.iter().zip(their_nodes) {
+                let code = match stop {
+                    Some(id) if *id < self.m.controls.len() => self.need_control(*id, &name),
+                    Some(id) => {
+                        let idx = *id - self.m.controls.len();
+                        self.need_special(idx, &name)
+                    }
+                    None => None,
+                }
+                .unwrap_or_else(|| n.control.0.clone());
+                nodes.push(ForkNode {
+                    cc: n.cc,
+                    control: ControlCode(code),
+                    next: *next,
+                    split: *split,
+                });
+            }
+            let splits = splits
+                .iter()
+                .map(|(is_loop, end, members)| ForkSplit {
+                    kind: if *is_loop {
+                        ForkKind::Loop
+                    } else {
+                        ForkKind::Fork
+                    },
+                    end: *end,
+                    members: members.clone(),
+                })
+                .collect();
+            if let Some(ci) = self.course_idx(&name) {
+                self.ev.courses[ci].kind = CourseKind::Forked {
+                    variations: *variations,
+                    nodes,
+                    splits,
+                };
+            }
+        }
+    }
+
     /// Takes the map issue points before the start that Purple Pen's side won (ADR 0131). Runs after the new
     /// controls of the file are in the project.
     fn set_taken_leads(&mut self, outcomes: &[FieldOutcome], take: &[bool]) {
@@ -1292,6 +1360,7 @@ pub fn apply(
 
     cx.set_taken_stops(outcomes, &take);
     cx.set_taken_leads(outcomes, &take);
+    cx.set_taken_graphs(outcomes, &take);
     for (o, &t) in outcomes.iter().zip(&take) {
         if let (FieldKey::SpecialOrder, true, Some(FieldValue::Stops(list))) = (o.key, t, &o.theirs)
         {

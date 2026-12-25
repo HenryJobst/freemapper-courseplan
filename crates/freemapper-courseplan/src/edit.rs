@@ -180,6 +180,39 @@ pub enum EditError {
         "descriptions box {id} lies on one line and has no height; stretch it with a vertical factor of 1"
     )]
     FlatBox { id: String },
+    /// Core refused the forks and loops of a course (ADR 0139).
+    #[error("the forks and loops of course {course} are not valid: {source}")]
+    Fork {
+        course: String,
+        source: freemapper_course::variation::VariationError,
+    },
+    /// A fork needs at least two branches.
+    #[error("a fork needs at least two branches")]
+    ForkTooFewBranches,
+    /// A branch or a loop body without a control.
+    #[error("a branch or loop body needs at least one control")]
+    ForkEmptyBranch,
+    /// The change works on a course with forks and loops, and this one has none.
+    #[error("course {course} has no forks or loops")]
+    NotForked { course: String },
+    /// The course has no fork or loop with this number.
+    #[error("course {course} has no fork or loop number {split}")]
+    NoSuchSplit { course: String, split: usize },
+    /// The fork or loop has no branch with this number.
+    #[error("fork or loop {split} of course {course} has no branch number {branch}")]
+    NoSuchBranch {
+        course: String,
+        split: usize,
+        branch: usize,
+    },
+    /// The branch holds a fork or loop of its own; change or remove that one first.
+    #[error(
+        "a branch of course {course} holds another fork or loop; change or remove that one first"
+    )]
+    ForkNested { course: String },
+    /// A course with a map issue point cannot take forks yet.
+    #[error("course {course} has a map issue point; remove it before adding forks")]
+    ForkIssuePoint { course: String },
     /// A change that names nothing to change.
     #[error("nothing to change; give at least one value")]
     NothingToChange,
@@ -577,7 +610,7 @@ fn place_list(places: &[Place]) -> String {
     }
 }
 
-fn not_found(what: &'static str, id: impl Into<String>) -> EditError {
+pub(crate) fn not_found(what: &'static str, id: impl Into<String>) -> EditError {
     EditError::NotFound {
         what,
         id: id.into(),

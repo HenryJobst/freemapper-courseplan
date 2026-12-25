@@ -96,6 +96,8 @@ pub enum CourseField {
     },
     /// The map issue point before the start and the leg from it (ADR 0131).
     Lead,
+    /// The graph of a course with forks and loops, merged as one value (ADR 0139).
+    Graph,
     /// The text line above the row of the `visit`-th (1-based) stop at `control` (ADR 0134).
     SheetBefore {
         control: usize,
@@ -233,6 +235,12 @@ pub enum FieldValue {
     /// A length in metres, or none, as the bits of the single-precision number a `.ppen` holds.
     Length(Option<u32>),
     Flag(bool),
+    /// The graph of a course with forks and loops: per node the identity of its stop, its next node and
+    /// its split; per split whether it is a loop, its end and its members.
+    Graph(
+        Vec<(Option<usize>, Option<usize>, Option<usize>)>,
+        Vec<(bool, usize, Vec<usize>)>,
+    ),
     /// The custom text of a symbol, none when the side has none.
     Symbol(Option<CustomSymbolText>),
     /// The identity of the map issue point before the start, none without one, then the bends and the gaps of
@@ -650,6 +658,32 @@ fn course_fields(
         out.insert(
             key(CourseField::Stops),
             FieldValue::Stops(chain.into_iter().flatten().collect()),
+        );
+        return;
+    }
+    if let CourseKind::Forked { nodes, splits, .. } = &c.kind {
+        let stop = |code: &str| {
+            side.special_identity(code)
+                .or_else(|| side.by_code.get(code).and_then(|&i| side.controls[i]))
+        };
+        out.insert(
+            key(CourseField::Graph),
+            FieldValue::Graph(
+                nodes
+                    .iter()
+                    .map(|n| (stop(&n.control.0), n.next, n.split))
+                    .collect(),
+                splits
+                    .iter()
+                    .map(|s| {
+                        (
+                            s.kind == freemapper_courseplan_model::ForkKind::Loop,
+                            s.end,
+                            s.members.clone(),
+                        )
+                    })
+                    .collect(),
+            ),
         );
         return;
     }

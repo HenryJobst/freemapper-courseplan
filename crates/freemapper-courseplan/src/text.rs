@@ -1194,6 +1194,49 @@ pub fn ppen_export_error(e: &PpenExportError, lang: &Lang, path: &str) -> String
             "error-export-ppen-circle-gap-limit",
             &[("limit", v(limit))],
         ),
+        PpenExportError::Fork { course, source } => text(
+            lang,
+            "error-export-ppen-fork",
+            &[
+                ("course", v(course)),
+                ("source", v(variation_error(source, lang))),
+            ],
+        ),
+    }
+}
+
+/// The text of a graph of forks and loops that core refused (ADR 0139).
+pub fn variation_error(e: &freemapper_course::variation::VariationError, lang: &Lang) -> String {
+    use freemapper_course::variation::{
+        MAX_BRANCH_LETTERS, MAX_SPLIT_DEPTH, Shape, VariationError as E,
+    };
+    match e {
+        E::TooManyBranches => text(
+            lang,
+            "error-fork-too-many-branches",
+            &[("max", v(MAX_BRANCH_LETTERS))],
+        ),
+        E::TooDeep => text(lang, "error-fork-too-deep", &[("max", v(MAX_SPLIT_DEPTH))]),
+        E::Unverified { shape } => {
+            let word = match shape {
+                Shape::LoopInLoopBody => "fork-shape-loop-in-loop-body",
+                Shape::TwoForksInLoopBody => "fork-shape-two-forks-in-loop-body",
+                Shape::SplitInForkInLoopBody => "fork-shape-split-in-fork-in-loop-body",
+                Shape::DeepNesting => "fork-shape-deep-nesting",
+                Shape::LoopAtEnd => "fork-shape-loop-at-end",
+                Shape::LoopAtStart => "fork-shape-loop-at-start",
+                _ => "fork-shape-other",
+            };
+            text(
+                lang,
+                "error-fork-unverified",
+                &[("shape", v(text(lang, word, &[])))],
+            )
+        }
+        E::Score => text(lang, "error-fork-score", &[]),
+        E::TooManyStops | E::TooLarge => text(lang, "error-fork-too-large", &[]),
+        E::Control { id } => text(lang, "error-fork-control", &[("id", v(id))]),
+        _ => text(lang, "error-fork-broken", &[]),
     }
 }
 
@@ -1261,6 +1304,45 @@ impl Localize for EditError {
             EditError::NotSupported { course } => {
                 text(lang, "error-edit-not-supported", &[("course", v(course))])
             }
+            EditError::Fork { course, source } => text(
+                lang,
+                "error-edit-fork",
+                &[
+                    ("course", v(course)),
+                    ("source", v(variation_error(source, lang))),
+                ],
+            ),
+            EditError::ForkTooFewBranches => text(lang, "error-edit-fork-too-few-branches", &[]),
+            EditError::ForkEmptyBranch => text(lang, "error-edit-fork-empty-branch", &[]),
+            EditError::NotForked { course } => {
+                text(lang, "error-edit-not-forked", &[("course", v(course))])
+            }
+            EditError::NoSuchSplit { course, split } => text(
+                lang,
+                "error-edit-no-such-split",
+                &[("course", v(course)), ("split", v(split))],
+            ),
+            EditError::NoSuchBranch {
+                course,
+                split,
+                branch,
+            } => text(
+                lang,
+                "error-edit-no-such-branch",
+                &[
+                    ("course", v(course)),
+                    ("split", v(split)),
+                    ("branch", v(branch)),
+                ],
+            ),
+            EditError::ForkNested { course } => {
+                text(lang, "error-edit-fork-nested", &[("course", v(course))])
+            }
+            EditError::ForkIssuePoint { course } => text(
+                lang,
+                "error-edit-fork-issue-point",
+                &[("course", v(course))],
+            ),
             EditError::MapIssueTwice { course } => {
                 text(lang, "error-edit-map-issue-twice", &[("course", v(course))])
             }
@@ -1845,6 +1927,11 @@ mod tests {
             "column",
             "needed",
             "max",
+            "shape",
+            "split",
+            "branch",
+            "variations",
+            "splits",
             "specials",
             "values",
             "crossings",
@@ -2639,6 +2726,24 @@ mod tests {
             EditError::OrderOutOfRange { to: 9, count: 3 },
             EditError::BadSelection,
             EditError::MapIssueTwice { course: s("A") },
+            EditError::Fork {
+                course: s("A"),
+                source: freemapper_course::variation::VariationError::TooDeep,
+            },
+            EditError::ForkTooFewBranches,
+            EditError::ForkEmptyBranch,
+            EditError::NotForked { course: s("A") },
+            EditError::NoSuchSplit {
+                course: s("A"),
+                split: 3,
+            },
+            EditError::NoSuchBranch {
+                course: s("A"),
+                split: 1,
+                branch: 4,
+            },
+            EditError::ForkNested { course: s("A") },
+            EditError::ForkIssuePoint { course: s("A") },
             EditError::MapIssueNotAtStart { course: s("A") },
             EditError::NoMapIssueBeforeStart { course: s("A") },
             EditError::UnknownRule {
