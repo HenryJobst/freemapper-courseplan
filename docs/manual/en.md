@@ -607,6 +607,41 @@ command that changes it. Importing a `.ppen` keeps the start of a course that be
 The bends and gaps of the leg before the start come from Purple Pen; courseplan keeps them but has no command that
 changes them. The decisions are in ADR 0129, ADR 0131 and ADR 0137.
 
+### Forks and loops
+
+A fork splits a course into branches that meet again at a join. A loop has a body that runners run any number of times
+before they go on. Purple Pen stores both as a graph, and courseplan keeps that graph as a forked course (ADR 0138,
+0139). `list courses` shows the variations of such a course, the different courses its forks give, and `list courses
+--json` shows each fork and loop with its number and the controls of its branches (`forks`).
+
+An individual course becomes a forked one with its first fork or loop. The bends, gaps, number placements and marks of
+its stops are not kept, because a forked course does not hold them, and the command says so. The editor does not draw
+forks yet; use the command line or the assistant.
+
+```sh
+freemapper-courseplan course fork add hall.courseplan.toml Short --after 1 --branch 32 --branch 33,34
+freemapper-courseplan course fork set hall.courseplan.toml Short --split 1 --branch 2 --controls 35
+freemapper-courseplan course fork remove hall.courseplan.toml Short --split 1
+freemapper-courseplan course loop add hall.courseplan.toml Short --after 2 --body 36,37
+```
+
+`--after N` counts the stops from 1 as on the map, crossing points included; `--from-start` puts the fork directly
+behind the start. The branches of a fork meet again at the stop that follows. A loop runs its body before that stop.
+`--branch` is given once per branch, at least twice, and a control may stand in several branches. `fork set` replaces
+the controls of one branch (the bodies of a loop count from 1 as well), and `fork remove` removes a fork or a loop: a
+fork keeps its first branch on the course, a loop keeps its exit. When the last one is gone the course is an individual
+course again. The assistant uses `add_fork`, `add_loop`, `set_branch` and `remove_split`.
+
+freemapper-core walks every graph the way Purple Pen's reader does before the change is kept. A shape that no Purple Pen
+sample confirms is refused with the reason, for example a loop in front of the finish or a loop inside a loop body, and
+so is a branch that holds a fork of its own when you try to replace it. Nothing changes then.
+
+`export` writes the graph into a new file and into the linked file; onto the linked file the legs, circle gaps and stop
+data of the controls that stay are kept, and an export without a change gives the file back. `sync` merges the graph as
+one value: when only one side changed it, that side wins, and when both did you decide. `check` and the reports leave
+forked courses out, and so do `print` and the IOF XML export, which name them in a note. No file written this way has
+been opened in Purple Pen yet.
+
 ### Gaps in circles and legs
 
 A gap leaves part of a circle or a leg undrawn. The overlay and the print preview draw the cut.
@@ -1464,9 +1499,9 @@ aid and water points, boundaries, lines, white-outs and texts. Purple Pen counts
 the map, the import stops. A special object with a point outside the map is left out and noted.
 
 A course with forks and loops arrives as a forked course (ADR 0138): the project keeps its graph, `list courses` shows
-its variations (`Course 1: 37`) and the editor and the reports leave it out. The project does not edit the graph:
-change it in Purple Pen. An `export` onto the linked file and a `sync` leave such a course in the file as it is; an
-`export` to a new file and `print` leave it out and name it in a note.
+its variations (`Course 1: 37`) and the editor and the reports leave it out. The graph can be changed with `course
+fork` and `course loop` (see "Forks and loops" in chapter 4). An `export` and a `sync` write it back to the file; `print`
+leaves such a course out and names it in a note.
 
 What does not arrive is listed as notes on the terminal after the import: alternative controls
 and a course with forks or loops of a shape the reader does not know,

@@ -14,6 +14,7 @@ use freemapper_courseplan::check::{
 };
 use freemapper_courseplan::course::{control_numbers, course_length_m, course_reported_length_m};
 use freemapper_courseplan::edit::{self, Accepted, CircleSite, LegStart};
+use freemapper_courseplan::fork_edit;
 use freemapper_courseplan::init::{InitError, init_project};
 use freemapper_courseplan::map::{FeatureGeometry, MapIndex, map_kind_for_file};
 use freemapper_courseplan::numbers::{self, MAX_GAP_MM};
@@ -548,6 +549,24 @@ fn course_json(event: &Event, course: &Course, map_scale: u32, lang: &Lang) -> A
     {
         out["variations"] = json!(variations);
         out["splits"] = json!(splits.len());
+        let (nodes, splits) = match &course.kind {
+            CourseKind::Forked { nodes, splits, .. } => (nodes, splits),
+            _ => unreachable!(),
+        };
+        out["forks"] = json!(
+            fork_edit::split_views(nodes, splits)
+                .into_iter()
+                .enumerate()
+                .map(|(i, s)| json!({
+                    "split": i + 1,
+                    "kind": s.kind,
+                    "branches": s.branches
+                        .iter()
+                        .map(|b| b.iter().map(|c| c.0.clone()).collect::<Vec<_>>())
+                        .collect::<Vec<_>>(),
+                }))
+                .collect::<Vec<_>>()
+        );
     }
     if let CourseKind::Score {
         time_limit_min,
@@ -2047,6 +2066,38 @@ impl CoursePlanServer {
         reply(self.set_map_issue_op(req))
     }
 
+    #[tool(description = "Add a fork to a course")]
+    async fn add_fork(
+        &self,
+        Parameters(req): Parameters<AddFork>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.add_fork_op(req))
+    }
+
+    #[tool(description = "Add a loop to a course")]
+    async fn add_loop(
+        &self,
+        Parameters(req): Parameters<AddLoop>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.add_loop_op(req))
+    }
+
+    #[tool(description = "Replace the controls of one branch of a fork or loop")]
+    async fn set_branch(
+        &self,
+        Parameters(req): Parameters<SetBranch>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.set_branch_op(req))
+    }
+
+    #[tool(description = "Remove a fork or loop from a course")]
+    async fn remove_split(
+        &self,
+        Parameters(req): Parameters<RemoveSplit>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(self.remove_split_op(req))
+    }
+
     #[tool(description = "Move, scale and rotate the whole event")]
     async fn transform_event(
         &self,
@@ -3516,6 +3567,105 @@ impl CoursePlanServer {
         })
     }
 
+    /// The library's position for `from_start` or `after` (counted from 1 as on the map): 0 behind the start.
+    fn fork_place(
+        &self,
+        course: &str,
+        from_start: Option<bool>,
+        after: Option<u32>,
+    ) -> Result<usize, String> {
+        Ok(self
+            .exchange_place(course, from_start, after)?
+            .map_or(0, |index| index + 1))
+    }
+
+    /// A refusal of a fork operation; the numbers of forks and branches count from 1 for the person.
+    fn fork_refused(&self, e: edit::EditError) -> String {
+        self.refused(match e {
+            edit::EditError::NoSuchSplit { course, split } => edit::EditError::NoSuchSplit {
+                course,
+                split: split + 1,
+            },
+            edit::EditError::NoSuchBranch {
+                course,
+                split,
+                branch,
+            } => edit::EditError::NoSuchBranch {
+                course,
+                split: split + 1,
+                branch: branch + 1,
+            },
+            other => other,
+        })
+    }
+
+    fn fork_answer(name: &str, change: fork_edit::ForkChange) -> Value {
+        json!({
+            "name": name,
+            "kind": change.kind,
+            "variations": change.variations,
+            "splits": change.splits,
+            "stop_data_dropped": change.stop_data_dropped,
+        })
+    }
+
+    /// A number the person counts from 1, as the library's index from 0. A 0 becomes an index no course
+    /// has, so that the library names it.
+    fn from_one(n: u32) -> usize {
+        (n as usize).checked_sub(1).unwrap_or(usize::MAX)
+    }
+
+    fn add_fork_op(&self, req: AddFork) -> Answer {
+        self.edit(&req.project, |file| {
+            let after = self.fork_place(&req.name.0, req.from_start, req.after)?;
+            let branches = req
+                .branches
+                .into_iter()
+                .map(|b| code_list(b).into_iter().map(ControlCode).collect())
+                .collect();
+            let change = fork_edit::fork_add(&mut file.event, &req.name.0, after, branches)
+                .map_err(|e| self.fork_refused(e))?;
+            Ok(Self::fork_answer(&req.name.0, change))
+        })
+    }
+
+    fn add_loop_op(&self, req: AddLoop) -> Answer {
+        self.edit(&req.project, |file| {
+            let after = self.fork_place(&req.name.0, req.from_start, req.after)?;
+            let body = code_list(req.body).into_iter().map(ControlCode).collect();
+            let change = fork_edit::loop_add(&mut file.event, &req.name.0, after, body)
+                .map_err(|e| self.fork_refused(e))?;
+            Ok(Self::fork_answer(&req.name.0, change))
+        })
+    }
+
+    fn set_branch_op(&self, req: SetBranch) -> Answer {
+        self.edit(&req.project, |file| {
+            let controls = code_list(req.controls)
+                .into_iter()
+                .map(ControlCode)
+                .collect();
+            let change = fork_edit::branch_set(
+                &mut file.event,
+                &req.name.0,
+                Self::from_one(req.split),
+                Self::from_one(req.branch),
+                controls,
+            )
+            .map_err(|e| self.fork_refused(e))?;
+            Ok(Self::fork_answer(&req.name.0, change))
+        })
+    }
+
+    fn remove_split_op(&self, req: RemoveSplit) -> Answer {
+        self.edit(&req.project, |file| {
+            let change =
+                fork_edit::split_remove(&mut file.event, &req.name.0, Self::from_one(req.split))
+                    .map_err(|e| self.fork_refused(e))?;
+            Ok(Self::fork_answer(&req.name.0, change))
+        })
+    }
+
     fn set_leg_op(&self, req: SetLeg) -> Answer {
         self.edit(&req.project, |file| {
             // The assistant counts from 1 as on the map; the library counts from 0.
@@ -4484,6 +4634,11 @@ pub(crate) const EDITOR_EXCLUDED: &[&str] = &[
     "score_length",
     "check",
     "set_event_map",
+    // The editor draws forks in step 2c (ADR 0139); until then the four fork tools are for CLI and MCP.
+    "add_fork",
+    "add_loop",
+    "set_branch",
+    "remove_split",
 ];
 
 thread_local! {
@@ -4587,6 +4742,10 @@ impl CoursePlanServer {
             "set_leg" => run!(SetLeg, set_leg_op),
             "set_map_exchange" => run!(SetMapExchange, set_map_exchange_op),
             "set_map_issue" => run!(SetMapIssue, set_map_issue_op),
+            "add_fork" => run!(AddFork, add_fork_op),
+            "add_loop" => run!(AddLoop, add_loop_op),
+            "set_branch" => run!(SetBranch, set_branch_op),
+            "remove_split" => run!(RemoveSplit, remove_split_op),
             "set_circle_gaps" => run!(SetCircleGaps, set_circle_gaps_op),
             "set_leg_gaps" => run!(SetLegGaps, set_leg_gaps_op),
             "set_course_details" => run!(SetCourseDetails, set_course_details_op),
@@ -5167,7 +5326,7 @@ mod tests {
         for lang in available() {
             let server = CoursePlanServer::new(lang.clone());
             let tools = server.tool_router.list_all();
-            assert_eq!(tools.len(), 85);
+            assert_eq!(tools.len(), 89);
             let mut seen = 0;
             for tool in &tools {
                 let id = format!("mcp-tool-{}", tool.name.replace('_', "-"));

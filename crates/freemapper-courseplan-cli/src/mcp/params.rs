@@ -735,6 +735,44 @@ pub(super) struct SetMapIssue {
     pub(super) remove: Option<bool>,
 }
 
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct AddFork {
+    pub(super) project: String,
+    pub(super) name: Name,
+    pub(super) from_start: Option<bool>,
+    pub(super) after: Option<u32>,
+    pub(super) branches: Vec<Vec<Code>>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct AddLoop {
+    pub(super) project: String,
+    pub(super) name: Name,
+    pub(super) from_start: Option<bool>,
+    pub(super) after: Option<u32>,
+    pub(super) body: Vec<Code>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SetBranch {
+    pub(super) project: String,
+    pub(super) name: Name,
+    pub(super) split: u32,
+    pub(super) branch: u32,
+    pub(super) controls: Vec<Code>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RemoveSplit {
+    pub(super) project: String,
+    pub(super) name: Name,
+    pub(super) split: u32,
+}
+
 /// Which part of a leg a partial flagging covers.
 #[derive(Deserialize, JsonSchema, Clone, Copy)]
 #[serde(rename_all = "snake_case")]

@@ -1930,6 +1930,8 @@ mod tests {
             "shape",
             "split",
             "branch",
+            "variations",
+            "splits",
             "specials",
             "values",
             "crossings",

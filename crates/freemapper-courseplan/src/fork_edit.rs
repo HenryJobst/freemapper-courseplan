@@ -36,6 +36,42 @@ pub struct ForkChange {
     pub stop_data_dropped: bool,
 }
 
+/// A fork or loop as the lists show it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SplitView {
+    /// `"fork"` or `"loop"`.
+    pub kind: &'static str,
+    /// The controls of each branch of a fork, or of each body of a loop, in the order the edit operations
+    /// number them.
+    pub branches: Vec<Vec<ControlCode>>,
+}
+
+/// The forks and loops of a course with the controls of their branches, in the order of `splits`.
+pub fn split_views(nodes: &[ForkNode], splits: &[ForkSplit]) -> Vec<SplitView> {
+    let g = Graph {
+        nodes: nodes.to_vec(),
+        splits: splits.to_vec(),
+    };
+    splits
+        .iter()
+        .map(|s| {
+            let skip = usize::from(s.kind == ForkKind::Loop);
+            SplitView {
+                kind: if skip == 1 { "loop" } else { "fork" },
+                branches: s.members[skip.min(s.members.len())..]
+                    .iter()
+                    .map(|&m| {
+                        chain(&g, m, s.end)
+                            .into_iter()
+                            .map(|i| nodes[i].control.clone())
+                            .collect()
+                    })
+                    .collect(),
+            }
+        })
+        .collect()
+}
+
 #[derive(Clone)]
 struct Graph {
     nodes: Vec<ForkNode>,
