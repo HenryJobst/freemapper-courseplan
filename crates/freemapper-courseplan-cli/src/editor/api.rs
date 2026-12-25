@@ -11,14 +11,16 @@ use freemapper_courseplan::course::{control_numbers, course_length_m, course_rep
 use freemapper_courseplan::map::map_kind_for_file;
 use freemapper_courseplan::sync::base::fnv1a64;
 use freemapper_courseplan::text::{FluentValue, Lang, Localize, text};
-use freemapper_courseplan_model::{ProjectError, ProjectFile, SpecialObject};
+use freemapper_courseplan_model::{CourseKind, ProjectError, ProjectFile, SpecialObject};
 use serde_json::{Value, json};
 
 use super::EditorState;
 use super::history::HistoryError;
 use super::map_view::{FileStamp, MapEntry};
 use super::overlay::r3;
-use crate::mcp::{CoursePlanServer, EDITOR_ONLY, EDITOR_TOOLS, OpError, course_data_json};
+use crate::mcp::{
+    CoursePlanServer, EDITOR_ONLY, EDITOR_TOOLS, OpError, course_data_json, forks_json,
+};
 
 /// The fingerprint of the project file (FNV-1a 64 over its bytes, 16 hex digits).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -245,6 +247,9 @@ pub(crate) fn state_json(
                 (&mut answer, course_data_json(course))
             {
                 all.extend(data);
+            }
+            if let CourseKind::Forked { nodes, splits, .. } = &course.kind {
+                answer["forks"] = forks_json(nodes, splits);
             }
             answer
         })

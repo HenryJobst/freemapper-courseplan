@@ -151,16 +151,10 @@ const NO_EXIT_CODES_IN_HELP: &[(&str, &str)] = &[
 ];
 
 /// Tools in `EDITOR_TOOLS` that the page has no control for, each with the reason.
-const EDITOR_NOT_IN_PAGE: &[(&str, &str)] = &[
-    (
-        "set_control_value",
-        "a repair tool: the value of a score control follows its code, so the page changes the code",
-    ),
-    ("add_fork", "the forks panel comes in the next commit"),
-    ("add_loop", "the forks panel comes in the next commit"),
-    ("set_branch", "the forks panel comes in the next commit"),
-    ("remove_split", "the forks panel comes in the next commit"),
-];
+const EDITOR_NOT_IN_PAGE: &[(&str, &str)] = &[(
+    "set_control_value",
+    "a repair tool: the value of a score control follows its code, so the page changes the code",
+)];
 
 fn command() -> clap::Command {
     let lang = available()
@@ -488,7 +482,7 @@ fn every_command_help_names_the_exit_codes() {
 /// tables in the page (and so in the next test). A new such call needs a look: raise the number here once
 /// its tool names are in the page.
 const DYNAMIC_RUN_OP_CALLS: &[(&str, usize)] =
-    &[("cleanup.js", 2), ("main.js", 3), ("score.js", 1)];
+    &[("cleanup.js", 2), ("main.js", 4), ("score.js", 1)];
 
 #[test]
 fn calls_with_a_variable_tool_name_are_known() {

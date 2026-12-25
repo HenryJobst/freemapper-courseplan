@@ -135,6 +135,9 @@ pub(crate) struct OverlayLink {
     pub b: String,
     /// The line without the two circles.
     pub drawn: Vec<MapPoint>,
+    /// The edge of a forked course: drawn as a plain leg, where a mandatory link is drawn as a marked one.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub plain: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -625,6 +628,7 @@ fn score_overlay(
                 a: a.code.0.clone(),
                 b: b.code.0.clone(),
                 drawn: points(&drawn_part_between(&line, circle_r, circle_r)),
+                plain: false,
             })
         })
         .collect();
@@ -764,6 +768,7 @@ fn forked_overlay(
                 a: a.clone(),
                 b: b.clone(),
                 drawn: points(&drawn_part_between(&[pa, pb], ra, rb)),
+                plain: true,
             })
         })
         .collect();

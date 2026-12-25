@@ -179,7 +179,7 @@ fn assets_stay_small() {
     let total: usize = Assets::iter()
         .map(|name| Assets::get(&name).unwrap().data.len())
         .sum();
-    assert!(total < 370 * 1024, "{total} bytes");
+    assert!(total < 380 * 1024, "{total} bytes");
 }
 
 fn asset(name: &str) -> String {
@@ -284,7 +284,7 @@ fn the_page_and_the_suite_assets_keep_the_suite_rules() {
             .map(|(name, content)| (name.as_str(), content.as_bytes())),
     );
     // The editor's own budget (`assets_stay_small`) and about 20 KiB of suite files.
-    freemapper_web::check_page_rules(&files, 396 * 1024).unwrap();
+    freemapper_web::check_page_rules(&files, 406 * 1024).unwrap();
 }
 
 #[tokio::test]
@@ -3206,7 +3206,27 @@ mod ops {
         assert_eq!(pairs, expected);
         for link in links {
             assert_eq!(link["drawn"].as_array().unwrap().len(), 2, "{link}");
+            assert_eq!(link["plain"], true, "{link}");
         }
+    }
+
+    #[tokio::test]
+    async fn state_lists_the_forks_of_a_forked_course_as_list_courses_does() {
+        let (_dir, _path, app, _revision) = forked_setup().await;
+        let (_, st) = get(&app, "/tok/api/state").await;
+        let course = st["courses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == "Fk")
+            .unwrap();
+        assert_eq!(
+            course["forks"],
+            json!([{"split": 1, "kind": "fork", "branches": [["32"], ["33"]]}])
+        );
+        // An individual course has none.
+        let (status, _) = get(&app, "/tok/api/overlay?course=Fk").await;
+        assert_eq!(status, StatusCode::OK);
     }
 
     #[tokio::test]
