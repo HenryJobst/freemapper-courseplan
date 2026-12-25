@@ -78,6 +78,8 @@ test("a fork and a loop are added, changed and removed, each as one undo step", 
   await page.click("#fork-add");
   await page.locator("#banner:not(:empty)").waitFor({ timeout: 30000 });
   assert.equal(file(), before, "a refused fork writes nothing");
+  // The page ignores a click while it still settles the refused operation.
+  await pause(1500);
 
   // Two branches behind the first stop: the course turns into a forked one and its edges are drawn.
   await page.fill("#fork-add-text", "35; 36");
@@ -110,7 +112,7 @@ test("a fork and a loop are added, changed and removed, each as one undo step", 
   await page.click("#fork-1-remove");
   await until(() => !file().includes('kind = "forked"'), "the course is an individual one again");
   await page.locator("#fork-add").waitFor({ timeout: 30000 });
-  assert.equal(await edges(), 0);
+  await until(async () => (await edges()) === 0, "no edges are drawn for an individual course");
 
   // One undo step brings the loop back.
   await page.click("#undo-btn");
