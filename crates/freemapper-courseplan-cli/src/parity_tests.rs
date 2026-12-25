@@ -151,10 +151,16 @@ const NO_EXIT_CODES_IN_HELP: &[(&str, &str)] = &[
 ];
 
 /// Tools in `EDITOR_TOOLS` that the page has no control for, each with the reason.
-const EDITOR_NOT_IN_PAGE: &[(&str, &str)] = &[(
-    "set_control_value",
-    "a repair tool: the value of a score control follows its code, so the page changes the code",
-)];
+const EDITOR_NOT_IN_PAGE: &[(&str, &str)] = &[
+    (
+        "set_control_value",
+        "a repair tool: the value of a score control follows its code, so the page changes the code",
+    ),
+    ("add_fork", "the forks panel comes in the next commit"),
+    ("add_loop", "the forks panel comes in the next commit"),
+    ("set_branch", "the forks panel comes in the next commit"),
+    ("remove_split", "the forks panel comes in the next commit"),
+];
 
 fn command() -> clap::Command {
     let lang = available()

@@ -3249,6 +3249,74 @@ mod ops {
         );
     }
 
+    #[tokio::test]
+    async fn the_four_fork_tools_run_as_one_undo_step_each() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = super::synthetic::project(dir.path());
+        let app = router_for(&path);
+        let mut revision = state(&app).await["revision"].as_str().unwrap().to_owned();
+        let setup = [
+            (
+                "add_control",
+                json!({"at": {"x": -30.0, "y": 0.0}, "code": 31}),
+            ),
+            (
+                "add_control",
+                json!({"at": {"x": 0.0, "y": -20.0}, "code": 32}),
+            ),
+            (
+                "add_control",
+                json!({"at": {"x": 0.0, "y": 20.0}, "code": 33}),
+            ),
+            (
+                "add_control",
+                json!({"at": {"x": 30.0, "y": 0.0}, "code": 34}),
+            ),
+            (
+                "add_control",
+                json!({"at": {"x": 15.0, "y": 40.0}, "code": 35}),
+            ),
+            (
+                "add_course",
+                json!({"name": "Fk", "start": "S1", "finish": "F1", "controls": [31, 34]}),
+            ),
+            (
+                "add_course",
+                json!({"name": "Lp", "start": "S1", "finish": "F1", "controls": [31, 34]}),
+            ),
+        ];
+        for (tool, body) in setup {
+            let (status, answer) = op(&app, tool, &revision, body).await;
+            assert_eq!(status, StatusCode::OK, "{tool}: {answer}");
+            revision = answer["revision"].as_str().unwrap().to_owned();
+        }
+        let calls = [
+            (
+                "add_fork",
+                json!({"name": "Fk", "after": 1, "branches": [[32], [33]]}),
+            ),
+            (
+                "set_branch",
+                json!({"name": "Fk", "split": 1, "branch": 2, "controls": [35]}),
+            ),
+            ("add_loop", json!({"name": "Lp", "after": 1, "body": [33]})),
+            ("remove_split", json!({"name": "Fk", "split": 1})),
+        ];
+        for (tool, body) in calls {
+            let before = std::fs::read(&path).unwrap();
+            let (status, answer) = op(&app, tool, &revision, body).await;
+            assert_eq!(status, StatusCode::OK, "{tool}: {answer}");
+            assert_ne!(std::fs::read(&path).unwrap(), before, "{tool}");
+            revision = answer["revision"].as_str().unwrap().to_owned();
+            let (status, undone) = history(&app, "undo", Some(&revision)).await;
+            assert_eq!(status, StatusCode::OK, "{tool}: {undone}");
+            assert_eq!(std::fs::read(&path).unwrap(), before, "{tool}");
+            let (status, redone) = history(&app, "redo", undone["revision"].as_str()).await;
+            assert_eq!(status, StatusCode::OK, "{tool}: {redone}");
+            revision = redone["revision"].as_str().unwrap().to_owned();
+        }
+    }
+
     #[test]
     fn the_print_buttons_are_off_without_print_and_inert_in_preview() {
         // Checked as text, like the panel test above: there is no browser harness.

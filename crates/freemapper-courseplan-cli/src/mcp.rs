@@ -4549,6 +4549,10 @@ pub(crate) const EDITOR_TOOLS: &[&str] = &[
     "rename_course",
     "duplicate_course",
     "set_course_controls",
+    "add_fork",
+    "add_loop",
+    "set_branch",
+    "remove_split",
     "set_leg",
     "set_map_exchange",
     "set_map_issue",
@@ -4634,11 +4638,6 @@ pub(crate) const EDITOR_EXCLUDED: &[&str] = &[
     "score_length",
     "check",
     "set_event_map",
-    // The editor draws forks in step 2c (ADR 0139); until then the four fork tools are for CLI and MCP.
-    "add_fork",
-    "add_loop",
-    "set_branch",
-    "remove_split",
 ];
 
 thread_local! {
