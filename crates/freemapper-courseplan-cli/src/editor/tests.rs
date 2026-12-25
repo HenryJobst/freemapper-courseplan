@@ -3122,6 +3122,133 @@ mod ops {
         assert!(all["links"].as_array().unwrap().is_empty());
     }
 
+    /// The synthetic map with a forked course Fk: S1, 31, then a fork of [32] and [33], then 34, F1.
+    async fn forked_setup() -> (tempfile::TempDir, std::path::PathBuf, axum::Router, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = super::synthetic::project(dir.path());
+        let server = crate::mcp::CoursePlanServer::new(Lang::english());
+        let steps = [
+            (
+                "add_control",
+                json!({"at": {"x": -30.0, "y": 0.0}, "code": 31}),
+            ),
+            (
+                "add_control",
+                json!({"at": {"x": 0.0, "y": -20.0}, "code": 32}),
+            ),
+            (
+                "add_control",
+                json!({"at": {"x": 0.0, "y": 20.0}, "code": 33}),
+            ),
+            (
+                "add_control",
+                json!({"at": {"x": 30.0, "y": 0.0}, "code": 34}),
+            ),
+            (
+                "add_course",
+                json!({"name": "Fk", "start": "S1", "finish": "F1", "controls": [31, 34]}),
+            ),
+            (
+                "add_fork",
+                json!({"name": "Fk", "after": 1, "branches": [[32], [33]]}),
+            ),
+        ];
+        for (tool, body) in steps {
+            server.call_json(&path, tool, body).unwrap();
+        }
+        let app = router_for(&path);
+        let revision = state(&app).await["revision"].as_str().unwrap().to_owned();
+        (dir, path, app, revision)
+    }
+
+    #[tokio::test]
+    async fn forked_course_overlay_draws_every_edge_of_the_graph_as_a_link() {
+        let (_dir, _path, app, _revision) = forked_setup().await;
+        let (status, overlay) = get(&app, "/tok/api/overlay?course=Fk").await;
+        assert_eq!(status, StatusCode::OK, "{overlay}");
+        assert!(overlay["legs"].as_array().unwrap().is_empty());
+        assert!(overlay["numbers"].as_array().unwrap().is_empty());
+        let codes: Vec<&str> = overlay["controls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["code"].as_str().unwrap())
+            .collect();
+        for code in ["31", "32", "33", "34"] {
+            assert!(codes.contains(&code), "{codes:?}");
+        }
+        assert_eq!(overlay["starts"].as_array().unwrap().len(), 1);
+        assert_eq!(overlay["finishes"].as_array().unwrap().len(), 1);
+        // S1-31, 31-32, 31-33, 32-34, 33-34, 34-F1.
+        let links = overlay["links"].as_array().unwrap();
+        let mut pairs: Vec<(String, String)> = links
+            .iter()
+            .map(|l| {
+                (
+                    l["a"].as_str().unwrap().to_owned(),
+                    l["b"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect();
+        pairs.sort();
+        let expected = [
+            ("31", "32"),
+            ("31", "33"),
+            ("32", "34"),
+            ("33", "34"),
+            ("34", "F1"),
+            ("S1", "31"),
+        ];
+        let expected: Vec<(String, String)> = expected
+            .iter()
+            .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+            .collect();
+        assert_eq!(pairs, expected);
+        for link in links {
+            assert_eq!(link["drawn"].as_array().unwrap().len(), 2, "{link}");
+        }
+    }
+
+    #[tokio::test]
+    async fn forked_course_overlay_draws_the_body_of_a_loop() {
+        let (_dir, path, app, _revision) = forked_setup().await;
+        let server = crate::mcp::CoursePlanServer::new(Lang::english());
+        for (tool, body) in [
+            (
+                "add_control",
+                json!({"at": {"x": 15.0, "y": 40.0}, "code": 35}),
+            ),
+            (
+                "add_course",
+                json!({"name": "Lp", "start": "S1", "finish": "F1", "controls": [31, 34]}),
+            ),
+            ("add_loop", json!({"name": "Lp", "after": 1, "body": [35]})),
+        ] {
+            server.call_json(&path, tool, body).unwrap();
+        }
+        state(&app).await;
+        let (status, overlay) = get(&app, "/tok/api/overlay?course=Lp").await;
+        assert_eq!(status, StatusCode::OK, "{overlay}");
+        let mut pairs: Vec<(&str, &str)> = overlay["links"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| (l["a"].as_str().unwrap(), l["b"].as_str().unwrap()))
+            .collect();
+        pairs.sort_unstable();
+        // 31 enters the exit 34 and the body 35, the body leads back to 34.
+        assert_eq!(
+            pairs,
+            [
+                ("31", "34"),
+                ("31", "35"),
+                ("34", "F1"),
+                ("35", "34"),
+                ("S1", "31")
+            ]
+        );
+    }
+
     #[test]
     fn the_print_buttons_are_off_without_print_and_inert_in_preview() {
         // Checked as text, like the panel test above: there is no browser harness.

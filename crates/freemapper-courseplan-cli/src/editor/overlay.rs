@@ -11,8 +11,8 @@ use freemapper_courseplan::gaps::{cut_polyline, kept_arcs};
 use freemapper_courseplan::map::{MapIndex, MapKind};
 use freemapper_courseplan::numbers::{GapRange, auto_place, number_box_mm, number_centre};
 use freemapper_courseplan_model::{
-    CircleGap, ControlKind, Course, CourseKind, Event, FlagKind, LegGap, MapPoint, NumberPlacement,
-    ScoreControl, ScoreLink, SpecialObject,
+    CircleGap, ControlKind, Course, CourseKind, Event, FlagKind, ForkKind, ForkNode, ForkSplit,
+    LegGap, MapPoint, NumberPlacement, ScoreControl, ScoreLink, SpecialObject,
 };
 use serde::Serialize;
 
@@ -411,6 +411,11 @@ pub(crate) fn overlay(
             event, course, controls, links, kind, factor, sizes,
         ));
     }
+    if let CourseKind::Forked { nodes, splits, .. } = &course.kind {
+        return Ok(forked_overlay(
+            event, course, nodes, splits, kind, factor, sizes,
+        ));
+    }
     let geometry = course_legs(event, course)?;
     let CourseKind::Individual { controls: stops } = &course.kind else {
         unreachable!("course_legs refuses other kinds");
@@ -625,6 +630,145 @@ fn score_overlay(
         .collect();
     CourseOverlay {
         issue,
+        sizes,
+        controls,
+        starts: starts_of(event, course, 90.0),
+        finishes: finishes_of(event, course),
+        legs: Vec::new(),
+        links,
+        numbers: Vec::new(),
+        specials: specials_of(event, course),
+    }
+}
+
+/// The edges of the graph of a forked course as pairs of node indices: every `next`, each further branch of a
+/// fork from the node in front of its first one, and the body of a loop from the node that enters its exit.
+fn fork_edges(nodes: &[ForkNode], splits: &[ForkSplit]) -> Vec<(usize, usize)> {
+    let mut edges: Vec<(usize, usize)> = nodes
+        .iter()
+        .enumerate()
+        .filter_map(|(i, n)| Some((i, n.next?)))
+        .collect();
+    for split in splits {
+        match split.kind {
+            ForkKind::Fork => {
+                let Some(first) = split.members.first() else {
+                    continue;
+                };
+                let from = nodes.iter().position(|n| n.next == Some(*first));
+                if let Some(from) = from {
+                    edges.extend(split.members.iter().skip(1).map(|&m| (from, m)));
+                }
+            }
+            ForkKind::Loop => {
+                let Some(&body) = split.members.get(1) else {
+                    continue;
+                };
+                let mut in_body = vec![body];
+                while let Some(next) = nodes[*in_body.last().unwrap_or(&body)].next {
+                    if next == split.end || in_body.contains(&next) {
+                        break;
+                    }
+                    in_body.push(next);
+                }
+                edges.extend(
+                    (0..nodes.len())
+                        .filter(|i| nodes[*i].next == Some(split.end) && !in_body.contains(i))
+                        .map(|from| (from, body)),
+                );
+            }
+        }
+    }
+    edges.sort_unstable();
+    edges.dedup();
+    edges
+}
+
+/// The overlay of a course with forks and loops: its controls, start and finish, and every edge of the graph as a
+/// straight line without bends, gaps or numbers, like a mandatory link (ADR 0140). A node is a control, or the
+/// start or finish object whose id it carries.
+fn forked_overlay(
+    event: &Event,
+    course: &Course,
+    nodes: &[ForkNode],
+    splits: &[ForkSplit],
+    kind: MapKind,
+    factor: f64,
+    sizes: Sizes,
+) -> CourseOverlay {
+    let print = course_symbol_sizes(kind);
+    let circle_r = print.circle_diameter_mm * factor / 2.0;
+    let start_r = triangle_radius(print.start_side_mm * factor);
+    let finish_r = print.finish_outer_mm * factor / 2.0;
+    // The place and the radius where a line leaves the symbol of a node.
+    let place = |code: &str| -> Option<(MapPoint, f64)> {
+        if code == course.start {
+            return starts_of(event, course, 90.0).first().map(|s| {
+                (
+                    MapPoint {
+                        x: s.at.x,
+                        y: s.at.y,
+                    },
+                    start_r,
+                )
+            });
+        }
+        if code == course.finish {
+            return finishes_of(event, course).first().map(|f| {
+                (
+                    MapPoint {
+                        x: f.at.x,
+                        y: f.at.y,
+                    },
+                    finish_r,
+                )
+            });
+        }
+        let control = event.controls.iter().find(|c| c.code.0 == code)?;
+        let r = if control.kind.ends_no_leg() {
+            0.0
+        } else {
+            circle_r
+        };
+        Some((control.map_mm.clone(), r))
+    };
+    let mut seen: Vec<&str> = Vec::new();
+    let controls = nodes
+        .iter()
+        .filter(|n| {
+            let fresh = !seen.contains(&n.control.0.as_str());
+            seen.push(n.control.0.as_str());
+            fresh
+        })
+        .filter_map(|n| event.controls.iter().find(|c| c.code == n.control))
+        .map(|c| OverlayControl {
+            exchange: false,
+            flip: false,
+            code: c.code.0.clone(),
+            kind: control_kind(&c.kind),
+            at: point(&c.map_mm),
+            angle_deg: None,
+            value: None,
+            index: None,
+            gaps: Vec::new(),
+            arcs: None,
+            lead: false,
+        })
+        .collect();
+    let links = fork_edges(nodes, splits)
+        .into_iter()
+        .filter_map(|(from, to)| {
+            let (a, b) = (&nodes[from].control.0, &nodes[to].control.0);
+            let ((pa, ra), (pb, rb)) = (place(a)?, place(b)?);
+            Some(OverlayLink {
+                a: a.clone(),
+                b: b.clone(),
+                drawn: points(&drawn_part_between(&[pa, pb], ra, rb)),
+            })
+        })
+        .collect();
+    CourseOverlay {
+        issue: None,
         sizes,
         controls,
         starts: starts_of(event, course, 90.0),
