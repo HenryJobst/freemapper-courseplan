@@ -6,6 +6,8 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-25
+
 ### Added
 
 - Forks and loops can be set and edited (ADR 0139): `course fork add|set|remove` and `course loop add` on the command line, `add_fork`, `add_loop`, `set_branch` and `remove_split` in the MCP server. `list courses` and `list_courses` show them with their number and the controls of their branches (`forks`). An individual course becomes a forked one with its first fork and an individual one again when the last is removed; the bends, gaps and number placements of its stops are not kept when it is converted, and the answer says so. freemapper-core checks every graph before it is kept; a shape that no Purple Pen sample confirms is refused with its reason. The editor does not draw forks yet.
