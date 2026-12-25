@@ -615,8 +615,17 @@ before they go on. Purple Pen stores both as a graph, and courseplan keeps that 
 --json` shows each fork and loop with its number and the controls of its branches (`forks`).
 
 An individual course becomes a forked one with its first fork or loop. The bends, gaps, number placements and marks of
-its stops are not kept, because a forked course does not hold them, and the command says so. The editor does not draw
-forks yet; use the command line or the assistant.
+its stops are not kept, because a forked course does not hold them, and the command says so.
+
+In the editor a forked course is drawn with a straight line along every edge of its graph, between the circles, the
+start and the finish. There are no legs to select, no bends, gaps or control numbers, no course mode and no print
+preview for it. The properties of the course show a Forks and loops panel with one entry per fork or loop and the
+controls of each branch. Each branch has a field with its codes, separated by commas, and a Change button; each
+entry has a Remove button. The form below adds a fork or a loop: pick the place (directly behind the start, or behind a
+stop counted from 1 along the first branches), type the codes, and press Add fork or Add loop. For a fork, a semicolon
+separates the branches, for example `32,33; 34`. The same form sits under the stop list of an individual course. Every
+button runs the same operation as the command line and is one undo step; when the operation is refused, the page shows
+its sentence and changes nothing (ADR 0140).
 
 ```sh
 freemapper-courseplan course fork add hall.courseplan.toml Short --after 1 --branch 32 --branch 33,34

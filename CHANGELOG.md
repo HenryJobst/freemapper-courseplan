@@ -6,6 +6,10 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Der Editor zeichnet Gabelbahnen und bearbeitet sie (ADR 0140). Eine Gabelbahn erscheint als gerade Linien entlang der Kanten ihres Graphen. Ihre Eigenschaften zeigen ein Fenster Gabelungen und Schleifen: ein Eintrag je Gabelung oder Schleife mit den Posten jedes Zweigs, ein Feld und eine Schaltfläche Ändern je Zweig, eine Schaltfläche Entfernen je Eintrag und ein Formular, das an einer Stelle der Bahn eine Gabelung oder Schleife anlegt. Dasselbe Formular steht unter der Postenliste einer Einzelbahn. Jede Schaltfläche führt `add_fork`, `add_loop`, `set_branch` oder `remove_split` aus, ist ein Rückgängig-Schritt und zeigt den Satz einer Ablehnung. Eine Gabelbahn hat im Editor keine Strecken, Knickpunkte, Lücken, Nummern, keinen Bahnmodus und keine Druckvorschau.
+
 ## [0.36.0] - 2026-12-25
 
 ### Hinzugefügt

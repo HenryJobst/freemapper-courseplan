@@ -6,6 +6,10 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ## [Unreleased]
 
+### Added
+
+- The editor draws forked courses and edits them (ADR 0140). A forked course is drawn as straight lines along the edges of its graph. Its properties show a Forks and loops panel: one entry per fork or loop with the controls of each branch, a field and a Change button per branch, a Remove button per entry, and a form that adds a fork or a loop at a place of the course. The same form sits under the stop list of an individual course. Each button runs `add_fork`, `add_loop`, `set_branch` or `remove_split`, is one undo step and shows the sentence of a refusal. A forked course has no legs, bends, gaps, numbers, course mode or print preview in the editor.
+
 ## [0.36.0] - 2026-12-25
 
 ### Added

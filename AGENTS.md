@@ -69,7 +69,9 @@ Tell the person these limits before you start:
   graph into a new file and into the linked file, `sync` merges it as one value (one side changed: that side wins; both sides
   changed it: a conflict for the person), and `print` leaves forked courses out and says so. `check` and the reports ignore them.
   Nothing has been opened in Purple Pen yet. A shape that freemapper-core's reader refuses stays skipped with a note. Team
-  assignment, the variation report and the editor's drawing of forks are not built yet.
+  assignment and the variation report are not built yet. The editor draws a forked course as straight lines along the edges of its graph
+  and has a Forks and loops panel for the four operations (ADR 0140); it has no legs, bends, gaps, numbers, course mode or print preview for it,
+  and no colour for the branches. The person looks at it there; you cannot work in the page.
 - Circle gaps and leg gaps are manual only. Gaps that Purple Pen computes itself when it draws (a leg crosses a later
   leg, circles touch) are not stored. Purple Pen shares circle
   gaps of a control between the courses at one print scale; the project keeps them per course, so `course gap` and

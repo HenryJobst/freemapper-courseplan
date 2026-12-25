@@ -642,7 +642,18 @@ Nummer und den Posten ihrer Zweige (`forks`).
 
 Aus einer Einzelbahn wird mit ihrer ersten Gabelung oder Schleife eine Gabelbahn. Knickpunkte, Lücken, Nummernplätze
 und Markierungen ihrer Posten bleiben dabei nicht erhalten, weil eine Gabelbahn sie nicht speichert; der Befehl sagt
-das. Der Editor zeichnet Gabelungen noch nicht; nimm die Kommandozeile oder den Assistenten.
+das.
+
+Im Editor zeichnet eine Gabelbahn jede Kante ihres Graphen als gerade Linie zwischen den Kreisen, dem Start und dem
+Ziel. Es gibt keine Strecken zum Auswählen, keine Knickpunkte, Lücken oder Postennummern, keinen Bahnmodus und keine
+Druckvorschau für sie. Die Eigenschaften der Bahn zeigen ein Fenster Gabelungen und Schleifen mit einem Eintrag je
+Gabelung oder Schleife und den Posten jedes Zweigs. Jeder Zweig hat ein Feld mit seinen Codes, durch Kommas getrennt,
+und eine Schaltfläche Ändern; jeder Eintrag hat eine Schaltfläche Entfernen. Das Formular darunter legt eine Gabelung
+oder Schleife an: Stelle wählen (direkt hinter dem Start oder hinter einem Posten, ab 1 entlang der ersten Zweige
+gezählt), Codes eintippen und Gabelung hinzufügen oder Schleife hinzufügen drücken. Bei einer Gabelung trennt ein
+Semikolon die Zweige, zum Beispiel `32,33; 34`. Dasselbe Formular steht unter der Postenliste einer Einzelbahn. Jede
+Schaltfläche führt dieselbe Operation aus wie die Kommandozeile und ist ein Rückgängig-Schritt; lehnt die Operation ab,
+zeigt die Seite ihren Satz und ändert nichts (ADR 0140).
 
 ```sh
 freemapper-courseplan course fork add halle.courseplan.toml Kurz --after 1 --branch 32 --branch 33,34
