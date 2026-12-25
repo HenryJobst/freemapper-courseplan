@@ -6,6 +6,15 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Gabelungen und Schleifen lassen sich anlegen und ändern (ADR 0139): `course fork add|set|remove` und `course loop add` auf der Kommandozeile, `add_fork`, `add_loop`, `set_branch` und `remove_split` im MCP-Server. `list courses` und `list_courses` zeigen sie mit Nummer und den Posten ihrer Zweige (`forks`). Aus einer Einzelbahn wird mit der ersten Gabelung eine Gabelbahn, und mit der letzten entfernten wieder eine Einzelbahn; Knickpunkte, Lücken und Nummernplätze ihrer Posten bleiben beim Umwandeln nicht erhalten, was die Antwort sagt. freemapper-core prüft jeden Graphen, bevor er bleibt; eine Form, die kein Purple-Pen-Beispiel bestätigt, wird mit ihrem Grund abgelehnt. Der Editor zeichnet Gabelungen noch nicht.
+- `export --ppen` schreibt Gabelbahnen in eine neue Datei und in die verknüpfte Datei; dort bleiben Strecken, Kreislücken und Postendaten der Posten, die bleiben. Ein Export ohne Änderung gibt die Datei zurück. `sync` gleicht den Graphen als einen Wert ab: Hat nur eine Seite ihn geändert, gilt diese, haben ihn beide geändert, ist es ein Konflikt. Eine so geschriebene Datei wurde noch nicht in Purple Pen geöffnet.
+
+### Geändert
+
+- freemapper-core v0.55.0. `print` und der IOF-XML-Export lassen Gabelbahnen weiter aus und nennen sie in einem Hinweis.
+
 ## [0.35.0] - 2026-12-24
 
 ### Hinzugefügt

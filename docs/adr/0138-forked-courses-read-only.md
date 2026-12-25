@@ -1,6 +1,6 @@
 # 0138: Courses with forks and loops are kept read-only
 
-Status: Accepted, 2026-12-24 *(Claude's call; the order, reading and round trip first, is *(user)*; design `docs/superpowers/specs/2026-12-24-m4-forks-loops-design.md`)*.
+Status: Accepted, 2026-12-24, in part superseded by ADR 0139 (editing and writing) *(Claude's call; the order, reading and round trip first, is *(user)*; design `docs/superpowers/specs/2026-12-24-m4-forks-loops-design.md`)*.
 
 ## Context
 
