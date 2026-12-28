@@ -23,7 +23,8 @@ Wettkampfbestimmungen und gibt sie an die Auswertung und an den Druck weiter:
 
 - [freemapper](https://github.com/HenryJobst/freemapper) liefert den Ausgangsstand der Karte,
 - die Karte zeichnet man in OOM, im Gelände auch auf einem Android-Tablet: die App
-  [freemapper-transfer](https://github.com/HenryJobst/freemapper-transfer) bringt sie hin und zurück,
+  [freemapper-transfer](https://github.com/HenryJobst/freemapper-transfer) bringt sie hin und zurück
+  (nur für OOM; die OCAD-Datei von freemapper bearbeitet man mobil mit der OCAD App),
 - freemapper-courseplan legt die Bahnen,
 - [freemapper-print](https://github.com/HenryJobst/freemapper-print) druckt die Kartenblätter.
 
