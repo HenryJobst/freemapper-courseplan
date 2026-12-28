@@ -23,7 +23,8 @@ the competition rules and hands them on to result software and to printing:
 
 - [freemapper](https://github.com/HenryJobst/freemapper) produces the starter map,
 - the mapper draws in OOM, in the terrain also on an Android tablet: the app
-  [freemapper-transfer](https://github.com/HenryJobst/freemapper-transfer) takes the map there and back,
+  [freemapper-transfer](https://github.com/HenryJobst/freemapper-transfer) takes the map there and back
+  (only for OOM; the OCAD file from freemapper is edited on mobile devices with the OCAD App),
 - freemapper-courseplan sets the courses,
 - [freemapper-print](https://github.com/HenryJobst/freemapper-print) prints the map sheets.
 
