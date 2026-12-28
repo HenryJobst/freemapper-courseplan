@@ -596,6 +596,8 @@ title). Each program has its own AGENTS.md:
 
 - [freemapper](https://github.com/HenryJobst/freemapper/blob/main/AGENTS.md): the starter map from official
   geodata and OpenStreetMap.
+- [freemapper-transfer](https://github.com/HenryJobst/freemapper-transfer/blob/main/AGENTS.md): an Android app that takes
+  the map to a tablet for drawing in the terrain and brings the changes back, with `freemapper share` on the computer.
 - [freemapper-print](https://github.com/HenryJobst/freemapper-print/blob/main/AGENTS.md): the print sheets (PDF).
 
 One workflow from nothing to sheets, the same for a person at a terminal and for an assistant:
