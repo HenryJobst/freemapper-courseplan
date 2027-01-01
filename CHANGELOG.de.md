@@ -8,6 +8,7 @@ Hier stehen alle wichtigen Änderungen an freemapper-courseplan, die neueste zue
 
 ### Geändert
 
+- Die README hat einen Badge, um das Projekt über GitHub Sponsors oder Ko-fi zu unterstützen.
 - Englisch steht vorn: `README.md`, `CHANGELOG.md` und die übrigen Dokumente sind englisch, Deutsch steht in `X.de.md`.
 
 ## [0.37.0] - 2026-12-25
