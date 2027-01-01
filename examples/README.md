@@ -1,16 +1,16 @@
-# Beispielveranstaltungen
+# Example events
 
-[English](README.en.md)
+[Deutsch](README.de.md)
 
-Fertige Veranstaltungen auf den Karten „Gleisdreieck“ und „Rummelsburger Bucht“ von Remo Madella (MOO Challenge
-Berlin 2025). Er hat beide am 12.11.2026 für die freemapper-Suite freigegeben; das ist keine offene Lizenz (siehe
-`ATTRIBUTION.txt` in jedem Ordner). Zu jedem Beispiel gehören die Projektdatei, die Befehle, mit denen es entstand, und
-die Ausgabe von `check`. Der Export nach IOF-XML 3.0 liegt als `course-data.xml` bei; er ist gegen das IOF-Schema
-geprüft, und ein Import in OE ist nicht getestet. Der Export nach Purple Pen liegt beim Rummelsburger Beispiel als
-`rummelsburg-sprint.ppen` bei; diese Datei ist in Purple Pen noch nicht geöffnet worden. Die Bilder sind Aufnahmen des
-Editors; ein gedrucktes PDF von freemapper-print folgt.
+Finished events on the maps "Gleisdreieck" and "Rummelsburger Bucht" by Remo Madella (MOO Challenge Berlin 2025). He
+released both on 2026-11-12 for use within the freemapper suite; that is not an open licence (see `ATTRIBUTION.txt` in
+each folder). Each example comes with its project file, the commands that made it and the output of `check`. The export
+to IOF XML 3.0 is included as `course-data.xml`; it is checked against the IOF schema, and an import into OE has not been
+tried. The Purple Pen export of the Rummelsburger Bucht example is included as `rummelsburg-sprint.ppen`; that file has
+not been opened in Purple Pen yet. The pictures are captures of the editor; a printed PDF from freemapper-print will
+follow.
 
-| Beispiel | Karte | Bild |
+| Example | Map | Picture |
 |---|---|---|
-| [Sprinttraining Rummelsburger Bucht](rummelsburger-bucht/) | Rummelsburger Bucht, 1:4000, 1,2 mal 1,0 km; Sprintbahn mit vier Posten, geraden Strecken und Erste-Hilfe-Posten; Start und Ziel im Park | <a href="rummelsburger-bucht/"><img src="../docs/manual/images/editor-overview-de.jpg" width="260" alt="Die Bahn A im Editor auf der Karte Rummelsburger Bucht"></a><br><sub>Karte: Remo Madella, MOO Challenge Berlin 2025</sub> |
-| [Score-Bahn 32 Minuten, Gleisdreieck](gleisdreieck/) | Gleisdreieck, 1:4000, 1,2 mal 1,8 km; 26 Posten mit 63 Punkten; Start und Ziel 60 m auseinander am oberen Rand | <a href="gleisdreieck/"><img src="../docs/manual/images/gleisdreieck-course.jpg" width="260" alt="Die Score-Bahn auf der Karte Gleisdreieck, mit Start und Ziel oben rechts"></a><br><sub>Karte: Remo Madella, MOO Challenge Berlin 2025</sub> |
+| [Sprint training, Rummelsburger Bucht](rummelsburger-bucht/) | Rummelsburger Bucht, 1:4000, 1.2 by 1.0 km; sprint course with four controls, straight legs and a first aid post; start and finish in the park | <a href="rummelsburger-bucht/"><img src="../docs/manual/images/editor-overview-en.jpg" width="260" alt="Course A in the editor on the map Rummelsburger Bucht"></a><br><sub>Map: Remo Madella, MOO Challenge Berlin 2025</sub> |
+| [Score course 32 minutes, Gleisdreieck](gleisdreieck/) | Gleisdreieck, 1:4000, 1.2 by 1.8 km; 26 controls worth 63 points; start and finish 60 m apart at the top edge | <a href="gleisdreieck/"><img src="../docs/manual/images/gleisdreieck-course.jpg" width="260" alt="The score course on the map Gleisdreieck, with start and finish at the top right"></a><br><sub>Map: Remo Madella, MOO Challenge Berlin 2025</sub> |

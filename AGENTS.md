@@ -2,7 +2,7 @@
 
 This file tells an AI agent how to install freemapper-courseplan and how to use it for a person who sets
 orienteering courses. It ships in every release archive next to the program. People read the website <https://freemapper.de>,
-[README.en.md](README.en.md) (English) or [README.md](README.md) (German); the [user manual](docs/manual/en.md) has
+[README.md](README.md) (English) or [README.de.md](README.de.md) (German); the [user manual](docs/manual/en.md) has
 the details.
 
 ## What it does and what it does not
@@ -238,7 +238,7 @@ source unless the person asks; the release archives are ready to run.
    ```
 
 4. The archive unpacks to a folder `freemapper-courseplan-<tag>-<platform>/` with `freemapper-courseplan`
-   (Windows: `freemapper-courseplan.exe`), `README.md`, `README.en.md`, `LICENSE`, this file and `docs/manual/`.
+   (Windows: `freemapper-courseplan.exe`), `README.md`, `README.de.md`, `LICENSE`, this file and `docs/manual/`.
    The program is not signed:
    - macOS refuses to start it until the quarantine flag is gone:
      `xattr -d com.apple.quarantine freemapper-courseplan-<tag>-<platform>/freemapper-courseplan`. Tell the person
@@ -637,5 +637,5 @@ This section is for coding agents in a clone of the repository, not for using th
   code and technical docs are English; user docs are German and English. German text says "Bundesland" for a state.
 - Program texts live in Fluent files under `crates/freemapper-courseplan/i18n/<language>/courseplan.ftl`;
   English is the reference and a new message gets every language in the same commit.
-- Every change gets an entry in `CHANGELOG.md` and `CHANGELOG.en.md`.
+- Every change gets an entry in `CHANGELOG.md` and `CHANGELOG.de.md`.
 - Shared code comes from [freemapper-core](https://github.com/HenryJobst/freemapper-core), pinned by tag.

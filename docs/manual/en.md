@@ -1,6 +1,6 @@
 # freemapper-courseplan user manual
 
-[Website](https://freemapper.de/en/) · [Deutsch](de.md) · [README](../../README.en.md)
+[Website](https://freemapper.de/) · [Deutsch](de.md) · [README](../../README.md)
 
 This manual takes shape along with the first usable version. It will lead step by step from the finished OOM map
 to finished courses that OE evaluates and freemapper-print prints, even without command-line experience.
@@ -21,7 +21,7 @@ Planned chapters:
 
 ## 2. Installation: keeping the program up to date
 
-Unpacking the archive and registering the program is described in the [README](../../README.en.md#installing). This
+Unpacking the archive and registering the program is described in the [README](../../README.md#installing). This
 chapter covers what comes after: how a new version reaches you.
 
 ### The notice
@@ -1385,7 +1385,7 @@ freemapper-courseplan event profile hall.courseplan.toml wkb-2026 --overlay nor-
 For several overlays, repeat `--overlay`; they apply in the order given. The program loads the profiles first and
 refuses an unknown name with the list of available profiles. `info` shows the profile. In every finding of
 `check`, the rule id starts with its profile (`wkb2026`, `norbb2021`). How a profile file is built and how to add
-one is described in `crates/freemapper-courseplan/rules/README.en.md`.
+one is described in `crates/freemapper-courseplan/rules/README.md`.
 
 ### Date and organizer
 

@@ -1,201 +1,193 @@
 # freemapper-courseplan
 
-[Website](https://freemapper.de) · [English version](README.en.md) · [Handbuch](docs/manual/de.md) · [Glossar](docs/glossary.md) · [Änderungen](CHANGELOG.md)
+[Website](https://freemapper.de/) · [Deutsche Version](README.de.md) · [User manual](docs/manual/en.md) · [Glossary](docs/glossary.md) · [Changes](CHANGELOG.md)
 
 
 <!-- badges:start -->
-[![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-courseplan?label=Version)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-courseplan/badges/downloads.json)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-courseplan?label=Commits)](https://github.com/HenryJobst/freemapper-courseplan/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-courseplan/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-courseplan/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/github/v/release/HenryJobst/freemapper-courseplan?label=version)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/HenryJobst/freemapper-courseplan/badges/downloads.en.json)](https://github.com/HenryJobst/freemapper-courseplan/releases/latest) [![Commits](https://img.shields.io/github/commit-activity/t/HenryJobst/freemapper-courseplan?label=Commits)](https://github.com/HenryJobst/freemapper-courseplan/commits/main) [![CI](https://img.shields.io/github/actions/workflow/status/HenryJobst/freemapper-courseplan/ci.yml?branch=main&label=CI)](https://github.com/HenryJobst/freemapper-courseplan/actions/workflows/ci.yml)
 
-[![Tests](https://img.shields.io/badge/Tests-2492-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-120k%2B-blue)](crates) [![Testbudget](https://img.shields.io/badge/Testbudget-15_min-blue)](docs/tests.json) [![Zeilenabdeckung](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
+[![Tests](https://img.shields.io/badge/Tests-2492-blue)](docs/tests.json) [![Rust LoC](https://img.shields.io/badge/Rust_LoC-120k%2B-blue)](crates) [![Test budget](https://img.shields.io/badge/Test_budget-15_min-blue)](docs/tests.json) [![Line coverage](https://img.shields.io/badge/Coverage-94.8%25-brightgreen)](docs/coverage.json) [![Hygiene](https://img.shields.io/badge/Hygiene-19-brightgreen)](scripts/check.sh)
 
-[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-140-blue)](docs/adr/README.md) [![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-blue)](LICENSE)
+[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue)](Cargo.toml) [![ADRs](https://img.shields.io/badge/ADRs-140-blue)](docs/adr/README.md) [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](LICENSE)
 <!-- badges:end -->
 
 <!-- claude-cost:start -->
-[![KI-Aufwand (Claude API): 925 $](https://img.shields.io/badge/KI--Aufwand%20%28Claude%20API%29-925%20%24-8A2BE2)](docs/ai-cost/history.csv)
+[![AI effort (Claude API): $925](https://img.shields.io/badge/AI%20effort%20%28Claude%20API%29-%24925-8A2BE2)](docs/ai-cost/history.csv)
 <!-- claude-cost:end -->
 
-<p align="center"><a href="examples/README.md"><img src="docs/manual/images/editor-overview-de.jpg" alt="Der Editor von freemapper-courseplan mit einer Bahn auf der Karte Rummelsburger Bucht" width="760"></a><br><sub>Der Editor mit einer Sprintbahn auf der Karte „Rummelsburger Bucht“ von Remo Madella (MOO Challenge Berlin 2025). Ein Klick öffnet die <a href="examples/README.md">Beispiele</a>.</sub></p>
+<p align="center"><a href="examples/README.md"><img src="docs/manual/images/editor-overview-en.jpg" alt="The freemapper-courseplan editor with a course on the map Rummelsburger Bucht" width="760"></a><br><sub>The editor with a sprint course on the map "Rummelsburger Bucht" by Remo Madella (MOO Challenge Berlin 2025). Click to open the <a href="examples/README.md">examples</a>.</sub></p>
 
-freemapper-courseplan ist das Bahnlegungsprogramm der freemapper-Suite. Man legt die Bahnen von Hand in einem
-Editor im Browser, auf der fertigen Karte aus OpenOrienteering Mapper (OOM). Das Programm prüft sie gegen die
-Wettkampfbestimmungen und gibt sie an die Auswertung und an den Druck weiter:
+freemapper-courseplan is the course-setting program of the freemapper suite. You set courses by hand in an
+editor in the browser, on the finished map from OpenOrienteering Mapper (OOM). The program checks them against
+the competition rules and hands them on to result software and to printing:
 
-- [freemapper](https://github.com/HenryJobst/freemapper) liefert den Ausgangsstand der Karte,
-- die Karte zeichnet man in OOM, im Gelände auch auf einem Android-Tablet: die App
-  [freemapper-transfer](https://github.com/HenryJobst/freemapper-transfer) bringt sie hin und zurück
-  (nur für OOM; die OCAD-Datei von freemapper bearbeitet man mobil mit der OCAD App),
-- freemapper-courseplan legt die Bahnen,
-- [freemapper-print](https://github.com/HenryJobst/freemapper-print) druckt die Kartenblätter.
+- [freemapper](https://github.com/HenryJobst/freemapper) produces the starter map,
+- the mapper draws in OOM, in the terrain also on an Android tablet: the app
+  [freemapper-transfer](https://github.com/HenryJobst/freemapper-transfer) takes the map there and back
+  (only for OOM; the OCAD file from freemapper is edited on mobile devices with the OCAD App),
+- freemapper-courseplan sets the courses,
+- [freemapper-print](https://github.com/HenryJobst/freemapper-print) prints the map sheets.
 
-Code, den mehrere dieser Programme brauchen, liegt in einer gemeinsamen Bibliothek:
-[freemapper-core](https://github.com/HenryJobst/freemapper-core). Das sind kleine Rust-Crates, zum Beispiel
-`freemapper-text` für die Programmtexte, `freemapper-omap` für das Lesen der Karte, `freemapper-course` für das
-Lesen von Purple-Pen-Dateien und `freemapper-web` für den lokalen Server des Editors. Die Programme binden sie in
-einer festen Version ein (courseplan: 0.39.0), statt den Code zu kopieren. Die Lage der Postennummern und die
-Tabellen der Beschreibungssymbole kommen von dort, daher platzieren courseplan und freemapper-print die Nummern
-gleich.
+Code that several of these programs need lives in a shared library:
+[freemapper-core](https://github.com/HenryJobst/freemapper-core). It is a set of small Rust crates, for example
+`freemapper-text` for the program texts, `freemapper-omap` for reading the map, `freemapper-course` for reading
+Purple Pen files and `freemapper-web` for the editor's local server. The programs use them in a fixed version
+(courseplan: 0.39.0) instead of copying the code. The number placement and the description symbol tables come from
+there, so courseplan and freemapper-print place numbers the same way.
 
-Geplant ist für die erste Version:
+Planned for the first version:
 
-- Posten mit Code und Postenbeschreibung, Einzelbahnen mit Knickpunkten, Pflichtstrecken und Sperrgebieten;
-- Lage der Postennummern zentral je Posten und je Bahn änderbar, mit automatischer Platzierung hinter dem Kreis,
-  abseits von Punkt- und Liniensymbolen der Karte, mit einem Abstand von 0,5 bis 5 mm zum Kreis (von `check` geprüft);
-- Prüfungen nach den Wettkampfbestimmungen 2026 mit Aufsätzen für regionale Empfehlungen, etwa Postenabstände,
-  spitze und fast gestreckte Winkel und genug verschiedene erste Posten für eine kompakte Startliste, jeweils
-  mit Quelle und mit begründeten Ausnahmen (`check`, schon nutzbar);
-- Abgleich mit Purple Pen (`.ppen`) in beide Richtungen, damit beide Programme parallel nutzbar sind (Import und
-  Export und Abgleich sind schon nutzbar: `import`, `export --ppen` und `sync`; Purple Pen 4.0 öffnet den Export);
-- Export nach IOF-XML 3.0 für die Auswertung, zum Beispiel in OE (`export`, schon nutzbar, der OE-Import ist noch nicht getestet);
-- Score-Bahnen mit Punktwerten, die der Postencode trägt, mit Zeitlimit, Abzug und Pflichtverbindungen, mit
-  vorgeschlagenen Postenstellen, einem Entwurf, der die Längenbänder mit einer Toleranz erreicht, Prüfungen und Export (`score`, schon nutzbar);
-- Sprint- und Schulhofkarten und Waldkarten nach ISOM 2017-2 (von Hand und mit `check`; Vorschläge und Entwürfe für Score-Bahnen gibt es auf Waldkarten nicht, ADR 0092);
-- Bedienung über den Editor im Browser (`edit`, schon nutzbar: Posten, Bahnen, Kategorien, Knicke, Nummern und
-  Sonderobjekte und Postenbeschreibungen, Befunde der Prüfung, Export, Import und Abgleich mit Purple Pen, mit
-  Rückgängig und Wiederholen und einer Druckvorschau; auf der echten Karte), über die Kommandozeile oder über einen KI-Assistenten (MCP).
+- controls with code and control description, individual courses with bends, marked routes and forbidden
+  areas;
+- control number positions set once per control and changeable per course, with automatic placement behind the
+  circle, away from point and line symbols of the map, at 0.5 to 5 mm from the circle (checked by `check`);
+- checks against the German competition rules (WKB) 2026 with overlays for regional recommendations, such as
+  control distances, acute and almost straight angles and enough different first controls for a compact start
+  list, each with its source and with exceptions you can give reasons for (`check`, usable now);
+- exchange with Purple Pen (`.ppen`) in both directions, so you can use both programs side by side (import and
+  export and sync are usable now: `import`, `export --ppen` and `sync`; Purple Pen 4.0 opens the export);
+- export to IOF XML 3.0 for result software, for example OE (`export`, usable now; the import into OE is not tested yet);
+- score courses with point values carried by the control code, a time limit, a penalty and mandatory links, with
+  suggested control sites, a draft that reaches the length bands within a tolerance, checks and export (`score`, usable now);
+- sprint and schoolyard maps and forest maps in ISOM 2017-2 (by hand and with `check`; no suggestions or drafts for score courses on forest maps, ADR 0092);
+- use through the editor in the browser (`edit`, usable now: controls, courses, categories, bends, numbers and
+  special objects and control descriptions, findings of the check, export, import and sync with Purple Pen, with undo and
+  redo and a print preview; on the real map),
+  the command line or an AI assistant (MCP).
 
-Danach kommen eine Routenanalyse, Mannschafts-OL mit Pflicht- und Wahlposten, Staffeln, Touren für die
-Postensetzer und eine KI-Unterstützung, die Bahnen beurteilt und Vorschläge macht.
+After that come a route analysis, team orienteering with mandatory and free controls, relays,
+tours for the people who put out the controls, and AI support that judges courses and makes proposals.
 
-Das Programm braucht kein OCAD und läuft auf macOS, Linux und Windows.
+The program needs no OCAD and runs on macOS, Linux and Windows.
 
-## Beispiel
+## Example
 
-Eine Sprintbahn mit vier Posten auf der Karte „Rummelsburger Bucht“, gelegt nur mit der Kommandozeile, mit
-geraden Strecken und einem Erste-Hilfe-Posten, Start und Ziel im Park. Dazu eine Score-Bahn von 32 Minuten
-(26 Posten, 63 Punkte) auf der Karte „Gleisdreieck“. Beide Karten sind von Remo Madella (MOO Challenge Berlin 2025); er
-hat sie am 12.11.2026 für die freemapper-Suite freigegeben, nicht unter einer offenen Lizenz. Befehle, Projektdateien und Ausgaben stehen unter
-[`examples/rummelsburger-bucht`](examples/rummelsburger-bucht/) und [`examples/gleisdreieck`](examples/gleisdreieck/);
-alle Beispiele zeigt [`examples/README.md`](examples/README.md). 45 Minuten, die übliche Größe für Erwachsene,
-schafft das Programm auf keiner der beiden Karten; auf dem Gleisdreieck sind es 32, mit dem guten Läufer nahe am Ziel.
+A sprint course with four controls on the map "Rummelsburger Bucht", set with the command line only, with straight
+legs and a first aid post, start and finish in the park. Also a 32-minute score course (26 controls, 63 points) on the map "Gleisdreieck".
+Both maps are by Remo Madella (MOO Challenge Berlin 2025); he released them on 2026-11-12 for use within the
+freemapper suite, not under an open licence. Commands, project files and output are in
+[`examples/rummelsburger-bucht`](examples/rummelsburger-bucht/) and [`examples/gleisdreieck`](examples/gleisdreieck/);
+[`examples/README.md`](examples/README.md) lists all examples. The program does not reach 45 minutes, the usual
+size for adults, on either map; on Gleisdreieck it reaches 32, with the good runner near the target.
 
 ```text
 $ freemapper-courseplan info rummelsburg-sprint.courseplan.toml
-Titel: Sprinttraining Rummelsburger Bucht
-Kartenart: Sprintkarte
-Posten: 4, Querungsstellen: 0
-Bahn A: 4 Posten, 0,9 km, Anstieg – m
+title: Sprint training Rummelsburger Bucht
+map kind: sprint
+controls: 4, crossing points: 0
+course A: 4 controls, 0.9 km, climb – m
 ```
 
-## Installieren
+## Installing
 
-Fertige Programme für Windows, macOS und Linux gibt es auf der
-[Release-Seite](https://github.com/HenryJobst/freemapper-courseplan/releases). Archiv herunterladen, entpacken und
-`freemapper-courseplan` im Terminal starten oder beim KI-Assistenten eintragen (Handbuch, Kapitel 3). Ein Assistent,
-der Befehle ausführen kann (Claude Code, Codex), erledigt auch den Download selbst und ruft das Programm direkt auf; sag ihm „Lies AGENTS.md
-von github.com/HenryJobst/freemapper-courseplan und richte freemapper-courseplan ein.“ Die Datei
-[`AGENTS.md`](AGENTS.md) liegt in jedem Archiv.
+Ready-made programs for Windows, macOS and Linux are on the
+[releases page](https://github.com/HenryJobst/freemapper-courseplan/releases). Download the archive, unpack it and
+start `freemapper-courseplan` in a terminal or register it with your AI assistant (user manual, chapter 3). An
+assistant that can run commands (Claude Code, Codex) can also do the download itself and call the program directly; tell it
+"Read AGENTS.md from github.com/HenryJobst/freemapper-courseplan and set up freemapper-courseplan." The file
+[`AGENTS.md`](AGENTS.md) is in every archive.
 
-### Aktualisieren
+### Updates
 
-Ein Release-Build sagt höchstens einmal am Tag mit einer Zeile Bescheid, wenn es eine neuere Version gibt (nach `info`
-und im Editor). `freemapper-courseplan update` ersetzt das Programm dann an Ort und Stelle, nach Rückfrage. Jede
-Version ist signiert, das Programm prüft die Signatur, bevor es etwas installiert, und `update --rollback` holt die
-Version davor zurück. Der Pfad bleibt gleich, die Eintragung beim Assistenten gilt also weiter; starte danach den
-MCP-Server neu. Das Programm fragt nur die GitHub-Server der Releases und schickt nichts außer einem festen
-User-Agent mit Namen, Version und Repository. Ein aus dem Quellcode gebautes Programm aktualisiert sich nie. Einzelheiten:
-Handbuch, Kapitel 2.
+A release build tells you at most once a day, with one line, when a newer version exists (after `info` and in the editor).
+`freemapper-courseplan update` then replaces the program in place, after asking. Every release is signed, the program
+checks the signature before it installs anything, and `update --rollback` brings back the version before. The same path
+stays, so the registration with your assistant keeps working; restart the MCP server afterwards. The program asks only
+the GitHub release servers and sends nothing but a fixed User-Agent with its name, version and repository. A build from
+source never updates itself. Details: user manual, chapter 2.
 
 ## Status
 
-Die aktuelle Version ist [v0.37.0](https://github.com/HenryJobst/freemapper-courseplan/releases/tag/v0.37.0) vom
-25. Dezember 2026 (was neu ist, steht in den [Änderungen](CHANGELOG.md)).
+The current version is [v0.37.0](https://github.com/HenryJobst/freemapper-courseplan/releases/tag/v0.37.0) of
+25 December 2026 (see the [changes](CHANGELOG.md) for what is new).
 
-freemapper-courseplan ist früh in der Entwicklung. Auf einer Sprint- oder Schulhofkarte (`.omap`) legst du schon
-ganze Einzelbahnen an. `freemapper-courseplan init <Karte>` erzeugt die Projektdatei. Mit `control`, `special`,
-`class` und `course` legst du Posten, Start, Ziel, Kategorien und Bahnen an, setzt Knickpunkte und lässt die
-Postennummern platzieren. `freemapper-courseplan info <Projekt>` zeigt, was im Projekt steht, auch die Länge jeder
-Bahn; `list` und `map` berichten über Einzelheiten und Karte, und jeder Befehl mit MCP-Werkzeug nimmt `--json` und gibt dieselbe Antwort (ADR 0115). `report` liefert eine Bahnübersicht, eine Posten-Kreuzliste, die Streckenlängen und die Belastung von Posten und Strecken ([Handbuch](docs/manual/de.md#berichte-über-die-bahnen)). `course duplicate` kopiert eine Bahn, `control prune` entfernt die Posten, die keine Bahn nutzt, `control renumber` nummeriert die Posten in der Reihenfolge der Bahnen, `control move --course` verschiebt einen gemeinsamen Posten nur für eine Bahn, und `control code --swap` tauscht die Codes zweier Posten (ADR 0114). Dasselbe kann ein KI-Assistent über den MCP-Server `freemapper-courseplan mcp` für dich tun; wie du ihn
-einrichtest, steht in [Kapitel 3 des Handbuchs](docs/manual/de.md#3-mit-einem-ki-assistenten), und [`AGENTS.md`](AGENTS.md) sagt dem
-Assistenten, wie er das Programm selbst installiert und benutzt. Die Projektdatei ist
-TOML, du kannst sie auch von Hand bearbeiten. `import`, `export --ppen` und `sync` tauschen Veranstaltungen mit Purple Pen aus. Gabelungen und Schleifen (Staffeln, Schmetterlinge) lassen sich mit `course fork` und `course loop` anlegen und ändern, von der Kommandozeile, vom Assistenten und im Editor, der sie als Linien zwischen den Posten zeichnet (ADR 0139, 0140). Mannschaftsbahnen und Staffeln mit zugewiesenen Teams kann das Programm
-noch nicht bearbeiten. Es zeichnet die Druckblätter nicht selbst: `print` lässt das installierte [freemapper-print](https://github.com/HenryJobst/freemapper-print) (ab 0.15.0, bleibt optional) je Bahn ein PDF schreiben, aus dem Befehl, vom KI-Assistenten und aus dem Editor ([Handbuch](docs/manual/de.md#drucken-mit-freemapper-print), ADR 0104). Waldkarten in anderen Symbolsätzen als ISOM 2017-2 liest es nicht.
+freemapper-courseplan is in early development. On a sprint or schoolyard map (`.omap`) you can already set whole
+individual courses. `freemapper-courseplan init <map>` creates the project file. With `control`, `special`,
+`class` and `course` you add controls, start, finish, classes and courses, set bends and have the control numbers
+placed. `freemapper-courseplan info <project>` shows what the project holds, including the length of each course; `list` and `map` report the details and the map, and every command that has an MCP tool takes `--json` and gives the same answer (ADR 0115). `report` gives a course summary, a control cross-reference, leg lengths and the load of controls and legs ([manual](docs/manual/en.md#reports-on-the-courses)). `course duplicate` copies a course, `control prune` removes the controls no course uses, `control renumber` numbers the controls in the order of the courses, `control move --course` moves a shared control for one course only, and `control code --swap` exchanges the codes of two controls (ADR 0114).
+An AI assistant can do the same for you through the MCP server `freemapper-courseplan mcp`; chapter 3 of the
+[user manual](docs/manual/en.md#3-with-an-ai-assistant) explains how to set it up, and [`AGENTS.md`](AGENTS.md) tells the assistant
+how to install and use the program itself. The project file is TOML, and
+you can edit it by hand too. `import`, `export --ppen` and `sync` exchange events with Purple Pen. Forks and loops (relays, butterflies) can be set and edited with `course fork` and `course loop`, from the command line, the assistant and the editor, which draws them as lines between the stops (ADR 0139, 0140). The program cannot edit team courses yet, nor a relay with assigned teams. It does not draw the print sheets itself: `print` lets the installed [freemapper-print](https://github.com/HenryJobst/freemapper-print) (0.15.0 and later, stays optional) write one PDF per course, from the command, the AI assistant and the editor ([manual](docs/manual/en.md#printing-with-freemapper-print), ADR 0104). It does not read forest maps in symbol sets other than ISOM 2017-2.
 
-Eine Score-Bahn hat Posten mit Punkten, ein Zeitlimit und einen Abzug je Minute darüber, dazu wahlweise
-Pflichtverbindungen, die man direkt nacheinander laufen muss. Der Code trägt den Wert: Posten 43 zählt 3 Punkte.
-`course add --kind score` legt die Bahn an, `score controls`, `score value`, `score link`, `score settings` und
-`score course set` bearbeiten sie. `score suggest` ordnet Postenstellen auf der Karte nach Routenwahl,
-`score draft` wählt Posten, Werte und Codes so, dass ein guter Läufer etwa 90 Prozent der Punkte holt und ein sehr
-guter Läufer gerade alle im Limit schafft, und `score length` misst eine Bahn nach, die du geändert hast. `score reject` hält eine
-Stelle, die du nicht willst, aus jedem späteren Vorschlag und Entwurf heraus. Der
-Entwurf schreibt erst mit `--apply`. Zehn Regeln von `check` lesen Score-Bahnen (Wert und Code, ähnliche Codes,
-Ring und offensichtliche Reihenfolge, Längenbänder, Limit und Abzug, Verbindungen, Anteil schwerer Posten, Abstände der Posten), der
-Editor hat ein Score-Fenster, und `export --csv` und `export --sheet` schreiben die Postenliste und den
-Auswertungsbogen. Die Routen kommen aus einem Raster der Kartensymbole ohne Höhe, und die Läuferprofile sind eine
-erste Fassung; nimm die Längenbänder (Zielwerte mit Toleranz, einstellbar) als guten Ausgangspunkt und prüfe das Ergebnis auf der Karte. Der
-KI-Assistent hat die Werkzeuge `score_suggest`, `score_draft`, `score_length` und die Werkzeuge zum Bearbeiten.
-[Kapitel 3 des Handbuchs](docs/manual/de.md#score-bahnen) erklärt es, das [Gleisdreieck-Beispiel](examples/gleisdreieck/) enthält eine fertige
-32-Minuten-Bahn, und die Entscheidungen stehen in ADR 0060 bis 0070 und 0082 bis 0090. Erzeugte Bahnen halten drei Grenzen ein, die du einstellen kannst: kein Posten tief in einer
-Sackgasse, Start und Ziel nah beieinander und ein Abstand zum Rand der kartierten Fläche; `check` meldet dieselben Grenzen für jede Bahn.
+A score course has controls with points, a time limit and a penalty per minute over it, and optionally mandatory
+links that the runner has to run directly after each other. The code carries the value: control 43 is worth 3
+points. `course add --kind score` makes the course, and `score controls`, `score value`, `score link`, `score
+settings` and `score course set` edit it. `score suggest` ranks control sites on the map by route choice,
+`score draft` picks controls, values and codes so that a good runner scores about 90 percent of the points and a
+very good runner just reaches all of them within the limit, and `score length` re-measures a course after you
+changed it. `score reject` keeps a site you do not want out of every later suggestion and draft. The draft writes nothing until you add `--apply`. Ten rules of `check` read score courses (value and
+code, alike codes, ring and obvious order, length bands, limit and penalty, links, mix of hard controls, gaps between controls), the editor
+has a Score panel, and `export --csv` and `export --sheet` write the control list and the evaluation sheet. Routes
+come from a raster of the map symbols without elevation, and the runner profiles are a first version, so treat the
+length bands (targets with a tolerance, both settable) as a good starting point and check the result on the map. The AI assistant has the tools `score_suggest`,
+`score_draft`, `score_length` and the tools for editing. Chapter 3 of the
+[user manual](docs/manual/en.md#score-courses) explains it, the [Gleisdreieck example](examples/gleisdreieck/) holds a finished 32-minute course, and the
+decisions are in ADR 0060 to 0070 and 0082 to 0090. Generated courses keep three limits you can set: no control deep in a dead end, start and
+finish close together, and a margin from the edge of the mapped area; `check` reports the same limits for any course.
 
-`freemapper-courseplan check <Projekt>` prüft die Einzel- und Score-Bahnen gegen ein Regelprofil, jeder Befund mit Schwere, Ort,
-Prüfregel und Quelle. Eingebaut sind das Profil `wkb-2026` (Wettkampfbestimmungen 2026) und der Aufsatz
-`nor-bb-2021` (Bahnempfehlungen Berlin/Brandenburg), `freemapper-courseplan event profile <Projekt> wkb-2026
---overlay nor-bb-2021` wählt sie. Eine gewollte Ausnahme trägt `finding accept <Projekt> <Prüfregel> --note TEXT` mit
-Begründung ein, `finding remove` nimmt sie zurück, und `check --all` zeigt auch die akzeptierten Befunde, die
-Ausnahmen, zu denen kein Befund mehr passt, und die übersprungenen Prüfregeln. `event start-window` und `class set`
-tragen Startfenster, Regelkategorien und erwartete Starter nach, die manche Prüfungen brauchen. `event transform` verschiebt, skaliert und dreht alle Positionen eines Events auf einmal, `event set-map` tauscht die Kartendatei bei gleichem Maßstab. `course exchange` und `course issue` setzen einen Kartenwechsel oder eine Kartenausgabe in eine Bahn. `special order` legt fest, welches Sonderobjekt oben liegt, und der Editor wählt mit Umschalt plus Klick mehrere Sonderobjekte. Das Handbuch erklärt
-es in [Kapitel 8](docs/manual/de.md#8-prüfen-hinweise-lesen-ausnahmen-begründen), und der KI-Assistent hat dafür die
-Werkzeuge `check`, `accept_finding`, `remove_accepted_finding`, `set_rule_profile`, `set_start_window` und
-`set_class`. Mannschafts- und Staffelbahnen prüft das Programm noch nicht. Die Routenanalyse
-fehlt, deshalb bleibt die Regel, dass die beste Route nicht durch ein Sperrgebiet führen darf, ungeprüft; eine
-gerade Strecke über ein Sperrgebiet bekommt keinen Befund (ADR 0080). Ein Posten in einem Sperrgebiet ist dagegen ein
-Fehler (ADR 0081).
+`freemapper-courseplan check <project>` checks the individual and score courses against a rule profile, each finding with
+severity, place, rule and source. The built-in profile is `wkb-2026` (competition rules 2026) and the overlay
+`nor-bb-2021` (course recommendations for Berlin and Brandenburg); `freemapper-courseplan event profile <project>
+wkb-2026 --overlay nor-bb-2021` selects them. `finding accept <project> <rule> --note TEXT` records an intended
+exception with its reason, `finding remove` takes it back, and `check --all` also lists the accepted findings, the
+exceptions that match no finding any more and the skipped rules. `event start-window` and `class set` add the start
+window, rule categories and expected starters that some checks need. `event transform` moves, scales and rotates every position of an event at once, and `event set-map` swaps the map file at the same scale. `course exchange` and `course issue` put a map exchange or a map issue point into a course. `special order` sets which special object lies on top, and the editor selects several special objects with Shift plus click. Chapter 8 of the
+[user manual](docs/manual/en.md#8-checking-reading-findings-giving-reasons-for-exceptions) explains it, and the AI
+assistant has the tools `check`, `accept_finding`, `remove_accepted_finding`, `set_rule_profile`,
+`set_start_window` and `set_class` for it. The program does not check team or relay courses yet. The route analysis is
+missing, so the rule that the best route must not lead through an out-of-bounds area stays unchecked; a straight leg
+across such an area gets no finding (ADR 0080). A control inside an out-of-bounds area is an error (ADR 0081).
 
-`freemapper-courseplan export <Projekt> --iof-xml <Datei>` schreibt die Einzel- und Score-Bahnen als IOF-XML 3.0 für die
-Auswertung; der KI-Assistent hat dafür das Werkzeug `export_iof_xml`. Datum und Veranstalter, die `event set <Projekt> --date JJJJ-MM-TT --organizer TEXT` einträgt, stehen als `Event/StartTime/Date` und `Event/Organiser/Name` darin (ADR 0090). Die Ausgabe ist gegen das IOF-Schema
-geprüft und lässt sich mit dem IOF-Leser von freemapper-course (dem von freemapper-print) wieder einlesen; ein
-fertiges Beispiel ist [`course-data.xml`](examples/rummelsburger-bucht/course-data.xml). Ein Import in OE, Purple Pen
-oder Condes ist nicht getestet, weil im Projekt niemand OE hat. Rückmeldungen von Leuten mit OE sind willkommen. Ist die Karte georeferenziert, tragen Start, Posten und Ziel
-auch Breite und Länge (ADR 0039). Abgeflaggte Strecken schreibt das Programm noch nicht, Mannschafts- und
-Staffelbahnen überspringt es. Eine Score-Bahn trägt Zeitlimit, Abzug und Verbindungen in einem eigenen Erweiterungselement. Kapitel 10 des
-[Handbuchs](docs/manual/de.md#10-weitergeben-iof-xml-für-oe) nennt die Einzelheiten.
+`freemapper-courseplan export <project> --iof-xml <file>` writes the individual and score courses as IOF XML 3.0 for result
+software; the AI assistant has the tool `export_iof_xml`. Date and organizer, which `event set <project> --date YYYY-MM-DD --organizer TEXT` stores, go in as `Event/StartTime/Date` and `Event/Organiser/Name` (ADR 0090). The output validates against the IOF schema and reads
+back through the IOF reader of freemapper-course (freemapper-print's); a finished example is
+[`course-data.xml`](examples/rummelsburger-bucht/course-data.xml). An import into OE, Purple Pen or Condes has not been
+tested, because nobody on the project has OE. Reports from people with OE are welcome. If the map is georeferenced, the start, controls and finish also carry
+latitude and longitude (ADR 0039). Taped legs are not written yet, and team and relay courses are skipped. A score course carries its time limit, penalty and links in an extension element of its own. Chapter 10 of the
+[user manual](docs/manual/en.md#10-handing-on-iof-xml-for-oe) has the details.
 
-`freemapper-courseplan init <Karte> --ppen <Datei>` und `freemapper-courseplan import <Projekt> --ppen <Datei>`
-übernehmen Posten, Beschreibungen, Bahnen, Knickpunkte, abgeflaggte Strecken und Teilabflaggungen, Bahndaten wie Zweittitel, Längenangabe und erste Postennummer, Lücken in Kreisen und Strecken, Nummernlagen, Lochzangen, die Kontrollkarte, das Erscheinungsbild (Kreisgröße, Purpur, Skalierung) und Sonderobjekte aus einem
-Purple-Pen-Event (auch Texte mit Schrift und Farbe, Linien mit Art und Breite, Passermarken, optionale Querungen, vorübergehende Baustellen, Bilder und Beschreibungsflächen; ADR 0116), das für dieselbe Karte gezeichnet ist; der KI-Assistent hat dafür das Werkzeug `import_ppen`. Was
-das Modell nicht fassen kann, etwa alternative Posten, nennt das Programm als Hinweis. Ein Projekt
-mit Inhalt ersetzt `import` nur mit `--replace`; Kategorien und akzeptierte Befunde bleiben dabei. Kapitel 9 des [Handbuchs](docs/manual/de.md#9-mit-purple-pen-abgleichen) erklärt es.
+`freemapper-courseplan init <map> --ppen <file>` and `freemapper-courseplan import <project> --ppen <file>`
+take over controls, descriptions, courses, bends, marked routes and partial flagging, course data such as secondary title, length override and first control number, gaps in circles and legs, number positions, punch patterns, the punch card, the appearance (circle size, purple, scaling) and special objects (texts with font and colour, lines with kind and width, registration marks, optional crossing points, temporary constructions, images and descriptions boxes; ADR 0116) from a Purple Pen event
+drawn for the same map; the AI assistant has the tool `import_ppen`. What the model cannot hold, such as alternative controls, the program names in a note. `import` replaces a project that already has content only with
+`--replace`; classes and accepted findings stay. Chapter 9 of the
+[user manual](docs/manual/en.md#9-exchanging-with-purple-pen) explains it.
 
-`freemapper-courseplan export <Projekt> --ppen <Datei>` schreibt die Einzel- und Score-Bahnen als Purple-Pen-Event (Zeitlimit, Abzug und Pflichtverbindungen der Score-Bahnen bleiben im Projekt, ein Hinweis sagt das); der
-KI-Assistent hat dafür das Werkzeug `export_ppen`. Eine vorhandene Datei ändert der Export an Ort und Stelle und
-lässt stehen, was das Projekt nicht kennt, etwa Druckbereiche und Relay-Einstellungen; mit `--new` schreibt er sie neu.
-Er löscht nie etwas und meldet, was in der Datei steht und im Projekt fehlt. Den Schreiber liefert `freemapper-course`
-in freemapper-core. Das Beispiel [`rummelsburg-sprint.ppen`](examples/rummelsburger-bucht/rummelsburg-sprint.ppen) ist ein
-Export. **Diese Datei ist in Purple Pen noch nicht geöffnet worden.** Der Export eines früheren Beispiels (Lübecker
-Altstadt) hat Purple Pen 4.0 ohne Fehler geöffnet, und der Inhalt wirkte richtig (geprüft vom Autor, 10.11.2026); der
-Schreiber ist derselbe.
+`freemapper-courseplan export <project> --ppen <file>` writes the individual and score courses as a Purple Pen event (time limit, penalty and links of score courses stay in the project, and a note says so); the AI
+assistant has the tool `export_ppen`. It changes an existing file in place and leaves alone what the project does not
+know, such as print areas and relay settings; with `--new` it writes the file from scratch. It never deletes anything and
+reports what is in the file but not in the project. The writer is `freemapper-course` in freemapper-core. The example
+[`rummelsburg-sprint.ppen`](examples/rummelsburger-bucht/rummelsburg-sprint.ppen) is such an export. **This file has
+not been opened in Purple Pen yet.** An export of an earlier example (Lübeck old town) opened in Purple Pen 4.0 without
+an error, and its content looked right (checked by the author, 2026-11-10); the writer is the same.
 
-`freemapper-courseplan sync <Projekt>` führt das Projekt und die verknüpfte `.ppen` in beide Richtungen zusammen. Es
-vergleicht Feld für Feld die Datei, wie der letzte Abgleich sie hinterlassen hat (die Basiskopie
-`X.courseplan.ppen-base`, die in Git gehört), die Datei jetzt und das Projekt jetzt. Eine Änderung auf einer Seite
-geht auf die andere. Haben beide Seiten dasselbe Feld verschieden geändert, nennt `sync` beide Werte und schreibt
-nichts, bis du mit `--take ours`, `--take theirs` oder `--take SCHLÜSSEL=SEITE` eine Seite wählst; `--dry-run` meldet
-nur. Kategorien, akzeptierte Befunde, Mannschafts- und Staffelbahnen und Zeitlimit, Abzug und Pflichtverbindungen von Score-Bahnen bleiben im Projekt. Der
-KI-Assistent hat die Werkzeuge `sync_ppen` und `resolve_sync_conflict`. Der Editor hat dafür eine Konfliktansicht (Menü
-„Veranstaltung“). Siehe Kapitel 9 des [Handbuchs](docs/manual/de.md#9-mit-purple-pen-abgleichen) und ADR 0040.
+`freemapper-courseplan sync <project>` merges the project with its linked `.ppen` in both directions. It compares the
+file as the last sync left it (the base copy `X.courseplan.ppen-base`, to be committed to git), the file now and the
+project now, field by field. A change on one side goes to the other. If both sides changed the same field differently,
+`sync` lists both values and writes nothing until you pick a side with `--take ours`, `--take theirs` or
+`--take KEY=SIDE`; `--dry-run` only reports. Classes, accepted findings, team and relay courses and the time limit, penalty and links of score courses stay in the
+project. The AI assistant has the tools `sync_ppen` and `resolve_sync_conflict`. The editor has a conflict panel for it (Event
+menu). See chapter 9 of the [user manual](docs/manual/en.md#9-exchanging-with-purple-pen) and ADR 0040.
 
-Ohne Befehl in einem Terminal gestartet, öffnet `freemapper-courseplan` im Browser eine Startseite mit den zuletzt geöffneten Projekten und einem Ordner-Browser für Karten und Projekte, wie freemapper es für seine Gebietsseite tut (ADR 0106). `freemapper-courseplan edit <Projekt>` startet den Editor und zeigt die Veranstaltung im Browser: links den Baum aus
-Bahnen, Kategorien, Posten und Sonderobjekten, in der Mitte die gewählte Bahn mit Kreisen, Strecken und Nummern, rechts
-die Eigenschaften. Mit Maus oder Tastatur setzt, verschiebst und löschst du Posten, legst Bahnen und Kategorien an,
-knickst und flaggst Strecken ganz oder teilweise ab, trägst Bahndaten ein, ziehst oder setzt Postennummern, wählst die Beschreibungssymbole der Spalten C bis H
-und zeichnest, verschiebst, drehst und streckst Sonderobjekte, stellst Schrift und Farbe eines Textes und Art und Breite einer Linie ein; Strg+Z und Strg+Umschalt+Z machen Schritte rückgängig und wiederholen sie. Jede Änderung
-wird sofort gespeichert und läuft über dieselben Operationen wie Kommandozeile und KI-Assistent. Änderungen von außen
-siehst du nach etwa zwei Sekunden im Browser; hat sich die Datei unter dem Editor geändert, lehnt er die Änderung ab
-und lädt den neuen Stand. Die Befunde der Prüfung erscheinen im Feld rechts, in der Karte und in der Statusleiste, und du kannst einen Befund
-mit einer Begründung akzeptieren. Die Schaltfläche „Berichte“ zeigt die vier Berichte über die Bahnen als Tabellen. Das Menü „Veranstaltung“ exportiert IOF-XML und Purple-Pen-Dateien, importiert eine
-Purple-Pen-Datei und gleicht mit der verknüpften ab; schließe die Veranstaltung vorher in Purple Pen. Die Karte ist
-die echte, als SVG gezeichnet vom Kartenzeichner, den auch freemapper-print benutzt (freemapper-render). Eine Karte, die
-im Kartenmaßstab größer ist als ein A3-Blatt, wird auf ihren mittleren Teil beschnitten, und die Statusleiste sagt das.
-Die Schaltfläche „Druckvorschau“ zeigt die gewählte Bahn so, wie freemapper-print sie zeichnet, schreibgeschützt und ohne Overlay (ADR 0057). „Drucken“ und „Layout bearbeiten“ rufen freemapper-print selbst auf (ADR 0104). Der Server hört nur auf `127.0.0.1` und verlangt ein Zugriffszeichen in der
-Adresse. Siehe Kapitel 4 des [Handbuchs](docs/manual/de.md#4-der-editor) sowie ADR 0042, 0043, 0047, 0048,
-0049, 0051, 0052, 0053, 0054 und 0056.
+Started without a command in a terminal, `freemapper-courseplan` opens a start page in the browser with the projects opened lately and a folder browser for maps and projects, as freemapper does for its area page (ADR 0106). `freemapper-courseplan edit <project>` starts the editor and shows the event in the browser: on the left the tree of
+courses, categories, controls and special objects, in the centre the selected course with circles, legs and numbers, on
+the right the properties. You place, move and delete controls, build courses and categories, bend and flag legs wholly or in part, enter course data, drag
+or place control numbers, pick the description symbols of columns C to H and draw, move, rotate and stretch special objects, and set the font and colour of a text and the kind and width of a line, with the mouse or the
+keyboard; Ctrl+Z and Ctrl+Shift+Z undo and redo steps. Every change is saved at once through the same operations as the
+command line and the AI assistant. You see outside changes in the browser after about two seconds; if the file changed
+under the editor, it refuses your change and loads the new state. The findings of the check appear in the panel, on the map and in the status bar, and you can accept a finding with a
+note. The "Reports" button shows the four course reports as tables. The Event menu exports IOF XML and Purple Pen files, imports a Purple Pen file and syncs with the linked one; close
+the event in Purple Pen before you sync. The map is the real one, drawn as SVG by the renderer that freemapper-print
+uses too (freemapper-render). A map larger than one A3 sheet at map scale is clipped to its middle part, and the
+status bar says so. The "Print preview" button shows the selected course the way freemapper-print draws it, read-only and without the overlay (ADR 0057). "Print" and "Edit layout" call freemapper-print itself (ADR 0104). The server listens on `127.0.0.1` only and needs an
+access token in the address. See chapter 4 of the [user manual](docs/manual/en.md#4-the-editor) and ADR 0042,
+0043, 0047, 0048, 0049, 0051, 0052, 0053, 0054 and 0056.
 
-Im Repository liegen außerdem das [Design](docs/superpowers/specs/2026-11-08-freemapper-courseplan-design.md),
-das [Glossar](docs/glossary.md), die [Architekturentscheidungen](docs/adr/README.md) und eine
-[Sammlung der Regeln zur Bahnlegung](docs/research/2026-11-08-bahnlegung-kriterien.md).
+The repository also holds the [design](docs/superpowers/specs/2026-11-08-freemapper-courseplan-design.md), the
+[glossary](docs/glossary.md), the [architecture decisions](docs/adr/README.md) and a
+[collection of course-setting rules](docs/research/2026-11-08-bahnlegung-kriterien.md) (German).
 
-## Selbst bauen (für Entwickler)
+## Building from source (for developers)
 
 ```sh
 git clone https://github.com/HenryJobst/freemapper-courseplan
@@ -203,13 +195,13 @@ cd freemapper-courseplan
 cargo build --release
 ```
 
-`rust-toolchain.toml` legt die Rust-Version fest; `rustup` installiert sie beim ersten Bauen. Vor jedem Commit
-prüft [lefthook](https://github.com/evilmartians/lefthook) Formatierung und clippy (`lefthook install`).
+`rust-toolchain.toml` fixes the Rust version; `rustup` installs it on the first build. Before each commit,
+[lefthook](https://github.com/evilmartians/lefthook) checks formatting and clippy (`lefthook install`).
 
-Wer freemapper-core und dieses Programm zusammen ändert, legt freemapper-core neben freemapper-courseplan ab und
-bindet es während der Entwicklung über einen lokalen `[patch]` ein. Die Einzelheiten stehen in der README von
+Whoever changes freemapper-core and this program together checks freemapper-core out next to freemapper-courseplan
+and uses a local `[patch]` during development. The details are in the README of
 [freemapper-core](https://github.com/HenryJobst/freemapper-core).
 
-## Lizenz
+## Licence
 
-freemapper-courseplan steht unter der [AGPL-3.0-or-later](LICENSE), wie freemapper und freemapper-print (ADR 0093).
+freemapper-courseplan is licensed [AGPL-3.0-or-later](LICENSE), like freemapper and freemapper-print (ADR 0093).

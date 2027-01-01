@@ -22,7 +22,7 @@ https://github.com/HenryJobst/freemapper) and freemapper-print (`../freemapper-p
   errors, CLI help, MCP tool descriptions). A subagent that writes such text reads and applies both skills'
   SKILL.md files.
 - Every significant decision gets an ADR in `docs/adr/` in the same branch. Every merged feature or fix gets an
-  entry under "Unveröffentlicht"/"Unreleased" in `CHANGELOG.md` and `CHANGELOG.en.md`.
+  entry under "Unveröffentlicht"/"Unreleased" in `CHANGELOG.md` and `CHANGELOG.de.md`.
 - In the design, mark statements *(user)* or *(Claude's call)*, so the user sees what was decided and what is
   only proposed.
 - Dependencies must be at least two weeks old (ADR 0006). The toolchain is pinned (ADR 0007), together with
@@ -50,7 +50,7 @@ https://github.com/HenryJobst/freemapper) and freemapper-print (`../freemapper-p
   `cargo clean` in the worktree and in the main checkout, then remove the worktree; check `df -h` before long
   runs. The program itself writes only small files and saves atomically (tmp file, then rename), so a full
   disk leaves the old project file intact and the error names the file.
-- Before every push *(user, 2026-11-08)*: check that `README.md` and `README.en.md` describe the pushed state
+- Before every push *(user, 2026-11-08)*: check that `README.md` and `README.de.md` describe the pushed state
   (status paragraph, features, commands, links), fix them in the same push if not, and keep both languages equal.
 - Remotes as in freemapper *(user, 2026-11-08)*: `origin` is the private GitLab
   (https://gitlab.jobst-server.de/henry/freemapper-courseplan, HTTPS), `github` the public GitHub repository
