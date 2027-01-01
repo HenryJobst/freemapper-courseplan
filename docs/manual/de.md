@@ -1,6 +1,6 @@
 # Handbuch zu freemapper-courseplan
 
-[Website](https://freemapper.de) · [English](en.md) · [README](../../README.md)
+[Website](https://freemapper.de/de/) · [English](en.md) · [README](../../README.de.md)
 
 Dieses Handbuch entsteht mit der ersten nutzbaren Version. Es wird Schritt für Schritt von der fertigen OOM-Karte zu
 fertigen Bahnen führen, die OE auswertet und freemapper-print druckt, auch ohne Erfahrung mit der Kommandozeile.
@@ -21,7 +21,7 @@ Geplante Kapitel:
 
 ## 2. Installation: das Programm aktuell halten
 
-Wie du das Archiv entpackst und das Programm einträgst, steht in der [README](../../README.md#installieren). Dieses
+Wie du das Archiv entpackst und das Programm einträgst, steht in der [README](../../README.de.md#installieren). Dieses
 Kapitel behandelt, was danach kommt: wie eine neue Version zu dir gelangt.
 
 ### Der Hinweis

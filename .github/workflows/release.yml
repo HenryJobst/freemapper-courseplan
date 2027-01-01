@@ -94,7 +94,7 @@ jobs:
           if [ "${{ runner.os }}" = "Windows" ]; then exe=".exe"; fi
           cp "target/${{ matrix.target }}/release/freemapper-courseplan$exe" "$dir/"
           # AGENTS.md tells an AI agent how to install and use the program.
-          cp README.md README.en.md LICENSE AGENTS.md "$dir/"
+          cp README.md README.de.md LICENSE AGENTS.md "$dir/"
           # The user manual with its images, at the path the READMEs link to.
           mkdir -p "$dir/docs"
           cp -R docs/manual "$dir/docs/"
@@ -255,19 +255,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The release body starts with this version's section of CHANGELOG.en.md.
+          # The release body starts with this version's section of CHANGELOG.md.
           version="${TAG#v}"
           awk -v head="## [$version]" '
             index($0, head) == 1 { found = 1; next }
             found && /^## \[/ { exit }
             found
-          ' CHANGELOG.en.md > changelog-section.md
+          ' CHANGELOG.md > changelog-section.md
           if [ ! -s changelog-section.md ]; then
-            echo "No section for $version in CHANGELOG.en.md" >&2
+            echo "No section for $version in CHANGELOG.md" >&2
           fi
           install_text="Download the archive for your system, unpack it and start \`freemapper-courseplan\`
           (Windows: \`freemapper-courseplan.exe\`) from a terminal or register it with your AI assistant.
-          Installation and first steps: see README.md (Deutsch) / README.en.md (English) in the
+          Installation and first steps: see README.md (English) / README.de.md (Deutsch) in the
           archive or https://github.com/HenryJobst/freemapper-courseplan#readme
 
           - Windows: freemapper-courseplan-$TAG-windows-x86_64.zip

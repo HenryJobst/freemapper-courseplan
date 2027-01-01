@@ -1,42 +1,39 @@
-# Regelprofile
+# Rule profiles
 
-Deutsch | [English](README.en.md)
+[Deutsch](README.de.md) | English
 
-Der Befehl `check` prüft Bahnen gegen ein Regelprofil. Ein Regelprofil ist eine TOML-Datei in
-diesem Ordner. Das Programm bettet die Dateien beim Bauen ein; ein neues oder geändertes Profil
-braucht also einen neuen Build. ADR 0025 legt das Format fest, `src/rules.rs` liest es.
+The `check` command tests courses against a rule profile. A profile is a TOML file in this folder.
+The program embeds the files at build time, so a new or changed profile needs a new build. ADR 0025
+fixes the format; `src/rules.rs` reads it.
 
-Es gibt zwei Arten von Regelprofilen:
+There are two kinds of profile:
 
-- Ein **Basisprofil** enthält einen vollständigen Satz Prüfregeln, zum Beispiel `wkb-2026.toml`
-  (Wettkampfbestimmungen OL 2026).
-- Ein **Aufsatz** ergänzt genau ein Basisprofil, zum Beispiel `nor-bb-2021.toml`
-  (Bahnempfehlungen Berlin/Brandenburg). Er fügt Prüfregeln hinzu, ersetzt Regeln des
-  Basisprofils oder schaltet sie ab.
+- A **base profile** holds a full rule set, for example `wkb-2026.toml` (German competition rules,
+  WKB 2026).
+- An **overlay** extends one base profile, for example `nor-bb-2021.toml` (course recommendations
+  for Berlin and Brandenburg). It adds rules, replaces base rules or switches them off.
 
-Eine Veranstaltung nennt ein Basisprofil in `rule_profile` und beliebig viele Aufsätze in
-`rule_overlays`. Die Aufsätze gelten in der angegebenen Reihenfolge.
+An event names one base profile in `rule_profile` and any number of overlays in `rule_overlays`.
+The overlays apply in the order listed.
 
-## Ein Regelprofil hinzufügen
+## Adding a profile
 
-1. Die kleinere der beiden Dateien kopieren und umbenennen. Der Dateiname ohne `.toml` ist die
-   Kennung des Profils, etwa `iof-2026` oder `by-2025`. Erlaubt sind Kleinbuchstaben, Ziffern und
-   Bindestriche.
-2. `[profile]`, `[sources]` und die Prüfregeln ausfüllen, wie unten beschrieben.
-3. Die Datei in `EMBEDDED` in `src/rules.rs` eintragen.
-4. `cargo test -p freemapper-courseplan rules` ausführen. Die Tests lesen jede eingebettete Datei
-   und lehnen unbekannte Schlüssel, Werte ohne Einheit, Regeln ohne Quelle und Tippfehler in
-   Feldnamen ab.
+1. Copy the smaller of the two files and rename it. The file name without `.toml` is the profile
+   id, such as `iof-2026` or `by-2025`. Use lower case, digits and dashes.
+2. Fill in `[profile]`, `[sources]` and the rules as described below.
+3. Add the file to `EMBEDDED` in `src/rules.rs`.
+4. Run `cargo test -p freemapper-courseplan rules`. The tests parse every embedded file and refuse
+   unknown keys, values without a unit, rules without a source and typos in field names.
 
-## Aufbau der Datei
+## File layout
 
 ```toml
 format = 1
 
 [profile]
-id = "wkb-2026"            # der Dateiname ohne .toml
-kind = "base"              # "base" (Basisprofil) oder "overlay" (Aufsatz)
-# base = "wkb-2026"        # nur bei Aufsätzen: das Basisprofil, das sie ergänzen
+id = "wkb-2026"            # the file name without .toml
+kind = "base"              # "base" or "overlay"
+# base = "wkb-2026"        # overlays only: the base profile they extend
 name = { de = "Wettkampfbestimmungen OL 2026", en = "German competition rules 2026" }
 valid_from = 2026-03-01    # optional
 
@@ -48,176 +45,169 @@ url = "https://o-sport.de/assets/dokumente/allgemein/wettkampfwesen/wkb2026.pdf"
 id = "wkb2026.distance.min_half"
 key = "min_distance"
 severity = "error"
-enabled = true                       # optional, Vorgabe true
-map_kinds = []                       # optionaler Filter
-disciplines = []                     # optionaler Filter
-print_scales = [1000, 2000, 3000, 4000]   # optionaler Filter
+enabled = true                       # optional, default true
+map_kinds = []                       # optional filter
+disciplines = []                     # optional filter
+print_scales = [1000, 2000, 3000, 4000]   # optional filter
 values = { metres = 15.0 }
 source = { doc = "WKB26", section = "B 7.2.1" }
 note = { de = "...", en = "..." }    # optional
 ```
 
-Eine Datei ohne `format = 1` oder mit einem höheren Format wird abgelehnt, ebenso jeder Feldname,
-den das Format nicht kennt. Ein vertipptes `map_kind` ist also ein Fehler und bedeutet nicht still
-"alle Kartenarten".
+A file without `format = 1`, or with a higher format, is refused. So is any field name the format
+does not have. A misspelt `map_kind` is an error and does not silently mean "all map kinds".
 
-## Felder einer Prüfregel
+## Rule fields
 
-`id` ist stabil, mit Punkten gegliedert und kleingeschrieben: `<profil>.<familie>.<name>`, die
-Profilkennung ohne Bindestriche (`wkb2026.code.pairs`). Akzeptierte Befunde verweisen auf die
-`id`. Wer eine Regel umbenennt, bekommt die für sie akzeptierten Befunde wieder gemeldet.
+`id` is stable, dotted and lower case: `<profile>.<family>.<name>`, with the profile id written
+without dashes (`wkb2026.code.pairs`). Accepted findings point to the id. If you rename a rule,
+the findings that were accepted for it are reported again.
 
-`key` (Prüfregel-Schlüssel) nennt die Prüfung, die die Regel ausführt. Das Programm kennt diese
-Schlüssel:
+`key` names the check that runs the rule. The program knows these keys:
 
-| Schlüssel | Was geprüft wird |
+| Key | What it checks |
 |---|---|
-| `min_distance` | Zwei Posten der Veranstaltung näher als `metres` |
-| `similar_features` | Zwei Posten auf ähnlichen Objekten näher als `metres` |
-| `map_edge` | Posten, Start oder Ziel näher als `metres` am Kartenrand |
-| `inside_map` | Start, Ziel, Posten oder Querungsstelle ohne Kartenobjekt im Abstand `metres`, also im weißen Teil neben dem Gelände; Objekte mit einem Symbol aus `ignore_symbols` und ein achsenparalleles Rechteck als Linie, das `frame_percent` Prozent der Geländeausdehnung überspannt, zählen nicht als Objekte |
-| `map_margin` | Start, Ziel, Posten oder Querungsstelle näher als `map_margin_m` (Ereignis-Einstellung, Standard 50 m) am Rand der kartierten Fläche; eine Stelle außerhalb meldet `inside_map` |
-| `control_dead_end` | Ein Posten liegt tiefer als `dead_end_max_m` (Ereignis-Einstellung, Standard 60 m) in einer Sackgasse; nur Sprint- und Schulhofkarten |
-| `start_finish_distance` | Start und Ziel einer Bahn weiter als `start_finish_max_m` (Ereignis-Einstellung, Standard 400 m) in der Luftlinie auseinander; Hinweis, nur Sprint- und Schulhofkarten |
-| `leg_through_control` | Eine Strecke führt durch einen anderen Posten derselben Bahn |
-| `leg_through_forbidden` | Die optimale Laufroute führt durch ein Sperrgebiet; ungeprüft, bis es die Routenanalyse gibt, die Regel steht deshalb unter den nicht geprüften Regeln |
-| `control_in_forbidden` | Ein Posten einer Bahn steht in einem Sperrgebiet-Sonderobjekt dieser Bahn oder in einer Kartenfläche mit einem Symbol aus `area_symbols`; auf dem Rand gilt als drin |
-| `acute_angle` | Winkel zwischen den Strecken an einem Posten unter `degrees` |
-| `straight_angle` | Winkel zwischen den Strecken an einem Posten über `degrees`, fast geradeaus |
-| `number_gap` | Abstand der Nummer zum Kreis unter `min_gap_mm` oder über `max_gap_mm`; jeder Wert darf fehlen |
-| `opposing_legs` | Zwei Strecken einer Bahn laufen dicht nebeneinander gegeneinander |
-| `code_range` | Ein Postencode außerhalb von `range` |
-| `code_pairs` | Beide Codes eines verbotenen Paars in einer Veranstaltung |
-| `code_confusable_next` | Aufeinanderfolgende Codes, die auf dem Kopf gleich aussehen |
-| `same_objects_in_circle` | Gleiche Objekte im Postenkreis ohne Angabe in Spalte C |
-| `start_capacity` | Zu wenige verschiedene erste Posten für die Starter pro Minute |
-| `first_leg_angle` | Erste Strecken eines Starts in fast gleicher Richtung |
-| `length_table` | Bahnlänge in Prozent der HE-Bahn |
-| `difficulty_mix` | Leichte und schwere Kategorien auf einer Bahn |
-| `nor_lkm` | Leistungskilometer gegen die NOR-Empfehlung |
-| `score_value_matches_code` | Wert und Code der Score-Posten stimmen überein |
-| `score_code_ambiguity` | Verwechselbare Codes in einer Score-Bahn |
-| `score_ring` | Posten im Ring um Start und Ziel |
-| `score_obvious_order` | Offensichtliche Reihenfolge der Score-Posten |
-| `score_length_bands` | Länge der Score-Bahn für gute und sehr gute Läufer |
-| `score_limit_and_penalty` | Zeitlimit und Strafe der Score-Bahn |
-| `score_link_valid` | Pflichtverbindungen der Score-Bahn |
-| `score_mix` | Anteil schwerer Score-Posten |
-| `score_min_gap` | Zwei Posten einer Score-Bahn näher als `min_gap_m` der Score-Einstellungen |
-| `score_high_gap` | Zwei hochwertige Posten einer Score-Bahn näher als `high_value_gap_m` |
-| `repeated_control` | Eine Einzelbahn läuft einen Posten zweimal hintereinander an |
-| `score_repeated_control` | Eine Score-Bahn führt einen Code mehrfach auf |
-| `reversed_leg` | Zwei Einzelbahnen laufen eine Strecke zwischen Posten in entgegengesetzter Richtung |
-| `unused_control` | Ein Posten oder eine Querungsstelle liegt auf keiner Bahn |
-| `empty_description` | Bei einem Posten auf einer Bahn ist Spalte D leer, oder Spalte E ist leer, obwohl Spalte F oder G ein zweites Objekt verlangt |
-| `missing_climb` | Einer Einzelbahn fehlt die Steigung |
-| `missing_punch_pattern` | Einem Posten auf einer Bahn fehlt die Lochzange, während ein anderer Posten eine hat |
-| `audit_closeness` | Zwei Posten mit demselben Symbol in Spalte D höchstens `metres` auseinander |
+| `min_distance` | Two controls of the event closer than `metres` |
+| `similar_features` | Two controls on similar features closer than `metres` |
+| `map_edge` | A control, start or finish closer than `metres` to the map edge |
+| `inside_map` | A start, finish, control or crossing point with no map object within `metres`, so in the blank part beside the terrain; objects of the symbols in `ignore_symbols` and an axis-aligned rectangle line that spans `frame_percent` percent of the terrain extent do not count as objects |
+| `map_margin` | A start, finish, control or crossing point closer than `map_margin_m` (event setting, default 50 m) to the edge of the mapped area; a position outside it is reported by `inside_map` |
+| `control_dead_end` | A control lies deeper than `dead_end_max_m` (event setting, default 60 m) in a dead end; sprint and schoolyard maps only |
+| `start_finish_distance` | Start and finish of a course further apart than `start_finish_max_m` (event setting, default 400 m) in a straight line; a hint, sprint and schoolyard maps only |
+| `leg_through_control` | A leg passing through another control of the same course |
+| `leg_through_forbidden` | The best running route leads through an out-of-bounds area; not checked until the route analysis exists, so the rule shows among the rules that were not checked |
+| `control_in_forbidden` | A control of a course stands inside an out-of-bounds special object of that course, or inside a map area with a symbol from `area_symbols`; on the edge counts as inside |
+| `acute_angle` | The angle between the legs at a control below `degrees` |
+| `straight_angle` | Angle between the legs at a control above `degrees`, almost straight on |
+| `number_gap` | Distance of the number from the circle below `min_gap_mm` or above `max_gap_mm`; either value may be missing |
+| `opposing_legs` | Two legs of a course running close to each other in opposite directions |
+| `code_range` | A control code outside `range` |
+| `code_pairs` | Both codes of a forbidden pair used in one event |
+| `code_confusable_next` | Consecutive codes that read alike upside down |
+| `same_objects_in_circle` | Identical features in the control circle without column C |
+| `start_capacity` | Too few different first controls for the starters per minute |
+| `first_leg_angle` | First legs from one start in nearly the same direction |
+| `length_table` | Course length in percent of the HE course |
+| `difficulty_mix` | Easy and hard categories on one course |
+| `nor_lkm` | Performance kilometres against the NOR recommendation |
+| `score_value_matches_code` | Value and code of score controls agree |
+| `score_code_ambiguity` | Codes of a score course that can be mixed up |
+| `score_ring` | Controls in a ring round start and finish |
+| `score_obvious_order` | Obvious order of the score controls |
+| `score_length_bands` | Length of the score course for good and very good runners |
+| `score_limit_and_penalty` | Time limit and penalty of the score course |
+| `score_link_valid` | Mandatory links of the score course |
+| `score_mix` | Share of hard score controls |
+| `score_min_gap` | Two controls of a score course closer than `min_gap_m` of the score settings |
+| `score_high_gap` | Two high-valued controls of a score course closer than `high_value_gap_m` |
+| `repeated_control` | An individual course visits a control twice in a row |
+| `score_repeated_control` | A score course lists a code more than once |
+| `reversed_leg` | Two individual courses run a leg between controls in opposite directions |
+| `unused_control` | A control or crossing point is on no course |
+| `empty_description` | A control on a course has column D empty, or column E empty although column F or G needs a second feature |
+| `missing_climb` | An individual course has no climb |
+| `missing_punch_pattern` | A control on a course has no punch pattern while another control has one |
+| `audit_closeness` | Two controls with the same column D symbol at most `metres` apart |
 
-Die Schwellen der Score-Regeln (Ring, Reihenfolge, Mischung) sind Vorschläge dieses Programms, keine Werte einer Quelle.
+The thresholds of the score rules (ring, order, mix) are proposals of this program, not values from a source.
 
-Eine Regel mit einem anderen Schlüssel wird abgelehnt. Ein neuer Schlüssel braucht Code in
-`src/check/` und einen Eintrag in `SCHEMA` in `src/rules.rs`.
+A rule with any other key is refused. A new key needs code in `src/check/` and an entry in
+`SCHEMA` in `src/rules.rs`.
 
-`severity` ist `error`, `warning` oder `hint`.
+`severity` is `error`, `warning` or `hint`.
 
-`note` erscheint bei jedem Befund der Regel. Bitte deutsch und englisch schreiben; der englische
-Text ist Pflicht.
+`note` is shown with every finding of the rule. Write it in German and English; English is
+required.
 
-## Filter
+## Filters
 
 `map_kinds` (`sprint`, `schoolyard`, `forest`), `disciplines` (`sprint`, `middle`, `long`,
-`ultralong`, `training`) und `print_scales` (Maßstabszahlen wie `4000`) schränken ein, wo eine
-Regel gilt. Ein leerer oder fehlender Filter bedeutet: überall. Der Druckmaßstab einer Bahn ist ihr
-`planned_print_scale`, sonst der Kartenmaßstab.
+`ultralong`, `training`) and `print_scales` (scale denominators such as `4000`) limit where a rule
+applies. An empty or missing filter means all. A course's print scale is its
+`planned_print_scale`, or the map scale if the course has none.
 
-Hat eine Regel für verschiedene Karten verschiedene Werte, schreibt man eine Regel je Fall, jede
-mit eigener `id` und eigenem Filter. `wkb-2026.toml` macht das beim Mindestabstand: 30 m bei
-1:5000 bis 1:15000, 15 m bei 1:1000 bis 1:4000, weil WKB B 7.2.1 die Abstände bei 1:3000 und
-1:4000 halbiert. Dass auch 1:1000 und 1:2000 (Schulhofkarten) halbiert zählen, ist ein Vorschlag
-aus Plan M2b. Eine Bahn in einem Maßstab, den keine Regel nennt, prüfen diese Regeln nicht. Die
-Regeln für ähnliche Objekte filtern zusätzlich nach Kartenart, weil Waldkarten ISOM-Symbole und
-Sprintkarten ISSprOM-Symbole haben.
+When a rule has different values for different maps, write one rule per case with its own id and
+filter. `wkb-2026.toml` does this for the minimum distance: 30 m at 1:5000 to 1:15000, and 15 m at
+1:1000 to 1:4000, because WKB B 7.2.1 halves the distances at 1:3000 and 1:4000. Counting 1:1000
+and 1:2000 (schoolyard maps) as halved too is a proposal from plan M2b. A course printed
+at a scale that no rule lists is not checked by these rules. The similar-feature rules also filter
+by map kind, since forest maps use ISOM symbol codes and sprint maps ISSprOM codes.
 
-## Werte und Einheiten
+## Values and units
 
-`values` enthält, was die Prüfung liest. Eine Zahl trägt ihre Einheit im Namen: Der Name ist eine
-Einheit oder endet auf `_<einheit>`. Die Einheiten sind `metres`, `mm`, `degrees`, `percent`, `factor` und
-`minutes`. Beispiele: `metres = 30.0`, `min_length_metres = 30.0`, `tolerance_percent = 6`,
-`feature_search_mm = 1.0`. Ein Name wie `distance = 30` wird abgelehnt, weil niemand sieht, ob
-Meter im Gelände oder Millimeter auf der Karte gemeint sind. Eine Zahl unter einem Einheitennamen
-muss im Bereich ihrer Einheit liegen: `metres` und `mm` über 0, `factor` mindestens 0, `percent` von 0
-bis 100. Ein Text oder Wahrheitswert unter einem Einheitennamen wird abgelehnt.
+`values` holds what the check reads. A number carries its unit in its name: the name is a unit or
+ends in `_<unit>`. The units are `metres`, `mm`, `degrees`, `percent`, `factor` and `minutes`. Examples:
+`metres = 30.0`, `min_length_metres = 30.0`, `tolerance_percent = 6`, `feature_search_mm = 1.0`.
+A name like `distance = 30` is refused, because nobody can tell whether it means metres on the
+ground or millimetres on the map. A number under a unit name must be in the range of its unit:
+`metres` and `mm` above 0, `factor` 0 or more, `percent` from 0 to 100. A text or a boolean under a
+unit name is refused.
 
-Texte, true/false und Listen von Texten brauchen keine Einheit. Symbolnummern sind Texte:
-`impassable = ["520", "709"]`. Ein Kartensymbol passt zu einer Nummer, wenn es dieselbe Nummer hat
-oder eine Unternummer davon: `505.1` passt zu `505`, `5051` nicht.
+Texts, true/false and lists of texts need no unit. Symbol codes are texts: `impassable = ["520",
+"709"]`. A map symbol matches a code when it has that code or a sub-code of it: `505.1` matches
+`505`, `5051` does not.
 
-Tabellen und Zeilenlisten haben keine einzelne Einheit. Jede steht mit ihrer Form in
-`SCHEMA` in `src/rules.rs`, und die Profildatei beschreibt ihre Tabellen in einem Kommentar
-am Anfang. Zurzeit sind das `range` und `pairs` (Codes), `courses` von `length_table` und von
-`nor_lkm` sowie `levels`, `easy_levels` und `hard_levels` von `difficulty_mix`.
+Tables and lists of rows have no single unit. Each one is listed with its shape in
+`SCHEMA` in `src/rules.rs`, and the profile file describes its tables in a comment at the
+top. The current tables are `range` and `pairs` (codes), `courses` of `length_table` and of
+`nor_lkm`, and `levels`, `easy_levels` and `hard_levels` of `difficulty_mix`.
 
-WKB-Kategorien in Tabellen stehen ohne Leerzeichen. Der nachgestellte `-` einer Altersklasse
-entfällt, und eine `D/H`-Zelle wird zu einer D- und einer H-Kategorie: aus `H 35-` wird `H35`,
-aus `D 19- A` wird `D19A`, aus `D/H -12b` werden `D-12b` und `H-12b`. Die Zeilen von
-`length_table` behalten die Zelle außerdem so, wie die Quelle sie druckt, in `printed`. So lässt
-sich jede Zeile mit dem PDF vergleichen.
+Rule categories in tables are written without spaces. A trailing `-` of an age class is dropped,
+and a `D/H` cell becomes one D and one H category: `H 35-` becomes `H35`, `D 19- A` becomes
+`D19A`, `D/H -12b` becomes `D-12b` and `H-12b`. Rows of `length_table` also keep the cell as the
+source prints it, in `printed`, so you can compare the row with the PDF.
 
-## Quellen
+## Sources
 
-Jede Prüfregel nennt ein Dokument: `source = { doc, section }`. `doc` ist ein Schlüssel aus der
-eigenen `[sources]`-Tabelle der Datei; die Tests lehnen eine Regel ab, deren Dokument dort fehlt.
-Als Schlüssel dienen die Kürzel aus `docs/research/2026-11-08-bahnlegung-kriterien.md` (WKB26,
-IOF-R, IOF-SG, BOF, SOA, BL02, BL12, TD11, SOFT, BB-Lkm21, BB-Kombi14), für das Event Audit von Purple Pen `PPA`. Dazu kommt der Abschnitt,
-bei Tabellen auch die PDF-Seite.
+Every rule cites a document: `source = { doc, section }`. `doc` is a key of the file's own
+`[sources]` table; the tests refuse a rule whose document is not listed there. Use the document
+keys of `docs/research/2026-11-08-bahnlegung-kriterien.md` (WKB26, IOF-R, IOF-SG, BOF, SOA, BL02,
+BL12, TD11, SOFT, BB-Lkm21, BB-Kombi14), or `PPA` for the Event Audit of Purple Pen, and give the section, and the PDF page for tables.
 
-Für manche Werte nennt keine Quelle eine Zahl. Sie verweisen auf `doc = "claude"` mit dem Plan als
-Abschnitt, und ihre `note` sagt, was die Quellen sagen und dass die Zahl ein Vorschlag ist. Der Lader lehnt eine solche Regel ohne `note` ab. `check`
-nennt eine solche Quelle „Vorschlag von freemapper-courseplan“, ohne den Abschnitt aus dem Plan, und
-`check --all` zeigt die Anmerkung unter dem Befund.
+Some values have no number in any source. They cite `doc = "claude"` with the plan as section,
+and their `note` says what the sources say and that the number is a proposal. The loader refuses such a rule without a `note`. `check` names such a
+source as "proposal of freemapper-courseplan", without the plan section, and `check --all` prints
+the note below the finding.
 
-## Aufsätze
+## Overlays
 
-Ein Aufsatz nennt sein Basisprofil in `[profile] base`. Eine Veranstaltung kann nur Aufsätze für
-ihr eigenes Basisprofil nutzen. Jede Regel eines Aufsatzes bewirkt eines von drei Dingen:
+An overlay names its base in `[profile] base`. An event can only use overlays for its own base
+profile. Each rule of an overlay does one of three things:
 
-- Eine Regel mit neuer `id` kommt nach den Regeln des Basisprofils dazu.
-- Eine Regel mit der `id` einer Basisregel ersetzt diese. Der Befund nennt dann den Aufsatz und
-  dessen Quelle.
-- Eine Regel mit der `id` einer Basisregel und `enabled = false` schaltet die Basisregel ab. Dazu
-  die ganze Basisregel kopieren, `enabled = false` setzen und das Dokument nennen, das die
-  Ausnahme erlaubt. `check --all` listet abgeschaltete Regeln. Eine `id` abzuschalten, die das
-  Basisprofil nicht hat, ist ein Fehler.
+- A rule with a new `id` is added after the base rules.
+- A rule with the `id` of a base rule replaces it. The finding then names the overlay and the
+  overlay's source.
+- A rule with the `id` of a base rule and `enabled = false` switches the base rule off. Copy the
+  whole base rule, set `enabled = false` and cite the document that allows it. `check --all`
+  lists rules that are switched off. Switching off an id the base does not have is an error.
 
-Regeln eines Aufsatzes verweisen auf die `[sources]` des Aufsatzes.
+Overlay rules cite the overlay's own `[sources]`.
 
-## Werte, die am PDF zu prüfen sind
+## Values to verify against the PDF
 
-Die Tabellen stammen aus der Ausgabe von `pdftotext -layout` und wurden mit den gerenderten
-PDF-Seiten verglichen. Diese Zellen sollte jemand mit den gedruckten Regeln noch einmal ansehen:
+The tables were copied from `pdftotext -layout` output and compared with the rendered PDF pages.
+These cells need a second look by someone with the printed rules:
 
-- WKB 2026 Anlage 5 Nr. 1 (PDF S. 49), Schwierigkeit je Kategorie. Die Textausgabe setzt die
-  Zahlen verbundener Zellen in falsche Zeilen. Von der gerenderten Seite gelesen: D/H -16, -18 und
-  -20 haben Schwierigkeit 4, DE/HE 5, D/H 35- bis 45- 4, D/H 50- bis 75- "4*". Die Recherche
-  (Abschnitt 3.4) gibt D/H -20 mit 5 an; die Seite zeigt 4.
-- WKB 2026 Anlage 5 Nr. 3 (PDF S. 50), Lang Zeile 10, druckt "H 55" ohne den Bindestrich der
-  anderen Altersklassen. Das Profil liest H55.
-- WKB 2026 Anlage 5 Nr. 4 und 5 (PDF S. 51) drucken "H 45-," (Mittel Zeile 4) und "D -12, H -12,"
-  (Ultralang Zeile 17) mit einem Komma am Ende. Das Profil liest in diesen Zellen keine weitere
-  Kategorie.
-- WKB 2026 Anlage 5 Nr. 1, Fußnote **: Seniorenkategorien gehen über 75 hinaus in
-  Fünfjahresschritten weiter. Das Profil listet Kategorien nur bis D/H 75.
-- BB-Lkm21: Bahn D (D/H-14, 2,6 Lkm) ist in allen drei Tabellen kürzer als Bahn C (D/H-12,
-  3,9 Lkm), und Mittel A bis D gleichen Lang A bis D. Vermutlich ein Übertragungsfehler in der
-  Quelle; vor der Nutzung dieser Zeilen beim LFA nachfragen.
+- WKB 2026 Anlage 5 Nr. 1 (PDF p. 49), difficulty per category. The text output puts the numbers
+  of merged cells on the wrong rows. Read from the rendered page: D/H -16, -18 and -20 have
+  difficulty 4, DE/HE 5, D/H 35- to 45- 4, D/H 50- to 75- "4*". The research notes
+  (section 3.4) say D/H -20 is 5; the page says 4.
+- WKB 2026 Anlage 5 Nr. 3 (PDF p. 50), Lang row 10, prints "H 55" without the dash of the other
+  age classes. The profile reads it as H55.
+- WKB 2026 Anlage 5 Nr. 4 and 5 (PDF p. 51) print "H 45-," (Mittel row 4) and "D -12, H -12,"
+  (Ultralang row 17) with a trailing comma. The profile reads no further category in these cells.
+- WKB 2026 Anlage 5 Nr. 1 footnote **: senior categories continue in five-year steps beyond 75.
+  The profile lists categories up to D/H 75 only.
+- BB-Lkm21: course D (D/H-14, 2.6 Lkm) is shorter than course C (D/H-12, 3.9 Lkm) in all three
+  tables, and Mittel A to D equal Lang A to D. Probably a transcription error in the source; ask
+  the regional committee (LFA) before relying on these rows.
 
-## Symbolnummern, die zu prüfen sind
+## Symbol codes to verify
 
-Die Gruppen ähnlicher Objekte und die Sperrgebiet-Symbole nutzen auf Sprint- und Schulhofkarten
-ISSprOM-2019-2-Nummern und auf Waldkarten ISOM-2017-2-Nummern. Die ISSprOM-Nummern sind mit dem
-Symbolsatz von `tests/fixtures/maps/luebeck.omap` und dem ISSprOM-Text abgeglichen. Die
-ISOM-Nummern stammen aus dem ISOM-2017-2-Text; eine Testkarte dafür gibt es noch nicht:
+The similar-feature groups and out-of-bounds symbols use ISSprOM 2019-2 codes on sprint and
+schoolyard maps and ISOM 2017-2 codes on forest maps. The ISSprOM codes were checked against the
+symbol set of `tests/fixtures/maps/luebeck.omap` and the ISSprOM text. The ISOM codes come from
+the ISOM 2017-2 text and have no test map yet:
 
 - 304 crossable watercourse, 305 small crossable watercourse, 306 minor/seasonal water channel,
   309 narrow marsh
@@ -227,18 +217,18 @@ ISOM-Nummern stammen aus dem ISOM-2017-2-Text; eine Testkarte dafür gibt es noc
 - 505 footpath, 506 small footpath, 507 less distinct small footpath, 508 narrow ride or linear
   trace
 - 520 area that shall not be entered, 708 out-of-bounds boundary, 709 out-of-bounds area;
-  auf Sprintkarten auch 714 temporary construction or closed area
+  on sprint maps also 714 temporary construction or closed area
 
-Zwei Posten am gleichen Punktsymbol sind immer ähnlich. Linien und Flächen mit gleichem Symbol
-sind nur ähnlich, wenn eine Gruppe sie nennt, denn Höhenlinien, Vegetationsgrenzen und
-Gebäudeumrisse gibt es überall. Sporn und Rinne (BOF B6.1.4) entstehen aus Höhenlinien und haben
-kein eigenes Symbol; keine Gruppe enthält sie.
+Two controls at the same point symbol are always similar. Lines and areas with the same symbol are
+similar only when a group lists them, since contours, vegetation edges and building outlines are
+everywhere. Spur and re-entrant (BOF B6.1.4) are drawn with contours and have no symbol of their
+own, so no group contains them.
 
-`leg_through_forbidden` hält diese Sperrgebiet-Symbole für die Routenanalyse bereit. Seit dem 12.11.2026
-prüft das Programm die gerade Linie zwischen zwei Posten nicht mehr dagegen (ADR 0080): WKB26 B 7.2.6 betrifft die
-Laufroute, und eine Luftlinie über ein Sperrgebiet ist normal. Bis es die Routenanalyse gibt, führt `check --all`
-die Regel unter den nicht geprüften Regeln auf. Unpassierbare Linien und Objekte (Felsen, Wasser, Mauern, Zäune,
-Gebäude, Brücken) und verbotene Routen warten ebenfalls auf die Routenanalyse.
+`leg_through_forbidden` keeps these out-of-bounds symbols for the route analysis. Since 2026-11-12 the
+program no longer tests the straight line between two controls against them (ADR 0080): WKB26 B 7.2.6 is about the
+running route, and a straight line over an out-of-bounds area is normal. Until the route analysis exists,
+`check --all` lists the rule among the rules that were not checked. Uncrossable lines and objects (cliffs, water,
+walls, fences, buildings, bridges) and forbidden routes wait for the route analysis as well.
 
-`control_in_forbidden` liest seine Kartensymbole aus `area_symbols`: 520 und 709 auf Waldkarten, 520, 709 und 714 auf
-Sprint- und Schulhofkarten. Die Grenzlinie 708 ist eine Linie und steht nicht in der Liste (ADR 0081).
+`control_in_forbidden` reads its map symbols from `area_symbols`: 520 and 709 on forest maps, 520, 709 and 714 on
+sprint and schoolyard maps. The boundary line 708 is a line and is not in the list (ADR 0081).

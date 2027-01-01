@@ -202,7 +202,7 @@ fn luebeck_score_example_meets_its_bands_and_check_is_quiet() {
     );
 }
 
-/// The Gleisdreieck score example (examples/gleisdreieck/README.en.md): 32 minutes, both runners in their band or near
+/// The Gleisdreieck score example (examples/gleisdreieck/README.md): 32 minutes, both runners in their band or near
 /// the target (ADR 0083) on a fresh evaluation, exit 0, and `check` quiet apart from accepted findings: three code pairs
 /// whose notes are true (each note names the distance of the two controls) and the share of hard controls. No control stands deeper than 60 m in a dead end
 /// and no position is closer than 50 m to the edge of the mapped area (ADR 0085, ADR 0087), which the quiet `check`
