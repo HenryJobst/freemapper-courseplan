@@ -8,6 +8,7 @@ This file lists all notable changes to freemapper-courseplan, newest first. The 
 
 ### Changed
 
+- The READMEs link to the freemapper accounts on Instagram and Facebook.
 - The README has a badge for supporting the project through GitHub Sponsors or Ko-fi.
 - English comes first: `README.md`, `CHANGELOG.md` and the other documents are English, German is in `X.de.md`.
 - freemapper-core v0.59.0 (before: v0.55.0). It knows NZTM2000 (EPSG:2193), the grid of New Zealand.
