@@ -1189,6 +1189,7 @@ impl Changed<'_, '_> {
             id: b.id,
             name: mapped.name.clone(),
             family: b.family.clone(),
+            part: None,
             kind: b.kind,
             legs,
             stops: out_stops,

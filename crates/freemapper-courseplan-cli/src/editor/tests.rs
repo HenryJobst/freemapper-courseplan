@@ -6010,6 +6010,7 @@ mod render {
                 geometry_factor: 1.0,
                 symbol_factor: 1.0,
                 overflow_mm: None,
+                orientation_overflow: None,
                 skipped_objects: 7,
                 unknown_type_objects: 0,
                 truncated_objects: 0,

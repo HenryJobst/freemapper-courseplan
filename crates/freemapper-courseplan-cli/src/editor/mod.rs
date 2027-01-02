@@ -1061,7 +1061,7 @@ pub(crate) async fn serve_editor(
     )
     .await
     .map_err(|e| match e {
-        WebError::Bind { port, source } => text(
+        WebError::Bind { port, source, .. } => text(
             lang,
             "cli-edit-bind-failed",
             &[
